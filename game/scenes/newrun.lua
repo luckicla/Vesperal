@@ -7,6 +7,7 @@ local K = require("data.content")
 local C = require("data.cards")
 local R = require("logic.run")
 local P = require("data.poker")
+local Mz = require("logic.mazo")
 local g = love.graphics
 local S = {}
 
@@ -63,7 +64,7 @@ end
 
 function S.draw(app)
     B.draw(app, "newrun", .3)
-    U.header(app, "Nueva expedición", "Elige la baraja con la que empiezas. Durante el viaje ganarás cartas y reliquias.")
+    U.header(app, "Nueva expedición", "Elige tu mesa. Juegas con tu mazo; durante el viaje ganarás cartas y reliquias.")
     -- lista de barajas
     for i, d in ipairs(K.decks) do
         local x, y = 56, 130 + (i - 1) * 104
@@ -106,9 +107,14 @@ function S.draw(app)
     T.text("Vida", px + 28, y, "ui", 14, T.gold)
     T.text(d.hp .. " de vida máxima", px + 120, y, "body", 16, T.paper)
     y = y + 38
-    T.text("Cartas iniciales (" .. #d.cards .. ")", px + 28, y, "ui", 15, T.muted)
+    -- las cartas salen de tu mazo (álbum > Mazo); la mesa da la vida, la ventaja y el póker
+    Mz.ensure(app.data)
+    local useMazo = Mz.valid(app.data)
+    local ids = useMazo and app.data.mazo or d.cards
+    T.text(useMazo and ("Tu mazo (" .. #ids .. ")") or ("Cartas de la mesa (" .. #ids .. ") · tu mazo no está completo"), px + 28, y, "ui", 15, useMazo and T.muted or T.red)
+    T.button(app, "nr_mazo", "Editar mazo", px + 400, y - 8, 146, 30, function() app:go("album", {mode="mazo"}) end, {style="ghost", size=13})
     local py2 = py + 448
-    local hovered = S.cardList(app, d.cards, px + 26, y + 24, 520, py2 - 18 - (y + 24))
+    local hovered = S.cardList(app, ids, px + 26, y + 24, 520, py2 - 18 - (y + 24))
     -- baraja de póker
     T.divider(px + 26, py2 - 12, 520, T.goldDk, .6)
     T.text("Baraja de póker", px + 28, py2 + 2, "ui", 16, T.gold)
@@ -134,7 +140,7 @@ function S.draw(app)
     if hovered then
         V.card(hovered, false, px + 690, py + 318, 214, {})
     else
-        V.card(d.cards[#d.cards], false, px + 690, py + 318, 214, {alpha=.85})
+        V.card(ids[#ids] or d.cards[#d.cards], false, px + 690, py + 318, 214, {alpha=.85})
     end
     -- dificultad y empezar
     local diffs = {"Aprendiz", "Normal", "Experto"}

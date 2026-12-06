@@ -179,6 +179,8 @@ function love.load()
             app.data.collection[id] = math.max(1, app.data.collection[id] or 0)
         end
     end
+    -- tu mazo de 17 cartas (y el regalo inicial de 26 cartas la primera vez)
+    require("logic.mazo").ensure(app.data)
     -- los mazos de fantasía ya no se compran: todos disponibles desde el principio
     for _, d in ipairs(require("data.content").decks) do app.data.decks[d.id] = true end
     require("ui.cardview").profile = app.data

@@ -147,7 +147,10 @@ function R.new(profile, deckId, difficulty, pokerDeckId, mode)
     if difficulty == "Experto" and profile and (profile.wins or 0) == 0 then difficulty = "Normal" end
     local deck = K.deckById[deckId]
     local cards = {}
-    for _, id in ipairs(deck.cards) do cards[#cards+1] = {id=id, up=false} end
+    -- se juega con tu mazo (álbum > Mazo); si no está completo, con las cartas de la mesa
+    local Mz = require("logic.mazo")
+    local list = (profile and Mz.valid(profile)) and profile.mazo or deck.cards
+    for _, id in ipairs(list) do cards[#cards+1] = {id=id, up=false} end
     local pdeck = P.deckById[pokerDeckId or "clasica"] or P.deckById.clasica
     local poker = pdeck.build()
     if deck.suit then

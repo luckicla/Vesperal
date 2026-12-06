@@ -7,13 +7,18 @@ local C = require("data.cards")
 local R = require("logic.run")
 local PK = require("data.poker")
 local Lang = require("idioma")
+local Mz = require("logic.mazo")
+local Gd = require("ui.guide")
 local g = love.graphics
 local S = {}
 
-function S.enter(app)
+function S.enter(app, args)
     S.suit = S.suit or 1
     S.sel = nil
     S.vs = {y=0, target=0}
+    S.mode = (args and args.mode) or S.mode or "mazo"
+    S.mf = S.mf or 0          -- filtro del constructor de mazo (0 = todas)
+    Mz.ensure(app.data)
 end
 
 -- desplazamiento vertical de la rejilla: rueda o arrastrar
@@ -50,16 +55,25 @@ function S.draw(app)
             if tb.match(c) then n = n + 1; if R.owned(app.data, c.id) then have = have + 1 end end
         end
         local label = tb.decks and Lang.tr(tb.name) or (Lang.tr(tb.name) .. "  " .. have .. "/" .. n)
-        if S.mode ~= "decks" then T.button(app, "al_s" .. tb.id, label, 56 + (i - 1) * 166, 140, 158, 44, function()
+        if S.mode == "cards" then T.button(app, "al_s" .. tb.id, label, 56 + (i - 1) * 166, 140, 158, 44, function()
             S.suit = tb.id; S.sel = nil; S.vs.target = 0; S.vs.y = 0
         end, {selected=S.suit == tb.id, style=S.suit == tb.id and "normal" or "ghost", size=15}) end
     end
-    -- dos secciones del álbum: cartas y barajas
-    S.mode = S.mode or "cards"
-    T.button(app, "al_m_cards", "Cartas", 520, 40, 140, 48, function() S.mode = "cards" end,
-        {selected=S.mode == "cards", style=S.mode == "cards" and "normal" or "ghost", size=18})
-    T.button(app, "al_m_decks", "Barajas", 670, 40, 160, 48, function() S.mode = "decks" end,
-        {selected=S.mode == "decks", style=S.mode == "decks" and "normal" or "ghost", size=18})
+    -- tres secciones del álbum: tu mazo, las cartas y las barajas de póker
+    S.mode = S.mode or "mazo"
+    local function modeBtn(id, label, x, w)
+        T.button(app, "al_m_" .. id, label, x, 40, w, 48, function()
+            if S.mode ~= id then S.mode = id; S.vs.target = 0; S.vs.y = 0 end
+        end, {selected=S.mode == id, style=S.mode == id and "normal" or "ghost", size=18})
+    end
+    modeBtn("mazo", "Mazo", 500, 124)
+    modeBtn("cards", "Cartas", 634, 130)
+    modeBtn("decks", "Barajas", 774, 150)
+    if S.mode == "mazo" then
+        S.drawMazo(app)
+        T.button(app, "al_bazaar", "Bazar", 950, 38, 150, 42, function() app:go("bazaar") end, {icon="bag", size=16, style="ghost"})
+        return
+    end
     local cur = tabs[S.suit] or tabs[1]
     if S.mode == "decks" then
         S.drawDecks(app)
@@ -143,6 +157,170 @@ function S.draw(app)
         T.text(show.set and "Solo sale en el Sobre del Abismo del Bazar." or "Consíguela en los sobres del Bazar o como recompensa de élites y guardianes.", 930, 600, "body", 16, T.muted, 280, "center")
     end
     T.button(app, "al_bazaar", "Bazar", 950, 38, 150, 42, function() app:go("bazaar") end, {icon="bag", size=16, style="ghost"})
+end
+
+
+-- Constructor de mazo: eliges tus 17 cartas para las expediciones ---------------
+local function scrollUpdate(app, contentH)
+    local maxS = math.max(0, contentH - (GRID_Y1 - GRID_Y0))
+    S.vs.max = maxS
+    if S.vs.drag and love.mouse.isDown(1) then
+        local dy = app.my - S.vs.drag.y
+        if math.abs(dy) > 8 then S.vs.drag.moved = true end
+        if S.vs.drag.moved then S.vs.target = S.vs.drag.start - dy; S.vs.y = S.vs.target end
+    end
+    S.vs.target = math.max(0, math.min(maxS, S.vs.target))
+    S.vs.y = S.vs.y + (S.vs.target - S.vs.y) * math.min(1, app.dt * 12)
+    return S.vs.y, maxS
+end
+
+local function pixelScrollbar(scrollY, maxS)
+    if maxS <= 0 then return end
+    local P = 3
+    local bx, by, bh = 876, GRID_Y0 + 6, GRID_Y1 - GRID_Y0 - 12
+    T.color({.04,.02,.05}); g.rectangle("fill", bx, by, 3 * P, bh)
+    T.color({.16,.12,.22}); g.rectangle("fill", bx + P, by + P, P, bh - 2 * P)
+    local kh = math.max(12 * P, math.floor(bh * bh / (bh + maxS) / P) * P)
+    local ky = by + math.floor((bh - kh) * (scrollY / maxS) / P) * P
+    T.color({.04,.02,.05}); g.rectangle("fill", bx - P, ky, 5 * P, kh)
+    T.color(T.gold); g.rectangle("fill", bx, ky + P, 3 * P, kh - 2 * P)
+    T.color({1,.95,.7}); g.rectangle("fill", bx, ky + P, P, kh - 2 * P)
+end
+
+function S.drawMazo(app)
+    local d = app.data
+    Mz.ensure(d)
+    if not d.seenMazo then
+        d.seenMazo = true
+        app:save()
+        Gd.say(app, {"¡Tu mazo! Aquí eliges las cartas con las que empiezas cada expedición: hasta 17.",
+            "Empiezas con 26 cartas. Pulsa una carta de la izquierda para meterla en el mazo y pulsa una de la lista para sacarla.",
+            "¿Con prisa? El botón «Automático» monta un mazo equilibrado con lo mejor que tengas. Las cartas nuevas de los sobres también valen aquí."}, {side="right"})
+    end
+    -- filtros por palo
+    local filters = {{0, "Todas"}}
+    for s = 1, 4 do filters[#filters + 1] = {s, C.suits[s].name} end
+    for i, f in ipairs(filters) do
+        local sel = S.mf == f[1]
+        T.button(app, "mz_f" .. f[1], f[2], 56 + (i - 1) * 140, 140, 132, 44, function()
+            S.mf = f[1]; S.vs.target = 0; S.vs.y = 0
+        end, {selected=sel, style=sel and "normal" or "ghost", size=15})
+    end
+    local list = {}
+    for _, c in ipairs(Mz.pool(d)) do
+        if S.mf == 0 or c.suit == S.mf then list[#list + 1] = c end
+    end
+    table.sort(list, function(a, b)
+        if a.cost ~= b.cost then return a.cost < b.cost end
+        if a.suit ~= b.suit then return a.suit < b.suit end
+        return a.name < b.name
+    end)
+    local rows = math.ceil(#list / 7)
+    local scrollY, maxS = scrollUpdate(app, rows * 166 + 20)
+    U.scissorVirtual(40, GRID_Y0, 850, GRID_Y1 - GRID_Y0)
+    local hovered
+    for i, c in ipairs(list) do
+        local col = (i - 1) % 7
+        local row = math.floor((i - 1) / 7)
+        local w = 104
+        local x = 56 + col * 118 + w/2
+        local y = 202 + row * 166 + w * .7 - scrollY
+        local visible = y + w * .7 > GRID_Y0 and y - w * .7 < GRID_Y1
+        if visible then
+            local avail, used = Mz.available(d, c.id), Mz.count(d, c.id)
+            local full = used >= avail
+            local over = T.inside(x - w/2, y - w * .7, w, w * 1.4, app.mx, app.my) and app.my > GRID_Y0 and app.my < GRID_Y1
+            S.ma = S.ma or {}
+            local h = S.ma[c.id] or 0
+            h = h + ((over and 1 or 0) - h) * math.min(1, app.dt * 14)
+            S.ma[c.id] = h
+            V.card(c.id, false, x, y - h * 7, w * (1 + h * .05),
+                {dim=full, glow=over and C.rarities[c.rarity].color or nil, glowPulse=h})
+            -- copias en el mazo / copias que tienes
+            local tx, ty = x - 26, y + w * .7 - 4
+            T.color({.03,.02,.05}, .95); V.chamfer(tx, ty, 52, 18, 1, 3)
+            T.text(used .. "/" .. avail, tx, ty + 1, "bold", 13, used > 0 and T.gold or T.muted, 52, "center")
+            if over then hovered = c.id end
+            T.hit(app, x - w/2, math.max(GRID_Y0, y - w * .7), w, math.min(GRID_Y1, y + w * .7) - math.max(GRID_Y0, y - w * .7), function()
+                if #d.mazo >= Mz.SIZE then app:notify("Tu mazo ya tiene 17 cartas. Saca una antes de meter otra."); app:play("error")
+                elseif not Mz.add(d, c.id) then app:notify("No tienes más copias de esta carta."); app:play("error")
+                else app:play("slide"); S.pop = {id=c.id, t=app.t}; app:save() end
+            end)
+        end
+    end
+    g.setScissor()
+    pixelScrollbar(scrollY, maxS)
+    if #list == 0 then T.text("No tienes cartas de este palo todavía.", 56, 300, "ui", 18, T.muted, 820, "center") end
+
+    -- panel derecho: el mazo
+    local px, py, pw, ph = 900, 130, 340, 570
+    T.panel(px, py, pw, ph, {fill={.06,.045,.085}})
+    local n = #d.mazo
+    T.text("Tu mazo", px + 20, py + 14, "display", 26, T.gold)
+    T.text(n .. " / " .. Mz.SIZE, px + pw - 120, py + 18, "bold", 22, n == Mz.SIZE and T.green or n >= Mz.MIN and T.gold or T.red, 100, "right")
+    -- curva de maná en píxeles
+    local curve = {0, 0, 0, 0, 0, 0, 0}
+    for _, id in ipairs(d.mazo) do local k = math.min(7, C.byId[id].cost + 1); curve[k] = curve[k] + 1 end
+    local maxC = 1
+    for _, v in ipairs(curve) do maxC = math.max(maxC, v) end
+    for i, v in ipairs(curve) do
+        local bx = px + 24 + (i - 1) * 42
+        local bh = math.floor(v / maxC * 48 / 3) * 3
+        T.color({.12,.09,.16}); g.rectangle("fill", bx, py + 54, 30, 48)
+        T.color(T.blue); g.rectangle("fill", bx, py + 102 - bh, 30, bh)
+        T.text(i == 7 and "6+" or tostring(i - 1), bx, py + 106, "ui", 12, T.muted, 30, "center")
+    end
+    -- lista agrupada (pulsa para sacar)
+    local counts, order = {}, {}
+    for _, id in ipairs(d.mazo) do
+        if not counts[id] then counts[id] = 0; order[#order + 1] = id end
+        counts[id] = counts[id] + 1
+    end
+    table.sort(order, function(a, b)
+        local ca, cb = C.byId[a], C.byId[b]
+        if ca.cost ~= cb.cost then return ca.cost < cb.cost end
+        return ca.name < cb.name
+    end)
+    local ly = py + 128
+    local rowH = math.min(26, math.floor(360 / math.max(1, #order)))
+    local listHover
+    for _, id in ipairs(order) do
+        local c = C.byId[id]
+        local over = T.inside(px + 16, ly, pw - 32, rowH - 3, app.mx, app.my)
+        local pop = S.pop and S.pop.id == id and math.max(0, 1 - (app.t - S.pop.t) * 3) or 0
+        T.color(over and {.30,.12,.14} or T.mix({.11,.08,.14}, T.gold, pop * .5), .95)
+        V.chamfer(px + 16, ly, pw - 32, rowH - 3, 1, 3)
+        T.color(C.suits[c.suit].color); g.rectangle("fill", px + 16, ly + 3, 3, rowH - 9)
+        V.costGem(px + 34, ly + (rowH - 3) / 2, math.min(9, rowH * .35), c.cost)
+        local fs = rowH >= 24 and 15 or 13
+        T.text(c.name, px + 50, ly + (rowH - 3 - T.font("ui", fs):getHeight()) / 2, "ui", fs, over and T.red or T.paper, pw - 120)
+        T.text("×" .. counts[id], px + pw - 70, ly + (rowH - 3 - T.font("bold", fs):getHeight()) / 2, "bold", fs, T.gold, 40, "right")
+        if over then listHover = id end
+        T.hit(app, px + 16, ly, pw - 32, rowH - 3, function()
+            Mz.remove(d, id); app:play("tap"); app:save()
+        end)
+        ly = ly + rowH
+    end
+    if n == 0 then T.text("Pulsa cartas de la izquierda para añadirlas.", px + 20, py + 200, "body", 16, T.muted, pw - 40, "center") end
+    -- botones
+    T.button(app, "mz_auto", "Automático", px + 16, py + ph - 62, 170, 46, function()
+        Mz.auto(d); app:save(); app:play("chord")
+        app:notify("Mazo automático listo: " .. #d.mazo .. " cartas.", T.gold)
+    end, {style="gold", size=17})
+    T.button(app, "mz_clear", "Vaciar", px + 196, py + ph - 62, 128, 46, function()
+        d.mazo = {}; app:save(); app:play("tap")
+    end, {style="ghost", size=16})
+    if n < Mz.MIN then
+        T.text("Faltan " .. (Mz.MIN - n) .. " cartas para poder jugar con él.", px + 16, py + ph - 86, "ui", 13, T.red, pw - 32, "center")
+    elseif n < Mz.SIZE then
+        T.text("Caben hasta 17 cartas.", px + 16, py + ph - 86, "ui", 13, T.muted, pw - 32, "center")
+    end
+    -- vista grande de la carta bajo el ratón
+    local show = listHover or hovered
+    if show then
+        local cx = listHover and 760 or (app.mx < 450 and 760 or 200)
+        V.card(show, false, cx, 430, 230, {})
+    end
 end
 
 -- Sección de barajas: tus barajas de póker, al detalle (caja, ventaja y todas sus cartas).
