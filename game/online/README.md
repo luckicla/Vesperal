@@ -17,7 +17,7 @@ Las pantallas de cada modo las harán otros agentes sobre esta base.
 | `presence.lua` | Heartbeat cada 15 s. |
 | `sync.lua` | Sincronización con el juego normal (estado, cola de pendientes, compras del Bazar, expediciones). |
 | `ui.lua` | Avatar, punto de estado, ficha de conexión y texto de usuario sin traducir. |
-| `scenes/login.lua`, `scenes/online_menu.lua` | Escenas actuales. |
+| `scenes/login.lua`, `scenes/online_menu.lua`, `scenes/relay.lua` | Escenas actuales (relevos: ver «Modo relevos»). |
 | `init.lua` | `require("online")`: registro de escenas y arranque. |
 | `../lang_en_online.lua` | Inglés de todos los textos de esta carpeta (ya está en la lista de `idioma.lua`). |
 
@@ -131,6 +131,34 @@ a `lang_en_online.lua`).
 - `submit_offline_run(run_id, rewards)` con `rewards = {gold, won, act, mode, deck, difficulty, duels, elites, bosses, cards = [ids], seed_fixed, game_version}`.
 - Avatar: `avatar_path = "avatars/<uid>.png"` en Storage (bucket `avatars`, objeto `<uid>.png`), descargado con
   `/storage/v1/object/authenticated/avatars/<objeto>`.
+
+## Modo relevos (`scenes/relay.lua`)
+
+Dos equipos, una mesa de duelo 1 contra 1 por pareja (mínimo 4 jugadores, de 2 a 6 por equipo). Tras cada ronda las
+mesas giran con una animación y cada jugador continúa la partida que dejó su compañero (hereda tablero, mano, maná,
+vida, mazo y baza de póker de esa silla). El servidor lo lleva todo (`supabase/functions/_shared/relay_engine.ts`); el
+cliente solo pinta la vista y envía acciones.
+
+| Archivo | Para qué |
+|---|---|
+| `scenes/relay.lua` | Escena: orquesta tu mesa a pantalla completa, la vista general, la rotación, el aviso «Heredas esta partida» y el resultado. Entrada: `app:go("relay", {room_id, match_id, members, state, room, back})` (lo que pasa `Modes.open` de la sala previa; si falta algo lo pide con `room_state`). `Tab` alterna mesa/vista general. |
+| `relay_client.lua` | Adaptador sobre `api.lua` (`match_poll` cada 1 s, `match_act` con reintento de `version_mismatch`). No existe `match_client.lua` en esta rama: si llega, esta escena solo necesita `viewSeq`, `view`, `drain()`, `act()`, `remaining(i)`, `pending()`, `update(dt)`, `fails`. |
+| `relay_table.lua` | Tu mesa (mismo aspecto y controles que el combate: arrastrar cartas, baza de póker, `Espacio` termina el turno). Reimplementa el dibujo del combate sobre la vista del servidor porque aquí no hay `driver.lua`. |
+| `relay_overview.lua` | Todas las mesas en pequeño (con estado, reloj y quién juega), banquillo y animación de rotación (los retratos viajan de silla en silla). |
+| `relay_hud.lua` | Retratos, nombres de equipo y marcador según la condición (`team_hp` barras de vida, `rounds` rondas ganadas, `last_table` mesas en pie). |
+| `modes.lua` | Registro mínimo de modos de esta rama. **Al fusionar, quedarse con el `modes.lua` del menú online** (mismo subconjunto de API). |
+| `modes_relay.lua` | Entrada de relevos en el registro y sus normas editables; `init.lua` lo carga. |
+
+Normas editables de la sala (las valida el servidor): `win` (`team_hp`, `rounds`, `last_table`), `team_hp` (20-400), `rounds`
+(1-20), `round_turns` (turnos por silla y ronda, 1-4, por defecto 2), `rotation` (`auto`, `fixed`, `random`), `turn_seconds`,
+`bet`. Tamaño de los equipos: `max_players = 2 x jugadores por equipo` al crear la sala (`players.perTeam`, `step = 2`).
+La sala previa abre la escena con el nombre `relay` (campo `scene` del modo).
+
+Decisiones de diseño: la ronda dura `round_turns` turnos por silla (cada mesa juega a su ritmo y espera a las demás; el
+servidor gira cuando todas terminan o vence el plazo, con 8 s de margen para la animación). Lo que se hereda es la silla
+entera. Con 2 mesas gira un equipo por ronda (siempre cambias de rival); con 3 o más el giro es cíclico o al azar sin repetir
+pareja. Con `last_table` las mesas caídas mandan a sus jugadores al banquillo y vuelven a entrar al girar si hay sitio.
+Empate: las apuestas se devuelven. Quien deja pasar 2 plazos seguidos pasa a turnos de 6 s.
 
 ## Añadir una escena online
 

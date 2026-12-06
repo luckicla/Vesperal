@@ -7,7 +7,7 @@ local Online = {}
 Online.build = Build
 
 -- Escenas online (game/online/scenes/<nombre>.lua). Cada agente de pantalla añade la suya aquí.
-Online.SCENES = {"login", "online_menu"}
+Online.SCENES = {"login", "online_menu", "relay"}
 
 Online.active = false
 Online.errors = {}          -- errores al cargar escenas (para depurar; nunca contienen tokens)
@@ -19,6 +19,9 @@ function Online.registerScenes(scenes)
         if ok and type(sc) == "table" then scenes[name] = sc
         else Online.errors[#Online.errors + 1] = name .. ": " .. tostring(sc) end
     end
+    -- entrada del modo relevos en el registro de modos (normas editables de la sala)
+    local ok, err = pcall(require, "online.modes_relay")
+    if not ok then Online.errors[#Online.errors + 1] = "modes_relay: " .. tostring(err) end
 end
 
 -- Escena con la que arranca el juego.
