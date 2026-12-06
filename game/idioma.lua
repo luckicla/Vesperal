@@ -3,6 +3,17 @@
 -- por trozos de una sola pasada, del trozo más largo al más corto y respetando palabras.
 local L = {lang = "en"}
 local dict = {en = require("lang_en")}
+-- Traducciones extra por zona (así cada parte del juego puede tener su archivo sin pisarse).
+for _, extra in ipairs({"lang_en_rest", "lang_en_events", "lang_en_bazaar", "lang_en_mods"}) do
+    local ok, t = pcall(require, extra)
+    if ok and type(t) == "table" then for k, v in pairs(t) do dict.en[k] = v end end
+end
+-- Los mods pueden añadir frases con L.add("en", {["frase"]="phrase"}).
+function L.add(lang, t)
+    dict[lang] = dict[lang] or {}
+    for k, v in pairs(t) do dict[lang][k] = v end
+    index[lang] = nil
+end
 local index, outputs, cache = {}, {}, {}
 
 local function isLetter(b) return b and (b >= 128 or (b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122)) end
