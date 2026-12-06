@@ -45,13 +45,16 @@ end
 
 -- Carta realzada: sube (lift px) y crece (grow = fracción) según s, y si está en un borde crece
 -- hacia dentro. bx0..by1 es la zona visible; solo se compensa lo que añade la ampliación, así que
--- una carta ya recortada por el scroll no se tira hacia dentro. Devuelve x, y, w.
+-- una carta ya recortada por el scroll no se tira hacia dentro: si está cortada arriba su canto
+-- superior no sube (crece hacia abajo) y si está cortada abajo no baja. Devuelve x, y, w.
 function U.cardRaise(x, y, w, s, grow, lift, bx0, by0, bx1, by1)
     if s <= 0 then return x, y, w end
     local r = V.CH / V.CW
     local ww = w * (1 + grow * s)
     local gx, gy = x, y - lift * s
     local hw, hh, bh = ww / 2, ww * r / 2, w * r / 2
+    -- sin nada visible dentro de la zona: no se realza (nunca entra en ella al crecer)
+    if y + bh <= by0 or y - bh >= by1 or x + w / 2 <= bx0 or x - w / 2 >= bx1 then return x, y, w end
     bx0, bx1 = math.min(bx0, x - w / 2), math.max(bx1, x + w / 2)
     by0, by1 = math.min(by0, y - bh), math.max(by1, y + bh)
     if gx - hw < bx0 then gx = bx0 + hw end
@@ -62,15 +65,25 @@ function U.cardRaise(x, y, w, s, grow, lift, bx0, by0, bx1, by1)
 end
 
 -- Dibuja las celdas con s <= .004 en su orden y, encima, las realzadas (la más alta, la última),
--- para que la carta bajo el ratón quede por encima de sus vecinas. cells[1..n] llevan el campo s.
+-- para que la carta bajo el ratón quede por encima de sus vecinas. cells[1..n] llevan los campos
+-- gx, gy, gw (rectángulo ya realzado) y s. Llámalo con el recorte (scissor) de la rejilla activo.
+-- zone = {x0, y0, x1, y1, below=px extra bajo la carta} (opcional): las celdas que no tocan la zona
+-- no se dibujan, así que nada de la rejilla puede acabar fuera de ella aunque falle el recorte.
+local CR = V.CH / V.CW
 local function bySmooth(a, b) return a.s < b.s end
-function U.drawRaisedLast(cells, n, drawFn)
+local function inZone(c, z)
+    local hw, hh = c.gw / 2, c.gw * CR / 2
+    return c.gx + hw > z[1] and c.gx - hw < z[3] and c.gy + hh + (z.below or 0) > z[2] and c.gy - hh < z[4]
+end
+function U.drawRaisedLast(cells, n, drawFn, zone)
     local r = cells.raised
     if not r then r = {}; cells.raised = r end
     local m = 0
     for i = 1, n do
         local c = cells[i]
-        if c.s <= .004 then drawFn(c) else m = m + 1; r[m] = c end
+        if not zone or inZone(c, zone) then
+            if c.s <= .004 then drawFn(c) else m = m + 1; r[m] = c end
+        end
     end
     for i = #r, m + 1, -1 do r[i] = nil end
     if m > 1 then table.sort(r, bySmooth) end
@@ -79,11 +92,13 @@ end
 
 -- Palabras clave de la carta ampliada, como tooltip junto a ella con fundido suave (nunca en el
 -- centro). st = {id, a, dwell, x, y, w, h}; llámalo cada fotograma con id = carta bajo el ratón
--- (o nil) y su rectángulo ya ampliado. maxX: borde derecho de la zona; maxY: límite inferior.
-function U.cardTip(app, st, id, gx, gy, gw, gh, maxX, maxY)
+-- (o nil) y su rectángulo ya ampliado. maxX: borde derecho de la zona; maxY: límite inferior;
+-- minY: límite superior (el tooltip nunca sube por encima, p. ej. sobre los botones de filtro).
+function U.cardTip(app, st, id, gx, gy, gw, gh, maxX, maxY, minY)
     local dt = math.min(app.dt or .016, .05)
     if id and id == st.id then
         st.x, st.y, st.w, st.h = gx, gy, gw, gh
+        st.maxX, st.maxY, st.minY = maxX, maxY, minY   -- el fundido de salida (id = nil) conserva los mismos límites
         st.dwell = (st.dwell or 0) + dt
         if st.dwell > .2 then st.a = math.min(1, (st.a or 0) + dt * 6) end
     else
@@ -94,10 +109,13 @@ function U.cardTip(app, st, id, gx, gy, gw, gh, maxX, maxY)
     local e = st.a * st.a * (3 - 2 * st.a)
     local tw = 230
     local tx = st.x + st.w / 2 + 10
-    if tx + tw > (maxX or T.W) then tx = st.x - st.w / 2 - 10 - tw end
+    if tx + tw > (st.maxX or T.W) then tx = st.x - st.w / 2 - 10 - tw end
     local oa = T.gAlpha
     T.gAlpha = oa * e
-    V.keywordHelp(st.id, math.max(8, tx), st.y - st.h / 2 + (1 - e) * 6, tw, nil, maxY or 712)
+    local lim = st.maxY or 712
+    local ty = st.y - st.h / 2 + (1 - e) * 6
+    ty = math.max(st.minY or -1e9, math.min(ty, lim - 96))   -- dentro de la zona aunque la carta esté cortada
+    V.keywordHelp(st.id, math.max(8, tx), ty, tw, nil, lim)
     T.gAlpha = oa
 end
 
@@ -261,7 +279,10 @@ local function scissorVirtual(x, y, w, h)
     local sx, sy = love.graphics.getDimensions()
     local sc = math.min(sx / T.W, sy / T.H)
     local ox, oy = (sx - T.W * sc) / 2, (sy - T.H * sc) / 2
-    g.setScissor(math.max(0, ox + x * sc), math.max(0, oy + y * sc), w * sc, h * sc)
+    -- siempre hacia dentro del rectángulo pedido y sin salirse de la pantalla
+    local x0, y0 = math.max(0, math.ceil(ox + x * sc - 1e-6)), math.max(0, math.ceil(oy + y * sc - 1e-6))
+    local x1, y1 = math.min(sx, math.floor(ox + (x + w) * sc + 1e-6)), math.min(sy, math.floor(oy + (y + h) * sc + 1e-6))
+    g.setScissor(x0, y0, math.max(0, x1 - x0), math.max(0, y1 - y0))
 end
 
 U.scissorVirtual = scissorVirtual
@@ -278,6 +299,7 @@ function U.openDeck(app, opts)
     local ch = cw * 1.4
     local function refresh()
         st.groups = groupCards(cards, st.sort, st.suit, st.type)
+        st.lastHover = nil
         st.dirty = false
     end
     local function maxScroll()
@@ -292,7 +314,9 @@ function U.openDeck(app, opts)
         draw = function()
             if st.dirty then refresh() end
             local age = app.t - st.t0
-            st.scroll = st.scroll + (st.target - st.scroll) * math.min(1, app.dt * 14)
+            st.target = math.max(0, math.min(maxScroll(), st.target))
+            st.scroll = st.scroll + (st.target - st.scroll) * math.min(1, math.min(app.dt, .05) * 14)
+            if math.abs(st.target - st.scroll) < .25 then st.scroll = st.target end
             T.fill({.025,.015,.04}, .97)
             -- cabecera
             T.text(opts.title or "Mazo", 44, 20, "display", 34, T.gold)
@@ -352,6 +376,7 @@ function U.openDeck(app, opts)
             scissorVirtual(T.X0 - 10, GY - 14, 880 - T.X0 + 10, T.H - GY + 20)
             local cells, nc = st.cells, 0
             local still = math.abs(st.target - st.scroll) > 1.5
+            local zone = {T.X0 - 10, GY - 14, 880, T.H + 6}
             for n, gr in ipairs(st.groups) do
                 local col = (n - 1) % cols
                 local row = math.floor((n - 1) / cols)
@@ -361,7 +386,7 @@ function U.openDeck(app, opts)
                     local first
                     for _, i in ipairs(gr.idx) do if not opts.filter or opts.filter(cards[i]) then first = i; break end end
                     local ok = first ~= nil
-                    local over = T.inside(x - cw / 2, y - ch / 2, cw, ch, app.mx, app.my) and app.my > GY - 10
+                    local over = T.inside(x - cw / 2, y - ch / 2, cw, ch, app.mx, app.my) and app.my > GY - 10 and app.my < T.H - 4
                     -- misma reacción que las cartas del Álbum: sube, crece y pasa por encima de las vecinas
                     local a, dy, rot = U.cardAnim(app, st.anim, gr.key, over and not still, still)
                     -- entrada escalonada
@@ -372,7 +397,7 @@ function U.openDeck(app, opts)
                     if not cell then cell = {}; cells[nc] = cell end
                     cell.gr, cell.s, cell.rot, cell.e, cell.ok = gr, a, rot, e, ok
                     cell.gx, cell.gy, cell.gw = U.cardRaise(x, y + (1 - e) * 40 + dy, cw, a, .14, 10, T.X0 + 20, GY - 10, 876, T.H - 4)
-                    if over then hovered = gr end
+                    if over and not still then hovered = gr end
                     if over and ok and opts.onPick then
                         app.hits[#app.hits+1] = {x=x - cw / 2, y=y - ch / 2, w=cw, h=ch, fn=function()
                             app.modal = nil
@@ -397,8 +422,12 @@ function U.openDeck(app, opts)
                     T.color(T.gold, e); g.setLineWidth(2); g.circle("line", bx, by, 17, 24); g.setLineWidth(1)
                     T.text("x" .. #gr.idx, bx - 17, by - 10, "display", 17, T.gold, 34, "center", e)
                 end
-            end)
+            end, zone)
             g.setScissor()
+            -- mientras se hace scroll el panel lateral se queda con la última carta (sin saltos)
+            if hovered then st.lastHover = hovered
+            elseif still and st.lastHover then hovered = st.lastHover
+            else st.lastHover = nil end
             if #st.groups == 0 then T.text("No hay cartas con este filtro.", GX, GY + 120, "ui", 18, T.muted, GW, "center") end
             local ms = maxScroll()
             if ms > 0 then
