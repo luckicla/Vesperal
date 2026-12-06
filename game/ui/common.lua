@@ -228,7 +228,7 @@ function U.runBar(app, opts)
         local rx = x + (i - 1) * 38
         if rx < 1060 then
             T.relicIcon(r.icon, rx, 29, 15, nil, r.id)
-            if T.inside(rx - 16, 13, 32, 32, app.mx, app.my) then T.tooltip(app, r.name, r.text) end
+            if T.inside(rx - 16, 13, 32, 32, app.mx, app.my) then T.relicTip(app, r) end
         end
     end
     if #run.relics == 0 then T.text("Sin reliquias", x - 10, 20, "ui", 14, T.faint) end
@@ -303,6 +303,10 @@ function U.openDeck(app, opts)
         st.dirty = false
     end
     local function maxScroll()
+        if st.tab == "relics" then
+            local n = run and #run.relics or 0
+            return math.max(0, math.ceil(n / 3) * 118 + 110 - (T.H - 10))
+        end
         local rows = math.ceil(#st.groups / cols)
         return math.max(0, rows * (ch + gap) + 20 - (T.H - GY - 10))
     end
@@ -334,13 +338,13 @@ function U.openDeck(app, opts)
                 for _, tb in ipairs(tabs) do
                     local w = 150 + (tb[1] == "poker" and 40 or 0)
                     local sel = st.tab == tb[1]
-                    T.button(app, "dtab_" .. tb[1], tb[2], tx, 22, w, 42, function() st.tab = tb[1]; st.t0 = app.t; app:play("tap") end,
+                    T.button(app, "dtab_" .. tb[1], tb[2], tx, 22, w, 42, function() st.tab = tb[1]; st.t0 = app.t; st.target = 0; st.scroll = 0; app:play("tap") end,
                         {style=sel and "normal" or "ghost", selected=sel, size=15})
                     tx = tx + w + 8
                 end
             end
             if st.tab == "poker" then return U.drawPokerInventory(app, run, age) end
-            if st.tab == "relics" then return U.drawRelicInventory(app, run, age) end
+            if st.tab == "relics" then return U.drawRelicInventory(app, run, age, st.scroll) end
             -- filtros por palo y tipo
             local fx = 44
             local function chip(id, label, active, fn, color, icon)
@@ -559,25 +563,32 @@ function U.drawPokerInventory(app, run, age)
 end
 
 -- Pestaña de reliquias.
-function U.drawRelicInventory(app, run, age)
+function U.drawRelicInventory(app, run, age, scroll)
     if #run.relics == 0 then
         T.text("Aún no tienes reliquias. Se consiguen en élites, tesoros, eventos y en el Mercader.", 140, 320, "ui", 18, T.muted, 1000, "center")
         return
     end
+    scroll = scroll or 0
+    scissorVirtual(0, 96, T.W, T.H - 96)
     for i, id in ipairs(run.relics) do
         local r = K.relicById[id]
         local col = (i - 1) % 3
         local row = math.floor((i - 1) / 3)
-        local x, y = 44 + col * 404, 104 + row * 118
+        local x, y = 44 + col * 404, 104 + row * 118 - scroll
         local appear = math.max(0, math.min(1, (age - i * .04) * 5))
         local over = T.inside(x, y, 392, 106, app.mx, app.my)
+        local rar = K.relicRar(r)
+        local special = rar.key ~= "common"
+        local bcol = special and rar.color or T.gold
         T.rrect(x, y + (1 - appear) * 20, 392, 106, 8, over and {.16,.11,.2} or {.09,.065,.12}, appear)
-        T.rrect(x, y + (1 - appear) * 20, 392, 106, 8, T.gold, (over and .7 or .3) * appear, "line")
-        T.glow(x + 52, y + 53, 90, T.gold, (over and .35 or .15) * appear)
+        T.rrect(x, y + (1 - appear) * 20, 392, 106, 8, bcol, ((over and .7 or .3) + (special and .25 or 0)) * appear, "line")
+        T.glow(x + 52, y + 53, 90, bcol, (over and .35 or .15) * appear)
         T.relicIcon(r.icon, x + 52, y + 53 + (1 - appear) * 20, 30, appear, r.id)
-        T.text(r.name, x + 100, y + 16, "display", 19, T.gold, 280, nil, appear)
+        T.text(r.name, x + 100, y + 15, "display", 17, bcol, 214, nil, appear)
+        T.text(rar.name, x + 314, y + 19, "ui", 13, rar.color, 68, "right", appear)
         T.text(r.text, x + 100, y + 44, "body", 14, T.paper, 280, nil, appear)
     end
+    g.setScissor()
 end
 
 -- Fondo con el logotipo pequeño y título de pantalla.

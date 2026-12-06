@@ -751,19 +751,39 @@ end
 
 -- Icono de una reliquia, a partir de su número.
 local relicShape = {"flame","drop","leaf","moon","dice","card","hourglass","thorns","lantern","cup","coin","feather","lens","banner","book","joker"}
+-- Color y rareza de una reliquia por su id: las comunes brillan en dorado, las raras en azul y las legendarias en naranja.
+local relicRarCache = {}
+function T.relicRarity(id)
+    local hit = relicRarCache[id]
+    if hit then return hit end
+    local ok, K = pcall(require, "data.content")
+    local r = ok and K and K.relicById and K.relicById[id]
+    hit = r and K.relicRar(r) or {key="common", name="Común", color=T.gold, order=1}
+    relicRarCache[id] = hit
+    return hit
+end
+
 function T.relicIcon(n, x, y, r, a, id)
     a = a or 1
+    local rar = id and T.relicRarity(id)
+    local gcol = (rar and rar.key ~= "common") and rar.color or T.gold
+    local gk = 1
+    if rar and rar.key == "legendary" then
+        gk = 1.5 + .25 * math.sin((love.timer and love.timer.getTime() or 0) * 2.4)
+    elseif rar and rar.key == "rare" then
+        gk = 1.25
+    end
     local img = id and T.image("art/reliquias/" .. id .. ".png")
     if img then
-        T.glow(x, y, r * 1.6, T.gold, .18 * a)
+        T.glow(x, y, r * 1.6 * gk, gcol, (rar and rar.key ~= "common" and .26 or .18) * a)
         T.drawFit(img, x, y, r * 1.15, a)
         return
     end
-    T.glow(x, y, r * 1.6, T.gold, .18 * a)
+    T.glow(x, y, r * 1.6 * gk, gcol, (rar and rar.key ~= "common" and .26 or .18) * a)
     T.color({.16,.11,.20}, a)
     circle("fill", x, y, r)
-    T.color(T.gold, .9 * a)
-    g.setLineWidth(1.5)
+    T.color(gcol, .9 * a)
+    g.setLineWidth(rar and rar.key == "legendary" and 2.4 or 1.5)
     circle("line", x, y, r)
     g.setLineWidth(1)
     local s = relicShape[n] or "card"
@@ -843,9 +863,10 @@ function T.drawTooltip(app)
         nt, tlh = T.lines(tip.title, "ui", 17, w - pad*2)
         th = nt * tlh + 8
     end
+    local tagH = (tip.opts.tag and tip.opts.tag ~= "") and 18 or 0
     local nb, lh = 0, 0
     if tip.body and tip.body ~= "" then nb, lh = T.lines(tip.body, "body", 15, w - pad*2) end
-    local h = pad*2 + th + nb * lh
+    local h = pad*2 + th + tagH + nb * lh
     local x = (tip.opts.x or app.mx + 18)
     local y = (tip.opts.y or app.my + 14)
     if x + w > T.W - 8 then x = (tip.opts.x and T.W - w - 8) or app.mx - w - 14 end
@@ -853,7 +874,14 @@ function T.drawTooltip(app)
     x = math.max(8, x); y = math.max(8, y)
     T.panel(x, y, w, h, {r=8, fill={.07,.05,.10}, border=T.goldDk, alpha=.97})
     if th > 0 then T.text(tip.title, x + pad, y + pad - 2, "ui", 17, tip.opts.color or T.gold, w - pad*2) end
-    if nb > 0 then T.text(tip.body, x + pad, y + pad + th, "body", 15, T.paper, w - pad*2) end
+    if tagH > 0 then T.text(tip.opts.tag, x + pad, y + pad + th - 4, "ui", 13, tip.opts.tagColor or T.muted, w - pad*2) end
+    if nb > 0 then T.text(tip.body, x + pad, y + pad + th + tagH, "body", 15, T.paper, w - pad*2) end
+end
+
+-- Ayuda emergente de una reliquia: nombre, rareza (con su color) y texto.
+function T.relicTip(app, r)
+    local rar = T.relicRarity(r.id)
+    T.tooltip(app, r.name, r.text, {color=rar.color, tag=rar.name, tagColor=rar.color})
 end
 
 return T

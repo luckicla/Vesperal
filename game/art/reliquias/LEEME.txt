@@ -1,3 +1,8 @@
 Reliquias opcionales (PNG cuadrado, fondo transparente).
-Nombres: brasa, sal, semilla, aguja, dado, marcada, reloj, corona, farol,
-caliz, moneda, pluma, lente, estandarte, grimorio, comodin.
+Cada reliquia usa art/reliquias/<id>.png. Si falta el archivo, el juego pinta un icono de reserva.
+Nombres de archivo:
+  Originales: brasa, sal, semilla, aguja, dado, marcada, reloj, corona, farol,
+              caliz, moneda, pluma, lente, estandarte, grimorio, comodin.
+  Comunes nuevas: hucha, balanza, tizon, testigo.
+  Raras nuevas: vidriera, cubilete, cascabel, sello, frasco, centinela.
+  Legendarias nuevas: boca_abajo, venda, cuatro_sillas, cuerno, pagina.

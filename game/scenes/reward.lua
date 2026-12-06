@@ -53,20 +53,26 @@ function S.draw(app)
     if rw.relics and #rw.relics > 0 then
         if rw.relicTaken then
             local r = K.relicById[rw.relicTaken]
+            local rar = K.relicRar(r)
             T.relicIcon(r.icon, T.W/2 - 140, y + 30, 24, nil, r.id)
-            T.text("Has elegido: " .. r.name, T.W/2 - 104, y + 18, "ui", 18, T.gold)
+            T.text("Has elegido: " .. r.name, T.W/2 - 104, y + 18, "ui", 18, rar.key == "common" and T.gold or rar.color)
         else
             T.text("Elige una reliquia", 0, y - 6, "ui", 16, T.muted, T.W, "center")
             local n = #rw.relics
             for i, id in ipairs(rw.relics) do
                 local r = K.relicById[id]
-                local x = T.W/2 + (i - (n + 1) / 2) * 290 - 130
-                local over = T.inside(x, y + 20, 260, 84, app.mx, app.my)
-                T.panel(x, y + 20, 260, 84, {r=12, fill=over and {.20,.14,.22} or {.09,.07,.12}, border=over and T.gold or T.goldDk})
-                T.relicIcon(r.icon, x + 40, y + 62, 24, nil, r.id)
-                T.text(r.name, x + 74, y + 30, "ui", 17, T.gold, 176)
-                T.text(r.text, x + 74, y + 52, "body", 13, T.paper, 178)
-                T.hit(app, x, y + 20, 260, 84, function()
+                local rar = K.relicRar(r)
+                local special = rar.key ~= "common"
+                local x = T.W/2 + (i - (n + 1) / 2) * 320 - 150
+                local over = T.inside(x, y + 20, 300, 92, app.mx, app.my)
+                T.panel(x, y + 20, 300, 92, {r=12, fill=over and {.20,.14,.22} or {.09,.07,.12},
+                    border=over and T.gold or (special and rar.color or T.goldDk)})
+                if rar.key == "legendary" then T.glow(x + 150, y + 66, 170, rar.color, .08 + .04 * math.sin(app.t * 2.4)) end
+                T.relicIcon(r.icon, x + 40, y + 66, 24, nil, r.id)
+                T.text(r.name, x + 74, y + 27, "ui", 17, special and rar.color or T.gold, 216)
+                T.text(rar.name, x + 74, y + 47, "ui", 12, rar.color, 216)
+                T.text(r.text, x + 74, y + 63, "body", 13, T.paper, 216)
+                T.hit(app, x, y + 20, 300, 92, function()
                     R.addRelic(run, id)
                     rw.relicTaken = id
                     X.burst(S.fx, x + 40, y + 62, T.gold, 30, 220, .8, 6)

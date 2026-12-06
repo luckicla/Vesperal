@@ -366,19 +366,47 @@ function R.cardChoices(run, profile, kind)
     return chosen
 end
 
--- Reliquias que aún no tienes (sin tirar dados: se puede consultar al dibujar).
-local function relicPool(run)
+-- Reliquias que aún no tienes y que pueden salir de ese origen (sin tirar dados: se puede consultar al dibujar).
+-- origin: duel, elite, boss, shop, treasure, event o rest (ver K.relicOrigins). Sin origen vale «event».
+local function relicPool(run, origin)
+    local w = K.relicOrigins[origin or "event"] or K.relicOrigins.event
     local pool = {}
-    for _, r in ipairs(K.relics) do if not R.hasRelic(run, r.id) then pool[#pool+1] = r.id end end
+    for _, r in ipairs(K.relics) do
+        if not R.hasRelic(run, r.id) and (w[r.rarity or "common"] or 0) > 0 then pool[#pool+1] = r.id end
+    end
     return pool
 end
 
-function R.relicChoices(run, n)
+-- n reliquias distintas que aún no tienes. Primero se sortea la rareza según el origen (K.relicOrigins) y
+-- luego la reliquia dentro de esa rareza; si una rareza se agota, el peso pasa a las demás.
+function R.relicChoices(run, n, origin)
     bind(run)
-    local pool = relicPool(run)
-    shuffle(pool)
+    local w = K.relicOrigins[origin or "event"] or K.relicOrigins.event
+    local pools = {}
+    for _, key in ipairs({"common", "rare", "legendary"}) do pools[key] = {} end
+    for _, id in ipairs(relicPool(run, origin)) do
+        local key = K.relicById[id].rarity or "common"
+        local list = pools[key]
+        if list then list[#list+1] = id end
+    end
     local out = {}
-    for i = 1, math.min(n, #pool) do out[i] = pool[i] end
+    for _ = 1, n do
+        local total = 0
+        for _, key in ipairs({"common", "rare", "legendary"}) do
+            if #pools[key] > 0 then total = total + (w[key] or 0) end
+        end
+        if total <= 0 then break end
+        local x, pickKey = rnd() * total, nil
+        for _, key in ipairs({"common", "rare", "legendary"}) do
+            if #pools[key] > 0 and (w[key] or 0) > 0 then
+                pickKey = pickKey or key
+                x = x - w[key]
+                if x <= 0 then pickKey = key; break end
+            end
+        end
+        local list = pools[pickKey]
+        out[#out+1] = table.remove(list, rnd(#list))
+    end
     return out
 end
 
@@ -542,7 +570,7 @@ function R.fightOver(run, profile)
         if R.hasRelic(run, "caliz") then run.hp = math.min(run.max, run.hp + 6) end
         local base = kind == "boss" and 80 or kind == "elite" and 45 or 18 + rnd(0, 8)
         local reward = {fichas=R.gainFichas(run, base), cards=R.cardChoices(run, profile, kind), kind=kind}
-        if kind == "elite" or kind == "boss" then reward.relics = R.relicChoices(run, kind == "boss" and 3 or 2) end
+        if kind == "elite" or kind == "boss" then reward.relics = R.relicChoices(run, kind == "boss" and 3 or 2, kind) end
         run.reward = reward
         run.screen = "reward"
     else
@@ -622,7 +650,7 @@ function R.enter(run, node, profile)
     elseif node.type == "rest" then run.screen = "rest"
     elseif node.type == "event" then run.event = node.event; run.screen = "event"
     elseif node.type == "treasure" then
-        run.reward = {fichas=R.gainFichas(run, 20 + rnd(0, 10)), relics=R.relicChoices(run, 3), kind="treasure"}
+        run.reward = {fichas=R.gainFichas(run, 20 + rnd(0, 10)), relics=R.relicChoices(run, 3, "treasure"), kind="treasure"}
         run.screen = "reward"
     end
 end
@@ -647,7 +675,7 @@ function R.shopStock(run, profile)
             end
         end
     end
-    for _, id in ipairs(R.relicChoices(run, 2)) do
+    for _, id in ipairs(R.relicChoices(run, 2, "shop")) do
         stock.relics[#stock.relics+1] = {id=id, price=130 + rnd(0, 40)}
     end
     -- cartas de póker especiales
@@ -657,6 +685,16 @@ function R.shopStock(run, profile)
         local m = mods[rnd(#mods)]
         stock.poker[#stock.poker+1] = {r=rnd(9, 14), s=rnd(4), mod=m[1], price=m[2] + rnd(-5, 5)}
     end
+    -- Balanza de latón: todo un 20% más barato
+    if R.hasRelic(run, "balanza") then
+        local function cheaper(n) return math.max(1, math.floor(n * .8 + .5)) end
+        for _, it in ipairs(stock.cards) do it.price = cheaper(it.price) end
+        for _, it in ipairs(stock.relics) do it.price = cheaper(it.price) end
+        for _, it in ipairs(stock.poker) do it.price = cheaper(it.price) end
+        stock.removePrice = cheaper(stock.removePrice)
+    end
+    -- Página en blanco: la primera reliquia en venta es gratis
+    if R.hasRelic(run, "pagina") and stock.relics[1] then stock.relics[1].price = 0; stock.relics[1].free = true end
     return stock
 end
 
@@ -670,9 +708,14 @@ function R.removeCard(run, index)
 end
 
 -- Hoguera ---------------------------------------------------------------
+-- Vida que cura Descansar ahora mismo (Tizón de vigilia: +15% de la vida máxima).
+function R.restAmount(run)
+    local n = math.floor(run.max * (R.hasRelic(run, "tizon") and .50 or .35) + .5)
+    return math.min(n, run.max - run.hp)
+end
+
 function R.restHeal(run)
-    local n = math.floor(run.max * .35 + .5)
-    local v = math.min(n, run.max - run.hp)
+    local v = R.restAmount(run)
     run.hp = run.hp + v
     return v
 end
@@ -692,7 +735,7 @@ function R.restOk(run, id)
     if id == "templar" then return #R.upgradeable(run) > 0
     elseif id == "meditar" then return #run.cards > 12
     elseif id == "brasas" then return #R.upgradeable(run) >= 2 and run.hp > 8
-    elseif id == "ofrenda" then return run.hp > 16 and #relicPool(run) > 0
+    elseif id == "ofrenda" then return run.hp > 16 and #relicPool(run, "rest") > 0
     elseif id == "naipe" then return run.poker ~= nil
     end
     return R.REST_W[id] ~= nil
@@ -722,10 +765,14 @@ function R.restDo(run, profile, id)
     bind(run)
     if id == "rest" then
         local v = R.restHeal(run)
-        if v <= 0 then
-            return "Te quedas un buen rato mirando las llamas. No necesitabas curarte, pero el descanso sienta bien."
+        local extra = ""
+        if R.hasRelic(run, "tizon") then
+            extra = " El tizón de vigilia te da " .. R.gainFichas(run, 10) .. " fichas."
         end
-        return "Duermes junto al fuego. Recuperas " .. v .. " de vida y quedas en " .. run.hp .. " / " .. run.max .. "."
+        if v <= 0 then
+            return "Te quedas un buen rato mirando las llamas. No necesitabas curarte, pero el descanso sienta bien." .. extra
+        end
+        return "Duermes junto al fuego. Recuperas " .. v .. " de vida y quedas en " .. run.hp .. " / " .. run.max .. "." .. extra
     elseif id == "entrenar" then
         run.max = run.max + 4
         run.hp = math.min(run.max, run.hp + 4)
@@ -736,7 +783,7 @@ function R.restDo(run, profile, id)
         if burn then run.hp = math.max(1, run.hp - 3) end
         return "Entre las cenizas encuentras " .. n .. " fichas." .. (burn and " Te quemas los dedos (−3 de vida)." or "")
     elseif id == "ofrenda" then
-        local r = R.relicChoices(run, 1)[1]
+        local r = R.relicChoices(run, 1, "rest")[1]
         if not r then return "Las llamas no tienen nada más que darte." end
         run.hp = math.max(1, run.hp - 8)
         R.addRelic(run, r)
@@ -814,7 +861,7 @@ function R.resolveEvent(run, profile, opt, idx)
         return nil, "pick"
     elseif opt == "thorn_relic" then
         run.hp = math.max(1, run.hp - 8)
-        local r = R.relicChoices(run, 1)[1]
+        local r = R.relicChoices(run, 1, "event")[1]
         R.addRelic(run, r)
         return "Las zarzas te arañan (−8 de vida). Consigues: " .. (r and K.relicById[r].name or "nada") .. "."
     elseif opt == "pay_heal" then
@@ -832,9 +879,27 @@ function R.resolveEvent(run, profile, opt, idx)
         run.hp = math.min(run.hp, run.max)
         run.fichas = run.fichas + 90
         return "Firmas el adelanto. Ganas 90 fichas y pierdes 5 de vida máxima."
+    elseif opt == "leg_venda" then
+        run.hp = math.max(1, run.hp - 8)
+        R.addRelic(run, "venda")
+        return "El croupier se desata la venda y te la tiende (−8 de vida). Consigues: Venda del croupier."
+    elseif opt == "leg_boca_abajo" then
+        run.hp = math.max(1, run.hp - 10)
+        R.addRelic(run, "boca_abajo")
+        return "La carta de piedra se vuelve papel en tu mano (−10 de vida). Consigues: La carta boca abajo."
+    elseif opt == "leg_sillas" then
+        run.max = math.max(10, run.max - 6)
+        run.hp = math.min(run.hp, run.max)
+        R.addRelic(run, "cuatro_sillas")
+        return "Te sientas y la silla te mide por dentro (−6 de vida máxima). Consigues: Las cuatro sillas."
+    elseif opt == "leg_pagina" then
+        if run.fichas < 120 then return "No tienes fichas suficientes." end
+        run.fichas = run.fichas - 120
+        R.addRelic(run, "pagina")
+        return "Pagas 120 fichas. El mercader arranca la última página del libro. Consigues: Página en blanco."
     elseif opt == "relic_pay" then
         if run.fichas < 90 then return "No tienes fichas suficientes." end
-        local r = R.relicChoices(run, 1)[1]
+        local r = R.relicChoices(run, 1, "event")[1]
         if not r then return "El mercader no tiene nada nuevo que venderte." end
         run.fichas = run.fichas - 90
         R.addRelic(run, r)
@@ -889,7 +954,7 @@ function R.resolveEvent(run, profile, opt, idx)
         if run.fichas < 30 then return "No tienes fichas suficientes." end
         run.fichas = run.fichas - 30
         run.hp = math.max(1, run.hp - 4)
-        local r = R.relicChoices(run, 1)[1]
+        local r = R.relicChoices(run, 1, "event")[1]
         R.addRelic(run, r)
         return "Dejas 30 fichas en la silla y una gota de sangre (−4 de vida). Consigues: " .. (r and K.relicById[r].name or "nada") .. "."
     end

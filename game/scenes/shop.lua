@@ -23,7 +23,8 @@ local function price(app, x, y, n)
     T.rrect(x - 40, y, 80, 28, 14, {.05,.03,.07}, .95)
     T.rrect(x - 39.5, y + .5, 79, 27, 14, ok and T.gold or T.red, .7, "line")
     T.icon("chip", x - 20, y + 14, 8, T.gold)
-    T.text(tostring(n), x - 10, y + 4, "bold", 17, ok and T.gold or T.red, 40, "center")
+    if n <= 0 then T.text("Gratis", x - 14, y + 4, "bold", 15, T.green, 52, "center")
+    else T.text(tostring(n), x - 10, y + 4, "bold", 17, ok and T.gold or T.red, 40, "center") end
 end
 
 function S.draw(app)
@@ -85,22 +86,27 @@ function S.draw(app)
         local r = K.relicById[it.id]
         local x, y = 56 + (i - 1) * 300, 500
         if it.sold then
-            T.panel(x, y, 284, 90, {r=12, fill={.05,.04,.07}})
-            T.text("Vendida", x, y + 34, "ui", 17, T.faint, 284, "center")
+            T.panel(x, y, 284, 112, {r=12, fill={.05,.04,.07}})
+            T.text("Vendida", x, y + 46, "ui", 17, T.faint, 284, "center")
         else
-            local over = T.inside(x, y, 284, 90, app.mx, app.my)
-            T.panel(x, y, 284, 90, {r=12, fill=over and {.18,.13,.20} or {.09,.07,.12}, border=over and T.gold or T.goldDk})
-            T.relicIcon(r.icon, x + 40, y + 45, 24, nil, r.id)
-            T.text(r.name, x + 74, y + 10, "ui", 17, T.gold, 196)
-            T.text(r.text, x + 74, y + 32, "body", 13, T.paper, 196)
-            price(app, x + 240, y + 58, it.price)
-            T.hit(app, x, y, 284, 90, function()
+            local over = T.inside(x, y, 284, 112, app.mx, app.my)
+            local rar = K.relicRar(r)
+            local special = rar.key ~= "common"
+            T.panel(x, y, 284, 112, {r=12, fill=over and {.18,.13,.20} or {.09,.07,.12},
+                border=over and T.gold or (special and rar.color or T.goldDk)})
+            if rar.key == "legendary" then T.glow(x + 142, y + 56, 150, rar.color, .08 + .04 * math.sin(app.t * 2.4)) end
+            T.relicIcon(r.icon, x + 40, y + 56, 24, nil, r.id)
+            T.text(r.name, x + 74, y + 8, "ui", 17, special and rar.color or T.gold, 204)
+            T.text(r.text, x + 74, y + 30, "body", 13, T.paper, 200)
+            T.text(rar.name, x + 74, y + 88, "ui", 12, rar.color, 100)
+            price(app, x + 240, y + 80, it.price)
+            T.hit(app, x, y, 284, 112, function()
                 if run.fichas < it.price then app:notify("No tienes fichas suficientes."); app:play("error"); return end
                 app:confirmBuy(r.name, it.price .. " fichas", function()
                 run.fichas = run.fichas - it.price
                 it.sold = true
                 R.addRelic(run, it.id)
-                X.burst(S.fx, x + 40, y + 45, T.gold, 30, 200, .8, 6)
+                X.burst(S.fx, x + 40, y + 56, T.gold, 30, 200, .8, 6)
                 app:play("buy"); app:save()
                 end)
             end)
@@ -130,7 +136,7 @@ function S.draw(app)
                 end})
         end)
     end
-    local healCost = 35
+    local healCost = R.hasRelic(run, "balanza") and 28 or 35   -- Balanza de latón: -20%
     local canHeal = not st.healed and run.hp < run.max
     T.panel(966, 500, 270, 90, {r=12, fill={.09,.07,.12}, border=T.goldDk})
     T.icon("heart", 998, 545, 14, T.red)
