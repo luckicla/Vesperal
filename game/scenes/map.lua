@@ -22,6 +22,23 @@ local function nodePos(n)
     return X0 + (n.col - 1) * DX, y + jitter
 end
 
+-- Movimiento en reposo de los lugares (solo el dibujo: la zona de clic no se mueve).
+-- Flotan suave arriba y abajo con desfase por columna y fila; los que puedes elegir van algo más vivos
+-- y el guardián late despacio (dos golpes y pausa). Devuelve el desplazamiento vertical y la escala.
+local function idle(app, n, can, past)
+    if not app.data.options.motion then return 0, 1 end
+    local t = app.t
+    if n.type == "boss" then
+        local p = (t % 2.8) / 2.8
+        local function bump(c) return math.max(0, 1 - math.abs(p - c) / .1) ^ 2 end
+        return 0, 1 + .075 * (bump(.08) + .6 * bump(.26))
+    end
+    if past then return 0, 1 end
+    local ph = n.col * .9 + n.row * 1.7
+    if can then return math.sin(t * 2.6 + ph) * 3.5, 1 end
+    return math.sin(t * 1.5 + ph) * 2, 1
+end
+
 function S.enter(app, args)
     S.t0 = app.t
     -- vista de solo lectura (desde un duelo, tienda...): no se puede elegir camino, solo mirar y volver
@@ -104,17 +121,19 @@ function S.draw(app)
             local can = reach[n]
             local over = can and ((app.mx - x) ^ 2 + (app.my - y) ^ 2 < (r + 6) ^ 2)
             local col = colors[n.type]
+            local bob, beat = idle(app, n, can, past)
             if can then
                 local p = math.sin(app.t * 3 + c) * .5 + .5
-                T.glow(x, y, r * 2.4, col, .25 + .25 * p + (over and .3 or 0))
+                T.glow(x, y + bob, r * 2.4, col, .25 + .25 * p + (over and .3 or 0))
             end
-            local scale = over and 1.12 or 1
+            local scale = (over and 1.12 or 1) * beat
             local P = 3
             local rr = math.floor(r * scale / P) * P
-            local qx, qy = math.floor(x / P + .5) * P, math.floor(y / P + .5) * P
+            local sx, sy = math.floor(x / P + .5) * P, math.floor(y / P + .5) * P   -- sitio fijo (sombra)
+            local qx, qy = sx, math.floor((y + bob) / P + .5) * P
             local fogNode = hidden(n) and not can and not visited
             local frameImg = T.image(n.type == "boss" and "art/mapa/marco_jefe.png" or (can and "art/mapa/marco_activo.png") or "art/mapa/marco.png")
-            T.color({0,0,0}, .5); V.pixelDisc(qx + P, qy + 2 * P, rr + 2 * P, P)
+            T.color({0,0,0}, .5); V.pixelDisc(sx + P, sy + 2 * P, rr + 2 * P, P)
             if fogNode then
                 -- niebla: disco de píxeles apagado con un «?»
                 T.color({.04,.03,.06}, .9); V.pixelDisc(qx, qy, rr + P, P)
@@ -151,6 +170,8 @@ function S.draw(app)
             end
         end
     end
+    -- semilla de la expedición (arriba a la derecha, con botón para copiarla)
+    U.seedChip(app, 1256, 70, run, "map_seed")
     -- columna actual
     if run.pos then
         local x = X0 + (run.pos.col - 1) * DX

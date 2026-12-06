@@ -728,7 +728,7 @@ function S.enter(app)
     S.gift = run and run.restGift
     if run and not run.restOpts then
         run.restOpts = R.restRoll(run)
-        run.restAmb = love.math.random(#AMB)
+        run.restAmb = R.rand(run, #AMB)   -- frase de ambiente: también depende de la semilla
         app:save()
     end
 end

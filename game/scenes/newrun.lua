@@ -6,6 +6,7 @@ local U = require("ui.common")
 local K = require("data.content")
 local C = require("data.cards")
 local R = require("logic.run")
+local Sd = require("logic.seed")
 local P = require("data.poker")
 local Mz = require("logic.mazo")
 local Mods = require("mods")
@@ -16,7 +17,77 @@ function S.wheelmoved(app, dx, dy)
     if S.modView then S.mscroll = (S.mscroll or 0) - dy; return true end
 end
 
+-- Campo de semilla (opcional). seedText: lo escrito; seedRolled: viene del botón «Al azar» y no se ha tocado
+-- (una semilla al azar no cuenta como «fijada»); focus: el campo recibe el teclado.
+S.seedText, S.seedRolled, S.focus = "", false, false
+local SX, SY, SW, SH = 790, 88, 220, 34
+
+local function focus(app, on)
+    S.focus = on
+    if app.mobile then pcall(love.keyboard.setTextInput, on) end
+end
+
+local function pasteSeed(app)
+    local ok, clip = pcall(love.system.getClipboardText)
+    local txt = ok and Sd.normalize(clip) or ""
+    if txt == "" then app:notify("No hay ninguna semilla que pegar."); return end
+    S.seedText, S.seedRolled = txt, false
+end
+
+function S.textinput(app, text)
+    if not S.focus then return end
+    S.seedText = Sd.normalize(S.seedText .. text)
+    S.seedRolled = false
+end
+
+function S.keypressed(app, key)
+    if not S.focus then return false end
+    if key == "backspace" then
+        S.seedText = S.seedText:sub(1, -2)
+        S.seedRolled = false
+    elseif key == "return" or key == "kpenter" or key == "escape" or key == "tab" then
+        focus(app, false)
+    elseif key == "v" and (love.keyboard.isDown("lctrl", "rctrl", "lgui", "rgui")) then
+        pasteSeed(app)
+    end
+    return true
+end
+
+function S.mousepressed(app, x, y, b)
+    -- un clic fuera del campo le quita el teclado (el clic sigue su camino)
+    if S.focus and not T.inside(SX, SY, SW, SH, x, y) then focus(app, false) end
+    return false
+end
+
+-- Campo de texto de la semilla, con «Pegar» y «Al azar».
+local function drawSeedField(app)
+    T.text("Semilla", 716, 97, "ui", 15, T.muted)
+    local over = T.inside(SX, SY, SW, SH, app.mx, app.my)
+    T.rrect(SX, SY, SW, SH, 7, {.05,.04,.08}, .95)
+    T.rrect(SX + .5, SY + .5, SW - 1, SH - 1, 7, S.focus and T.gold or (over and T.goldDk or T.line), 1, "line")
+    local shown = Sd.format(S.seedText)
+    if shown == "" and not S.focus then
+        T.text("Opcional · vacía = al azar", SX + 10, SY + 8, "ui", 14, T.faint, SW - 20)
+    else
+        T.text(shown, SX + 10, SY + 6, "bold", 18, T.paper, SW - 20)
+        if S.focus and math.floor(app.t * 2) % 2 == 0 then
+            T.color(T.gold)
+            g.rectangle("fill", SX + 11 + T.width(shown, "bold", 18), SY + 7, 2, SH - 14)
+        end
+    end
+    T.hit(app, SX, SY, SW, SH, function() focus(app, true) end)
+    T.button(app, "nr_seedpaste", "Pegar", SX + SW + 8, SY - 2, 76, 36, function() pasteSeed(app) end, {style="ghost", size=14})
+    T.button(app, "nr_seedrand", "Al azar", SX + SW + 92, SY - 2, 130, 36, function()
+        S.seedText, S.seedRolled = Sd.random(), true
+    end, {style="ghost", size=14})
+    if over and not app.blockHover then
+        T.tooltip(app, "Semilla de la expedición",
+            "Con la misma semilla, mazo y dificultad, la expedición sale igual: mapa, rivales, recompensas, tiendas y sucesos. Escríbela o pégala; si la dejas vacía se elige una al azar. Una semilla escrita a mano marca la expedición como «semilla fijada» y no cuenta para los récords.")
+    end
+end
+
 function S.enter(app)
+    focus(app, false)
     S.sel = S.sel or "starter"
     if not app.data.decks[S.sel] then S.sel = "starter" end
     app.data.pokerDecks = app.data.pokerDecks or {clasica=true}
@@ -232,6 +303,7 @@ function S.draw(app)
     U.header(app, "Nueva expedición", S.modView and "Expediciones creadas por mods. Llevan su propio mazo, vida, rivales y recompensas."
         or "Elige tu mesa. Juegas con tu mazo; durante el viaje ganarás cartas y reliquias.")
     if S.modView and #Mods.runs == 0 then S.modView = false end
+    drawSeedField(app)
     local d, owned
     if S.modView then d, owned = drawModRuns(app) else d, owned = drawTables(app) end
     -- cambio entre las mesas del juego y las expediciones de mods
@@ -263,7 +335,9 @@ function S.draw(app)
     S.mode = "normal"   -- el infinito se alcanza al vencer al último guardián y decidir seguir
     if owned then
         T.button(app, "start", "Empezar expedición", 960, 646, 280, 52, function()
-            app.data.run = R.new(app.data, d.id, app.data.options.difficulty, S.psel, S.mode)
+            local seed = Sd.normalize(S.seedText)
+            app.data.run = R.new(app.data, d.id, app.data.options.difficulty, S.psel, S.mode, seed, seed ~= "" and not S.seedRolled)
+            S.seedText, S.seedRolled = "", false
             app.data.runs = (app.data.runs or 0) + 1
             app:save()
             app:go("map")

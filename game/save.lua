@@ -71,6 +71,12 @@ local function migrate(data)
     end
     for k, v in pairs(d) do if data[k] == nil then data[k] = v end end
     for k, v in pairs(d.options) do if data.options[k] == nil then data.options[k] = v end end
+    -- expedición guardada antes de las semillas: recibe una (su mapa ya estaba hecho: seedLegacy)
+    local run = data.run
+    if type(run) == "table" and (type(run.seed) ~= "string" or run.seed == "") then
+        run.seed = require("logic.seed").random()
+        run.seedLegacy = run.map ~= nil or nil
+    end
     return data
 end
 
@@ -94,7 +100,7 @@ function S.write(data)
 end
 
 -- Estadísticas del perfil: se crean al vuelo (los perfiles viejos no las tienen).
--- Campos: losses, streak, bestStreak, duels, elites, bosses, goldTotal, packs, time (segundos), cardPlays {id=veces},
+-- Campos: losses, streak, bestStreak, duels, elites, bosses, goldTotal, packs, time (segundos), fixedSeeds, cardPlays {id=veces},
 -- bossKills {id de jefe=veces vencido} (perfiles viejos: vacío).
 function S.stats(data)
     local st = data.stats
@@ -106,7 +112,8 @@ function S.stats(data)
         local running = (data.run and not data.run.paid) and 1 or 0
         st.losses = math.max(0, (data.runs or 0) - (data.wins or 0) - running)
     end
-    for _, k in ipairs({"streak", "bestStreak", "duels", "elites", "bosses", "goldTotal", "packs", "time"}) do
+    -- fixedSeeds: expediciones terminadas con una semilla elegida a mano
+    for _, k in ipairs({"streak", "bestStreak", "duels", "elites", "bosses", "goldTotal", "packs", "time", "fixedSeeds"}) do
         if type(st[k]) ~= "number" then st[k] = 0 end
     end
     return st

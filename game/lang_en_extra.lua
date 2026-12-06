@@ -1,5 +1,22 @@
 -- Traducciones al inglés de textos nuevos (estadísticas, cashout del infinito, resumen final).
 return {
+    -- semillas de expedición
+    ["Semilla"] = "Seed",
+    ["Semilla fijada"] = "Fixed seed",
+    ["Semilla de la expedición"] = "Expedition seed",
+    ["Semilla copiada."] = "Seed copied.",
+    ["Copiar"] = "Copy",
+    ["Pegar"] = "Paste",
+    ["Al azar"] = "Random",
+    ["Opcional · vacía = al azar"] = "Optional · empty = random",
+    ["No hay ninguna semilla que pegar."] = "There is no seed to paste.",
+    ["Semilla fijada: esta expedición no cuenta para los récords."] = "Fixed seed: this expedition does not count for records.",
+    ["Con la misma semilla, mazo y dificultad, la expedición sale igual: mapa, rivales, recompensas, tiendas y sucesos."] = "With the same seed, deck and difficulty, the expedition comes out the same: map, rivals, rewards, shops and events.",
+    ["Con la misma semilla, mazo y dificultad, la expedición genera el mismo mapa, rivales, recompensas, tiendas y sucesos."] = "With the same seed, deck and difficulty, the expedition generates the same map, rivals, rewards, shops and events.",
+    ["Escríbela o pégala; si la dejas vacía se elige una al azar."] = "Type or paste it; if you leave it empty, a random one is chosen.",
+    ["Una semilla escrita a mano marca la expedición como «semilla fijada» y no cuenta para los récords."] = "A hand-picked seed marks the expedition as a \"fixed seed\" and it does not count for records.",
+    ["La elegiste a mano: esta expedición no cuenta para los récords."] = "You picked it by hand: this expedition does not count for records.",
+    ["La expedición empezó antes de las semillas: esta semilla solo controla lo que se genere a partir de ahora."] = "This expedition started before seeds existed: this seed only controls what is generated from now on.",
     ["Estadísticas"] = "Statistics",
     ["Tu historial en Vesperal."] = "Your history in Vesperal.",
     ["Expediciones jugadas"] = "Expeditions played",
