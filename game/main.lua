@@ -329,7 +329,7 @@ local function shockBegin()
     if not shockCanvas or shockCanvas:getWidth() ~= ww or shockCanvas:getHeight() ~= wh then
         shockCanvas = g.newCanvas(ww, wh)
     end
-    g.setCanvas(shockCanvas)
+    g.setCanvas({shockCanvas, stencil = true})
     return true
 end
 local function shockEnd(s, ox, oy)
