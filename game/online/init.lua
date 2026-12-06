@@ -7,18 +7,24 @@ local Online = {}
 Online.build = Build
 
 -- Escenas online (game/online/scenes/<nombre>.lua). Cada agente de pantalla añade la suya aquí.
-Online.SCENES = {"login", "online_menu"}
+Online.SCENES = {"login", "online_menu", "tournament"}   -- tournament: torneos (parte «torneos»)
 
 Online.active = false
 Online.errors = {}          -- errores al cargar escenas (para depurar; nunca contienen tokens)
 
 -- Añade las escenas online a la tabla de escenas de main.lua.
 function Online.registerScenes(scenes)
+    Online.sceneTable = scenes
     for _, name in ipairs(Online.SCENES) do
         local ok, sc = pcall(require, "online.scenes." .. name)
         if ok and type(sc) == "table" then scenes[name] = sc
         else Online.errors[#Online.errors + 1] = name .. ": " .. tostring(sc) end
     end
+end
+
+-- ¿Hay una escena registrada con ese nombre? (online/modes.lua lo usa para saber qué modos se pueden jugar.)
+function Online.hasScene(name)
+    return Online.sceneTable ~= nil and Online.sceneTable[name] ~= nil
 end
 
 -- Escena con la que arranca el juego.

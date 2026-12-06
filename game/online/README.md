@@ -144,6 +144,56 @@ a `lang_en_online.lua`).
 7. Los nombres de usuario y correos se pintan con `UI.userText(...)` (sin traducir) y `UI.fit(...)` para recortarlos.
 8. Para la ficha de conexión en otra pantalla: `require("online.ui").chip(app)`.
 
+## Torneos (`scenes/tournament.lua`)
+
+Escena `tournament`: lista de torneos abiertos y los míos, crear torneo (formato, sembrado, plazas, cuota, mejor de, reparto, plazo
+para presentarse, público o privado), sala de inscripción (listo, código, empezar) y cuadro en vivo con los cinco formatos
+(`single_elim`, `double_elim`, `round_robin`, `swiss`, `groups_then_elim`). El servidor (`supabase/functions/tournament`, migración
+`0014_torneos.sql`) decide todo; el cliente solo pide y enseña.
+
+| Archivo | Para qué |
+|---|---|
+| `scenes/tournament.lua` | Flujo y pantallas: lista, crear, sala, cuadro, «te toca», campeón. |
+| `tourney_model.lua` | Lógica pura: nombres de ronda, camino de un jugador, estado, diferencias entre cuadros (`diff`), reparto del bote, estimaciones. |
+| `tourney_layout.lua` | Lógica pura: posición de cada partida y de las líneas (cuadro simple, doble con ganadores/perdedores/gran final, eliminatoria). |
+| `tourney_draw.lua` | Cuadro animado: cámara (rueda = zoom, arrastrar = mover, teclas `+ - 0 M` y flechas), líneas que se encienden, retratos que viajan, mi camino en dorado, ayuda al pasar el ratón. |
+| `tourney_lists.lua` | Tablas de clasificación (liguilla, suizo, grupos) y jornadas con sus partidas, con desplazamiento. |
+| `tourney_ui.lua` | Fichas, contadores, campo de texto, interruptor y cabecera. |
+| `i18n_torneos.lua` + `../lang_en_torneos.lua` | Inglés (se registra solo con `Lang.add`). |
+| `modes.lua` | Registro de modos MÍNIMO de esta rama (solo `tournament`); al fusionar vale el del menú (ver abajo). |
+
+Se abre con `app:go("tournament")` (lista) o `app:go("tournament", {room_id = ..., tournament_id = ..., back = "online_menu"})`
+(la sala previa del menú lo hace con `Modes.open`, que pasa `state.tournament_id`). RPC usadas (por `Api.rpc`, sin tocar `api.lua`):
+`tournament_list_open`, `tournament_mine`, `tournament_create`, `tournament_join`, `tournament_start`, `tournament_get`,
+`tournament_checkin`, `room_state`, `room_set_ready`, `room_leave` y la Edge Function `tournament` (`Api.tournament_advance`).
+
+**Registro de modos.** `modes.lua` define `tournament` con `players = {min = 4, max = 32, default = 8}` (plazas), `rules = {format,
+seeding, best_of}`, `fields = {"format", "seeding", "best_of", "bet"}` (cuota = `bet`), `scene = {"tournament"}` y `hub = "tournament"`.
+La escena vuelve a llamar a `define("tournament", ...)` al cargarse, así que funciona con cualquiera de los dos `modes.lua`.
+`hub` avisa al menú de que este modo trae su propia lista y creación: lo ideal es que su tarjeta haga `app:go("tournament")`
+en vez de crear una sala genérica (la sala genérica también funciona, pero sin nombre, plazo ni reparto).
+
+**Avance automático.** No hay cron: el cliente llama a `tournament_get` cada 4 s (2,5 s si tiene partida) y, si responde `stale`
+(partida terminada o plazo vencido), a la Edge Function `tournament` con `op = "advance"`; además la empuja cada 20 s. Cualquier
+cliente del torneo sirve (el servidor serializa con `advancing_at` y `rev`).
+
+**Entrar a mi partida (duelo).** El botón «Entrar a mi partida» llama a `tournament_checkin(match_id)` y abre la primera escena
+que exista de `duel`, `online_duel`, `match_duel` (con `Online.hasScene`; si no existe, avisa y NO se presenta):
+
+    app:go(<escena de duelo>, {mode = "duel", match_id = M, my_match_id = M, tournament = true, tournament_id = T,
+        tournament_room = R, opponent = <user_id del rival>, back = "tournament",
+        back_args = {tournament_id = T, room_id = R, back = "online_menu"}})
+
+Al terminar la partida, la escena de duelo debe volver con `app:go(args.back, args.back_args)`: el torneo se reanuda solo, el
+cuadro se actualiza con animación y el ganador sigue (o se enseña la pantalla de campeón). Si el jugador no entra antes de `show_by`
+(plazo de presentación), el servidor da la partida al rival.
+
+**Pruebas y capturas** (sin LÖVE, desde la raíz del repositorio): `texlua tools/torneos-test/test_model.lua` (modelo y diseño con
+cuadros del motor real), `texlua tools/torneos-test/test_scene.lua` (escena con servidor de mentira: crear, inscribirse, empezar,
+avance, animación, duelo, campeón), `texlua tools/torneos-test/lint_i18n.lua` (frases sin traducir),
+`sh tools/torneos-test/shots.sh [escenario...]` (imágenes en `/tmp/o2-torneos-*.png` con `love_stub.lua` + Chrome; el fondo animado se
+sustituye por un degradado). Los cuadros de ejemplo salen de `node tools/torneos-test/gen_fixtures.mts`.
+
 ## Compilación Vesperal Online
 
 Poner `ONLINE_BUILD = true` en `build.lua`: el juego arranca en `online_menu` (hoy un panel provisional con JUGAR
