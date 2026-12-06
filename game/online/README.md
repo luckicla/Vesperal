@@ -29,6 +29,8 @@ Fase 2 (menú): menú online, sala previa, amigos, perfil y clasificación dentr
 | `avatars.lua` | Fotos de otros jugadores (descarga con caché; inicial si no hay foto). |
 | `errors.lua`, `i18n.lua` | Textos de error del servidor en español; `I.tr` / `I.f` para frases compuestas. |
 | `../lang_en_online_menu.lua` | Inglés de todo lo anterior (se carga con `Lang.add`). |
+| `match_client.lua`, `match_ui.lua` | Cliente de partida reutilizable (sondeo, acciones, reconexión, plazo) y piezas de interfaz de partida (ligas, fotos, textos de error). |
+| `scenes/match_duel.lua`, `match_result.lua`, `ranked_queue.lua`, `duel.lua` | Duelo y clasificatoria 1 contra 1: partida, resultado y cola. |
 | `init.lua` | `require("online")`: registro de escenas y arranque. |
 | `../lang_en_online.lua` | Inglés de todos los textos de esta carpeta (ya está en la lista de `idioma.lua`). |
 
@@ -109,6 +111,60 @@ Presence.clear()                                    -- al salir: vuelve a lo aut
 
 `where`: `offline` | `online` | `lobby` | `match`. `detail` va en español (se traduce al ver la lista: añadid cada texto nuevo
 a `lang_en_online.lua`).
+
+## Cliente de partida (`match_client.lua`) y duelo 1 contra 1
+
+`match_client.lua` habla con la Edge Function `match` (`poll` / `act`) y se ocupa de lo pesado, para que la pantalla de cada modo
+(duelo, clasificatoria, y más adelante cooperativo, relevos o todos contra todos) solo tenga que pintar y enviar acciones.
+
+```lua
+local MC = require("online.match_client")
+local mc = MC.new{match_id = id, mode = "duel", fresh = true,       -- fresh=false: reconexión (solo se toma el estado actual)
+    on_items    = function(items, mc) end,         -- eventos nuevos, en orden: {seq, kind, data, s}
+    on_view     = function(view, meta, mc) end,    -- vista autoritativa de cada respuesta (ya filtrada para ti)
+    on_status   = function(status, mc) end,        -- "connecting" | "playing" | "reconnecting" | "finished" | "error"
+    on_finished = function(result, mc) end,        -- una vez, cuando ya se entregaron todos los eventos
+    on_error    = function(code, mc) end}          -- errores sin remedio (no_member, match_not_found...)
+mc:start()                                         -- y en cada fotograma: mc:update(dt)
+mc:act({type = "end_turn"}, function(ok, code, data) end)   -- una acción a la vez; la respuesta ya trae eventos y vista
+mc:surrender(cb)                                   -- vale aunque no sea tu turno (mejor de 3 o 5: toda la serie)
+```
+
+- **Sondeo con versión.** Pide `since` = último evento entregado y nunca entrega uno dos veces ni desordenado. Cada 1 s (2 s en tu turno,
+  porque las respuestas a tus acciones ya traen todo). Las acciones llevan la versión que ves: si el servidor contesta `version_mismatch`
+  (o cualquier 409/400 con resincronización) el cuerpo trae vista y eventos y se aplican solos; después de un error la pantalla ya está al día.
+- **Reconexión.** Tras un fallo de red reintenta con espera creciente (1, 2, 4, 8 s) y `status = "reconnecting"` (`mc:offlineFor()` = segundos
+  sin respuesta). Al volver recoge lo que se perdió. Una pantalla nueva abierta con `fresh = false` usa `since = -1`: solo recibe la
+  vista actual (sin repetir la partida). Sin `match_id` se puede buscar con `Api.my_active_match(cb)`.
+- **Plazo del turno.** `mc:remaining()` = segundos que quedan al jugador que debe actuar (reloj del servidor + reloj propio, sin saltos);
+  `mc:myTurn()`; `mc:reacting()` (ventana de instantáneos del turno rival, `view.options.react`).
+- **Datos.** `mc.view` (vista), `mc.meta` (`turn_user`, `deadline`, `finished`, `result`, `version`), `mc.context` (sala, normas y jugadores:
+  nombre, foto, puntuación y liga; llega con el primer sondeo), `mc.you` (tu lado en el servidor, `"p"` o `"e"`), `mc.result`.
+- **Presencia del rival (opcional).** `watch = {user_id}`: cada 8 s lee su presencia; `mc:isAway(user_id)` es true tras dos lecturas sin
+  estar en partida.
+- Utilidades: `MC.lanes(mapa)` (carriles `{["1"]=unidad|false}` a tabla numérica), `MC.normalize`, `MC.parseTime`.
+
+**Contrato de eventos del duelo** (ver `supabase/README.md` del servidor). Cada evento trae `s`: lo que cambió en el tablero PÚBLICO desde
+el evento anterior (vida, escudo, maná, carriles, artefactos, contadores de cartas, ronda y turno); `wait` son las pausas del motor;
+`priv` son cambios de tu mano y tu mano de póker (solo los recibes tú); `game_start`, `game_end`, `match_end`, `react_start`, `react_end` y
+`timeout` son de la serie. La mano del rival nunca llega: son cartas boca abajo.
+
+**Escenas** (registradas en `init.lua`; todas con `Presence` y textos en `lang_en_duelo.lua`):
+
+| Escena | Para qué | Argumentos |
+|---|---|---|
+| `match_duel` (alias `duel`) | Partida 1 contra 1. Reutiliza `scenes/combat.lua` (dibujado, interacción y efectos idénticos) con un conductor | `{match_id, room_id, mode = "duel"\|"ranked", back, fresh}`; sin `match_id` busca la activa. Es la escena que abre `modes.open` del registro de modos (el nombre `duel` es el que busca) |
+| `match_result` | Ganador, marcador de la serie, cambio de puntuación animado con liga y apuesta ganada o perdida | `{match_id, mode, result, you, context, wins = {me, foe}, best_of, back}` (sin `result` lo pide con `Api.match_result`) |
+| `ranked_queue` | Búsqueda de rival con animación y cancelar; al emparejar abre `match_duel` | `{mode = "ranked"\|"duel", back}` |
+
+**Cómo encaja con el combate.** `scenes/combat.lua` tiene un gancho opcional `D` (conductor, `nil` en el juego normal, que sigue igual):
+`Combat.enterOnline(app, driver)` con `driver = {run, f, foe, play, swap, revert, pokerPlay, endTurn, pass, busy, pause, pre, kindName}`.
+El estado `f` lo reconstruye `match_duel` con los eventos (en orden, dentro de la corrutina del combate, con las mismas pausas) y se
+reconcilia con la vista del servidor cuando acaba cada animación. Otro modo de partida con tablero (coop, relevos, FFA) puede usar
+`MC` + el mismo conductor, cambiando solo cómo se traducen los eventos y la vista.
+
+**Pruebas.** El servidor graba partidas completas del motor real y el cliente las reproduce en `match_duel` con `love` simulado
+(sin desajustes en ninguno de los dos lados); ver `supabase/tests` del servidor y la nota del informe.
 
 ## Sincronización (`sync.lua`)
 

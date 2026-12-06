@@ -14,6 +14,9 @@ for _, n in ipairs({"lobby", "friends", "profile", "leaderboard"}) do Online.SCE
 Online.active = false
 Online.errors = {}          -- errores al cargar escenas (para depurar; nunca contienen tokens)
 
+-- Duelo y clasificatoria 1 contra 1 («duel» es el nombre que busca el registro de modos).
+for _, name in ipairs({"match_duel", "duel", "match_result", "ranked_queue"}) do Online.SCENES[#Online.SCENES + 1] = name end
+
 -- Añade las escenas online a la tabla de escenas de main.lua.
 function Online.registerScenes(scenes)
     Online.sceneTable = scenes
