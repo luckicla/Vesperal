@@ -341,6 +341,7 @@ local function buyPack(app, pack, fromX, fromY, confirmed)
         return
     end
     app.data.oro = app.data.oro - pack.price
+    require("save").bump(app.data, "packs")   -- estadísticas: sobres abiertos
     S.beginOpen(app, pack, fromX, fromY)
     app:play("whoosh")
     app:save()

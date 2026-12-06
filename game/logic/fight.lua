@@ -700,6 +700,7 @@ function F.play(f, side, hi, target)
     local c = C.byId[inst.id]
     side.mana = side.mana - cost
     if c.type == "spell" then side.spellsThisTurn = side.spellsThisTurn + 1 end
+    if side.key == "p" then f.played = f.played or {}; f.played[inst.id] = (f.played[inst.id] or 0) + 1 end   -- estadísticas
     E.emit("play", {side=side.key, inst=inst, target=target})
     if c.type == "unit" then
         E.wait(.18)

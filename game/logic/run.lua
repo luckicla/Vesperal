@@ -432,6 +432,16 @@ function R.fightOver(run, profile)
         end
     end
     if f.phoenixUsed then run.phoenixUsed = true end
+    -- estadísticas del perfil: cartas jugadas y duelos/élites/jefes ganados
+    local Sv = profile and require("save")
+    if Sv then
+        local st = Sv.stats(profile)
+        for id, n in pairs(f.played or {}) do st.cardPlays[id] = (st.cardPlays[id] or 0) + n end
+        if f.outcome == "win" then
+            local key = run.fightKind == "boss" and "bosses" or run.fightKind == "elite" and "elites" or "duels"
+            st[key] = st[key] + 1
+        end
+    end
     if f.outcome == "win" then
         local kind = run.fightKind
         if kind == "duel" then run.stats.duels = run.stats.duels + 1
@@ -479,11 +489,19 @@ function R.retire(run)
     run.screen = "summary"
 end
 
--- Seguir: el oro ganado hasta ahora se multiplica x1,2 y entras en el infinito.
+-- Seguir: la PRIMERA vez, el oro ganado hasta ahora se multiplica x1,2 (bote). A partir de ahí
+-- no hay multiplicador: el bote se conserva tal cual y el oro nuevo se suma sin multiplicar.
 R.CONTINUE_MULT = 1.2
+-- Primera vez que sigue (las partidas guardadas con continues > 0 ya usaron su multiplicador).
+function R.firstContinue(run) return (run.continues or 0) == 0 end
+-- Oro que quedaría guardado si sigues ahora.
+function R.bankIfContinue(run)
+    local now = R.goldEarned(run)
+    return R.firstContinue(run) and math.floor(now * R.CONTINUE_MULT + .5) or now
+end
 function R.continueEndless(run)
     run.won = true
-    run.bank = math.floor(R.goldEarned(run) * R.CONTINUE_MULT + .5)
+    run.bank = R.bankIfContinue(run)
     local s = run.stats
     run.bankAt = {duels=s.duels, elites=s.elites, bosses=s.bosses}
     run.banked = true

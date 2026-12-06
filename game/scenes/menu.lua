@@ -109,7 +109,7 @@ function S.draw(app)
     local items = {
         {"Bazar", "bazaar", "bag"},
         {"Álbum", "album", "book"},
-        {"Cómo se juega", "help", "question"},
+        {"Estadísticas", "stats", "crown"},
         {"Opciones", "options", "gear"},
     }
     -- en el móvil, botones más altos y más separados (más fáciles de pulsar)

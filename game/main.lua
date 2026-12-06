@@ -48,7 +48,7 @@ local g = love.graphics
 local app = {t=0, dt=0, mx=0, my=0, hits={}, scene=nil, sceneName=nil, data=nil, fade=0}
 _G.VESPERAL = app
 
-local sceneNames = {"menu","bazaar","album","newrun","map","combat","reward","shop","rest","event","summary","options","help","cashout","mods"}
+local sceneNames = {"menu","bazaar","album","newrun","map","combat","reward","shop","rest","event","summary","options","help","cashout","mods","stats"}
 local scenes = {}
 
 function app:save()
@@ -165,6 +165,7 @@ function love.load()
     love.math.setRandomSeed(os.time(), math.floor((love.timer.getTime() % 1) * 1e6))
     T.load()
     app.data = S.load()
+    S.stats(app.data)   -- estadísticas del perfil (valores por defecto en perfiles viejos)
     app.data.options.language = app.data.options.language or "en"
     app.data.options.master = app.data.options.master or 100
     require("idioma").set(app.data.options.language)
@@ -225,6 +226,9 @@ function love.update(dt)
         local o = app.data.options
         V.profileStyle.shape, V.profileStyle.color, V.profileStyle.top = o.pfShape or "Cuadrado", o.pfColor or 1, o.pfTop or "Ojo"
     end
+    if app.data and app.data.stats and type(app.data.stats.time) == "number" then
+        app.data.stats.time = app.data.stats.time + math.min(dt, 1)   -- estadísticas: tiempo jugado (s)
+    end
     dt = math.min(dt, 1/20)
     app.dt = dt
     app.t = app.t + dt
@@ -236,7 +240,7 @@ function love.update(dt)
     local calmFight = (app.data and (app.data.options.battleMusic or "Tranquila") or "Tranquila") == "Tranquila"
     local OUT, FIGHT = calmFight and "run_verse" or "run_piano", calmFight and "run_piano" or "run_verse"
     if sn == "menu" or sn == "help" then music = "menu"
-    elseif sn == "album" or sn == "options" then music = "menu2"
+    elseif sn == "album" or sn == "options" or sn == "stats" then music = "menu2"
     elseif sn == "bazaar" then music = "bazar"
     elseif sn == "newrun" then music = "run_intro"          -- preparar la expedición: la de la tienda
     elseif sn == "map" or sn == "reward" then music = OUT

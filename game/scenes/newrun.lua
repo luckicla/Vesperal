@@ -117,7 +117,11 @@ local function drawTables(app)
     local ids = useMazo and app.data.mazo or d.cards
     T.text(useMazo and ("Tu mazo (" .. #ids .. ")") or ("Cartas de la mesa (" .. #ids .. ") · tu mazo no está completo"), px + 28, y, "ui", 15, useMazo and T.muted or T.red)
     T.button(app, "nr_mazo", "Editar mazo", px + 400, y - 8, 146, 30, function() app:go("album", {mode="mazo"}) end, {style="ghost", size=13})
-    local py2 = py + 448
+    -- el texto de la baraja de póker (1-3 líneas) se coloca para que acabe dentro del panel
+    local pdesc = P.deckById[S.psel]
+    local pn, plh = T.lines(pdesc.perk, "body", 14, 520)
+    pn = math.min(pn, 3)
+    local py2 = py + 508 - 18 - pn * plh - 36
     local hovered = S.cardList(app, ids, px + 26, y + 24, 520, py2 - 18 - (y + 24))
     -- baraja de póker
     T.divider(px + 26, py2 - 12, 520, T.goldDk, .6)
@@ -137,7 +141,7 @@ local function drawTables(app)
         end
     end
     local pd = P.deckById[S.psel]
-    T.text(pd.perk, px + 28, py2 + 34, "body", 14, T.paper, 520)
+    T.text(pd.perk, px + 28, py2 + 36, "body", 14, T.paper, 520)
     if nOwned == 1 then
         T.text("Compra más en el Bazar.", bx + 4, py2 + 4, "ui", 13, T.faint, px + 556 - bx)
     end
@@ -238,23 +242,24 @@ function S.draw(app)
     end, {style="ghost", size=16})
     -- dificultad y empezar
     local diffs = {"Aprendiz", "Normal", "Experto"}
-    T.text("Dificultad", 56, 660, "ui", 15, T.muted)
+    T.text("Dificultad", 56, 664, "ui", 15, T.muted)
     -- Experto se desbloquea al ganar la primera expedición
     local expertOpen = (app.data.wins or 0) > 0
     if not expertOpen and app.data.options.difficulty == "Experto" then app.data.options.difficulty = "Normal" end
     for i, name in ipairs(diffs) do
         local locked = name == "Experto" and not expertOpen
-        local bx = 140 + (i - 1) * 118
-        local over = T.button(app, "diff" .. i, locked and "" or name, bx, 650, 110, 40, (not locked) and function()
+        local bx = 150 + (i - 1) * 108
+        local over = T.button(app, "diff" .. i, locked and "" or name, bx, 654, 100, 40, (not locked) and function()
             app.data.options.difficulty = name; app:save()
         end or nil, {selected=app.data.options.difficulty == name, style=app.data.options.difficulty == name and "normal" or "ghost", size=15,
             icon=locked and "lock" or nil})
-        if locked and T.inside(bx, 650, 110, 40, app.mx, app.my) then
+        if locked and T.inside(bx, 654, 100, 40, app.mx, app.my) then
             T.tooltip(app, "Experto (bloqueado)", "Gana tu primera expedición para desbloquearlo. Rivales más duros, niebla en el mapa (solo ves el siguiente paso) y +30% de oro.")
         end
     end
     local note = ({Aprendiz="Rivales con menos vida y menos astutos.", Normal="La experiencia prevista.", Experto="Rivales más duros, niebla en el mapa y +30% de oro."})[app.data.options.difficulty]
-    T.text(note, 500, 661, "ui", 14, T.faint, 330)
+    local nn, nlh = T.lines(note, "ui", 14, 440)
+    T.text(note, 478, 674 - math.min(nn, 3) * nlh / 2, "ui", 14, T.faint, 440)
     S.mode = "normal"   -- el infinito se alcanza al vencer al último guardián y decidir seguir
     if owned then
         T.button(app, "start", "Empezar expedición", 960, 646, 280, 52, function()

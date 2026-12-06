@@ -789,7 +789,12 @@ function T.drawTooltip(app)
     if not tip then return end
     local w = tip.opts.w or 290
     local pad = 12
-    local th = tip.title and 26 or 0
+    -- el título puede ocupar varias líneas: la descripción se coloca debajo de su altura real
+    local th, nt, tlh = 0, 0, 0
+    if tip.title and tip.title ~= "" then
+        nt, tlh = T.lines(tip.title, "ui", 17, w - pad*2)
+        th = nt * tlh + 8
+    end
     local nb, lh = 0, 0
     if tip.body and tip.body ~= "" then nb, lh = T.lines(tip.body, "body", 15, w - pad*2) end
     local h = pad*2 + th + nb * lh
@@ -799,7 +804,7 @@ function T.drawTooltip(app)
     if y + h > T.H - 8 then y = T.H - h - 8 end
     x = math.max(8, x); y = math.max(8, y)
     T.panel(x, y, w, h, {r=8, fill={.07,.05,.10}, border=T.goldDk, alpha=.97})
-    if tip.title then T.text(tip.title, x + pad, y + pad - 2, "ui", 17, tip.opts.color or T.gold, w - pad*2) end
+    if th > 0 then T.text(tip.title, x + pad, y + pad - 2, "ui", 17, tip.opts.color or T.gold, w - pad*2) end
     if nb > 0 then T.text(tip.body, x + pad, y + pad + th, "body", 15, T.paper, w - pad*2) end
 end
 
