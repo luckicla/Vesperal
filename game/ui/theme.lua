@@ -475,6 +475,43 @@ end
 
 -- Versión en pixel art de una imagen (reducida a res x res, con transparencia y filtro nítido).
 local pixImgs = {}
+-- Imagen grande (ilustraciones de eventos, fondos) recortada para cubrir un hueco de
+-- gw x gh "píxeles gordos", promediando cada celda: pixel art limpio y uniforme en vez
+-- del escalado irregular de una imagen grande reducida con «nearest».
+local coverImgs = {}
+function T.pixelCover(path, gw, gh)
+    local key = path .. "#" .. gw .. "x" .. gh
+    local img = coverImgs[key]
+    if img ~= nil then return img or nil end
+    coverImgs[key] = false
+    if not love.filesystem.getInfo(path) then return nil end
+    local ok, src = pcall(love.image.newImageData, path)
+    if not ok or not src then return nil end
+    local sw, sh = src:getDimensions()
+    local sc = math.max(gw / sw, gh / sh)
+    local cw, ch = gw / sc, gh / sc
+    local ox, oy = (sw - cw) / 2, (sh - ch) / 2
+    local stepX, stepY = cw / gw, ch / gh
+    local out = love.image.newImageData(gw, gh)
+    local S = 3
+    for j = 0, gh - 1 do
+        for i = 0, gw - 1 do
+            local r, gg, b, n = 0, 0, 0, 0
+            for v = 0, S - 1 do
+                local sy = math.min(sh - 1, math.floor(oy + (j + (v + .5) / S) * stepY))
+                for u = 0, S - 1 do
+                    local sx = math.min(sw - 1, math.floor(ox + (i + (u + .5) / S) * stepX))
+                    local r2, g2, b2 = src:getPixel(sx, sy)
+                    r, gg, b, n = r + r2, gg + g2, b + b2, n + 1
+                end
+            end
+            out:setPixel(i, j, r / n, gg / n, b / n, 1)
+        end
+    end
+    local ok2, im = pcall(g.newImage, out)
+    if ok2 then im:setFilter("nearest", "nearest"); coverImgs[key] = im; return im end
+    return nil
+end
 function T.pixelImage(path, res)
     local key = path .. "#" .. res
     local img = pixImgs[key]

@@ -34,13 +34,11 @@ function S.draw(app)
     if not ev then return end
     -- ilustración
     T.color({0,0,0}, .5); g.rectangle("fill", 66, 106, 420, 540, 16, 16)
-    local pic = T.image("art/eventos/" .. ev.id .. ".png")
+    -- pixel art uniforme: celdas de 3x3 unidades (140 x 180)
+    local pic = T.pixelCover("art/eventos/" .. ev.id .. ".png", 140, 180)
     if pic then
-        local iw, ih = pic:getDimensions()
-        local sc = math.max(420 / iw, 540 / ih)
-        local q = love.graphics.newQuad((iw - 420 / sc) / 2, (ih - 540 / sc) / 2, 420 / sc, 540 / sc, iw, ih)
         T.color({1,1,1})
-        love.graphics.draw(pic, q, 60, 96, 0, sc, sc)
+        love.graphics.draw(pic, 60, 96, 0, 3, 3)
     else
         V.art(ev.art, 60, 96, 420, 540, .4)
     end
