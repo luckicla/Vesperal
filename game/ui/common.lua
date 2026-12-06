@@ -1,0 +1,435 @@
+-- Piezas compartidas: barra de la expedición, visor de mazo y vista previa de cartas.
+local T = require("ui.theme")
+local V = require("ui.cardview")
+local C = require("data.cards")
+local K = require("data.content")
+local g = love.graphics
+local U = {}
+
+-- Vista previa grande con ayudas de palabras clave.
+function U.preview(app, id, up, x, y, w, extra, maxY)
+    V.card(id, up, x + w/2, y + w * 1.4 / 2, w, {})
+    local ky = y + w * 1.4 + 12
+    if ky < (maxY or 640) then V.keywordHelp(id, x, ky, w, extra, maxY or 700) end
+end
+
+-- Desplazamiento lateral (rueda del ratón, arrastrar con el dedo o con el ratón, o la barra).
+-- sc = {x=0, target=0}; content = ancho total; view = ancho visible.
+function U.hscroll(app, sc, content, view, dt)
+    local max = math.max(0, content - view)
+    sc.target = math.max(0, math.min(max, sc.target or 0))
+    sc.x = (sc.x or 0) + (sc.target - (sc.x or 0)) * math.min(1, (dt or app.dt) * 12)
+    sc.max = max
+    return sc.x
+end
+function U.hscrollPress(sc, x, y, y0, y1)
+    if y < y0 or y > y1 then return false end
+    sc.drag = {x=x, start=sc.target or 0, moved=false}
+    return true
+end
+function U.hscrollMove(app, sc)
+    local d = sc.drag
+    if not d then return end
+    if not love.mouse.isDown(1) then return end
+    local dx = app.mx - d.x
+    if math.abs(dx) > 8 then d.moved = true end
+    if d.moved then sc.target = d.start - dx; sc.x = sc.target end
+end
+function U.hscrollRelease(app, sc, x, y)
+    local d = sc.drag
+    sc.drag = nil
+    if d and not d.moved then app.clickHits(x, y) end   -- fue un clic normal
+end
+-- Barra de desplazamiento en pixel art.
+function U.hscrollBar(app, sc, x, y, w)
+    if (sc.max or 0) <= 0 then return end
+    local P = 3
+    x, y, w = math.floor(x / P) * P, math.floor(y / P) * P, math.floor(w / P) * P
+    T.color({.04,.02,.05}); g.rectangle("fill", x, y, w, 3 * P)
+    T.color({.16,.12,.22}); g.rectangle("fill", x + P, y + P, w - 2 * P, P)
+    local kw = math.max(12 * P, math.floor(w * w / (w + sc.max) / P) * P)
+    local kx = x + math.floor((w - kw) * (sc.x / sc.max) / P) * P
+    T.color({.04,.02,.05}); g.rectangle("fill", kx, y - P, kw, 5 * P)
+    T.color(T.gold); g.rectangle("fill", kx + P, y, kw - 2 * P, 3 * P)
+    T.color({1,.95,.7}); g.rectangle("fill", kx + P, y, kw - 2 * P, P)
+    if T.inside(x, y - 2 * P, w, 7 * P, app.mx, app.my) and love.mouse.isDown(1) and not sc.drag then
+        sc.target = (app.mx - x - kw / 2) / (w - kw) * sc.max
+    end
+end
+
+-- Barra superior durante la expedición.
+function U.runBar(app, opts)
+    opts = opts or {}
+    local run = app.data.run
+    T.rrect(T.X0, T.Y0, T.X1 - T.X0, 58 - T.Y0, 0, {.035,.025,.055}, .92)
+    T.color(T.gold, .35); g.rectangle("fill", T.X0, 58, T.X1 - T.X0, 1)
+    T.button(app, "rb_menu", "Volver", 16, 10, 92, 38, opts.noMenu and nil or function() app:go(opts.back or "menu") end,
+        {style="ghost", size=16})
+    if run.mode == "infinito" then
+        T.text("Modo infinito", 124, 8, "display", 20, T.gold)
+        T.text("Ciclo " .. run.act .. " · récord " .. (app.data.bestEndless or 0), 124, 32, "ui", 13, T.muted)
+    else
+        T.text(K.acts[run.act], 124, 8, "display", 20, T.gold)
+        T.text("Acto " .. run.act .. " de 3", 124, 32, "ui", 13, T.muted)
+    end
+    -- vida
+    local x = 370
+    T.icon("heart", x, 29, 13, T.red)
+    T.text(run.hp .. " / " .. run.max, x + 20, 17, "bold", 21, T.paper)
+    if T.inside(x - 16, 8, 120, 42, app.mx, app.my) then
+        T.tooltip(app, "Vida", "Tu vida se mantiene entre duelos. Recupérala en hogueras, con Zarza o con algunas cartas.")
+    end
+    x = 500
+    T.icon("chip", x, 29, 12, T.gold)
+    T.text(tostring(run.fichas), x + 20, 17, "bold", 21, T.gold)
+    if T.inside(x - 16, 8, 100, 42, app.mx, app.my) then
+        T.tooltip(app, "Fichas", "Moneda de la expedición. Gástalas en el Mercader. Desaparecen al terminar.")
+    end
+    -- reliquias
+    x = 610
+    for i, id in ipairs(run.relics) do
+        local r = K.relicById[id]
+        local rx = x + (i - 1) * 38
+        if rx < 1060 then
+            T.relicIcon(r.icon, rx, 29, 15, nil, r.id)
+            if T.inside(rx - 16, 13, 32, 32, app.mx, app.my) then T.tooltip(app, r.name, r.text) end
+        end
+    end
+    if #run.relics == 0 then T.text("Sin reliquias", x - 10, 20, "ui", 14, T.faint) end
+    T.button(app, "rb_deck", "Mazo (" .. #run.cards .. ")", 1110, 10, 154, 38, function()
+        U.openDeck(app, {title="Tu mazo"})
+    end, {icon="deck", size=16})
+    -- ver el mapa un momento desde cualquier parada de la expedición y volver
+    if app.sceneName ~= "map" then
+        T.button(app, "rb_map", "Mapa", 1000, 10, 100, 38, function()
+            app:go("map", {peek=true, back=app.sceneName})
+        end, {style="ghost", size=16})
+    end
+end
+
+-- Visor de mazo (inventario) como ventana modal.
+-- opts: title, subtitle, filter(card) -> bool, onPick(index), cards (lista {id,up}), pickLabel, forced, cancel
+local PKD = require("data.poker")
+local SORTS = {"Coste", "Palo", "Rareza"}
+
+local function groupCards(cards, sortBy, suitF, typeF)
+    local groups, byKey = {}, {}
+    for i, c in ipairs(cards) do
+        local d = C.byId[c.id]
+        local pass = (not suitF or d.suit == suitF) and (not typeF or d.type == typeF)
+        if pass then
+            local key = c.id .. (c.up and "+" or "")
+            local gr = byKey[key]
+            if not gr then
+                gr = {key=key, id=c.id, up=c.up, idx={}}
+                byKey[key] = gr; groups[#groups+1] = gr
+            end
+            gr.idx[#gr.idx+1] = i
+        end
+    end
+    table.sort(groups, function(a, b)
+        local da, db = C.byId[a.id], C.byId[b.id]
+        local ka, kb = C.cost(a.id, a.up), C.cost(b.id, b.up)
+        if sortBy == "Palo" and da.suit ~= db.suit then return da.suit < db.suit end
+        if sortBy == "Rareza" and da.rarity ~= db.rarity then return da.rarity > db.rarity end
+        if ka ~= kb then return ka < kb end
+        if da.name ~= db.name then return da.name < db.name end
+        return (a.up and 1 or 0) < (b.up and 1 or 0)
+    end)
+    return groups
+end
+
+local function scissorVirtual(x, y, w, h)
+    local sx, sy = love.graphics.getDimensions()
+    local sc = math.min(sx / T.W, sy / T.H)
+    local ox, oy = (sx - T.W * sc) / 2, (sy - T.H * sc) / 2
+    g.setScissor(math.max(0, ox + x * sc), math.max(0, oy + y * sc), w * sc, h * sc)
+end
+
+U.scissorVirtual = scissorVirtual
+
+function U.openDeck(app, opts)
+    local run = app.data.run
+    local cards = opts.cards or run.cards
+    local picking = opts.onPick ~= nil or opts.forced
+    local st = {scroll=0, target=0, sort="Coste", suit=nil, type=nil, tab="cards", anim={}, t0=app.t,
+        groups=nil, dirty=true}
+    local showTabs = not picking and not opts.cards and run ~= nil
+    local GX, GY, GW = 40, 150, 840
+    local cols, cw, gap = 5, 148, 20
+    local ch = cw * 1.4
+    local function refresh()
+        st.groups = groupCards(cards, st.sort, st.suit, st.type)
+        st.dirty = false
+    end
+    local function maxScroll()
+        local rows = math.ceil(#st.groups / cols)
+        return math.max(0, rows * (ch + gap) + 20 - (T.H - GY - 10))
+    end
+    app.modal = {
+        music = (not picking) and "inventario" or nil,   -- el inventario tiene su propia canción
+        sticky = picking,
+        outside = function() if not opts.forced then app.modal = nil end end,
+        wheel = function(_, dy) st.target = math.max(0, math.min(maxScroll(), st.target - dy * 80)) end,
+        draw = function()
+            if st.dirty then refresh() end
+            local age = app.t - st.t0
+            st.scroll = st.scroll + (st.target - st.scroll) * math.min(1, app.dt * 14)
+            T.fill({.025,.015,.04}, .97)
+            -- cabecera
+            T.text(opts.title or "Mazo", 44, 20, "display", 34, T.gold)
+            T.text(opts.subtitle or (#cards .. " cartas"), 46, 64, "ui", 16, T.muted)
+            if not opts.forced then
+                T.button(app, "deck_close", "Cerrar", 1120, 22, 130, 42, function() app.modal = nil end, {style="ghost"})
+            elseif opts.cancel then
+                T.button(app, "deck_cancel", opts.cancelLabel or "Cancelar", 1070, 22, 180, 42, function()
+                    app.modal = nil; opts.cancel()
+                end, {style="ghost"})
+            end
+            if showTabs then
+                local tabs = {{"cards", "Cartas"}, {"poker", "Baraja de póker"}, {"relics", "Reliquias (" .. #run.relics .. ")"}}
+                local tx = 470
+                for _, tb in ipairs(tabs) do
+                    local w = 150 + (tb[1] == "poker" and 40 or 0)
+                    local sel = st.tab == tb[1]
+                    T.button(app, "dtab_" .. tb[1], tb[2], tx, 22, w, 42, function() st.tab = tb[1]; st.t0 = app.t; app:play("tap") end,
+                        {style=sel and "normal" or "ghost", selected=sel, size=15})
+                    tx = tx + w + 8
+                end
+            end
+            if st.tab == "poker" then return U.drawPokerInventory(app, run, age) end
+            if st.tab == "relics" then return U.drawRelicInventory(app, run, age) end
+            -- filtros por palo y tipo
+            local fx = 44
+            local function chip(id, label, active, fn, color, icon)
+                local w = math.max(64, T.width(label, "ui", 14) + (icon and 44 or 26))
+                local x0 = fx
+                T.button(app, "dchip_" .. id, icon and "" or label, fx, 98, w, 34, fn, {style=active and "normal" or "ghost", selected=active, size=14,
+                    content=icon and function()
+                        T.suitIcon(icon, x0 + 18, 113, 8, color)
+                        T.shadowText(label, x0 + 30, 104, "ui", 14, active and T.paper or {.86,.82,.90})
+                    end})
+                fx = fx + w + 6
+            end
+            local counts = {0, 0, 0, 0}
+            for _, c in ipairs(cards) do local sidx = C.byId[c.id].suit; counts[sidx] = counts[sidx] + 1 end
+            chip("all", "Todas " .. #cards, st.suit == nil and st.type == nil, function() st.suit = nil; st.type = nil; st.dirty = true; st.target = 0 end)
+            for k = 1, 4 do
+                chip("s" .. k, tostring(counts[k]), st.suit == k, function()
+                    st.suit = st.suit ~= k and k or nil; st.dirty = true; st.target = 0
+                end, C.suits[k].color, k)
+            end
+            chip("unit", "Criaturas", st.type == "unit", function() st.type = st.type ~= "unit" and "unit" or nil; st.dirty = true; st.target = 0 end)
+            chip("spell", "Hechizos", st.type == "spell", function() st.type = st.type ~= "spell" and "spell" or nil; st.dirty = true; st.target = 0 end)
+            -- orden
+            local sx = 690
+            for _, so in ipairs(SORTS) do
+                local sel = st.sort == so
+                T.button(app, "dsort_" .. so, so, sx, 98, 62, 34, function() st.sort = so; st.dirty = true end,
+                    {style=sel and "normal" or "ghost", selected=sel, size=12})
+                sx = sx + 66
+            end
+            -- rejilla
+            local hovered
+            scissorVirtual(T.X0 - 10, GY - 14, 880 - T.X0 + 10, T.H - GY + 20)
+            for n, gr in ipairs(st.groups) do
+                local col = (n - 1) % cols
+                local row = math.floor((n - 1) / cols)
+                local x = GX + col * (cw + gap) + cw / 2
+                local y = GY + row * (ch + gap) + ch / 2 - st.scroll + 6
+                if y > GY - ch and y < T.H + ch / 2 then
+                    local first
+                    for _, i in ipairs(gr.idx) do if not opts.filter or opts.filter(cards[i]) then first = i; break end end
+                    local ok = first ~= nil
+                    local over = T.inside(x - cw / 2, y - ch / 2, cw, ch, app.mx, app.my) and app.my > GY - 10
+                    local a = st.anim[gr.key] or 0
+                    a = a + ((over and 1 or 0) - a) * math.min(1, app.dt * 14)
+                    st.anim[gr.key] = a
+                    -- entrada escalonada
+                    local appear = math.max(0, math.min(1, (age - n * .025) * 5))
+                    local e = 1 - (1 - appear) ^ 3
+                    local yy = y + (1 - e) * 40 - a * 10
+                    local w = cw * (1 + a * .07)
+                    -- copias apiladas detrás
+                    local extra = math.min(#gr.idx - 1, 3)
+                    for k = extra, 1, -1 do
+                        V.card(gr.id, gr.up, x + k * 5, yy - k * 6, w, {alpha=e * .9, dim=true, shadow=false, back=false})
+                    end
+                    V.card(gr.id, gr.up, x, yy, w, {alpha=e, dim=not ok,
+                        glow=(over and ok and opts.onPick) and T.gold or nil, outline=over and T.gold or nil, outlineAlpha=.6 * a})
+                    if #gr.idx > 1 then
+                        local bx, by = x + w / 2 - 6, yy - w * .7 + 6
+                        T.color({.08,.05,.1}, e); g.circle("fill", bx, by, 17, 24)
+                        T.color(T.gold, e); g.setLineWidth(2); g.circle("line", bx, by, 17, 24); g.setLineWidth(1)
+                        T.text("x" .. #gr.idx, bx - 17, by - 10, "display", 17, T.gold, 34, "center", e)
+                    end
+                    if over then hovered = gr end
+                    if over and ok and opts.onPick then
+                        app.hits[#app.hits+1] = {x=x - cw / 2, y=y - ch / 2, w=cw, h=ch, fn=function()
+                            app.modal = nil
+                            opts.onPick(first)
+                        end}
+                    end
+                end
+            end
+            g.setScissor()
+            if #st.groups == 0 then T.text("No hay cartas con este filtro.", GX, GY + 120, "ui", 18, T.muted, GW, "center") end
+            local ms = maxScroll()
+            if ms > 0 then
+                local trackH = T.H - GY - 20
+                local bh = math.max(40, trackH * trackH / (trackH + ms))
+                local by = GY + (trackH - bh) * (st.scroll / ms)
+                T.rrect(884, GY, 5, trackH, 2, {1,1,1}, .06)
+                T.rrect(884, by, 5, bh, 2, T.gold, .6)
+            end
+            -- panel lateral: carta grande o resumen del mazo
+            T.panel(908, 96, 346, 610, {fill={.06,.045,.085}})
+            if hovered then
+                U.preview(app, hovered.id, hovered.up, 946, 112, 270)
+            else
+                U.deckSummary(app, cards, 926, 116, 310, opts.pickLabel)
+            end
+        end,
+    }
+end
+
+-- Resumen del mazo: curva de costes, tipos y palos.
+function U.deckSummary(app, cards, x, y, w, label)
+    T.text(label or "Pasa el ratón por una carta para verla en grande.", x, y, "ui", 15, T.muted, w, "center")
+    y = y + 60
+    T.text("Curva de maná", x, y, "ui", 15, T.gold)
+    local curve, maxc, units, spells, ups, total = {}, 1, 0, 0, 0, 0
+    for k = 0, 6 do curve[k] = 0 end
+    for _, c in ipairs(cards) do
+        local k = math.min(6, C.cost(c.id, c.up))
+        curve[k] = curve[k] + 1
+        maxc = math.max(maxc, curve[k])
+        if C.byId[c.id].type == "unit" then units = units + 1 else spells = spells + 1 end
+        if c.up then ups = ups + 1 end
+        total = total + C.cost(c.id, c.up)
+    end
+    local bw = (w - 6 * 8) / 7
+    for k = 0, 6 do
+        local bx = x + k * (bw + 8)
+        local hh = 110 * curve[k] / maxc
+        T.rrect(bx, y + 30, bw, 110, 3, {1,1,1}, .05)
+        if curve[k] > 0 then
+            T.rrect(bx, y + 140 - hh, bw, hh, 3, T.blue, .85)
+            T.text(tostring(curve[k]), bx, y + 120 - hh, "ui", 13, T.paper, bw, "center")
+        end
+        T.text(k == 6 and "6+" or tostring(k), bx, y + 146, "ui", 13, T.muted, bw, "center")
+    end
+    y = y + 186
+    local function line(a, b, c)
+        T.text(a, x, y, "ui", 15, T.muted)
+        T.text(b, x, y, "display", 18, c or T.paper, w, "right")
+        y = y + 30
+    end
+    line("Criaturas", tostring(units))
+    line("Hechizos", tostring(spells))
+    line("Mejoradas", tostring(ups), T.green)
+    line("Coste medio", #cards > 0 and string.format("%.1f", total / #cards) or "-", T.blue)
+    y = y + 10
+    local counts = {0, 0, 0, 0}
+    for _, c in ipairs(cards) do local sidx = C.byId[c.id].suit; counts[sidx] = counts[sidx] + 1 end
+    local bx = x
+    for k = 1, 4 do
+        local ww = #cards > 0 and w * counts[k] / #cards or 0
+        if ww > 0 then T.rrect(bx, y, ww - 2, 12, 2, C.suits[k].color, .9); bx = bx + ww end
+    end
+    y = y + 22
+    for k = 1, 4 do
+        local cx = x + (k - 1) * (w / 4)
+        T.suitIcon(k, cx + 10, y + 10, 8, C.suits[k].color)
+        T.text(tostring(counts[k]), cx + 24, y + 1, "ui", 15, T.paper)
+    end
+end
+
+-- Pestaña de la baraja de póker: una fila por palo, especiales resaltadas.
+function U.drawPokerInventory(app, run, age)
+    local deck = PKD.deckById[run.pokerDeck or "clasica"] or PKD.decks[1]
+    T.text(deck.name, 46, 100, "display", 24, deck.color)
+    T.text(#run.poker .. " cartas · " .. deck.perk, 46, 132, "ui", 14, T.muted, 820)
+    local rows = {{}, {}, {}, {}}
+    for _, c in ipairs(run.poker) do
+        local s = c.s or 1
+        if rows[s] then rows[s][#rows[s]+1] = c end
+    end
+    local hovered
+    for s = 1, 4 do
+        table.sort(rows[s], function(a, b) return a.r < b.r end)
+        local y = 214 + (s - 1) * 124
+        T.suitIcon(s, 64, y, 14, C.suits[s].color)
+        T.text(C.suits[s].name, 40, y + 22, "ui", 13, C.suits[s].color, 48, "center")
+        T.text(C.suits[s].effect, 40, y + 38, "ui", 11, T.faint, 48, "center")
+        local n = #rows[s]
+        local step = math.min(78, 760 / math.max(1, n))
+        for i, c in ipairs(rows[s]) do
+            local x = 140 + (i - 1) * step
+            local appear = math.max(0, math.min(1, (age - (s * .06 + i * .02)) * 5))
+            local over = T.inside(x - 34, y - 48, step, 96, app.mx, app.my)
+            V.poker(c, x, y - (over and 10 or 0) + (1 - appear) * 30, 68, {alpha=appear,
+                glow=c.mod and PKD.mods[c.mod].color or nil})
+            if over then hovered = c end
+        end
+    end
+    -- leyenda de especiales
+    T.panel(908, 96, 346, 610, {fill={.06,.045,.085}})
+    local counts = {}
+    for _, c in ipairs(run.poker) do if c.mod then counts[c.mod] = (counts[c.mod] or 0) + 1 end end
+    if hovered then
+        V.poker(hovered, 1081, 250, 150, {})
+        local name = PKD.rankName[hovered.r] .. " de " .. C.suits[hovered.s].name
+        T.text(name, 926, 380, "display", 22, T.paper, 310, "center")
+        if hovered.mod then
+            local m = PKD.mods[hovered.mod]
+            T.text(m.name, 926, 414, "ui", 17, m.color, 310, "center")
+            T.text(m.text, 936, 442, "body", 15, T.paper, 290, "center")
+        else
+            T.text("Carta normal. Si puntúa en tu baza, da " .. C.suits[hovered.s].effect:lower() .. ".", 936, 418, "body", 15, T.muted, 290, "center")
+        end
+    else
+        T.text("Cartas especiales", 926, 116, "ui", 16, T.gold)
+        local y = 150
+        for _, k in ipairs({"gold", "glass", "wild", "steel"}) do
+            local m = PKD.mods[k]
+            T.rrect(926, y, 310, 104, 6, {1,1,1}, .03)
+            V.poker({r=13, s=1, mod=k, st=run.pokerDeck}, 960, y + 52, 46, {})
+            T.text(m.name .. "  x" .. (counts[k] or 0), 996, y + 10, "ui", 16, (counts[k] or 0) > 0 and m.color or T.faint)
+            T.text(m.text, 996, y + 34, "body", 13, T.paper, 232)
+            y = y + 114
+        end
+        T.text("Consíguelas en el Mercader o con barajas del Bazar.", 926, 614, "ui", 13, T.faint, 310, "center")
+    end
+end
+
+-- Pestaña de reliquias.
+function U.drawRelicInventory(app, run, age)
+    if #run.relics == 0 then
+        T.text("Aún no tienes reliquias. Se consiguen en élites, tesoros, eventos y en el Mercader.", 140, 320, "ui", 18, T.muted, 1000, "center")
+        return
+    end
+    for i, id in ipairs(run.relics) do
+        local r = K.relicById[id]
+        local col = (i - 1) % 3
+        local row = math.floor((i - 1) / 3)
+        local x, y = 44 + col * 404, 104 + row * 118
+        local appear = math.max(0, math.min(1, (age - i * .04) * 5))
+        local over = T.inside(x, y, 392, 106, app.mx, app.my)
+        T.rrect(x, y + (1 - appear) * 20, 392, 106, 8, over and {.16,.11,.2} or {.09,.065,.12}, appear)
+        T.rrect(x, y + (1 - appear) * 20, 392, 106, 8, T.gold, (over and .7 or .3) * appear, "line")
+        T.glow(x + 52, y + 53, 90, T.gold, (over and .35 or .15) * appear)
+        T.relicIcon(r.icon, x + 52, y + 53 + (1 - appear) * 20, 30, appear, r.id)
+        T.text(r.name, x + 100, y + 16, "display", 19, T.gold, 280, nil, appear)
+        T.text(r.text, x + 100, y + 44, "body", 14, T.paper, 280, nil, appear)
+    end
+end
+
+-- Fondo con el logotipo pequeño y título de pantalla.
+function U.header(app, title, sub)
+    T.text(title, 56, 36, "display", 42, T.gold)
+    if sub then T.text(sub, 58, 90, "ui", 17, T.muted) end
+    T.button(app, "hdr_back", "Volver", 1110, 38, 130, 42, function() app:go("menu") end, {style="ghost", size=17})
+end
+
+return U

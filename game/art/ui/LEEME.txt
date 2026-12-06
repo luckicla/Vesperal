@@ -1,0 +1,3 @@
+reverso.png: reverso de las cartas (5:7).
+logo.png: logotipo (si falta, se usa art/vesper.png).
+guia.png y guia_habla.png: guía del tutorial.

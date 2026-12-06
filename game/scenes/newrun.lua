@@ -1,0 +1,171 @@
+-- Elegir baraja y dificultad para empezar una expedición.
+local T = require("ui.theme")
+local V = require("ui.cardview")
+local B = require("ui.backdrop")
+local U = require("ui.common")
+local K = require("data.content")
+local C = require("data.cards")
+local R = require("logic.run")
+local P = require("data.poker")
+local g = love.graphics
+local S = {}
+
+function S.enter(app)
+    S.sel = S.sel or "starter"
+    if not app.data.decks[S.sel] then S.sel = "starter" end
+    app.data.pokerDecks = app.data.pokerDecks or {clasica=true}
+    S.psel = S.psel or "clasica"
+    if not app.data.pokerDecks[S.psel] then S.psel = "clasica" end
+end
+
+-- Lista compacta de cartas agrupadas.
+function S.cardList(app, ids, x, y, w, maxH)
+    local counts, order = {}, {}
+    for _, id in ipairs(ids) do
+        if not counts[id] then counts[id] = 0; order[#order+1] = id end
+        counts[id] = counts[id] + 1
+    end
+    table.sort(order, function(a, b)
+        local ca, cb = C.byId[a], C.byId[b]
+        if ca.cost ~= cb.cost then return ca.cost < cb.cost end
+        return ca.name < cb.name
+    end)
+    local hovered
+    local colW = w / 2
+    local rows = math.ceil(#order / 2)
+    -- las filas se encogen para que la lista quepa siempre en su hueco
+    local rowH = 30
+    if maxH and rows * rowH > maxH then rowH = math.max(18, math.floor(maxH / rows)) end
+    local bh = rowH - 3
+    local fs = rowH >= 28 and 15 or rowH >= 23 and 14 or 12
+    for i, id in ipairs(order) do
+        local c = C.byId[id]
+        local col = (i - 1) % 2
+        local row = math.floor((i - 1) / 2)
+        local cx, cy = x + col * colW, y + row * rowH
+        local over = T.inside(cx, cy, colW - 8, bh, app.mx, app.my)
+        T.rrect(cx, cy, colW - 8, bh, 6, over and {.22,.16,.26} or {.10,.07,.13}, .95)
+        T.rrect(cx, cy, 4, bh, 2, C.suits[c.suit].color)
+        V.costGem(cx + 18, cy + bh / 2, math.min(10, bh * .38), c.cost)
+        T.text(c.name, cx + 34, cy + (bh - T.font("ui", fs):getHeight()) / 2, "ui", fs, T.paper, colW - 80)
+        T.text("×" .. counts[id], cx + colW - 50, cy + (bh - T.font("bold", fs):getHeight()) / 2, "bold", fs, T.gold, 36, "right")
+        if over then hovered = id end
+    end
+    return hovered, rows * rowH
+end
+
+local function statBar(label, v, x, y, c)
+    T.text(label, x, y, "ui", 14, T.muted)
+    for i = 1, 5 do
+        T.rrect(x + 92 + (i - 1) * 22, y + 3, 18, 12, 3, i <= v and c or {.18,.14,.22})
+    end
+end
+
+function S.draw(app)
+    B.draw(app, "newrun", .3)
+    U.header(app, "Nueva expedición", "Elige la baraja con la que empiezas. Durante el viaje ganarás cartas y reliquias.")
+    -- lista de barajas
+    for i, d in ipairs(K.decks) do
+        local x, y = 56, 130 + (i - 1) * 104
+        local owned = app.data.decks[d.id]
+        local sel = S.sel == d.id
+        local over = T.inside(x, y, 330, 92, app.mx, app.my)
+        T.panel(x, y, 330, 92, {r=12, fill=sel and {.18,.12,.20} or {.08,.06,.11}, border=sel and T.gold or (over and T.goldDk or T.line)})
+        V.art(d.art, x + 8, y + 8, 76, 76, .4, owned and 1 or .4)
+        T.rrect(x + 8.5, y + 8.5, 75, 75, 4, d.suit and C.suits[d.suit].color or T.gold, .7, "line")
+        T.text(d.name, x + 98, y + 12, "display", 22, owned and T.paper or T.faint)
+        T.text(d.style, x + 98, y + 42, "ui", 15, d.suit and C.suits[d.suit].color or T.gold, nil, nil, owned and 1 or .6)
+        if not owned then
+            T.icon("coin", x + 106, y + 72, 8, T.gold)
+            T.text(d.price .. " oro · en el Bazar", x + 118, y + 63, "ui", 13, T.muted)
+        else
+            T.text("Dificultad " .. ("•"):rep(d.stats.dificultad), x + 98, y + 64, "ui", 13, T.muted)
+        end
+        T.hit(app, x, y, 330, 92, function() S.sel = d.id end)
+    end
+    -- detalle
+    local d = K.deckById[S.sel]
+    local owned = app.data.decks[d.id]
+    local px, py, pw = 410, 130, 830
+    T.panel(px, py, pw, 508, {fill={.07,.05,.10}, gold=true})
+    T.text(d.name, px + 26, py + 18, "display", 34, T.gold)
+    T.text(d.summary, px + 28, py + 62, "body", 17, T.paper, 470)
+    statBar("Ataque", d.stats.ataque, px + 520, py + 26, T.red)
+    statBar("Defensa", d.stats.defensa, px + 520, py + 48, T.blue)
+    statBar("Póker", d.stats.poker, px + 520, py + 70, T.violet)
+    statBar("Dificultad", d.stats.dificultad, px + 520, py + 92, T.gold)
+    local y = py + 124
+    T.divider(px + 26, y, pw - 52, T.goldDk, .6)
+    y = y + 16
+    T.text("Ventaja", px + 28, y, "ui", 14, T.gold)
+    T.text(d.passive, px + 120, y, "body", 16, T.paper, pw - 150)
+    y = y + 28
+    T.text("Póker", px + 28, y, "ui", 14, T.gold)
+    T.text(d.pokerNote, px + 120, y, "body", 16, T.paper, pw - 150)
+    y = y + 28
+    T.text("Vida", px + 28, y, "ui", 14, T.gold)
+    T.text(d.hp .. " de vida máxima", px + 120, y, "body", 16, T.paper)
+    y = y + 38
+    T.text("Cartas iniciales (" .. #d.cards .. ")", px + 28, y, "ui", 15, T.muted)
+    local py2 = py + 448
+    local hovered = S.cardList(app, d.cards, px + 26, y + 24, 520, py2 - 18 - (y + 24))
+    -- baraja de póker
+    T.divider(px + 26, py2 - 12, 520, T.goldDk, .6)
+    T.text("Baraja de póker", px + 28, py2 + 2, "ui", 16, T.gold)
+    local bx = px + 172
+    local nOwned = 0
+    for _, pd in ipairs(P.decks) do
+        if app.data.pokerDecks[pd.id] then
+            local sel = S.psel == pd.id
+            local bw = 92
+            if bx + bw <= px + 556 then
+                T.button(app, "pd_" .. pd.id, pd.short or pd.name, bx, py2 - 3, bw, 30, function() S.psel = pd.id end,
+                    {selected=sel, style=sel and "normal" or "ghost", size=13})
+                bx = bx + bw + 8
+            end
+            nOwned = nOwned + 1
+        end
+    end
+    local pd = P.deckById[S.psel]
+    T.text(pd.perk, px + 28, py2 + 34, "body", 14, T.paper, 520)
+    if nOwned == 1 then
+        T.text("Compra más en el Bazar.", bx + 4, py2 + 4, "ui", 13, T.faint, px + 556 - bx)
+    end
+    if hovered then
+        V.card(hovered, false, px + 690, py + 318, 214, {})
+    else
+        V.card(d.cards[#d.cards], false, px + 690, py + 318, 214, {alpha=.85})
+    end
+    -- dificultad y empezar
+    local diffs = {"Aprendiz", "Normal", "Experto"}
+    T.text("Dificultad", 56, 660, "ui", 15, T.muted)
+    -- Experto se desbloquea al ganar la primera expedición
+    local expertOpen = (app.data.wins or 0) > 0
+    if not expertOpen and app.data.options.difficulty == "Experto" then app.data.options.difficulty = "Normal" end
+    for i, name in ipairs(diffs) do
+        local locked = name == "Experto" and not expertOpen
+        local bx = 140 + (i - 1) * 118
+        local over = T.button(app, "diff" .. i, locked and "" or name, bx, 650, 110, 40, (not locked) and function()
+            app.data.options.difficulty = name; app:save()
+        end or nil, {selected=app.data.options.difficulty == name, style=app.data.options.difficulty == name and "normal" or "ghost", size=15,
+            icon=locked and "lock" or nil})
+        if locked and T.inside(bx, 650, 110, 40, app.mx, app.my) then
+            T.tooltip(app, "Experto (bloqueado)", "Gana tu primera expedición para desbloquearlo. Rivales más duros, niebla en el mapa (solo ves el siguiente paso) y +30% de oro.")
+        end
+    end
+    local note = ({Aprendiz="Rivales con menos vida y menos astutos.", Normal="La experiencia prevista.", Experto="Rivales más duros, niebla en el mapa y +30% de oro."})[app.data.options.difficulty]
+    T.text(note, 500, 661, "ui", 14, T.faint, 330)
+    S.mode = "normal"   -- el infinito se alcanza al vencer al último guardián y decidir seguir
+    if owned then
+        T.button(app, "start", "Empezar expedición", 960, 646, 280, 52, function()
+            app.data.run = R.new(app.data, d.id, app.data.options.difficulty, S.psel, S.mode)
+            app.data.runs = (app.data.runs or 0) + 1
+            app:save()
+            app:go("map")
+        end, {style="gold", size=21, font="display"})
+    else
+        T.button(app, "tobazaar", "Ver en el Bazar (" .. d.price .. " oro)", 930, 646, 310, 52, function() app:go("bazaar", {tab="decks"}) end, {size=17})
+    end
+end
+
+return S

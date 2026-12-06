@@ -1,0 +1,14 @@
+Cartas de póker generadas con ChatGPT (proporción 7:10, por ejemplo 700x1000).
+Si falta alguna imagen, el juego dibuja la carta él mismo.
+
+Cara en blanco de cada baraja (marco y adornos, SIN números ni palos; el juego los pinta encima):
+  clasica_cara.png  dorada_cara.png  bufon_cara.png  cristal_cara.png  hierro_cara.png  arcanos_cara.png
+
+Figuras (ilustración de busto, fondo transparente, cuadrada), por baraja o genéricas:
+  <baraja>_J.png  <baraja>_Q.png  <baraja>_K.png  <baraja>_A.png
+  figura_J.png  figura_Q.png  figura_K.png  figura_A.png   (se usan si falta la de la baraja)
+
+Cartas especiales (cara en blanco, SIN números):
+  especial_dorada.png  especial_cristal.png  especial_acero.png
+Comodín (carta completa, puede llevar dibujo central):
+  comodin.png

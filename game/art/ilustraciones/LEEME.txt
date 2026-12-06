@@ -1,0 +1,2 @@
+Ilustraciones de cartas generadas con ChatGPT: art/ilustraciones/<id>.png (cuadrada o 4:3).
+Si existe, sustituye a la ilustración que la carta trae ahora. Ver PROMPTS-ChatGPT.txt, apartado 12.

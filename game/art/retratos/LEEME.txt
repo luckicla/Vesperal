@@ -1,0 +1,2 @@
+Retratos (PNG cuadrado, 512x512). Nombres: jugador, mercader y los rivales:
+polilla, contrabandista, jardinero, acolita, guardia, farolera, hada, cerrajero, fenix, nautilo, ciervo, cartografo, ojo, golem, rosa, templo, devorasol, reina

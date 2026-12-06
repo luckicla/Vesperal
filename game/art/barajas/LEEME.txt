@@ -1,0 +1,4 @@
+Cajas de las BARAJAS DE PÓKER en 3D (generadas con ChatGPT):
+  <nombre>_frente.png (3:4), <nombre>_dorso.png (3:4), <nombre>_lomo.png (1:4 vertical), <nombre>_tapa.png (3:1 horizontal).
+Nombres: clasica, dorada, bufon, cristal, hierro, arcanos.
+(Opcional, para los mazos de fantasía: starter, ember, tide, thorn, eclipse con los mismos sufijos.)

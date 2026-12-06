@@ -1,0 +1,769 @@
+local utf8 = require("utf8")
+local Lang = require("idioma")
+-- Estilo común: colores, fuentes, paneles, botones e iconos vectoriales.
+local g = love.graphics
+local T = {}
+
+T.W, T.H = 1280, 720
+T.ink    = {.055,.040,.080}
+T.paper  = {.96,.92,.84}
+T.muted  = {.70,.65,.76}
+T.faint  = {.48,.43,.54}
+T.gold   = {1.00,.78,.42}
+T.goldDk = {.62,.44,.22}
+T.red    = {1.00,.36,.33}
+T.green  = {.48,.92,.50}
+T.blue   = {.40,.78,1.00}
+T.violet = {.76,.58,1.00}
+T.panelFill = {.090,.066,.120}
+T.panel2 = {.130,.095,.170}
+T.line   = {.36,.28,.42}
+
+local files = {
+    display = "fonts/titulo.ttf",
+    ui      = "fonts/texto.ttf",
+    body    = "fonts/texto.ttf",
+    bold    = "fonts/titulo.ttf",
+    italic  = "fonts/texto.ttf",
+    num     = "fonts/titulo.ttf",
+    serif   = "fonts/caja.ttf",        -- rótulos de las cajas (Cardo, estilo naipe de lujo)
+    serifR  = "fonts/caja-texto.ttf",
+}
+local fallback = {display="fonts/ArchivoBlack-Regular.ttf", ui="fonts/FiraSans-Bold.ttf", body="fonts/FiraSans-SemiBold.ttf",
+    bold="fonts/FiraSans-Bold.ttf", italic="fonts/FiraSans-SemiBoldItalic.ttf", num="fonts/FiraSans-Bold.ttf",
+    serif="fonts/FiraSans-Bold.ttf", serifR="fonts/FiraSans-SemiBold.ttf"}
+for k, f in pairs(files) do
+    if not love.filesystem.getInfo(f) then files[k] = fallback[k] end
+end
+
+-- Escala real de la pantalla y de la carta que se dibuja: el texto se rasteriza al
+-- tamaño final en píxeles para que se lea nítido a cualquier resolución.
+T.screenScale = 1
+T.localScale = 1
+T.gAlpha = 1
+T.gDim = 1
+
+local cache = {}
+function T.pixelScale() return 1 end
+local function rawFont(kind, px)
+    px = math.max(5, math.min(160, math.floor(px + .5)))
+    local key = kind .. px
+    local f = cache[key]
+    if not f then
+        local ok, res = pcall(g.newFont, files[kind], px)
+        f = ok and res or g.newFont(px)
+        f:setFilter("linear", "linear")
+        cache[key] = f
+    end
+    return f
+end
+-- Fuente a tamaño de diseño (para medir).
+function T.font(kind, size) return rawFont(kind, size) end
+
+-- Imágenes opcionales (iconos, reliquias...). Devuelve false si no existe.
+local imgCache = {}
+-- Cinta «NUEVA» en pixel art (contorno oscuro, oro y brillo; texto sin contorno).
+function T.newTag(cx, y, label)
+    label = label or "NUEVA"
+    local P = 3
+    local tw = T.width(label, "ui", 14)
+    local w = math.floor((tw + 26) / P) * P
+    local x = math.floor((cx - w / 2) / P) * P
+    y = math.floor(y / P) * P
+    local h = 8 * P
+    T.color({.04,.02,.05})
+    g.rectangle("fill", x + P, y, w - 2 * P, h); g.rectangle("fill", x, y + P, w, h - 2 * P)
+    -- puntas de cinta
+    g.rectangle("fill", x - 2 * P, y + 2 * P, 2 * P, h - 4 * P); g.rectangle("fill", x + w, y + 2 * P, 2 * P, h - 4 * P)
+    T.color({.72,.50,.16}); g.rectangle("fill", x + P, y + P, w - 2 * P, h - 2 * P)
+    T.color(T.gold); g.rectangle("fill", x + P, y + P, w - 2 * P, h - 3 * P)
+    T.color({1,.95,.7}); g.rectangle("fill", x + 2 * P, y + P, w - 4 * P, P)
+    T.color({.72,.50,.16}); g.rectangle("fill", x - P, y + 3 * P, P, h - 6 * P); g.rectangle("fill", x + w, y + 3 * P, P, h - 6 * P)
+    local nt = T.noOutline; T.noOutline = true
+    T.text(label, x, y + 4, "ui", 14, {.18,.09,.04}, w, "center")
+    T.noOutline = nt
+end
+-- Dibuja una imagen cubriendo (x, y, w, h) sin deformarla: recorta lo que sobra por los lados.
+local coverQuads = {}
+function T.drawCover(img, x, y, w, h, a)
+    local iw, ih = img:getDimensions()
+    local sc = math.max(w / iw, h / ih)
+    local qw, qh = w / sc, h / sc
+    local key = tostring(img) .. "/" .. math.floor(qw) .. "x" .. math.floor(qh)
+    local q = coverQuads[key]
+    if not q then q = g.newQuad((iw - qw) / 2, (ih - qh) / 2, qw, qh, iw, ih); coverQuads[key] = q end
+    T.color({1,1,1}, a)
+    g.draw(img, q, x, y, 0, sc, sc)
+end
+function T.forgetImage(path) imgCache[path] = nil end
+function T.image(path)
+    local img = imgCache[path]
+    if img == nil then
+        img = false
+        if love.filesystem.getInfo(path) then
+            local ok, i = pcall(g.newImage, path, {mipmaps=true})
+            if not ok then ok, i = pcall(g.newImage, path) end
+            if ok then
+                i:setFilter("linear", "nearest")
+                pcall(function() i:setMipmapFilter("linear", 0) end)
+                img = i
+            end
+        end
+        imgCache[path] = img
+    end
+    return img
+end
+-- Dibuja una imagen centrada que cabe en un cuadrado de lado 2r.
+function T.drawFit(img, x, y, r, a)
+    local iw, ih = img:getDimensions()
+    local s = (r * 2) / math.max(iw, ih)
+    T.color({1,1,1}, a)
+    g.draw(img, x, y, 0, s, s, iw / 2, ih / 2)
+end
+
+function T.color(c, a)
+    local d = T.gDim
+    g.setColor(c[1] * d, c[2] * d, c[3] * d, (c[4] or 1) * (a or 1) * T.gAlpha)
+end
+
+function T.mix(a, b, t)
+    return {a[1] + (b[1]-a[1])*t, a[2] + (b[2]-a[2])*t, a[3] + (b[3]-a[3])*t}
+end
+
+-- Texto. align: left/center/right. Si w es nil, no se ajusta.
+-- El texto se rasteriza a una escala fija por tramos (x0.25, x0.5, x1, x2...) y luego se
+-- escala como una imagen: así no "baila" ni cambia de línea mientras una carta crece o gira.
+local LOG2 = math.log(2)
+local function quantScale(ls)
+    if ls > .97 and ls < 1.03 then return 1 end
+    return 2 ^ math.ceil(math.log(ls) / LOG2 - .02)
+end
+function T.text(s, x, y, kind, size, c, w, align, a)
+    s = Lang.tr(s)
+    local k = T.screenScale * quantScale(T.localScale)
+    local f = rawFont(kind, size * k)
+    local kk = f:getHeight() / rawFont(kind, size):getHeight() -- escala real conseguida
+    if kk <= 0 then kk = k end
+    g.setFont(f)
+    -- el corte de líneas se calcula SIEMPRE con la fuente a tamaño base (igual que T.lines),
+    -- así el texto ocupa las mismas líneas a cualquier resolución y nunca se sale de su caja
+    local wrapped
+    local function printLines(str, ox, oy)
+        if not wrapped then
+            local _, ls = rawFont(kind, size):getWrap(str, w)
+            wrapped = ls
+        end
+        local lh = f:getHeight() * (f.getLineHeight and f:getLineHeight() or 1)
+        local W = w * kk
+        for i, line in ipairs(wrapped) do
+            local lx = 0
+            if align == "center" then lx = (W - f:getWidth(line)) / 2
+            elseif align == "right" then lx = W - f:getWidth(line) end
+            g.print(line, math.floor(ox + lx + .5), oy + (i - 1) * lh)
+        end
+    end
+    g.push()
+    g.translate(x, y)
+    g.scale(1 / kk)
+    -- títulos: contorno oscuro grueso (aspecto de rótulo de fantasía, más legible)
+    if kind == "display" and not T.noOutline then
+        local o = math.max(1, math.floor(size * kk / 13 + .5))
+        T.color({.06,.02,.08}, (a or 1) * .95)
+        for _, d in ipairs({{-o,0},{o,0},{0,-o},{0,o},{-o,-o},{o,-o},{-o,o},{o,o},{0,o*2},{o,o*2},{-o,o*2}}) do
+            if w then printLines(s, d[1], d[2]) else g.print(s, d[1], d[2]) end
+        end
+    end
+    T.color(c or T.paper, a)
+    if w then printLines(s, 0, 0) else g.print(s, 0, 0) end
+    g.pop()
+    return rawFont(kind, size)
+end
+
+-- Texto con sombra suave para leer sobre ilustraciones.
+function T.shadowText(s, x, y, kind, size, c, w, align, a)
+    if kind == "display" then return T.text(s, x, y, kind, size, c, w, align, a) end
+    local o = math.max(1, math.floor(size / 12))
+    T.text(s, x + o, y + o, kind, size, {.05,.02,.08}, w, align, .85 * (a or 1))
+    T.text(s, x, y, kind, size, c, w, align, a)
+end
+
+function T.width(s, kind, size) return T.font(kind, size):getWidth(Lang.tr(s)) end
+
+-- Mayúsculas que respetan tildes y eñes.
+local UP = {["á"]="Á",["é"]="É",["í"]="Í",["ó"]="Ó",["ú"]="Ú",["ñ"]="Ñ",["ü"]="Ü"}
+function T.upper(s) return (s:gsub("[\195][\128-\191]", function(ch) return UP[ch] or ch end):upper()) end
+
+-- Rótulo en mayúsculas con letras espaciadas (como el texto impreso de una caja de naipes).
+-- Si no cabe en w, reduce el tamaño. track = espacio extra entre letras (fracción del tamaño).
+function T.spaced(s, x, y, kind, size, c, w, align, track, a)
+    s = T.upper(Lang.tr(s))
+    track = track or .25
+    local chars = {}
+    for _, cp in utf8.codes(s) do chars[#chars+1] = utf8.char(cp) end
+    local function total(sz)
+        local t = 0
+        for _, ch in ipairs(chars) do t = t + T.width(ch, kind, sz) end
+        return t + track * sz * math.max(0, #chars - 1)
+    end
+    local tw = total(size)
+    if w and tw > w then size = size * w / tw; tw = total(size) end
+    local cx = x
+    if w and align == "center" then cx = x + (w - tw) / 2 elseif w and align == "right" then cx = x + w - tw end
+    local nt = T.noOutline; T.noOutline = true
+    for _, ch in ipairs(chars) do
+        T.text(ch, cx, y, kind, size, c, nil, nil, a)
+        cx = cx + T.width(ch, kind, size) + track * size
+    end
+    T.noOutline = nt
+    return size
+end
+
+-- Filete fino con un rombo en el centro.
+function T.rule(x, y, w, c, a)
+    T.color(c, a or .9)
+    g.rectangle("fill", x, y, w / 2 - 6, 1)
+    g.rectangle("fill", x + w / 2 + 6, y, w / 2 - 6, 1)
+    g.polygon("fill", x + w / 2, y - 3.5, x + w / 2 + 3.5, y + .5, x + w / 2, y + 4.5, x + w / 2 - 3.5, y + .5)
+end
+
+function T.lines(s, kind, size, w)
+    s = Lang.tr(s)
+    local _, lines = T.font(kind, size):getWrap(s, w)
+    return #lines, T.font(kind, size):getHeight()
+end
+
+-- Rellena toda la ventana (también los márgenes en pantallas 16:10).
+function T.fill(c, a)
+    T.color(c, a)
+    g.rectangle("fill", T.X0, T.Y0, T.X1 - T.X0, T.Y1 - T.Y0)
+end
+T.X0, T.Y0, T.X1, T.Y1 = 0, 0, 1280, 720
+
+function T.inside(x, y, w, h, mx, my)
+    return mx >= x and mx <= x + w and my >= y and my <= y + h
+end
+
+-- Rectángulo con esquinas escalonadas (estilo píxel).
+function T.rrect(x, y, w, h, r, c, a, mode)
+    T.color(c, a)
+    r = r or 0
+    if r <= 0 or w < 8 or h < 8 then
+        g.rectangle(mode or "fill", x, y, w, h)
+        return
+    end
+    local s = math.max(2, math.min(math.floor(r / 3 + .5), 5, math.floor(w / 6), math.floor(h / 6)))
+    if (mode or "fill") == "fill" then
+        g.rectangle("fill", x, y + 2*s, w, h - 4*s)
+        g.rectangle("fill", x + s, y + s, w - 2*s, s)
+        g.rectangle("fill", x + s, y + h - 2*s, w - 2*s, s)
+        g.rectangle("fill", x + 2*s, y, w - 4*s, s)
+        g.rectangle("fill", x + 2*s, y + h - s, w - 4*s, s)
+    else
+        g.polygon("line", x + 2*s, y, x + w - 2*s, y, x + w - 2*s, y + s, x + w - s, y + s, x + w - s, y + 2*s,
+            x + w, y + 2*s, x + w, y + h - 2*s, x + w - s, y + h - 2*s, x + w - s, y + h - s, x + w - 2*s, y + h - s,
+            x + w - 2*s, y + h, x + 2*s, y + h, x + 2*s, y + h - s, x + s, y + h - s, x + s, y + h - 2*s,
+            x, y + h - 2*s, x, y + 2*s, x + s, y + 2*s, x + s, y + s, x + 2*s, y + s)
+    end
+end
+
+-- Imágenes de apoyo generadas al cargar (degradado vertical y brillo radial).
+function T.load()
+    local glow = love.image.newImageData(64, 64)
+    glow:mapPixel(function(x, y)
+        local dx, dy = (x - 31.5) / 32, (y - 31.5) / 32
+        local d = math.sqrt(dx*dx + dy*dy)
+        local v = math.max(0, 1 - d)
+        return 1, 1, 1, v * v
+    end)
+    T.glowImg = g.newImage(glow)
+    local grad = love.image.newImageData(1, 64)
+    grad:mapPixel(function(x, y) return 1, 1, 1, 1 - y / 63 end)
+    T.gradImg = g.newImage(grad)
+    T.gradImg:setFilter("linear", "linear")
+    local dot = love.image.newImageData(16, 16)
+    dot:mapPixel(function(x, y)
+        local dx, dy = (x - 7.5) / 8, (y - 7.5) / 8
+        local v = math.max(0, 1 - math.sqrt(dx*dx + dy*dy))
+        return 1, 1, 1, v ^ 1.5
+    end)
+    T.dotImg = g.newImage(dot)
+end
+
+-- Brillo aditivo.
+function T.glow(x, y, r, c, a)
+    local mode = g.getBlendMode()
+    g.setBlendMode("add")
+    T.color(c, a)
+    g.draw(T.glowImg, x, y, 0, r / 32, r / 32, 32, 32)
+    g.setBlendMode(mode)
+end
+
+-- Degradado vertical: de c1 (arriba) a transparente, sobre un color base.
+function T.vgrad(x, y, w, h, c, a, flip)
+    T.color(c, a)
+    if flip then g.draw(T.gradImg, x, y + h, 0, w, -h / 64)
+    else g.draw(T.gradImg, x, y, 0, w, h / 64) end
+end
+
+function T.panel(x, y, w, h, opts)
+    opts = opts or {}
+    local r = opts.r or 12
+    local a = opts.alpha or .96
+    T.rrect(x, y + 6, w, h, r, {.02,.01,.04}, .55 * a)
+    T.rrect(x - 2, y - 2, w + 4, h + 4, r, opts.border or {.30,.24,.38}, a)
+    T.rrect(x, y, w, h, r, opts.fill or T.panelFill, a)
+    T.color({1,1,1}, .05 * a)
+    g.rectangle("fill", x + 6, y + 3, w - 12, 3)
+    if opts.gold then
+        g.setLineWidth(2)
+        T.rrect(x + 5, y + 5, w - 10, h - 10, math.max(4, r - 4), T.gold, .25 * a, "line")
+        g.setLineWidth(1)
+    end
+end
+
+-- Estrella de cuatro puntas (adorno).
+function T.star(x, y, r, c, a)
+    T.color(c, a)
+    g.polygon("fill", x, y - r, x + r*.22, y - r*.22, x + r, y, x + r*.22, y + r*.22,
+        x, y + r, x - r*.22, y + r*.22, x - r, y, x - r*.22, y - r*.22)
+end
+
+function T.divider(x, y, w, c, a)
+    c = c or T.gold
+    T.color(c, (a or 1) * .45)
+    g.setLineWidth(1)
+    g.line(x, y, x + w/2 - 10, y)
+    g.line(x + w/2 + 10, y, x + w, y)
+    T.star(x + w/2, y, 5, c, a)
+end
+
+-- Botones (modo inmediato). Registra la zona en app.hits.
+local hover = {}
+local palettes = {
+    normal = {base={.20,.40,.80}, light={.33,.55,.95}, dark={.10,.20,.45}},
+    gold   = {base={.90,.36,.16}, light={1.0,.52,.25}, dark={.52,.16,.06}},
+    green  = {base={.18,.62,.35}, light={.30,.78,.46}, dark={.08,.32,.17}},
+    danger = {base={.78,.18,.22}, light={.92,.30,.32}, dark={.40,.07,.10}},
+    ghost  = {base={.17,.13,.24}, light={.26,.20,.36}, dark={.07,.05,.11}},
+}
+function T.button(app, id, label, x, y, w, h, fn, opts)
+    opts = opts or {}
+    local enabled = fn ~= nil and not opts.disabled
+    local over = enabled and T.inside(x, y, w, h, app.mx, app.my) and not app.blockHover
+    local hv = hover[id] or 0
+    hv = hv + ((over and 1 or 0) - hv) * math.min(1, app.dt * 16)
+    hover[id] = hv
+    local pal = palettes[opts.style or "normal"] or palettes.normal
+    local pressed = over and love.mouse.isDown(1)
+    local depth = 5
+    local lift = pressed and depth - 1 or (hv > .5 and -1 or 0)
+    local r = opts.r or 9
+    local base = enabled and T.mix(pal.base, pal.light, hv) or {.20,.18,.24}
+    local dark = enabled and pal.dark or {.10,.09,.12}
+    local txt = enabled and {1,.98,.94} or {.50,.46,.54}
+    if opts.selected and enabled then base = T.mix(base, {1,1,1}, .12) end
+    if opts.pulse and enabled then
+        local p = (math.sin(app.t * 5) * .5 + .5)
+        T.rrect(x - 4, y - 4 + lift, w + 8, h + 8, r + 2, pal.light, .25 + .35 * p)
+    end
+    -- sombra dura y canto
+    T.rrect(x, y + depth + 2, w, h - 2, r, {0,0,0}, .45)
+    T.rrect(x, y + depth, w, h - depth + 1, r, dark)
+    local yy = y + lift
+    local fh = h - depth + 1
+    T.rrect(x, yy, w, fh, r, base)
+    if enabled then
+        -- degradado: claro arriba, oscuro abajo
+        T.vgrad(x + 3, yy + 2, w - 6, fh * .55, pal.light, .55)
+        T.vgrad(x + 3, yy + fh * .45, w - 6, fh * .55 - 2, pal.dark, .55, true)
+        -- destello que recorre el botón
+        local period = 3.2
+        local ph = ((app.t + (x * .003 + y * .002)) % period) / period
+        local speedUp = hv > .5 and 1 or 0
+        local cx = x - 60 + (w + 120) * (hv > .5 and ((app.t * 1.6) % 1) or ph)
+        local mode = g.getBlendMode()
+        g.setBlendMode("add")
+        for i = -6, 6 do
+            local bx = cx + i * 4
+            local x0, x1 = math.max(x + 4, bx), math.min(x + w - 4, bx + 4)
+            if x1 > x0 then
+                local k = 1 - math.abs(i) / 7
+                T.color({1, .95, .85}, (.10 + .10 * speedUp) * k)
+                g.rectangle("fill", x0, yy + 3, x1 - x0, fh - 6)
+            end
+        end
+        g.setBlendMode(mode)
+    end
+    -- brillo superior en píxeles
+    T.color({1,1,1}, enabled and .22 or .05)
+    g.rectangle("fill", x + 6, yy + 3, w - 12, 2)
+    if opts.selected then
+        g.setLineWidth(2)
+        T.rrect(x - 3, yy - 3, w + 6, h - depth + 7, r + 1, T.gold, 1, "line")
+        g.setLineWidth(1)
+    end
+    local size = opts.size or (h < 34 and 15 or h < 46 and 18 or 21)
+    local kind = opts.font or "ui"
+    local f = T.font(kind, size)
+    local ty = yy + (h - depth - f:getHeight()) / 2 + 1
+    if opts.icon then
+        local tw = label ~= "" and f:getWidth(label) or 0
+        local iw = size * 1.05
+        local total = tw + iw + (label ~= "" and 8 or 0)
+        local sx = x + (w - total) / 2
+        T.icon(opts.icon, sx + iw/2 + 1, yy + (h - depth) / 2 + 2, size * .52, {0,0,0}, .35)
+        T.icon(opts.icon, sx + iw/2, yy + (h - depth) / 2 + 1, size * .52, opts.iconColor or txt)
+        if label ~= "" then T.shadowText(label, sx + iw + 8, ty, kind, size, txt) end
+    else
+        T.shadowText(label, x + 6, ty, kind, size, txt, w - 12, "center")
+    end
+    -- contenido propio del que llama (iconos, cifras...): se dibuja con el mismo
+    -- desplazamiento que la cara del botón para que se hunda y suba con él
+    if opts.content then
+        g.push(); g.translate(0, lift)
+        opts.content(x, y, w, h, txt, hv)
+        g.pop()
+    end
+    T.buttonLift = lift
+    if enabled then
+        app.hits[#app.hits+1] = {x=x, y=y, w=w, h=h, fn=fn, id=id}
+    end
+    return over, lift
+end
+
+-- Zona clicable sin dibujo.
+function T.hit(app, x, y, w, h, fn, id)
+    app.hits[#app.hits+1] = {x=x, y=y, w=w, h=h, fn=fn, id=id}
+    return T.inside(x, y, w, h, app.mx, app.my) and not app.blockHover
+end
+
+-- Iconos -----------------------------------------------------------------
+local function circle(mode, x, y, r) g.circle(mode, x, y, r, math.max(12, math.floor(r * 1.4))) end
+
+local suitFiles = {"ascuas", "marea", "zarza", "eclipse"}
+function T.suitIcon(s, x, y, r, c, a)
+    local img = T.image("art/iconos/palo_" .. suitFiles[s] .. ".png")
+    if img then T.drawFit(img, x, y, r * 1.15, a); return end
+    T.color(c or {1,1,1}, a)
+    if s == 1 then -- llama
+        g.polygon("fill", x, y - r, x + r*.38, y - r*.38, x + r*.72, y + r*.05, x + r*.66, y + r*.52,
+            x + r*.35, y + r*.88, x, y + r, x - r*.35, y + r*.88, x - r*.66, y + r*.52, x - r*.70, y + r*.02,
+            x - r*.40, y - r*.30, x - r*.22, y + r*.05, x - r*.05, y - r*.45)
+        T.color({1,1,1}, (a or 1) * .55)
+        g.polygon("fill", x, y + r*.05, x + r*.28, y + r*.45, x + r*.2, y + r*.78, x, y + r*.86,
+            x - r*.2, y + r*.78, x - r*.28, y + r*.45)
+    elseif s == 2 then -- gota
+        g.polygon("fill", x, y - r, x + r*.42, y - r*.32, x + r*.66, y + r*.18, x + r*.62, y + r*.55,
+            x + r*.38, y + r*.86, x, y + r, x - r*.38, y + r*.86, x - r*.62, y + r*.55, x - r*.66, y + r*.18,
+            x - r*.42, y - r*.32)
+        T.color({1,1,1}, (a or 1) * .5)
+        circle("fill", x - r*.22, y + r*.32, r*.16)
+    elseif s == 3 then -- hoja
+        g.polygon("fill", x, y - r, x + r*.45, y - r*.6, x + r*.68, y - r*.05, x + r*.55, y + r*.45,
+            x + r*.2, y + r*.78, x, y + r*.82, x - r*.2, y + r*.78, x - r*.55, y + r*.45, x - r*.68, y - r*.05,
+            x - r*.45, y - r*.6)
+        T.color({0,0,0}, (a or 1) * .35)
+        g.setLineWidth(math.max(1, r * .12))
+        g.line(x, y - r*.7, x, y + r)
+        g.setLineWidth(1)
+    else -- luna
+        circle("fill", x, y, r * .86)
+        T.color({0,0,0}, (a or 1) * .55)
+        circle("fill", x + r*.38, y - r*.24, r * .68)
+    end
+end
+
+-- Versión en pixel art de una imagen (reducida a res x res, con transparencia y filtro nítido).
+local pixImgs = {}
+function T.pixelImage(path, res)
+    local key = path .. "#" .. res
+    local img = pixImgs[key]
+    if img == nil then
+        img = false
+        if love.filesystem.getInfo(path) then
+            local ok, src = pcall(love.image.newImageData, path)
+            if ok and src then
+                local sw, sh = src:getDimensions()
+                local side = math.max(sw, sh)
+                local out = love.image.newImageData(res, res)
+                local step = side / res
+                local ox, oy = (sw - side) / 2, (sh - side) / 2
+                for j = 0, res - 1 do
+                    for i = 0, res - 1 do
+                        local r, gg, b, a, n = 0, 0, 0, 0, 0
+                        for _, d in ipairs({{.25,.25}, {.75,.25}, {.25,.75}, {.75,.75}}) do
+                            local sx = math.floor(ox + (i + d[1]) * step)
+                            local sy = math.floor(oy + (j + d[2]) * step)
+                            if sx >= 0 and sy >= 0 and sx < sw and sy < sh then
+                                local r2, g2, b2, a2 = src:getPixel(sx, sy)
+                                r, gg, b, a = r + r2 * a2, gg + g2 * a2, b + b2 * a2, a + a2
+                            end
+                            n = n + 1
+                        end
+                        if a > 0 then out:setPixel(i, j, r / a, gg / a, b / a, (a / n) > .45 and 1 or 0)
+                        else out:setPixel(i, j, 0, 0, 0, 0) end
+                    end
+                end
+                local ok2, im = pcall(g.newImage, out)
+                if ok2 then im:setFilter("nearest", "nearest"); img = im end
+            end
+        end
+        pixImgs[key] = img
+    end
+    return img
+end
+
+function T.icon(name, x, y, r, c, a)
+    local img = T.pixelImage("art/iconos/" .. name .. ".png", 24) or T.image("art/iconos/" .. name .. ".png")
+    if img and not (c and c[1] == 0 and c[2] == 0 and c[3] == 0) then T.drawFit(img, x, y, r * 1.1, a); return end
+    if img then return end
+    c = c or T.paper
+    T.color(c, a)
+    if name == "sword" then
+        g.polygon("fill", x - r*.12, y + r*.35, x - r*.12, y - r*.75, x, y - r, x + r*.12, y - r*.75, x + r*.12, y + r*.35)
+        g.rectangle("fill", x - r*.5, y + r*.32, r, r*.18)
+        g.rectangle("fill", x - r*.1, y + r*.5, r*.2, r*.38)
+        circle("fill", x, y + r*.95, r*.14)
+    elseif name == "heart" then
+        circle("fill", x - r*.42, y - r*.25, r*.48)
+        circle("fill", x + r*.42, y - r*.25, r*.48)
+        g.polygon("fill", x - r*.88, y - r*.12, x + r*.88, y - r*.12, x, y + r*.9)
+    elseif name == "shield" then
+        g.polygon("fill", x - r*.8, y - r*.7, x, y - r, x + r*.8, y - r*.7, x + r*.75, y + r*.1,
+            x + r*.4, y + r*.65, x, y + r, x - r*.4, y + r*.65, x - r*.75, y + r*.1)
+        T.color({1,1,1}, (a or 1) * .25)
+        g.polygon("fill", x, y - r*.8, x + r*.6, y - r*.55, x + r*.55, y + r*.05, x, y + r*.75)
+    elseif name == "mana" then
+        g.polygon("fill", x, y - r, x + r*.75, y - r*.15, x, y + r, x - r*.75, y - r*.15)
+        T.color({1,1,1}, (a or 1) * .35)
+        g.polygon("fill", x, y - r, x + r*.75, y - r*.15, x, y - r*.05, x - r*.75, y - r*.15)
+    elseif name == "coin" or name == "chip" then
+        circle("fill", x, y, r)
+        T.color({0,0,0}, (a or 1) * .3)
+        circle("line", x, y, r * .7)
+        if name == "chip" then
+            for i = 0, 5 do
+                local an = i * math.pi / 3
+                g.rectangle("fill", x + math.cos(an) * r * .78 - r*.1, y + math.sin(an) * r * .78 - r*.1, r*.2, r*.2)
+            end
+        else
+            T.star(x, y, r * .45, {0,0,0}, (a or 1) * .35)
+        end
+    elseif name == "card" then
+        g.rectangle("fill", x - r*.6, y - r*.85, r*1.2, r*1.7, r*.15, r*.15)
+        T.color({0,0,0}, (a or 1) * .4)
+        g.rectangle("line", x - r*.42, y - r*.65, r*.84, r*1.3, r*.1, r*.1)
+    elseif name == "deck" then
+        for i = 2, 0, -1 do
+            T.color(c, (a or 1) * (1 - i * .25))
+            g.rectangle("fill", x - r*.6 + i*r*.12, y - r*.85 - i*r*.12, r*1.2, r*1.7, r*.15, r*.15)
+        end
+    elseif name == "skull" then
+        circle("fill", x, y - r*.15, r*.75)
+        g.rectangle("fill", x - r*.45, y + r*.3, r*.9, r*.55, r*.1, r*.1)
+        T.color({0,0,0}, (a or 1) * .75)
+        circle("fill", x - r*.3, y - r*.1, r*.2)
+        circle("fill", x + r*.3, y - r*.1, r*.2)
+    elseif name == "crown" then
+        g.polygon("fill", x - r, y + r*.6, x - r, y - r*.5, x - r*.5, y, x, y - r*.8, x + r*.5, y, x + r, y - r*.5, x + r, y + r*.6)
+    elseif name == "swords" then
+        g.push(); g.translate(x, y); g.rotate(.7); T.icon("sword", 0, 0, r, c, a); g.pop()
+        g.push(); g.translate(x, y); g.rotate(-.7); T.icon("sword", 0, 0, r, c, a); g.pop()
+    elseif name == "bag" then
+        circle("fill", x, y + r*.2, r*.8)
+        g.polygon("fill", x - r*.35, y - r*.5, x + r*.35, y - r*.5, x + r*.2, y - r*.2, x - r*.2, y - r*.2)
+        g.polygon("fill", x - r*.5, y - r*.95, x + r*.5, y - r*.95, x + r*.3, y - r*.5, x - r*.3, y - r*.5)
+    elseif name == "fire" then
+        T.suitIcon(1, x, y - r*.1, r * .9, c, a)
+        T.color(c, a)
+        g.setLineWidth(math.max(1.5, r*.16))
+        g.line(x - r*.8, y + r*.95, x + r*.8, y + r*.6)
+        g.line(x - r*.8, y + r*.6, x + r*.8, y + r*.95)
+        g.setLineWidth(1)
+    elseif name == "question" then
+        g.setLineWidth(math.max(2, r*.25))
+        g.arc("line", "open", x, y - r*.35, r*.48, math.pi * 1.05, math.pi * 2.35, 12)
+        g.line(x + r*.15, y + r*.05, x, y + r*.25, x, y + r*.42)
+        g.setLineWidth(1)
+        circle("fill", x, y + r*.8, r*.15)
+    elseif name == "chest" then
+        g.rectangle("fill", x - r*.9, y - r*.2, r*1.8, r*1.0, r*.1, r*.1)
+        g.arc("fill", x, y - r*.2, r*.9, math.pi, math.pi * 2, 12)
+        T.color({0,0,0}, (a or 1) * .45)
+        g.rectangle("fill", x - r*.9, y - r*.25, r*1.8, r*.14)
+        g.rectangle("fill", x - r*.14, y - r*.2, r*.28, r*.4)
+    elseif name == "star" then
+        T.star(x, y, r, c, a)
+    elseif name == "x" then
+        g.setLineWidth(math.max(2, r*.25))
+        g.line(x - r*.6, y - r*.6, x + r*.6, y + r*.6)
+        g.line(x - r*.6, y + r*.6, x + r*.6, y - r*.6)
+        g.setLineWidth(1)
+    elseif name == "back" then
+        g.polygon("fill", x - r*.8, y, x + r*.1, y - r*.8, x + r*.1, y - r*.3, x + r*.8, y - r*.3, x + r*.8, y + r*.3, x + r*.1, y + r*.3, x + r*.1, y + r*.8)
+    elseif name == "menu" then
+        for i = -1, 1 do g.rectangle("fill", x - r*.8, y + i*r*.5 - r*.1, r*1.6, r*.2, r*.1, r*.1) end
+    elseif name == "relic" then
+        g.polygon("fill", x, y - r, x + r*.85, y - r*.2, x + r*.5, y + r*.9, x - r*.5, y + r*.9, x - r*.85, y - r*.2)
+        T.color({1,1,1}, (a or 1) * .35)
+        g.polygon("fill", x, y - r, x + r*.85, y - r*.2, x, y + r*.1, x - r*.85, y - r*.2)
+    elseif name == "book" then
+        g.polygon("fill", x - r, y - r*.7, x - r*.05, y - r*.5, x - r*.05, y + r*.8, x - r, y + r*.6)
+        g.polygon("fill", x + r, y - r*.7, x + r*.05, y - r*.5, x + r*.05, y + r*.8, x + r, y + r*.6)
+    elseif name == "gear" then
+        circle("fill", x, y, r * .65)
+        for i = 0, 7 do
+            local an = i * math.pi / 4
+            g.push(); g.translate(x + math.cos(an) * r * .7, y + math.sin(an) * r * .7); g.rotate(an)
+            g.rectangle("fill", -r*.2, -r*.17, r*.4, r*.34); g.pop()
+        end
+        T.color({0,0,0}, (a or 1) * .6)
+        circle("fill", x, y, r * .28)
+    elseif name == "play" then
+        g.polygon("fill", x - r*.5, y - r*.8, x + r*.8, y, x - r*.5, y + r*.8)
+    elseif name == "swap" then
+        g.setLineWidth(math.max(1.5, r*.18))
+        g.arc("line", "open", x, y, r*.7, -math.pi*.9, -math.pi*.1, 10)
+        g.arc("line", "open", x, y, r*.7, math.pi*.1, math.pi*.9, 10)
+        g.setLineWidth(1)
+        g.polygon("fill", x + r*.45, y - r*.55, x + r*.95, y - r*.35, x + r*.6, y + r*.05)
+        g.polygon("fill", x - r*.45, y + r*.55, x - r*.95, y + r*.35, x - r*.6, y - r*.05)
+    elseif name == "lock" then
+        -- candado en pixel art (rejilla de 9x10)
+        local rows = {
+            "..OOOOO..",
+            ".OHHHHHO.",
+            ".OH...HO.",
+            ".OH...HO.",
+            "OOOOOOOOO",
+            "OGGGGGGGO",
+            "OGGGKGGGO",
+            "OGGGKGGGO",
+            "OSSSSSSSO",
+            "OOOOOOOOO",
+        }
+        local P = math.max(1, math.floor(r * 2 / 10 + .5))
+        local x0, y0 = math.floor(x - 4.5 * P), math.floor(y - 5 * P)
+        local base = {c and c[1] or 1, c and c[2] or 1, c and c[3] or 1}
+        local cols = {O={.06,.04,.08}, H=T.mix(base, {1,1,1}, .2), G={.86,.68,.30}, S={.62,.46,.18}, K={.10,.06,.04}}
+        if base[1] == 0 and base[2] == 0 and base[3] == 0 then
+            for k in pairs(cols) do cols[k] = {0,0,0} end   -- sombra del icono
+        end
+        for j, row in ipairs(rows) do
+            for i = 1, #row do
+                local ch = row:sub(i, i)
+                if ch ~= "." then T.color(cols[ch], a); g.rectangle("fill", x0 + (i - 1) * P, y0 + (j - 1) * P, P, P) end
+            end
+        end
+    elseif name == "eye" then
+        g.ellipse("fill", x, y, r, r*.55, 20)
+        T.color({0,0,0}, (a or 1) * .7)
+        circle("fill", x, y, r*.35)
+    else
+        circle("fill", x, y, r * .6)
+    end
+end
+
+-- Icono de una reliquia, a partir de su número.
+local relicShape = {"flame","drop","leaf","moon","dice","card","hourglass","thorns","lantern","cup","coin","feather","lens","banner","book","joker"}
+function T.relicIcon(n, x, y, r, a, id)
+    a = a or 1
+    local img = id and T.image("art/reliquias/" .. id .. ".png")
+    if img then
+        T.glow(x, y, r * 1.6, T.gold, .18 * a)
+        T.drawFit(img, x, y, r * 1.15, a)
+        return
+    end
+    T.glow(x, y, r * 1.6, T.gold, .18 * a)
+    T.color({.16,.11,.20}, a)
+    circle("fill", x, y, r)
+    T.color(T.gold, .9 * a)
+    g.setLineWidth(1.5)
+    circle("line", x, y, r)
+    g.setLineWidth(1)
+    local s = relicShape[n] or "card"
+    local k = r * .58
+    if s == "flame" then T.suitIcon(1, x, y, k, {1,.55,.35}, a)
+    elseif s == "drop" then T.suitIcon(2, x, y, k, {.5,.85,1}, a)
+    elseif s == "leaf" then T.suitIcon(3, x, y, k, {.55,.95,.5}, a)
+    elseif s == "moon" then T.suitIcon(4, x, y, k, {.8,.65,1}, a)
+    elseif s == "dice" then
+        T.rrect(x - k*.8, y - k*.8, k*1.6, k*1.6, k*.3, T.paper, a)
+        T.color(T.ink, a); circle("fill", x - k*.35, y - k*.35, k*.17); circle("fill", x + k*.35, y + k*.35, k*.17); circle("fill", x, y, k*.17)
+    elseif s == "card" then T.icon("card", x, y, k, T.paper, a)
+    elseif s == "hourglass" then
+        T.color(T.gold, a)
+        g.polygon("fill", x - k*.7, y - k, x + k*.7, y - k, x, y)
+        g.polygon("fill", x - k*.7, y + k, x + k*.7, y + k, x, y)
+    elseif s == "thorns" then
+        T.color(T.green, a)
+        for i = 0, 5 do
+            local an = i * math.pi / 3
+            g.polygon("fill", x + math.cos(an) * k, y + math.sin(an) * k, x + math.cos(an + .5) * k*.3, y + math.sin(an + .5) * k*.3, x + math.cos(an - .5) * k*.3, y + math.sin(an - .5) * k*.3)
+        end
+    elseif s == "lantern" then
+        T.rrect(x - k*.5, y - k*.6, k, k*1.4, k*.2, T.gold, a)
+        T.glow(x, y + k*.1, k*1.5, {1,.7,.3}, .6 * a)
+    elseif s == "cup" then
+        T.color(T.paper, a)
+        g.arc("fill", x, y - k*.3, k*.75, 0, math.pi, 12)
+        g.rectangle("fill", x - k*.12, y, k*.24, k*.7)
+        g.rectangle("fill", x - k*.5, y + k*.65, k, k*.2)
+    elseif s == "coin" then T.icon("coin", x, y, k*.9, T.gold, a)
+    elseif s == "feather" then
+        T.color({1,.6,.35}, a)
+        g.polygon("fill", x + k*.7, y - k, x + k*.2, y + k*.1, x - k*.7, y + k, x - k*.2, y - k*.1)
+    elseif s == "lens" then
+        T.color(T.violet, a); circle("fill", x - k*.15, y - k*.15, k*.6)
+        g.setLineWidth(k*.25); g.line(x + k*.25, y + k*.25, x + k*.8, y + k*.8); g.setLineWidth(1)
+    elseif s == "banner" then
+        T.color(T.red, a)
+        g.polygon("fill", x - k*.5, y - k, x + k*.6, y - k, x + k*.6, y + k*.6, x + k*.05, y + k*.2, x - k*.5, y + k*.6)
+    elseif s == "book" then T.icon("book", x, y, k, T.paper, a)
+    elseif s == "joker" then
+        T.color(T.violet, a); g.polygon("fill", x - k, y + k*.4, x - k*.6, y - k*.8, x, y + k*.1, x + k*.6, y - k*.8, x + k, y + k*.4)
+        T.color(T.gold, a); circle("fill", x - k*.6, y - k*.8, k*.18); circle("fill", x + k*.6, y - k*.8, k*.18)
+    end
+end
+
+-- Barra de vida con estela de daño reciente.
+function T.bar(x, y, w, h, v, max, c, lag, a)
+    a = a or 1
+    T.rrect(x, y, w, h, h/2, {0,0,0}, .55 * a)
+    local f = math.max(0, math.min(1, v / max))
+    if lag and lag > v then
+        local lf = math.max(0, math.min(1, lag / max))
+        T.rrect(x, y, w * lf, h, h/2, {1,.85,.7}, .7 * a)
+    end
+    if f > 0 then
+        T.rrect(x, y, math.max(h, w * f), h, h/2, c, a)
+        T.vgrad(x, y, math.max(h, w * f), h * .6, {1,1,1}, .3 * a)
+    end
+    T.rrect(x + .5, y + .5, w - 1, h - 1, h/2, {1,1,1}, .14 * a, "line")
+end
+
+-- Tooltip: se dibuja al final del fotograma.
+function T.tooltip(app, title, body, opts)
+    app.tip = {title=title, body=body, opts=opts or {}}
+end
+
+function T.drawTooltip(app)
+    local tip = app.tip
+    if not tip then return end
+    local w = tip.opts.w or 290
+    local pad = 12
+    local th = tip.title and 26 or 0
+    local nb, lh = 0, 0
+    if tip.body and tip.body ~= "" then nb, lh = T.lines(tip.body, "body", 15, w - pad*2) end
+    local h = pad*2 + th + nb * lh
+    local x = (tip.opts.x or app.mx + 18)
+    local y = (tip.opts.y or app.my + 14)
+    if x + w > T.W - 8 then x = (tip.opts.x and T.W - w - 8) or app.mx - w - 14 end
+    if y + h > T.H - 8 then y = T.H - h - 8 end
+    x = math.max(8, x); y = math.max(8, y)
+    T.panel(x, y, w, h, {r=8, fill={.07,.05,.10}, border=T.goldDk, alpha=.97})
+    if tip.title then T.text(tip.title, x + pad, y + pad - 2, "ui", 17, tip.opts.color or T.gold, w - pad*2) end
+    if nb > 0 then T.text(tip.body, x + pad, y + pad + th, "body", 15, T.paper, w - pad*2) end
+end
+
+return T

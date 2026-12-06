@@ -1,0 +1,4 @@
+Fondos opcionales (PNG, 16:9, por ejemplo 1920x1080).
+Nombres: menu, combat, map, bazaar, opening, shop, rest, event, reward,
+album, newrun, help, options, summary (.png).
+Si falta alguno, el juego usa su fondo animado.

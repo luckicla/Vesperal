@@ -1,0 +1,6 @@
+Piezas del diseño de las cartas (generadas con ChatGPT). Si falta alguna, el juego la dibuja él.
+  pergamino.png                caja de texto (proporción 268x150, por ejemplo 1072x600)
+  pergamino_ascuas.png / _marea.png / _zarza.png / _eclipse.png   (opcionales, una por palo)
+  gema_coste.png               gema del coste (cuadrada, fondo transparente, SIN número)
+  ataque.png                   escudo rojo del ataque (cuadrado, transparente, SIN número)
+  vida.png                     emblema verde de la vida (cuadrado, transparente, SIN número)

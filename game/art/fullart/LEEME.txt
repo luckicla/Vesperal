@@ -1,0 +1,1 @@
+Versiones full art: art/fullart/<id>.png (vertical 5:7, por ejemplo 1000x1400). Ver PROMPTS-ChatGPT.txt, apartado 13.

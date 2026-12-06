@@ -1,0 +1,2 @@
+Sobres (PNG 2:3, por ejemplo 1024x1536, fondo transparente).
+Nombres: vela.png, eclipse.png, arcano.png

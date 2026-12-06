@@ -1,0 +1,314 @@
+-- Opciones: pestañas a la izquierda y filas con interruptores, barras y selectores.
+local T = require("ui.theme")
+local B = require("ui.backdrop")
+local U = require("ui.common")
+local Lang = require("idioma")
+local V = require("ui.cardview")
+local g = love.graphics
+local S = {}
+
+local TABS = {
+    {id="video", name="Pantalla", icon="gear"},
+    {id="audio", name="Sonido", icon="star"},
+    {id="game", name="Partida", icon="deck"},
+    {id="profile", name="Perfil", icon="heart"},
+    {id="lang", name="Idioma", icon="book"},
+}
+
+local DEFAULTS = {display="Ventana", window="1280 × 720", vsync=true, particles=true, motion=true, hints=true,
+    music=60, effects=75, master=100, speed="Normal", difficulty="Normal", bg="Animado", fps=false,
+    pfShape="Cuadrado", pfTop="Ojo", pfColor=1, eyeFollow=true, battleMusic="Tranquila"}
+
+function S.enter(app, args)
+    S.back = args and args.back
+    S.tab = S.tab or "video"
+    S.anim = S.anim or {}
+    S.drag = nil
+    local o = app.data.options
+    for _, k in ipairs({"pfShape", "pfTop", "pfColor", "eyeFollow", "battleMusic"}) do if o[k] == nil then o[k] = DEFAULTS[k] end end
+end
+
+
+-- Pixel art: todo se dibuja en una rejilla de píxeles de tamaño P.
+local P = 3
+local function snap(v) return math.floor(v / P + .5) * P end
+-- Barra/pastilla pixelada: contorno oscuro de 1 píxel, esquinas recortadas, relleno y brillo.
+local function pixelBar(x, y, w, h, fill, light)
+    x, y, w, h = snap(x), snap(y), snap(w), snap(h)
+    local O = {.04,.02,.06}
+    T.color(O)
+    g.rectangle("fill", x + P, y, w - 2 * P, h)
+    g.rectangle("fill", x, y + P, w, h - 2 * P)
+    T.color(fill)
+    g.rectangle("fill", x + 2 * P, y + P, w - 4 * P, h - 2 * P)
+    g.rectangle("fill", x + P, y + 2 * P, w - 2 * P, h - 4 * P)
+    if light then
+        T.color(light); g.rectangle("fill", x + 2 * P, y + P, w - 4 * P, P)
+        T.color({0,0,0}, .25); g.rectangle("fill", x + 2 * P, y + h - 2 * P, w - 4 * P, P)
+    end
+end
+-- Botón deslizante: sprite redondo de 10x10 píxeles (del mismo alto que el interruptor).
+local KNOB = {
+    "..OOOOOO..",
+    ".OHHHHHHO.",
+    "OHHHCCCCSO",
+    "OHHCCCCCSO",
+    "OHCCCCCCSO",
+    "OHCCCCCCSO",
+    "OCCCCCCSSO",
+    "OCCCCCSSSO",
+    ".OSSSSSSO.",
+    "..OOOOOO..",
+}
+local function pixelKnob(cx, cy, hot)
+    local x, y = snap(cx - 5 * P), snap(cy - 5 * P)
+    local cols = {O={.04,.02,.06}, H={1,1,.96}, C=hot and {1,.92,.66} or {.98,.88,.64}, S=hot and {.86,.66,.36} or {.76,.58,.36}}
+    T.color({0,0,0}, .35); g.rectangle("fill", x + 2 * P, y + 10 * P, 6 * P, P)
+    for j, row in ipairs(KNOB) do
+        for i = 1, 10 do
+            local ch = row:sub(i, i)
+            if ch ~= "." then T.color(cols[ch]); g.rectangle("fill", x + (i - 1) * P, y + (j - 1) * P, P, P) end
+        end
+    end
+end
+
+local PX, PY, PW = 320, 140, 904
+
+function S.draw(app)
+    B.draw(app, "options", .3)
+    U.header(app, "Opciones", "Los cambios se guardan al momento.")
+    local o = app.data.options
+    -- pestañas
+    for i, tb in ipairs(TABS) do
+        local y = PY + (i - 1) * 64
+        local sel = S.tab == tb.id
+        T.button(app, "otab_" .. tb.id, tb.name, 56, y, 236, 52, function() S.tab = tb.id; app:play("tap") end,
+            {style=sel and "normal" or "ghost", selected=sel, size=18, icon=tb.icon})
+    end
+    T.panel(PX, PY, PW, 500, {fill={.07,.05,.10}})
+    local y = PY + 22
+    local hoverInfo
+    -- fila genérica: etiqueta a la izquierda, control a la derecha
+    local function label(text, info)
+        T.text(text, PX + 32, y + 12, "ui", 19, T.paper)
+        if info and T.inside(PX + 20, y, PW - 40, 50, app.mx, app.my) then hoverInfo = info end
+        T.color(T.line, .6); g.line(PX + 28, y + 54, PX + PW - 28, y + 54)
+    end
+    local CX = PX + 480
+    local function toggle(key, text, info, after)
+        label(text, info)
+        local on = o[key] and true or false
+        local a = S.anim[key] or (on and 1 or 0)
+        a = a + ((on and 1 or 0) - a) * math.min(1, app.dt * 14)
+        S.anim[key] = a
+        -- interruptor pequeño y redondo en pixel art (píxeles de 2)
+        local Q = 2
+        local h = 12 * Q
+        local w = 26 * Q
+        local x = math.floor((CX + 330) / Q) * Q
+        local by = math.floor((y + 13) / Q) * Q
+        local r = h / 2
+        local function pill(px, py, pw, ph, col)
+            local rr = ph / 2
+            T.color(col)
+            V.pixelDisc(px + rr, py + rr, rr, Q)
+            V.pixelDisc(px + pw - rr, py + rr, rr, Q)
+            g.rectangle("fill", px + rr, py, pw - 2 * rr, ph)
+        end
+        pill(x - Q, by - Q, w + 2 * Q, h + 2 * Q, {.04,.02,.06})
+        local onCol = {.30,.64,.38}
+        pill(x, by, w, h, T.mix({.20,.16,.26}, onCol, a))
+        -- brillo de arriba
+        T.color({1,1,1}, .16); g.rectangle("fill", x + r, by + Q, w - 2 * r, Q)
+        -- botón redondo que se desliza
+        local kx = math.floor((x + r + a * (w - 2 * r)) / Q) * Q
+        local kr = r - Q
+        local over = T.inside(x, by, w, h, app.mx, app.my)
+        T.color({.04,.02,.06}); V.pixelDisc(kx, by + r, kr + Q, Q)
+        T.color(over and {.86,.66,.36} or {.76,.58,.36}); V.pixelDisc(kx, by + r + Q, kr, Q)
+        T.color(over and {1,.92,.66} or {.98,.88,.64}); V.pixelDisc(kx, by + r, kr - Q, Q)
+        T.color({1,1,.96}); g.rectangle("fill", kx - kr + 2 * Q, by + r - kr + Q, 2 * Q, Q)
+        T.text(on and "Sí" or "No", CX + 230, y + 15, "ui", 16, on and T.green or T.muted, 90, "right")
+        T.hit(app, PX + 20, y, PW - 40, 50, function()
+            o[key] = not o[key]; app:play("tap"); app:save()
+            if after then after() end
+        end)
+        y = y + 62
+    end
+    local function choice(key, text, values, info, after)
+        label(text, info)
+        local n = #values
+        local total = 400
+        local bw = math.floor((total - (n - 1) * 6) / n)
+        for i, v in ipairs(values) do
+            local x = CX + (i - 1) * (bw + 6)
+            local sel = o[key] == v
+            T.button(app, "oc_" .. key .. i, v, x, y + 6, bw, 38, function()
+                if o[key] ~= v then o[key] = v; app:save(); if after then after() end end
+            end, {style=sel and "normal" or "ghost", selected=sel, size=n > 3 and 13 or 15})
+        end
+        y = y + 62
+    end
+    local function slider(key, text, info)
+        label(text, info)
+        local x, w = CX, 320
+        local ty = y + 25
+        local v = o[key] or 0
+        local over = T.inside(x - 10, y + 6, w + 20, 40, app.mx, app.my)
+        if love.mouse.isDown(1) and (S.drag == key or (over and not S.drag)) then
+            S.drag = key
+            local nv = math.floor(math.max(0, math.min(1, (app.mx - x) / w)) * 100 / 5 + .5) * 5
+            if nv ~= v then o[key] = nv; v = nv end
+        elseif S.drag == key and not love.mouse.isDown(1) then
+            S.drag = nil; app:save(); app:play("tap")
+        end
+        pixelBar(x - 3, ty - 9, w + 6, 18, {.16,.12,.22})
+        local fw = snap(w * v / 100)
+        if fw > 6 then
+            T.color(T.gold); g.rectangle("fill", snap(x), snap(ty - 3), fw, 2 * P)
+            T.color({1,.95,.7}); g.rectangle("fill", snap(x), snap(ty - 3), fw, P)
+        end
+        pixelKnob(x + w * v / 100, ty, over or S.drag == key)
+        T.text(v .. "%", x + w + 18, y + 13, "bold", 18, T.gold, 70)
+        y = y + 62
+    end
+
+    if S.tab == "video" then
+        choice("display", "Modo de pantalla", {"Ventana", "Sin bordes", "Pantalla completa"},
+            "Sin bordes: una ventana sin marco que ocupa todo el monitor (cambias de programa al instante). Pantalla completa: modo exclusivo. F11 alterna entre ventana y sin bordes.",
+            function() app:applyWindow() end)
+        -- el tamaño solo tiene sentido en modo ventana
+        if (o.display or "Ventana") == "Ventana" then
+            choice("window", "Tamaño de ventana", {"960 × 540", "1280 × 720", "1600 × 900", "1920 × 1080"},
+                "Tamaño de la ventana del juego.", function() app:applyWindow() end)
+        end
+        toggle("vsync", "Sincronización vertical", "Evita cortes en la imagen. Desactívala si notas retraso.", function() app:applyWindow() end)
+        toggle("particles", "Partículas", "Chispas, ceniza y brillos. Desactívalas si el equipo va justo.")
+        toggle("motion", "Temblor y movimiento", "Sacudidas de pantalla y movimiento del fondo.")
+        toggle("fps", "Mostrar FPS", "Muestra los fotogramas por segundo en una esquina.")
+    elseif S.tab == "audio" then
+        slider("master", "Volumen general", "Afecta a la música y a los efectos.")
+        slider("music", "Música", "La música cambia de arreglo según la pantalla, sin cortes.")
+        slider("effects", "Efectos", "Cartas, golpes, sobres y botones.")
+        choice("battleMusic", "Música de combate", {"Tranquila", "Intensa"},
+            "Tranquila: en los duelos suena la versión suave y fuera la intensa. Intensa: al revés.")
+        T.text("Puedes poner sonidos propios en la carpeta sfx (mira sfx/LEEME.txt).", PX + 32, y + 14, "body", 15, T.muted, PW - 64)
+        y = y + 50
+        T.button(app, "o_test", "Probar sonido", PX + 32, y, 200, 42, function() app:play("rare"); app:play("chord") end, {style="ghost", size=16})
+    elseif S.tab == "game" then
+        choice("difficulty", "Dificultad", (app.data.wins or 0) > 0 and {"Aprendiz", "Normal", "Experto"} or {"Aprendiz", "Normal"},
+            "Aprendiz: rivales con menos vida y menos astutos. Experto (se desbloquea al ganar una expedición): rivales más duros, niebla en el mapa y +30% de oro. Se aplica al empezar una expedición.")
+        choice("speed", "Velocidad de animación", {"Normal", "Rápida"}, "Rápida acorta las animaciones de combate.")
+        choice("bg", "Fondo", {"Animado", "Ilustrado"}, "Animado: remolino de colores. Ilustrado: las imágenes de fondo de cada pantalla.")
+        toggle("hints", "Consejos en combate", "Muestra ayudas a la izquierda del tablero durante los duelos.")
+        T.button(app, "o_tut", "Volver a ver el tutorial", PX + 32, y + 8, 300, 46, function()
+            app.data.tutorialAgain = true
+            app.data.seenBazaar = nil
+            app:save()
+            app:notify("El tutorial saldrá en tu próxima expedición.", T.gold)
+        end, {style="ghost", size=16})
+        y = y + 62
+    elseif S.tab == "profile" then
+        -- retrato: si no has elegido ninguna imagen, el hueco queda vacío esperando la tuya
+        local has = V.hasProfile()
+        local res = o.portraitRes or 48
+        if has then
+            V.playerPortrait(PX + 104, y + 86, 46, nil, 1, res)
+        else
+            -- sin imagen: el marco con tu estilo y un «?» dentro
+            local st = V.profileStyle
+            local col = (V.FRAME_COLORS[st.color or 1] or V.FRAME_COLORS[1])[2]
+            local tops = {Ojo="eye", Punto="dot", Corona="crown", Nada="none"}
+            if st.shape == "Redondo" then V.roundPortrait(PX + 104, y + 86, 46, col, nil, nil, 1, tops[st.top] or "eye")
+            else V.squarePortrait(PX + 104, y + 86, 46, col, nil, nil, 1, res, tops[st.top] or "eye") end
+            T.text("?", PX + 44, y + 62, "display", 40, T.faint, 120, "center")
+        end
+        -- secreto: 10 toques en la gema de abajo del marco activan el modo depuración (oro infinito)
+        local gx, gy = PX + 104, y + 86 + 46 + 16
+        T.hit(app, gx - 16, gy - 12, 32, 24, function()
+            S.secret = (S.secret or 0) + 1
+            app:play("tap", 1 + S.secret * .05)
+            if S.secret >= 10 then
+                S.secret = 0
+                app.data.debug = not app.data.debug
+                if app.data.debug then app.data.oroAntes = app.data.oro end
+                if not app.data.debug and app.data.oroAntes then app.data.oro = app.data.oroAntes; app.data.oroAntes = nil end
+                app:save(); app:play("rare")
+                app:notify(app.data.debug and "Modo depuración: oro infinito." or "Modo depuración desactivado.", T.gold)
+            end
+        end)
+        local tx = PX + 220
+        T.text(has and "Tu imagen de perfil" or "Sin imagen de perfil", tx, y + 8, "display", 22, T.paper, PW - 260)
+        T.text("Elige una imagen PNG o JPG de tu ordenador (o arrástrala a la ventana). Se convertirá en tu retrato en pixel art.",
+            tx, y + 40, "body", 16, T.muted, PW - 260)
+        T.button(app, "o_pf_pick", "Elegir imagen", tx, y + 96, 200, 42, function() app:pickProfileImage() end, {style="gold", size=15})
+        if has then
+            T.button(app, "o_pf_rm", "Quitar imagen", tx + 212, y + 96, 200, 42, function() app:clearProfileImage() end, {style="ghost", size=15})
+        end
+        y = y + 166
+        local labels = {"Fino", "Medio", "Grueso"}
+        local values = {64, 48, 32}
+        label("Detalle del pixelado", "Cuántos píxeles tiene tu retrato. Grueso se parece más a los sprites del juego.")
+        local bw = 130
+        for i, l in ipairs(labels) do
+            local sel = res == values[i]
+            T.button(app, "o_pf_r" .. i, l, CX + (i - 1) * (bw + 6), y + 6, bw, 38, function()
+                o.portraitRes = values[i]; app:save()
+            end, {style=sel and "normal" or "ghost", selected=sel, size=15})
+        end
+        y = y + 62
+        choice("pfShape", "Forma del marco", {"Cuadrado", "Redondo"}, "Cómo se ve tu retrato en todo el juego.")
+        choice("pfTop", "Adorno de arriba", {"Ojo", "Punto", "Corona", "Nada"}, "Lo que lleva tu marco encima. El ojo mira hacia el ratón.")
+        -- colores del marco: muestras en pixel art
+        label("Color del marco", "El color del borde de tu retrato.")
+        for i, c in ipairs(V.FRAME_COLORS) do
+            local bx = CX + (i - 1) * 56
+            local sel = (o.pfColor or 1) == i
+            T.button(app, "o_pf_c" .. i, "", bx, y + 6, 50, 38, function() o.pfColor = i; app:save(); app:play("tap") end,
+                {style=sel and "normal" or "ghost", selected=sel, content=function()
+                    T.color({.85,.75,.55}); g.rectangle("fill", bx + 9, y + 12, 32, 20)
+                    T.color({.04,.02,.05}); g.rectangle("fill", bx + 11, y + 14, 28, 16)
+                    T.color(c[2]); g.rectangle("fill", bx + 13, y + 16, 24, 12)
+                    T.color(T.mix(c[2], {1,1,1}, .35)); g.rectangle("fill", bx + 13, y + 16, 24, 3)
+                end})
+            if T.inside(bx, y + 6, 50, 38, app.mx, app.my) then hoverInfo = c[1] end
+        end
+        y = y + 62
+        if o.eyeFollow == nil then o.eyeFollow = true end
+        if (o.pfTop or "Ojo") == "Ojo" then
+            toggle("eyeFollow", "Ojo que te sigue", "El ojo dorado encima de tu retrato mira hacia donde tengas el ratón.")
+        end
+    elseif S.tab == "lang" then
+        label("Idioma · Language", "El cambio es inmediato. · Changes apply instantly.")
+        local langs = {{"en", "English"}, {"es", "Español"}}
+        for i, l in ipairs(langs) do
+            local sel = (o.language or "en") == l[1]
+            local bx = CX + (i - 1) * 206
+            T.button(app, "olang_" .. l[1], "", bx, y + 6, 196, 38, function()
+                o.language = l[1]; Lang.set(l[1]); app:save(); app:play("confirm")
+            end, {style=sel and "normal" or "ghost", selected=sel, content=function()
+                -- el nombre de cada idioma se escribe en su propio idioma (sin traducir)
+                local prev = Lang.lang; Lang.lang = "es"
+                T.shadowText(l[2], bx, y + 14, "ui", 16, T.paper, 196, "center")
+                Lang.lang = prev
+            end})
+        end
+        y = y + 62
+    end
+    -- descripción de la fila bajo el ratón
+    if hoverInfo then
+        -- debajo del panel, para no tapar ninguna fila
+        T.rrect(PX, PY + 508, PW, 56, 8, {0,0,0}, .45)
+        T.text(hoverInfo, PX + 16, PY + 516, "body", 15, T.muted, PW - 32)
+    end
+    -- botones de abajo
+    T.button(app, "o_reset", "Restablecer", 56, 600, 236, 46, function()
+        for k, v in pairs(DEFAULTS) do o[k] = v end
+        app:applyWindow(); app:save(); app:notify("Opciones restablecidas.", T.gold)
+    end, {style="ghost", size=16})
+    if S.back == "combat" and app.data.run and app.data.run.fight then
+        T.button(app, "o_back", "Volver al duelo", 56, 656, 236, 46, function() app:go("combat") end, {style="gold"})
+    end
+end
+
+return S

@@ -1,0 +1,390 @@
+-- Catálogo de cartas de fantasía de Vesperal.
+local C = {}
+
+C.suits = {
+    {key="ascuas", name="Ascuas",  color={1.00,.45,.30}, dark={.36,.09,.06}, effect="Daño",   verb="daño al rival"},
+    {key="marea",  name="Marea",   color={.36,.80,1.00}, dark={.05,.18,.32}, effect="Escudo", verb="escudo"},
+    {key="zarza",  name="Zarza",   color={.52,.92,.46}, dark={.08,.24,.09}, effect="Vida",   verb="vida"},
+    {key="eclipse",name="Eclipse", color={.76,.56,1.00}, dark={.18,.08,.32}, effect="Maná",   verb="maná extra"},
+}
+
+C.rarities = {
+    {name="Común",  color={.78,.76,.82}},
+    {name="Rara",   color={.45,.75,1.00}},
+    {name="Mítica", color={1.00,.62,.28}},
+    {name="Arcano", color={1.00,.86,.45}},
+}
+
+C.keywords = {
+    haste   = {name="Prisa",     text="Ataca en el mismo turno en que entra."},
+    flying  = {name="Vuelo",     text="Ignora a la criatura de enfrente y golpea directamente al rival."},
+    aegis   = {name="Égida",     text="Ignora el primer daño que recibe."},
+    thorns  = {name="Espinas",   text="Cuando la atacan, hace 2 de daño al atacante."},
+    deadly  = {name="Letal",     text="Destruye a cualquier criatura a la que haga daño."},
+    drain   = {name="Vampírico", text="Al hacer daño, recuperas esa misma vida."},
+    grow    = {name="Crece",     text="Gana +1/+1 al empezar tu turno."},
+    vengeance = {name="Venganza", text="Si una criatura la mata atacándola, esa criatura también muere."},
+    echo    = {name="Eco",       text="La primera vez que muere, vuelve a tu mano."},
+    stealth = {name="Acecho",    text="Los hechizos y efectos del rival no pueden elegirla hasta que ataque."},
+    fury    = {name="Ira",       text="Tiene +2 de ataque mientras esté herida."},
+    brutal  = {name="Daño brutal", text="Si mata a una criatura que tiene un Refuerzo detrás, el daño que sobra golpea también al Refuerzo."},
+}
+C.keywordOrder = {"haste","flying","stealth","aegis","thorns","deadly","drain","grow","fury","echo","vengeance","brutal"}
+C.keywords.reinforce = {name="Refuerzo", text="Se pone detrás de una criatura tuya. Cuesta su maná + el de esa criatura. Cuando la maten, el Refuerzo ocupa su carril y ataca al instante a quien la mató."}
+
+-- type: "unit" o "spell".
+-- target (hechizos): none, enemy_any (criatura enemiga o rival), enemy_unit, ally_unit, any_unit.
+-- v = valor principal; uv = valor mejorado. Los hechizos sin valor bajan su coste al mejorarse.
+local list = {
+    -- ASCUAS
+    {id="s1_1", name="Fósforo", type="unit", cost=1, atk=2, hp=1, kw={haste=true},
+        flavor="Se enciende al oír su nombre."},
+    {id="s1_2", name="Carbón vivo", type="unit", cost=2, atk=2, hp=3, death={"hero_damage",2},
+        text="Al morir: 2 de daño al rival.", flavor="Bajo la ceniza, espera otra aurora."},
+    {id="s1_3", name="Pájaro de ceniza", type="unit", cost=3, atk=3, hp=2, kw={flying=true},
+        flavor="Deja un amanecer tras cada incendio."},
+    {id="s1_4", name="Horno errante", type="unit", cost=5, atk=5, hp=6, enter={"damage_front",3},
+        text="Al entrar: 3 de daño a la criatura de enfrente.", flavor="Los herreros le piden fuego prestado."},
+    {id="s1_5", name="Pira de cristal", type="spell", cost=2, target="enemy_any", effect="damage", v=3, uv=4,
+        text="Haz $ de daño a una criatura enemiga o al rival.", flavor="Hasta el cristal tiene un punto de ignición."},
+    {id="s1_6", name="Corona de lava", type="spell", cost=5, target="none", effect="damage_all_enemy", v=2, uv=3,
+        text="Haz $ de daño a cada criatura enemiga y al rival.", flavor="El rey ardió. La corona siguió reinando."},
+    {id="s1_7", name="El Mago", type="unit", cost=3, atk=2, hp=3, aura={poker=1},
+        text="Tus bazas de póker tienen +1 de potencia.", flavor="Siempre guarda un truco entre las mangas."},
+    {id="s1_8", name="La Fuerza", type="unit", cost=4, atk=4, hp=4, aura={atk=1},
+        text="Tus otras criaturas tienen +1 de ataque.", flavor="La leona bajó la cabeza por voluntad propia."},
+    {id="s1_9", name="La Torre", type="spell", cost=10, target="none", effect="destroy_all",
+        text="Destruye todas las criaturas.", flavor="Cayó primero la campana."},
+    {id="s1_10", name="El Sol", type="unit", cost=7, atk=5, hp=6, kw={flying=true}, enter={"damage_enemy_units",2},
+        text="Al entrar: 2 de daño a cada criatura enemiga.", flavor="Hasta los muertos recuerdan su calor."},
+    -- MAREA
+    {id="s2_1", name="Gota de azogue", type="unit", cost=1, atk=1, hp=2, enter={"shield",2},
+        text="Al entrar: ganas 2 de escudo.", flavor="Una gota basta para reflejar el cielo."},
+    {id="s2_2", name="Concha errante", type="unit", cost=2, atk=1, hp=3, kw={aegis=true},
+        flavor="Lleva todas sus mareas a cuestas."},
+    {id="s2_3", name="Mar de vidrio", type="spell", cost=2, target="any_unit", effect="bounce",
+        text="Devuelve una criatura a la mano de su dueño.", flavor="Las olas se rompieron sin mojar la orilla."},
+    {id="s2_4", name="Guardia de sal", type="unit", cost=3, atk=2, hp=5, enter={"shield",3},
+        text="Al entrar: ganas 3 de escudo.", flavor="La sal guarda el nombre de quien juró."},
+    {id="s2_5", name="Templo sumergido", type="spell", cost=3, target="none", effect="draw_shield", v=3, uv=5,
+        text="Roba 2 cartas y gana $ de escudo.", flavor="Las plegarias aún suben en burbujas."},
+    {id="s2_6", name="Leviatán lunar", type="unit", cost=7, atk=6, hp=8, enter={"stun_enemy_units"},
+        text="Al entrar: aturde a todas las criaturas enemigas.", flavor="La luna le marca el rumbo."},
+    {id="s2_7", name="La Sacerdotisa", type="unit", cost=2, atk=1, hp=3, aura={swap=1},
+        text="Puedes cambiar cartas de póker una vez más por turno.", flavor="Escucha lo que cuentan las aguas quietas."},
+    {id="s2_8", name="El Carro", type="unit", cost=5, atk=4, hp=4, kw={haste=true}, enter={"bounce_front"},
+        text="Al entrar: devuelve a la mano la criatura de enfrente.", flavor="La marea abrió paso a sus ruedas."},
+    {id="s2_9", name="La Templanza", type="spell", cost=4, target="none", effect="heal_shield", v=5, uv=7,
+        text="Recuperas $ de vida y ganas $ de escudo.", flavor="Mezcla dos mares sin derramar una gota."},
+    {id="s2_10", name="La Luna", type="spell", cost=6, target="none", effect="bounce_all_enemy",
+        text="Devuelve todas las criaturas enemigas a la mano del rival.", flavor="A veces la luna se refleja antes de salir."},
+    -- ZARZA
+    {id="s3_1", name="Brote de plata", type="unit", cost=1, atk=0, hp=2, kw={grow=true},
+        flavor="El bosque empieza por un brote."},
+    {id="s3_2", name="Seta de rocío", type="unit", cost=2, atk=1, hp=3, enter={"heal",3},
+        text="Al entrar: recuperas 3 de vida.", flavor="La primera gota de rocío es su corona."},
+    {id="s3_3", name="Hada de la hojarasca", type="unit", cost=2, atk=2, hp=1, kw={flying=true}, enter={"buff_random_ally",1},
+        text="Al entrar: otra criatura tuya gana +1/+1.", flavor="Quédate quieto. Está cruzando el camino."},
+    {id="s3_4", name="Ciervo de espinas", type="unit", cost=4, atk=3, hp=6, kw={thorns=true},
+        flavor="Lleva la linde del bosque en sus astas."},
+    {id="s3_5", name="Rosal de obsidiana", type="spell", cost=3, target="ally_unit", effect="buff_thorns", v=2, uv=3,
+        text="Una criatura tuya gana +$/+$ y Espinas.", flavor="Cada espina protege un juramento."},
+    {id="s3_6", name="Corazón del bosque", type="unit", cost=6, atk=4, hp=8, turn={"buff_others",1},
+        text="Al empezar tu turno: tus otras criaturas ganan +1/+1.", flavor="Hay veranos enteros entre sus anillos."},
+    {id="s3_7", name="La Emperatriz", type="unit", cost=4, atk=3, hp=5, enter={"buff_others",2},
+        text="Al entrar: tus otras criaturas ganan +2/+2.", flavor="Donde pisa, el invierno pierde terreno."},
+    {id="s3_8", name="El Ermitaño", type="unit", cost=3, atk=2, hp=4, turn={"heal",2},
+        text="Al empezar tu turno: recuperas 2 de vida.", flavor="Apaga el farol al llegar a casa."},
+    {id="s3_9", name="La Estrella", type="spell", cost=3, target="none", effect="heal_buff", v=6, uv=8,
+        text="Recuperas $ de vida. Tus criaturas ganan +1/+1.", flavor="Cayó en un lago y germinó."},
+    {id="s3_10", name="El Mundo", type="unit", cost=8, atk=7, hp=9, kw={aegis=true,grow=true},
+        flavor="Sus raíces enlazan todos los caminos."},
+    -- ECLIPSE
+    {id="s4_1", name="Sombra breve", type="unit", cost=1, atk=1, hp=1, kw={deadly=true},
+        flavor="La luz de la vela no llegó a tocarla."},
+    {id="s4_2", name="Llave de niebla", type="spell", cost=0, target="none", effect="mana", v=2, uv=3,
+        text="Ganas $ de maná este turno.", flavor="Solo gira en las cerraduras que sueñas."},
+    {id="s4_3", name="Espejo ciego", type="spell", cost=3, target="enemy_unit", effect="copy", gray=.7,
+        text="Crea una copia de la carta de una criatura enemiga en tu lado de ese carril. Al estar ciego, no copia sus mejoras ni sus equipos.",
+        flavor="Devuelve el rostro de quien te está esperando."},
+    {id="s4_4", name="Umbral vacío", type="unit", cost=3, atk=3, hp=3, kw={drain=true},
+        flavor="Tras el umbral, las horas pesan."},
+    {id="s4_5", name="Ojo de la noche", type="spell", cost=3, target="enemy_unit", effect="destroy_small", v=4, uv=5,
+        text="Destruye una criatura enemiga con $ o menos de salud.", flavor="Parpadea una vez cada siglo."},
+    {id="s4_6", name="Devorasol", type="unit", cost=7, atk=6, hp=6, kw={flying=true,drain=true},
+        flavor="El alba llegó con una estrella menos."},
+    {id="s4_7", name="El Loco", type="unit", cost=1, atk=1, hp=1, kw={haste=true}, death={"draw",2},
+        text="Al morir: robas 2 cartas.", flavor="Dio el primer paso sin mirar abajo."},
+    {id="s4_8", name="La Rueda", type="spell", cost=1, target="none", effect="wheel", v=2, uv=3,
+        text="Nuevas 5 cartas de póker y tu baza gana +$ de potencia este turno.", flavor="Las agujas del reloj giraron con ella."},
+    {id="s4_9", name="La Muerte", type="spell", cost=5, target="any_unit", effect="reap",
+        text="Destruye una criatura. Recuperas tanta vida como salud tenía.", flavor="Vino a podar lo que ya no florecía."},
+    {id="s4_10", name="El Juicio", type="unit", cost=6, atk=5, hp=5, enter={"destroy_strongest"},
+        text="Al entrar: destruye la criatura enemiga con más ataque.", flavor="Al nombrarte, el coro guardó silencio."},
+
+    -- AMPLIACIÓN · ASCUAS
+    {id="s1_11", name="Salamandra forjadora", type="unit", cost=2, atk=2, hp=2, rar=1, artOf="s1_1", enter={"summon",1,"t_chispa"},
+        text="Al entrar: crea una Chispa 1/1 con Prisa.", flavor="Cada escama, un yunque diminuto."},
+    {id="s1_12", name="Gnomo pirómano", type="unit", cost=3, atk=3, hp=2, rar=2, artOf="s1_2", turn={"damage_random_enemy",1},
+        text="Al empezar tu turno: 1 de daño a una criatura enemiga al azar.", flavor="Nadie le prestó cerillas. Nadie."},
+    {id="s1_13", name="Coloso de magma", type="unit", cost=6, atk=6, hp=6, rar=3, artOf="s1_4", enter={"damage_enemy_units",1},
+        text="Al entrar: 1 de daño a todas las criaturas enemigas.", flavor="La montaña decidió caminar."},
+    {id="s1_14", name="Lluvia de brasas", type="spell", cost=3, target="none", effect="damage_split", v=5, uv=7, rar=1, artOf="s1_5",
+        text="Reparte $ de daño al azar entre los enemigos.", flavor="Ningún tejado aguanta."},
+    {id="s1_15", name="Furia del volcán", type="spell", cost=2, target="none", effect="poker_mult", v=2, uv=3, rar=2, artOf="s1_6",
+        text="Tu próxima baza de este turno se multiplica x$.", flavor="Primero un temblor. Después, todo."},
+    {id="s1_16", name="Brasero eterno", type="artifact", cost=2, target="none", rar=1, artOf="s1_2", turn={"hero_damage",1},
+        text="Al empezar tu turno: 1 de daño al rival.", flavor="Nadie recuerda quién lo encendió."},
+    {id="s1_17", name="Corona de llamas", type="artifact", cost=4, target="none", rar=3, artOf="s1_7", aura={atk=1},
+        text="Tus criaturas tienen +1 de ataque.", flavor="Quema solo a quien no la merece."},
+    {id="s1_18", name="Espada flamígera", type="equip", cost=2, target="ally_unit", rar=1, artOf="s1_3", equip={atk=2, kw="haste"},
+        text="Equipa: +2 de ataque y Prisa.", flavor="Corta el aire y lo deja ardiendo."},
+    {id="s1_19", name="Guantelete de ceniza", type="equip", cost=3, target="ally_unit", rar=2, artOf="s1_4", equip={atk=3, hp=1},
+        text="Equipa: +3/+1.", flavor="Pesa lo que pesa un juramento."},
+    {id="s1_20", name="Fénix del alba", type="unit", cost=5, atk=4, hp=3, rar=4, artOf="s1_3", kw={flying=true}, death={"summon",2,"t_chispa"},
+        text="Al morir: crea dos Chispas 1/1 con Prisa.", flavor="Se apaga para encender a otros."},
+    -- AMPLIACIÓN · MAREA
+    {id="s2_11", name="Tortuga de coral", type="unit", cost=2, atk=1, hp=4, rar=1, artOf="s2_3", kw={aegis=true},
+        flavor="Su casa es más vieja que el puerto."},
+    {id="s2_12", name="Sirena de bruma", type="unit", cost=3, atk=2, hp=3, rar=2, artOf="s2_1", enter={"stun_front"},
+        text="Al entrar: aturde a la criatura de enfrente.", flavor="Canta y el mundo se queda quieto."},
+    {id="s2_13", name="Leviatán dormido", type="unit", cost=7, atk=7, hp=8, rar=3, artOf="s2_4", enter={"shield",5},
+        text="Al entrar: ganas 5 de escudo.", flavor="Si despierta, que nos pille lejos."},
+    {id="s2_14", name="Marea creciente", type="spell", cost=2, target="none", effect="aegis_all", rar=2, artOf="s2_5",
+        text="Tus criaturas ganan Égida.", flavor="El agua sube y lo cubre todo."},
+    {id="s2_15", name="Torbellino", type="spell", cost=1, target="none", effect="draw", v=2, uv=3, rar=1, artOf="s2_6",
+        text="Roba $ cartas.", flavor="Lo que se lleva, lo devuelve."},
+    {id="s2_16", name="Faro de sal", type="artifact", cost=3, target="none", rar=1, artOf="s2_2", turn={"shield",2},
+        text="Al empezar tu turno: ganas 2 de escudo.", flavor="Ilumina a los que vuelven."},
+    {id="s2_17", name="Concha del oráculo", type="artifact", cost=2, target="none", rar=2, artOf="s2_3", aura={swap=1},
+        text="Tienes 1 cambio de póker más por turno.", flavor="Escucha y oirás tu próxima mano."},
+    {id="s2_18", name="Escudo de nácar", type="equip", cost=1, target="ally_unit", rar=1, artOf="s2_3", equip={hp=3, kw="aegis"},
+        text="Equipa: +3 de salud y Égida.", flavor="Brilla como la luna sobre el agua."},
+    {id="s2_19", name="Tridente abisal", type="equip", cost=3, target="ally_unit", rar=2, artOf="s2_4", equip={atk=2, hp=2},
+        text="Equipa: +2/+2.", flavor="Tres puntas, tres mareas."},
+    {id="s2_20", name="Kraken de las profundidades", type="unit", cost=6, atk=5, hp=6, rar=4, artOf="s2_7", enter={"summon",2,"t_gota"},
+        text="Al entrar: crea dos Gotas 0/3 con Égida.", flavor="Sus brazos llegan a todos los puertos."},
+    -- AMPLIACIÓN · ZARZA
+    {id="s3_11", name="Erizo espinado", type="unit", cost=1, atk=1, hp=2, rar=1, artOf="s3_1", kw={thorns=true},
+        flavor="Pequeño, redondo e innegociable."},
+    {id="s3_12", name="Druida de musgo", type="unit", cost=3, atk=2, hp=4, rar=2, artOf="s3_2", turn={"heal",2},
+        text="Al empezar tu turno: recuperas 2 de vida.", flavor="Su barba tiene estaciones."},
+    {id="s3_13", name="Treant milenario", type="unit", cost=6, atk=5, hp=7, rar=3, artOf="s3_4", kw={grow=true},
+        flavor="Mil años creciendo hacia ti."},
+    {id="s3_14", name="Floración", type="spell", cost=3, target="none", effect="buff_all", v=1, uv=2, rar=1, artOf="s3_5",
+        text="Tus criaturas ganan +$/+$.", flavor="Un solo día de primavera."},
+    {id="s3_15", name="Semillero", type="spell", cost=2, target="none", effect="summon", token="t_brote", v=2, uv=3, rar=1, artOf="s3_3",
+        text="Crea $ Brotes 1/1 que Crecen.", flavor="Plántalos hoy, témelos mañana."},
+    {id="s3_16", name="Árbol de la vida", type="artifact", cost=3, target="none", rar=1, artOf="s3_6", turn={"heal",2},
+        text="Al empezar tu turno: recuperas 2 de vida.", flavor="Sus raíces beben de todos los ríos."},
+    {id="s3_17", name="Raíz madre", type="artifact", cost=4, target="none", rar=3, artOf="s3_7", turn={"buff_random_ally",1},
+        text="Al empezar tu turno: una criatura tuya al azar gana +1/+1.", flavor="Todo lo verde es su hijo."},
+    {id="s3_18", name="Capa de hiedra", type="equip", cost=2, target="ally_unit", rar=1, artOf="s3_2", equip={hp=2, kw="thorns"},
+        text="Equipa: +2 de salud y Espinas.", flavor="Abraza y no suelta."},
+    {id="s3_19", name="Colmillo de jabalí", type="equip", cost=2, target="ally_unit", rar=2, artOf="s3_4", equip={atk=1, hp=1, kw="grow"},
+        text="Equipa: +1/+1 y Crece.", flavor="Afilado por el hambre del bosque."},
+    {id="s3_20", name="Gran Ent guardián", type="unit", cost=5, atk=3, hp=6, rar=4, artOf="s3_8", enter={"summon",2,"t_brote"},
+        text="Al entrar: crea dos Brotes 1/1 que Crecen.", flavor="Donde pisa, nace un bosque."},
+    -- AMPLIACIÓN · ECLIPSE
+    {id="s4_11", name="Búho de medianoche", type="unit", cost=2, atk=2, hp=1, rar=1, artOf="s4_2", kw={flying=true},
+        flavor="Ve lo que tú no quieres ver."},
+    {id="s4_12", name="Bruja del velo", type="unit", cost=3, atk=2, hp=3, rar=2, artOf="s4_1", enter={"draw",1},
+        text="Al entrar: robas 1 carta.", flavor="Teje con hilos que no existen."},
+    {id="s4_13", name="Devorador de estrellas", type="unit", cost=6, atk=5, hp=5, rar=3, artOf="s4_3", kw={flying=true, drain=true},
+        flavor="Cada noche hay una estrella menos."},
+    {id="s4_14", name="Pacto sombrío", type="spell", cost=1, target="none", effect="drain_hero", v=3, uv=4, rar=1, artOf="s4_4",
+        text="Haz $ de daño al rival y recupera $ de vida.", flavor="Firma con lo que no tienes."},
+    {id="s4_15", name="Ejecución", type="spell", cost=2, target="enemy_unit", effect="execute", rar=2, artOf="s4_9",
+        text="Destruye una criatura enemiga herida.", flavor="La sombra termina lo que otros empiezan."},
+    {id="s4_16", name="Reloj de luna", type="artifact", cost=3, target="none", rar=3, artOf="s4_8", turn={"mana",1},
+        text="Al empezar tu turno: ganas 1 de maná extra.", flavor="Marca horas que aún no han pasado."},
+    {id="s4_17", name="Cáliz de sombras", type="artifact", cost=2, target="none", rar=2, artOf="s4_5", aura={poker=1},
+        text="Tus bazas de póker tienen +1 de potencia.", flavor="Nunca se vacía. Nunca se llena."},
+    {id="s4_18", name="Velo de humo", type="equip", cost=1, target="ally_unit", rar=1, artOf="s4_2", equip={atk=1, kw="flying"},
+        text="Equipa: +1 de ataque y Vuelo.", flavor="Ahora estás, ahora no."},
+    {id="s4_19", name="Daga del eclipse", type="equip", cost=3, target="ally_unit", rar=2, artOf="s4_6", equip={atk=1, kw="deadly"},
+        text="Equipa: +1 de ataque y Letal.", flavor="Un corte. Una noche eterna."},
+    {id="s4_20", name="Señor de la noche", type="unit", cost=7, atk=6, hp=6, rar=4, artOf="s4_10", kw={flying=true}, enter={"summon",2,"t_sombra"},
+        text="Al entrar: crea dos Sombras 1/1 con Vuelo.", flavor="Cuando llega, la luna se esconde."},
+    -- UN SOLO USO: se queman al lanzarlas y no vuelven a tu mazo en este duelo
+    {id="s1_21", name="Pira final", type="spell", cost=1, target="enemy_any", effect="damage", v=5, uv=7, rar=2, once=true, artOf="s1_8",
+        text="Haz $ de daño a una criatura enemiga o al rival.", flavor="Arde una vez. Arde del todo."},
+    {id="s2_21", name="Oráculo de espuma", type="spell", cost=0, target="none", effect="draw", v=3, uv=4, rar=2, once=true, artOf="s2_8",
+        text="Roba $ cartas.", flavor="Leyó el futuro y se deshizo en el agua."},
+    {id="s3_21", name="Semilla del mundo", type="spell", cost=2, target="none", effect="buff_all", v=2, uv=3, rar=3, once=true, artOf="s3_9",
+        text="Tus criaturas ganan +$/+$.", flavor="Solo existe una. Ahora es de todos."},
+    {id="s4_21", name="Trueque del destino", type="spell", cost=0, target="hand", effect="swap_top", rar=1, once=true, artOf="s4_8",
+        text="Elige otra carta de tu mano: se cambia por la primera de tu mazo, y la tuya ocupa su lugar.", flavor="Lo que das, alguien lo recoge."},
+    -- INSTANTÁNEOS: se pueden lanzar también en el turno del rival
+    {id="s1_22", name="Rayo súbito", type="spell", cost=2, target="enemy_any", effect="damage", v=3, uv=4, rar=1, instant=true, artOf="s1_5",
+        text="Haz $ de daño a una criatura enemiga o al rival.", flavor="Más rápido que el trueno que lo anuncia."},
+    {id="s2_22", name="Contracorriente", type="spell", cost=1, target="any_unit", effect="bounce", rar=1, instant=true, artOf="s2_3",
+        text="Devuelve una criatura a la mano de su dueño.", flavor="El mar se lleva lo que no ata."},
+    {id="s3_22", name="Raíz trampa", type="spell", cost=2, target="enemy_unit", effect="destroy_small", v=3, uv=4, rar=1, instant=true, artOf="s3_5",
+        text="Destruye una criatura enemiga con $ de vida o menos.", flavor="El suelo también tiene hambre."},
+    {id="s4_22", name="Golpe de sombra", type="spell", cost=3, target="enemy_unit", effect="destroy_small", v=5, uv=6, rar=2, instant=true, artOf="s4_5",
+        text="Destruye una criatura enemiga con $ de vida o menos.", flavor="No la viste venir. Nadie la ve."},
+    -- PRISA POTENTE: atacan nada más entrar
+    {id="s1_23", name="Jinete de magma", type="unit", cost=4, atk=5, hp=3, kw={haste=true}, rar=2, artOf="s1_13",
+        flavor="Llega galopando y se va dejando un surco de lava."},
+    {id="s1_24", name="Dragón de la aurora", type="unit", cost=6, atk=6, hp=5, kw={haste=true, flying=true}, rar=3, artOf="s1_10",
+        flavor="Amanece donde abre las alas."},
+    {id="s2_24", name="Tiburón de vidrio", type="unit", cost=3, atk=4, hp=2, kw={haste=true}, rar=1, artOf="s2_2",
+        flavor="Transparente hasta que muerde."},
+    {id="s3_24", name="Lobo de zarzas", type="unit", cost=3, atk=3, hp=3, kw={haste=true, thorns=true}, rar=2, artOf="s3_4",
+        flavor="Caza en manada. Sangra en manada."},
+    {id="s4_24", name="Asesina del velo", type="unit", cost=4, atk=3, hp=2, kw={haste=true, deadly=true}, rar=2, artOf="s4_1",
+        flavor="Un paso, un corte, ningún ruido."},
+    {id="s4_25", name="Caballero sin sombra", type="unit", cost=5, atk=5, hp=4, kw={haste=true, drain=true}, rar=3, artOf="s4_6",
+        flavor="Perdió su sombra. Ahora se lleva las de otros."},
+    -- REFUERZOS: van detrás de una criatura y salen cuando la matan (coste: el suyo + el de esa criatura)
+    {id="s1_25", name="Escudero de ceniza", type="reinforce", cost=1, atk=1, hp=1, target="ally_unit", rar=1, artOf="s1_1",
+        text="Refuerzo. Si matan a la criatura de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Siempre un paso por detrás. Hasta que hace falta."},
+    {id="s2_25", name="Gota de reserva", type="reinforce", cost=1, atk=0, hp=3, kw={aegis=true}, target="ally_unit", rar=1, artOf="s2_1",
+        text="Refuerzo. Si matan a la criatura de delante, ocupa su carril.", flavor="La marea siempre guarda algo."},
+    {id="s3_25", name="Retoño guardián", type="reinforce", cost=1, atk=1, hp=2, kw={grow=true}, target="ally_unit", rar=1, artOf="s3_1",
+        text="Refuerzo. Si matan a la criatura de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Crece a la sombra de los grandes."},
+    {id="s4_27", name="Eco de la sombra", type="reinforce", cost=2, atk=1, hp=1, kw={deadly=true}, target="ally_unit", rar=2, artOf="s4_2",
+        text="Refuerzo. Si matan a la criatura de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Cuando cae la luz, despierta su sombra."},
+    {id="s1_26", name="Guardia del Sol", type="reinforce", cost=3, atk=3, hp=3, target="ally_unit", rar=3, artOf="s1_7",
+        text="Refuerzo. Si matan a la criatura de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Juró proteger la corona. Y a quien la lleve."},
+    -- DAÑO BRUTAL: castigan a los refuerzos
+    {id="s1_27", name="Ariete de magma", type="unit", cost=4, atk=5, hp=3, kw={brutal=true}, rar=2, artOf="s1_11",
+        flavor="Primero la puerta. Luego lo que hay detrás."},
+    {id="s3_26", name="Jabalí de zarzas", type="unit", cost=3, atk=4, hp=2, kw={brutal=true}, rar=1, artOf="s3_11",
+        flavor="No esquiva. Atraviesa."},
+    {id="s2_26", name="Martillo de marea", type="equip", cost=2, target="ally_unit", rar=2, artOf="s2_12", equip={atk=2, kw="brutal"},
+        text="Equipa: +2 de ataque y Daño brutal.", flavor="Golpea como la ola que rompe dos veces."},
+    -- COLECCIÓN «ECOS DEL ABISMO»: solo salen en su sobre (ninguna viene de serie)
+    {id="s1_31", set="abismo", name="Brasa del abismo", type="unit", cost=2, atk=2, hp=2, kw={echo=true}, rar=1, artOf="s1_2",
+        flavor="La apagaron tres veces. Volvió cuatro."},
+    {id="s1_32", set="abismo", name="Furia volcánica", type="unit", cost=3, atk=2, hp=4, kw={fury=true}, rar=1, artOf="s1_4",
+        flavor="Cada grieta la hace arder más."},
+    {id="s1_33", set="abismo", name="Señor de las brasas hundidas", type="unit", cost=6, atk=5, hp=5, kw={fury=true, haste=true}, rar=3, artOf="s1_13",
+        flavor="Durmió bajo el mar mil años. Despertó con hambre."},
+    {id="s2_31", set="abismo", name="Medusa abisal", type="unit", cost=2, atk=1, hp=3, kw={stealth=true}, enter={"stun_front"}, rar=1, artOf="s2_12",
+        text="Al entrar: aturde a la criatura de enfrente.", flavor="Brilla solo cuando ya es tarde."},
+    {id="s2_32", set="abismo", name="Kraken dormido", type="unit", cost=5, atk=4, hp=6, kw={echo=true}, rar=2, artOf="s2_13",
+        flavor="Lo hundiste. Siempre vuelve a subir."},
+    {id="s2_33", set="abismo", name="Profeta de las fosas", type="spell", cost=2, target="none", effect="draw", v=2, uv=3, rar=2, instant=true, artOf="s2_5",
+        text="Roba $ cartas.", flavor="Lee el futuro en la oscuridad del fondo."},
+    {id="s3_31", set="abismo", name="Raíz ahogada", type="unit", cost=1, atk=1, hp=2, kw={echo=true}, rar=1, artOf="s3_1",
+        flavor="Ni el agua la arranca."},
+    {id="s3_32", set="abismo", name="Bestia de coral", type="unit", cost=4, atk=3, hp=5, kw={fury=true, thorns=true}, rar=2, artOf="s3_4",
+        flavor="Herirla es despertarla."},
+    {id="s4_31", set="abismo", name="Acechador sin rostro", type="unit", cost=3, atk=3, hp=2, kw={stealth=true, deadly=true}, rar=2, artOf="s4_5",
+        flavor="No tiene cara. No la necesita."},
+    {id="s4_32", set="abismo", name="Sombra del pozo", type="unit", cost=2, atk=2, hp=1, kw={stealth=true, echo=true}, rar=1, artOf="s4_2",
+        flavor="Sale del pozo. Siempre vuelve al pozo."},
+    {id="s4_33", set="abismo", name="La Fosa", type="unit", cost=7, atk=6, hp=7, kw={stealth=true, echo=true, fury=true}, rar=4, artOf="s4_10",
+        flavor="El fondo del mundo. Y te está mirando."},
+    {id="s4_34", set="abismo", name="Llamada del abismo", type="spell", cost=2, target="none", effect="summon", token="t_sombra", v=2, uv=3, rar=1, artOf="s4_8",
+        text="Crea $ Sombras 1/1 con Vuelo.", flavor="Algo responde desde abajo."},
+    -- VARIANTE INVERTIDA de Sombra breve
+    {id="s4_26", name="Sombra rencorosa", type="unit", cost=2, atk=1, hp=1, kw={vengeance=true}, rar=2, artOf="s4_1", invert=true,
+        flavor="La vela que la apagó se apagó con ella."},
+    -- ROBO: te quedas la criatura del rival tal cual
+    {id="s4_23", name="Hurto del alma", type="spell", cost=7, target="enemy_unit", effect="steal", rar=3, artOf="s4_3",
+        text="Roba una criatura enemiga con todo: ataque, vida, habilidades y equipos. Necesitas un carril libre. Atacará desde tu próximo turno.",
+        flavor="Lo que era suyo ahora te obedece."},
+}
+
+-- Fichas: criaturas que crean otras cartas (no se coleccionan; se dibujan a toda carta).
+local tokens = {
+    {id="t_chispa", name="Chispa", type="unit", cost=0, atk=1, hp=1, suit=1, kw={haste=true}, token=true, artOf="s1_1",
+        flavor="Nace de una brasa y vive un suspiro."},
+    {id="t_gota", name="Gota", type="unit", cost=0, atk=0, hp=3, suit=2, kw={aegis=true}, token=true, artOf="s2_1",
+        flavor="Pequeña, pero la marea la defiende."},
+    {id="t_brote", name="Brote", type="unit", cost=0, atk=1, hp=1, suit=3, kw={grow=true}, token=true, artOf="s3_1",
+        flavor="Hoy un brote. Mañana, un muro."},
+    {id="t_sombra", name="Sombra", type="unit", cost=0, atk=1, hp=1, suit=4, kw={flying=true}, token=true, artOf="s4_2",
+        flavor="Revolotea donde no llega la luz."},
+}
+
+C.list, C.byId, C.tokens = {}, {}, {}
+for _, card in ipairs(list) do
+    local suit, idx = card.id:match("^s(%d)_(%d+)$")
+    card.suit = tonumber(suit)
+    card.index = tonumber(idx)
+    card.rarity = card.rar or (card.index <= 3 and 1 or card.index <= 5 and 2 or card.index == 6 and 3 or 4)
+    card.kw = card.kw or {}
+    card.text = card.text or ""
+    C.list[#C.list+1] = card
+    C.byId[card.id] = card
+end
+for _, card in ipairs(tokens) do
+    card.rarity = 1
+    card.index = 0
+    card.text = card.text or ""
+    C.tokens[#C.tokens+1] = card
+    C.byId[card.id] = card
+end
+
+-- Versiones especiales: solo salen en sobres (sobre todo en el prismático).
+C.foils = {"s1_7","s2_7","s3_7","s4_7","s1_20","s2_20","s3_20","s4_20","s1_13","s4_13"}
+C.fullarts = {"s1_10","s2_10","s3_10","s4_10","s1_17","s2_13","s3_13","s4_16","s1_6","s3_6","s4_23"}
+C.isFoil, C.isFull = {}, {}
+for _, id in ipairs(C.foils) do C.isFoil[id] = true end
+for _, id in ipairs(C.fullarts) do C.isFull[id] = true end
+
+-- Coste efectivo y descripción teniendo en cuenta la mejora.
+function C.cost(id, up)
+    local c = C.byId[id]
+    if up and ((c.type == "spell" and not c.v) or c.type == "artifact") then return math.max(0, c.cost - 1) end
+    return c.cost
+end
+
+function C.stats(id, up)
+    local c = C.byId[id]
+    if c.type ~= "unit" and c.type ~= "reinforce" then return nil end
+    return c.atk + (up and 1 or 0), c.hp + (up and 1 or 0)
+end
+
+function C.value(id, up)
+    local c = C.byId[id]
+    if not c.v then return nil end
+    return up and c.uv or c.v
+end
+
+function C.describe(id, up)
+    local c = C.byId[id]
+    local ok, Lang = pcall(require, "idioma")
+    local text = ok and Lang.tr(c.text) or c.text
+    local v = C.value(id, up)
+    if v then text = text:gsub("%$", tostring(v)) end
+    return text
+end
+
+C.keywords.once = {name="Un solo uso", text="Se quema al lanzarla: no vuelve a tu mazo en este duelo."}
+C.keywords.instant = {name="Instantáneo", text="También puedes lanzarlo en el turno del rival, justo antes de que ataquen sus criaturas (con el maná que te sobró)."}
+function C.keywordLine(id)
+    local c = C.byId[id]
+    local names = {}
+    for _, k in ipairs(C.keywordOrder) do
+        if c.kw[k] then names[#names+1] = C.keywords[k].name end
+    end
+    if c.instant then table.insert(names, 1, "Instantáneo") end
+    if c.once then names[#names+1] = "Un solo uso" end
+    -- cada palabra clave se traduce por separado (la línea entera no está en el diccionario)
+    local ok, Lang = pcall(require, "idioma")
+    if ok and Lang and Lang.tr then
+        for i, n in ipairs(names) do names[i] = Lang.tr(n) end
+    end
+    return table.concat(names, " · ")
+end
+
+C.typeNames = {unit="Criatura", spell="Hechizo", artifact="Artefacto", equip="Equipo", reinforce="Refuerzo"}
+function C.typeName(id)
+    local c = C.byId[id]
+    local t = c.token == true and "Ficha" or C.typeNames[c.type] or "Carta"
+    return t .. " de " .. C.suits[c.suit].name
+end
+
+-- Bonus del equipo (la versión mejorada da +1 de ataque).
+function C.equipOf(id, up)
+    local c = C.byId[id]
+    if not c.equip then return nil end
+    return (c.equip.atk or 0) + (up and 1 or 0), c.equip.hp or 0, c.equip.kw
+end
+
+return C

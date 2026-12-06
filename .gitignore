@@ -1,0 +1,8 @@
+# compilados y temporales
+out/
+build/
+*.zip
+*.love
+*.exe
+.DS_Store
+Thumbs.db

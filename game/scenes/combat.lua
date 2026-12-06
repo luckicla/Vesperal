@@ -1,0 +1,1465 @@
+-- Pantalla de duelo.
+local T = require("ui.theme")
+local V = require("ui.cardview")
+local X = require("ui.fx")
+local B = require("ui.backdrop")
+local U = require("ui.common")
+local C = require("data.cards")
+local P = require("data.poker")
+local K = require("data.content")
+local F = require("logic.fight")
+local R = require("logic.run")
+local Gd = require("ui.guide")
+local g = love.graphics
+local S = {}
+
+local LANE_X = {336, 500, 664, 828}
+local ROW_Y = {e=209, p=399}
+local UW = 132
+local UH = UW * V.TH / V.TW
+local HERO = {e={x=582, y=58, r=30}, p={x=66, y=556, r=40}}
+local HAND_W, HAND_Y = 128, 652
+local PANEL = {x=912, y=318, w=356, h=394}
+local suitCol = function(s) return C.suits[s].color end
+
+local app, run, f, view
+
+-- Posiciones ---------------------------------------------------------------
+local function slotRect(side, lane)
+    return LANE_X[lane] - UW/2 - 4, ROW_Y[side] - UH/2 - 4, UW + 8, UH + 8
+end
+
+local function posOf(ref)
+    if not ref then return 577, 300 end
+    if ref.hero then return HERO[ref.hero].x, HERO[ref.hero].y end
+    if ref.side and ref.lane then return LANE_X[ref.lane], ROW_Y[ref.side] end
+    if ref.hand then return ref.hand == "p" and 577 or 820, ref.hand == "p" and 560 or 40 end
+    if ref.poker then return ref.poker == "p" and PANEL.x + PANEL.w/2 or 577, ref.poker == "p" and PANEL.y + 110 or 300 end
+    return 577, 300
+end
+
+local function handLayout(n)
+    local list = {}
+    if n == 0 then return list end
+    local spacing = math.min(112, 470 / math.max(1, n - 1))
+    if n == 1 then spacing = 0 end
+    local total = spacing * (n - 1)
+    for i = 1, n do
+        local k = n == 1 and 0 or (i - 1) / (n - 1) * 2 - 1
+        list[i] = {x=577 - total/2 + (i - 1) * spacing, y=HAND_Y + k * k * 14, r=k * .09}
+    end
+    return list
+end
+
+local function enemyHandPos(i, n)
+    local spacing = math.min(26, 150 / math.max(1, n))
+    return 800 + (i - 1) * spacing, 34, (i - (n + 1) / 2) * .06
+end
+
+-- Animación de visuales -------------------------------------------------------
+local function visOf(uid, x, y, s)
+    local v = view.vis[uid]
+    if not v then
+        v = {x=x or 577, y=y or 360, s=s or .3, r=0, a=1, flash=0}
+        view.vis[uid] = v
+    end
+    return v
+end
+
+local function approach(v, tx, ty, ts, tr, dt, k)
+    k = math.min(1, dt * (k or 12))
+    v.x = v.x + (tx - v.x) * k
+    v.y = v.y + (ty - v.y) * k
+    v.s = v.s + (ts - v.s) * k
+    v.r = v.r + ((tr or 0) - v.r) * k
+    v.flash = math.max(0, (v.flash or 0) - dt * 3)
+end
+
+local function lungeOffset(v)
+    local l = v.lunge
+    if not l then return 0, 0 end
+    local t = app.t - l.t0
+    local k
+    if t < .16 then k = (t / .16) ^ 2
+    elseif t < .5 then k = 1 - ((t - .16) / .34)
+    else v.lunge = nil; return 0, 0 end
+    k = math.max(0, k)
+    return l.dx * k, l.dy * k
+end
+
+-- Eventos de la lógica -------------------------------------------------------
+local function speed() return app.data.options.speed == "Rápida" and .55 or 1 end
+
+local function onEvent(kind, d)
+    local fx = view.fx
+    if kind == "turn" then
+        view.turnSide = d.side
+        X.banner(fx, d.side == "p" and "Tu turno" or "Turno rival", d.side == "p" and ("Ronda " .. f.round) or K.enemyById[f.enemyId].name,
+            d.side == "p" and T.gold or T.red, .95 * speed() + .2)
+        app:play("turn")
+        if d.side == "p" then view.swapSel = {} end
+        view.combo = nil
+    elseif kind == "draw" then
+        local inst = d.inst
+        if d.side == "p" then local v = visOf(inst.uid, 62, 680, .36); v.r = 0; v.drawn = app.t
+        else visOf(inst.uid, 900, -40, .2) end
+        app:play("draw")
+    elseif kind == "play" then
+        local inst = d.inst
+        if d.side == "e" then
+            local x, y = enemyHandPos(#f.e.hand + 1, #f.e.hand + 1)
+            local v = visOf(inst.uid, x, y, .15)
+            v.x, v.y = x, y
+            view.showcase = {inst=inst, t0=app.t, side="e", dur=1.0 * speed()}
+            view.extra = .55
+        else
+            local c = C.byId[inst.id]
+            if c.type == "spell" then view.showcase = {inst=inst, t0=app.t, side="p", dur=.6 * speed()} end
+        end
+        app:play("place")
+    elseif kind == "summon" then
+        local u = d.unit
+        local x, y = LANE_X[d.lane], ROW_Y[d.side]
+        local v = view.vis[u.uid]
+        if view.showcase and view.showcase.inst.uid == u.uid then
+            v = visOf(u.uid, x, y, 1.35)
+            v.x, v.y, v.s = x, y - 30, 1.35
+            view.showcase = nil
+        elseif not v then v = visOf(u.uid, x, y - 40, 1.3) end
+        v.landing = app.t
+        X.burst(fx, x, y + UH/2 - 10, {.85,.75,.6}, 16, 160, .5, 4)
+        X.burst(fx, x, y, suitCol(C.byId[u.id].suit), 12, 120, .6, 5)
+        X.shake(fx, 3)
+        if d.side == "p" then view.placed = true end
+    elseif kind == "attack" then
+        local u = (d.side == "p" and f.p or f.e).lanes[d.lane]
+        if u then
+            local v = visOf(u.uid, LANE_X[d.lane], ROW_Y[d.side], 1)
+            local tx, ty = posOf(d.to)
+            local sx, sy = LANE_X[d.lane], ROW_Y[d.side]
+            local dx, dy = tx - sx, ty - sy
+            local len = math.sqrt(dx*dx + dy*dy)
+            local reach = math.min(len - 60, 120)
+            v.lunge = {t0=app.t, dx=dx / len * reach, dy=dy / len * reach}
+        end
+        app:play("hit")
+    elseif kind == "damage" then
+        local x, y = LANE_X[d.lane], ROW_Y[d.side]
+        local v = view.vis[d.unit.uid]
+        if v then v.flash = 1 end
+        X.float(fx, x, y - 10, "-" .. d.n, T.red, 40 + math.min(24, d.n * 3))
+        X.burst(fx, x, y, {1,.55,.35}, 10 + d.n * 3, 220, .5, 5)
+        X.ring(fx, x, y, 60 + d.n * 8, {1,.7,.4}, .35)
+        X.shake(fx, 3 + d.n * 1.2)
+        if d.n >= 4 then view.hitstop = app.t + .07 end
+        app:play("hit", .9 + love.math.random() * .25)
+    elseif kind == "hero_damage" then
+        local h = HERO[d.side]
+        if d.soak > 0 then X.float(fx, h.x + 40, h.y - 10, "-" .. d.soak, T.blue, 26, {font="bold"}) end
+        if d.n > 0 then
+            if d.side == "e" and f.active == "p" then
+                local c = view.combo
+                if not c or app.t - c.t > 2.5 then c = {hits=0, dmg=0} end
+                c.hits, c.dmg, c.t = c.hits + 1, c.dmg + d.n, app.t
+                view.combo = c
+                app:play("ding", 1 + math.min(8, c.hits) * .09)
+            end
+            if d.n >= 4 then view.hitstop = app.t + .09 end
+            X.float(fx, h.x, h.y, "-" .. d.n, T.red, 48 + math.min(30, d.n * 3))
+            X.burst(fx, h.x, h.y, {1,.4,.3}, 14 + d.n * 3, 260, .6, 6)
+            X.shake(fx, 4 + d.n * 1.5)
+            view.heroFlash[d.side] = 1
+            app:play(d.n >= 5 and "bighit" or "hit")
+            if d.side == "p" and d.n >= 5 then X.flashScreen(fx, {1,.2,.15}, .18) end
+        else app:play("shield") end
+    elseif kind == "heal" then
+        local h = HERO[d.side]
+        X.float(fx, h.x, h.y - 20, "+" .. d.n, T.green, 36)
+        X.burst(fx, h.x, h.y, T.green, 18, 150, .8, 5)
+        app:play("heal")
+    elseif kind == "shield" then
+        local h = HERO[d.side]
+        X.float(fx, h.x, h.y - 20, "+" .. d.n .. " escudo", T.blue, 26, {font="ui"})
+        X.ring(fx, h.x, h.y, h.r + 30, T.blue, .6)
+        app:play("shield")
+    elseif kind == "mana" then
+        local x, y = d.side == "p" and 210 or 700, d.side == "p" and 650 or 80
+        X.float(fx, x, y, "+" .. d.n .. " maná", T.violet, 26, {font="ui"})
+        X.burst(fx, x, y, T.violet, 16, 140, .6, 5)
+        app:play("mana")
+    elseif kind == "buff" then
+        local x, y = LANE_X[d.lane], ROW_Y[d.side]
+        X.float(fx, x, y - 30, "+" .. d.a .. "/+" .. d.h, T.gold, 28)
+        X.embers(fx, x - UW/2, y - UH/2, UW, UH, T.gold, 14)
+    elseif kind == "death" then
+        local u = d.unit
+        local v = view.vis[u.uid] or {x=LANE_X[d.lane], y=ROW_Y[d.side], s=1, r=0}
+        view.ghosts[#view.ghosts+1] = {unit=u, atk=0, x=v.x, y=v.y, t0=app.t}
+        X.burst(fx, v.x, v.y, suitCol(C.byId[u.id].suit), 40, 280, .9, 6)
+        X.ring(fx, v.x, v.y, 110, suitCol(C.byId[u.id].suit), .5)
+        X.float(fx, v.x, v.y - 50, d.side == "e" and "¡Derribada!" or "Caída", d.side == "e" and T.gold or T.muted, 26, {font="display", life=1.2})
+        view.vis[u.uid] = nil
+        view.hitstop = app.t + .08
+        app:play("death")
+        if d.side == "e" then app:play("ding", 1.3) end
+    elseif kind == "bounce" then
+        if d.silent then
+            X.float(fx, LANE_X[d.lane], ROW_Y[d.side], "¡Robada!", T.violet, 26, {font="display"})
+            X.burst(fx, LANE_X[d.lane], ROW_Y[d.side], T.violet, 24, 200, .7, 6)
+            if d.unit then view.vis[d.unit.uid] = nil end
+        else
+            X.float(fx, LANE_X[d.lane], ROW_Y[d.side], "A la mano", T.blue, 22, {font="ui"})
+            X.burst(fx, LANE_X[d.lane], ROW_Y[d.side], T.blue, 16, 160, .6, 5)
+        end
+    elseif kind == "reinforce" then
+        X.float(fx, LANE_X[d.lane], ROW_Y[d.side] + 40, "Refuerzo", T.gold, 22, {font="ui"})
+        app:play("thud", 1.1)
+    elseif kind == "reinforce_in" then
+        X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 40, "¡Refuerzo!", T.gold, 28, {font="display"})
+        X.burst(fx, LANE_X[d.lane], ROW_Y[d.side], T.gold, 24, 200, .7, 6)
+    elseif kind == "brutal" then
+        X.float(fx, LANE_X[d.lane], ROW_Y[d.side] + 30, "Brutal " .. d.n, {1,.4,.3}, 24, {font="display"})
+    elseif kind == "echo" then
+        X.float(fx, LANE_X[d.lane], ROW_Y[d.side] + 20, "¡Eco!", {.6,.85,1}, 24, {font="display"})
+    elseif kind == "reveal" then
+        X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 20, "Acecho", T.muted, 18, {font="ui"})
+    elseif kind == "vengeance" then
+        X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 40, "¡Venganza!", T.violet, 26, {font="display"})
+    elseif kind == "stun" then
+        X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 20, "Aturdida", T.blue, 22, {font="ui"})
+    elseif kind == "stun_end" then
+        X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 20, "Se recupera", T.muted, 18, {font="ui"})
+    elseif kind == "aegis" then
+        X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 20, "Égida", T.gold, 24, {font="ui"})
+        X.ring(fx, LANE_X[d.lane], ROW_Y[d.side], 80, T.gold, .5)
+        app:play("shield")
+    elseif kind == "bolt" then
+        local x1, y1 = posOf(d.from)
+        if d.from.hand == "p" and view.showcase then x1, y1 = 577, 300 end
+        if d.from.hand == "e" then x1, y1 = 577, 300 end
+        local x2, y2 = posOf(d.to)
+        X.bolt(fx, x1, y1, x2, y2, suitCol(d.suit or 1), .3 * speed(), d.big)
+    elseif kind == "wave" then
+        local y = d.side == "all" and 300 or ROW_Y[d.side]
+        for l = 1, F.LANES do X.burst(fx, LANE_X[l], y, suitCol(d.suit), 20, 220, .7, 6) end
+        X.shake(fx, 6)
+        X.flashScreen(fx, suitCol(d.suit), .15)
+    elseif kind == "overflow" then
+        local x = LANE_X[d.lane]
+        local tx, ty = posOf(d.to)
+        X.bolt(fx, LANE_X[d.lane], ROW_Y[d.to.hero], tx, ty, {1,.6,.3}, .22 * speed())
+        X.float(fx, x, ROW_Y[d.to.hero] - 70, "Sobra " .. d.n, T.gold, 20, {font="ui"})
+    elseif kind == "poker_new" then
+        if d.side == "p" then view.pokerDeal = app.t; view.swapSel = {} end
+    elseif kind == "poker_swap" then
+        if d.side == "p" then
+            for _, i in ipairs(d.idx) do view.pokerFlip[i] = app.t end
+            view.swapSel = {}
+        end
+        app:play("flip")
+    elseif kind == "poker_play" then
+        for i = 1, math.min(5, d.res.order) do app:play("ding", .8 + i * .12) end
+        local side = d.side == "p" and f.p or f.e
+        local cards = {}
+        for i, c in ipairs(side.poker.hand) do cards[i] = c end
+        view.pokerShow = {cards=cards, res=d.res, side=d.side, t0=app.t, dur=1.5 * speed()}
+        view.extra = d.side == "e" and .35 or 0
+        app:play("poker")
+        app:play("chips")
+        if d.res.order >= 5 then X.flashScreen(fx, T.gold, .2) end
+    elseif kind == "glass_break" then
+        local x, y = d.side == "p" and PANEL.x + 40 + (d.index - 1) * 70 or 577, d.side == "p" and PANEL.y + 100 or 300
+        X.burst(fx, x, y, {.7,.9,1}, 40, 260, .8, 5)
+        X.float(fx, x, y - 40, "¡Cristal roto!", {.7,.9,1}, 22, {font="display"})
+        app:play("death", 1.6)
+    elseif kind == "burn" then
+        view.burns = view.burns or {}
+        view.burns[#view.burns+1] = {inst=d.inst, t0=app.t, dur=1.3}
+        view.showcase = nil
+        app:play("burn", .8)
+    elseif kind == "hand_swap" then
+        local v = visOf(d.inst.uid, 62, 680, .36); v.r = 0; v.drawn = app.t
+        app:play("flip"); app:play("draw")
+    elseif kind == "artifact" then
+        view.artPulse = view.artPulse or {}
+        view.artPulse[d.side .. d.slot] = app.t
+        local x, y = d.side == "p" and 136 + (d.slot - 1) * 40 or 340 + (d.slot - 1) * 40, d.side == "p" and 518 or 108
+        X.burst(fx, x, y, T.gold, 30, 200, .7, 4)
+        app:play("place"); app:play("ding", 1.3)
+    elseif kind == "artifact_pulse" then
+        local s = f[d.side]
+        for i, ar in ipairs(s.artifacts) do
+            if ar.id == d.id then view.artPulse = view.artPulse or {}; view.artPulse[d.side .. i] = app.t end
+        end
+    elseif kind == "equip" then
+        X.burst(fx, LANE_X[d.lane], ROW_Y[d.side], T.gold, 28, 220, .6, 4)
+        X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 70, "Equipada", T.gold, 18, {font="display"})
+        app:play("thud", 1.2)
+    elseif kind == "poker_charged" then
+        X.banner(fx, "Baza cargada", "Tu próxima baza de este turno x" .. d.n, T.gold, .9)
+        app:play("chord")
+    elseif kind == "bad_luck" then
+        if d.side == "p" then
+            X.float(fx, PANEL.x + PANEL.w / 2, PANEL.y + 40, "Mala suerte: +1 cambio el próximo turno", {1,.7,.5}, 16, {font="ui"})
+            app:play("error", .8)
+        end
+    elseif kind == "luck_bonus" then
+        if d.side == "p" then X.float(fx, PANEL.x + PANEL.w / 2, PANEL.y + 40, "La suerte vuelve: +" .. d.n .. " cambio", T.gold, 18, {font="ui"}) end
+    elseif kind == "poker_revert" then
+        if d.side == "p" then view.pokerDeal = app.t end
+        app:play("whoosh")
+    elseif kind == "bad_hand" then
+        local foeKey = d.side == "p" and "e" or "p"
+        local h = HERO[foeKey]
+        X.float(fx, h.x, h.y - 60, "+" .. d.n .. " escudo", {.5,.8,1}, 22, {font="display"})
+        if d.side == "p" then
+            X.banner(fx, "Mala baza", "Solo carta alta: el rival gana " .. d.n .. " de escudo y pierdes tu racha", T.red, 1.0)
+            app:play("error")
+        else
+            app:play("shield")
+        end
+    elseif kind == "idle_baza" then
+        X.banner(fx, "Baza sin usar", "El rival gana +" .. d.n .. " de potencia en su próxima baza", T.red, 1.0)
+        app:play("error")
+    elseif kind == "curse_add" then
+        if d.side == "p" then
+            X.banner(fx, "¡Carta Maldita!", "El rival ha metido una carta Maldita en tu baraja de póker", {.7,.45,.85}, 1.2)
+            X.burst(fx, PANEL.x + PANEL.w / 2, PANEL.y + 100, {.6,.3,.8}, 40, 240, .9, 5)
+            app:play("death", .7)
+        end
+    elseif kind == "poker_done" then
+        if d.side == "e" then view.enemyLast = view.pokerShow and view.pokerShow.res end
+    elseif kind == "fatigue" then
+        X.banner(fx, "La vela se consume", "Cada jugador pierde " .. d.n .. " de vida al empezar su turno", T.red, 1.1)
+    elseif kind == "phoenix" then
+        X.banner(fx, "Pluma de fénix", "Te salvas con 12 de vida", T.gold, 1.3)
+        X.burst(fx, HERO.p.x, HERO.p.y, {1,.6,.3}, 60, 320, 1.2, 7)
+    elseif kind == "outcome" then
+        view.outcomeAt = app.t
+        app:play(d.result == "win" and "win" or "lose")
+        if d.result == "win" then
+            X.confetti(fx, 180)
+            app:play("chord")
+            X.flashScreen(fx, T.gold, .35)
+            app.pulseTime = app.t
+        end
+    elseif kind == "reshuffle" then
+        if d.side == "p" then X.float(fx, 60, 660, "Barajas", T.muted, 18, {font="ui"}) end
+    end
+end
+
+local env = {
+    emit = function(kind, d) onEvent(kind, d) end,
+    wait = function(t)
+        if view and view.co and coroutine.running() == view.co then
+            view.wait = t * speed() + (view.extra or 0)
+            view.extra = 0
+            coroutine.yield()
+        end
+    end,
+    -- ventana de respuesta: el turno del rival se detiene hasta que lances un instantáneo o pases
+    react = function(fight)
+        if not (view and view.co and coroutine.running() == view.co) then return end
+        view.reacting = true
+        view.reactQueue = nil
+        view.msg = {text="Turno rival: puedes lanzar un instantáneo antes de que ataquen.", t=app.t}
+        while view.reacting and not fight.outcome do
+            if view.reactQueue then
+                local q = view.reactQueue
+                view.reactQueue = nil
+                F.play(fight, fight.p, q.hi, q.target)
+                if not F.hasInstant(fight, fight.p) then view.reacting = false end
+            else
+                view.wait = .03
+                coroutine.yield()
+            end
+        end
+        view.reacting = false
+    end,
+}
+
+local function busy() return view.co ~= nil end
+
+local function runAction(fn)
+    if busy() or f.outcome then return end
+    view.sel = nil
+    view.co = coroutine.create(fn)
+    view.wait = 0
+end
+
+-- Escena ------------------------------------------------------------------
+function S.enter(a)
+    app = a
+    run = app.data.run
+    require("logic.run").restoreEnemy(run)
+    f = run.fight
+    view = {vis={}, fx=X.new(app), ghosts={}, swapSel={}, pokerFlip={}, pokerDeal=app.t, heroFlash={p=0, e=0},
+        lag={p=f.p.hp, e=f.e.hp}, sel=nil, drag=nil, press=nil, msg=nil, wait=0, extra=0}
+    F.setEnv(env)
+    -- Posiciones iniciales de la mano.
+    local lay = handLayout(#f.p.hand)
+    for i, inst in ipairs(f.p.hand) do
+        local v = visOf(inst.uid, 60, 720, .2)
+        v.x, v.y = 60 + i * 10, 720
+    end
+    for _, side in ipairs({"p", "e"}) do
+        for l = 1, F.LANES do
+            local u = f[side].lanes[l]
+            if u then local v = visOf(u.uid, LANE_X[l], ROW_Y[side], 1); v.s = 1 end
+        end
+    end
+    if f.p.turns == 0 then
+        runAction(function() F.begin(f) end)
+    end
+end
+
+local function message(text) view.msg = {text=text, t=app.t}; app:play("error") end
+
+local function playCard(hi, target)
+    local ok, why = F.canPlay(f, f.p, hi, target)
+    if not ok then message(why); return false end
+    if why == "needs_target" then return false end
+    if view.reacting then
+        if not F.isInstant(f.p.hand[hi]) then message("En el turno rival solo puedes lanzar instantáneos."); return false end
+        view.sel = nil
+        view.reactQueue = {hi=hi, target=target}
+        return true
+    end
+    runAction(function() F.play(f, f.p, hi, target) end)
+    return true
+end
+-- ¿Se puede tocar la mano ahora? (tu turno, o la ventana de instantáneos del rival)
+local function canInteract() return (not busy() and f.active == "p") or (view.reacting and not view.reactQueue) end
+
+local function targetsFor(hi)
+    local list = F.targets(f, f.p, hi)
+    return list
+end
+
+local function targetAt(hi, mx, my)
+    for _, t in ipairs(targetsFor(hi)) do
+        if t.none then
+            if my < 500 and mx > 250 and mx < 905 then return t end
+        elseif t.hero then
+            local h = HERO[t.hero]
+            local dx, dy = mx - h.x, my - h.y
+            if dx*dx + dy*dy < (h.r + 16) ^ 2 then return t end
+        elseif t.side then
+            local x, y, w, h = slotRect(t.side, t.lane)
+            if T.inside(x, y, w, h, mx, my) then return t end
+        elseif t.lane then
+            local x, y, w, h = slotRect("p", t.lane)
+            if T.inside(x, y, w, h, mx, my) then return t end
+        elseif t.handUid then
+            local lay = handLayout(#f.p.hand)
+            for i, inst in ipairs(f.p.hand) do
+                if inst.uid == t.handUid and T.inside(lay[i].x - HAND_W / 2, lay[i].y - HAND_W * .7, HAND_W, HAND_W * 1.4, mx, my) then return t end
+            end
+        end
+    end
+    return nil
+end
+
+local function handIndexAt(mx, my)
+    local lay = handLayout(#f.p.hand)
+    local found
+    for i, inst in ipairs(f.p.hand) do
+        local v = view.vis[inst.uid]
+        local x, y = lay[i].x, lay[i].y
+        local w = HAND_W
+        if view.hoverHand == i then x, y, w = lay[i].x, 520, 216 end
+        local h = w * 1.4
+        if T.inside(x - w/2, y - h/2, w, h, mx, my) then found = i end
+    end
+    return found
+end
+
+local function finishFight()
+    R.fightOver(run, app.data)
+    app.data.run = run
+    app:save()
+    if run.screen == "summary" then app:go("summary") else app:go("reward") end
+end
+
+function S.update(a, dt)
+    if view.hitstop and app.t < view.hitstop then return end
+    X.update(view.fx, dt)
+    -- Corrutina de acciones.
+    if view.co then
+        view.wait = view.wait - dt
+        local guard = 0
+        while view.co and view.wait <= 0 and guard < 50 do
+            guard = guard + 1
+            local co = view.co
+            local ok, err = coroutine.resume(co)
+            if not ok then
+                view.co = nil
+                error(tostring(err) .. "\n" .. debug.traceback(co), 0)
+            end
+            if coroutine.status(view.co) == "dead" then
+                view.co = nil
+                if not f.outcome and f.active == "p" then app:save() end
+            end
+        end
+    end
+    -- Mano: hover.
+    if not view.drag then
+        view.hoverHand = nil
+        if (not busy() or view.reacting) and not app.modal then view.hoverHand = handIndexAt(app.mx, app.my) end
+        if view.press and view.hoverHand ~= view.press.hi then view.hoverHand = view.press.hi end
+    end
+    -- Visuales de la mano.
+    local lay = handLayout(#f.p.hand)
+    for i, inst in ipairs(f.p.hand) do
+        local v = visOf(inst.uid, 60, 720, .2)
+        local tx, ty, ts, tr = lay[i].x, lay[i].y, 1, lay[i].r
+        if view.drag and view.drag.hi == i then
+            tx, ty, ts, tr = app.mx, app.my, .9, 0
+        elseif view.hoverHand == i then
+            tx, ty, ts, tr = lay[i].x, 520, 216 / HAND_W, 0
+        elseif view.sel == i then
+            ty, ts, tr = lay[i].y - 40, 1.08, 0
+        end
+        approach(v, tx, ty, ts, tr, dt, view.drag and view.drag.hi == i and 30 or 14)
+    end
+    for i, inst in ipairs(f.e.hand) do
+        local v = visOf(inst.uid, 900, -40, .2)
+        local x, y, r = enemyHandPos(i, #f.e.hand)
+        approach(v, x, y, 1, r, dt, 10)
+    end
+    for _, side in ipairs({"p", "e"}) do
+        for l = 1, F.LANES do
+            local u = f[side].lanes[l]
+            if u then
+                local v = visOf(u.uid, LANE_X[l], ROW_Y[side], 1)
+                approach(v, LANE_X[l], ROW_Y[side], 1, 0, dt, 11)
+            end
+        end
+    end
+    for i = #view.ghosts, 1, -1 do
+        if app.t - view.ghosts[i].t0 > .7 then table.remove(view.ghosts, i) end
+    end
+    for _, side in ipairs({"p", "e"}) do
+        local hp = f[side].hp
+        if view.lag[side] < hp then view.lag[side] = hp
+        else view.lag[side] = view.lag[side] + (hp - view.lag[side]) * math.min(1, dt * 2.2) end
+        view.heroFlash[side] = math.max(0, view.heroFlash[side] - dt * 3)
+    end
+    if view.pokerShow and app.t - view.pokerShow.t0 > view.pokerShow.dur then view.pokerShow = nil end
+    if view.showcase and app.t - view.showcase.t0 > view.showcase.dur then view.showcase = nil end
+end
+
+-- Dibujo ------------------------------------------------------------------
+local function drawSlot(side, lane, highlight)
+    local x, y, w, h = slotRect(side, lane)
+    local c = side == "p" and {.30,.55,.62} or {.62,.32,.34}
+    T.rrect(x, y, w, h, 14, {.02,.015,.04}, .45)
+    T.rrect(x + .5, y + .5, w - 1, h - 1, 14, c, .28, "line")
+    T.suitIcon(4, x + w/2, y + h/2, 14, c, .14)
+    if highlight then
+        local p = math.sin(app.t * 6) * .5 + .5
+        T.glow(x + w/2, y + h/2, w * .9, T.gold, .25 + .2 * p)
+        g.setLineWidth(2.5)
+        T.rrect(x + .5, y + .5, w - 1, h - 1, 14, T.gold, .7 + .3 * p, "line")
+        g.setLineWidth(1)
+    end
+end
+
+local function drawUnit(side, lane, u, glow)
+    local v = view.vis[u.uid] or {x=LANE_X[lane], y=ROW_Y[side], s=1, r=0, flash=0}
+    local ox, oy = lungeOffset(v)
+    local land = v.landing and math.max(0, 1 - (app.t - v.landing) / .25) or 0
+    local canAttack = side == "p" and f.active == "p" and not u.stun and (not u.sick or u.kw.haste)
+    -- cartas puestas debajo (refuerzo y equipos): asoman por detrás. Al pasar el ratón por la criatura,
+    -- las de detrás suben y la de delante baja; al quitarlo vuelven a su sitio.
+    local att = {}
+    if u.backup then att[#att+1] = {id=u.backup.id, up=u.backup.up, kind="reinforce"} end
+    for _, id in ipairs(u.equips or {}) do att[#att+1] = {id=id, kind="equip"} end
+    local cx0, cy0 = v.x + ox, v.y + oy
+    local cw = UW * v.s * .9
+    local r = 0
+    if #att > 0 then
+        view.attRise = view.attRise or {}
+        local hover = not busy() and not view.drag and T.inside(cx0 - UW / 2 - 4, cy0 - UH / 2 - 4, UW + 30, UH + 8, app.mx, app.my)
+        r = view.attRise[u.uid] or 0
+        r = r + ((hover and 1 or 0) - r) * math.min(1, app.dt * 10)
+        view.attRise[u.uid] = r
+        local e = r * r * (3 - 2 * r)
+        for k = #att, 1, -1 do
+            local at = att[k]
+            -- en reposo asoman un poco por arriba a la derecha; al subir se abren en abanico
+            local px = cx0 + 10 * k + e * (8 + 18 * (k - 1))
+            local py = cy0 - 8 * k - e * (UH * .42 + 22 * (k - 1))
+            V.card(at.id, at.up, px, py, cw, {shadow=e > .1, rot=e * .05 * k, dim=e < .5, glow=e > .6 and T.gold or nil, glowPulse=.4})
+            if e > .6 then
+                local bc = C.byId[at.id]
+                local tag = at.kind == "reinforce" and "Refuerzo" or "Equipo"
+                local tw = T.width(tag, "ui", 12) + 14
+                T.rrect(px - tw / 2, py - cw * .7 - 18, tw, 16, 4, {.08,.05,.03}, .95)
+                T.text(tag, px - tw / 2, py - cw * .7 - 17, "ui", 12, T.gold, tw, "center")
+            end
+        end
+    end
+    local drop = r > 0 and (r * r * (3 - 2 * r)) * 14 or 0
+    V.unit(u, F.attackOf(f, f[side], lane), v.x + ox, v.y + oy + drop, UW * v.s, {
+        flash=v.flash, glow=glow, glowPulse=math.sin(app.t * 6) * .3 + .7, showSick=side == "p",
+        scale=1 + land * .08})
+end
+
+-- Artefactos: fila discreta de huecos junto a tu retrato (y el del rival si tiene).
+local function drawArtifacts(side)
+    local s = f[side]
+    local n = F.ARTIFACTS
+    local x0, y0 = side == "p" and 152 or 340, side == "p" and 518 or 108
+    if side == "e" and #s.artifacts == 0 then return end
+    -- marco pixelado: rejilla de píxeles de 3, contorno oscuro y esquinas recortadas
+    local P = 3
+    local function frame(cx, cy, size, fill, border)
+        local x, y = math.floor((cx - size / 2) / P + .5) * P, math.floor((cy - size / 2) / P + .5) * P
+        T.color({.03,.02,.05})
+        g.rectangle("fill", x + P, y, size - 2 * P, size)
+        g.rectangle("fill", x, y + P, size, size - 2 * P)
+        T.color(border)
+        g.rectangle("fill", x + 2 * P, y + P, size - 4 * P, P)
+        g.rectangle("fill", x + 2 * P, y + size - 2 * P, size - 4 * P, P)
+        g.rectangle("fill", x + P, y + 2 * P, P, size - 4 * P)
+        g.rectangle("fill", x + size - 2 * P, y + 2 * P, P, size - 4 * P)
+        T.color(fill)
+        g.rectangle("fill", x + 2 * P, y + 2 * P, size - 4 * P, size - 4 * P)
+        return x + 2 * P, y + 2 * P, size - 4 * P
+    end
+    for i = 1, n do
+        local x, y = x0 + (i - 1) * 40, y0
+        local ar = s.artifacts[i]
+        if ar then
+            local card = C.byId[ar.id]
+            local pulse = view.artPulse and view.artPulse[side .. i] and math.max(0, 1 - (app.t - view.artPulse[side .. i]) / .5) or 0
+            if pulse > 0 then T.glow(x, y, 50, C.suits[card.suit].color, pulse) end
+            local ix, iy, is = frame(x, y, 36, {.06,.04,.09}, C.rarities[card.rarity].color)
+            V.art(ar.id, ix, iy, is, is, .4)
+            if T.inside(x - 18, y - 18, 36, 36, app.mx, app.my) then
+                T.tooltip(app, card.name .. " · Artefacto", C.describe(ar.id, ar.up), {color=C.suits[card.suit].color})
+            end
+        else
+            frame(x, y, 36, {.05,.04,.08}, {.22,.18,.28})
+        end
+    end
+end
+
+local function drawHero(side)
+    local h = HERO[side]
+    local s = f[side]
+    local enemy = K.enemyById[f.enemyId]
+    local art = side == "e" and enemy.art or K.deckById[run.deck].art
+    local fl = view.heroFlash[side]
+    local ox, oy = 0, 0
+    if fl > 0 then ox = math.sin(app.t * 80) * fl * 5 end
+    local path = side == "e" and ("art/retratos/" .. (enemy.face or enemy.id) .. ".png")
+        or (V.hasProfile() and V.PROFILE or "art/retratos/jugador.png")
+    local border = side == "e" and {.72,.26,.26} or {.30,.58,.66}
+    if side == "e" then
+        local kind = run and run.fightKind
+        V.roundPortrait(h.x + ox, h.y + oy, h.r, kind == "boss" and {.80,.62,.20} or border, path, art, 1,
+            kind == "boss" and "boss" or kind == "elite" and "elite" or nil)
+        if fl > 0 then T.color({1,.3,.25}, fl * .5); V.pixelDisc(h.x + ox, h.y + oy, h.r - 6, 3) end
+    else
+        local ix, iy, is = V.playerPortrait(h.x + ox, h.y + oy, h.r, art, 1, app.data.options.portraitRes)
+        if fl > 0 then T.color({1,.3,.25}, fl * .5); g.rectangle("fill", ix, iy, is, is) end
+    end
+    if s.shield > 0 then
+        -- escudo: marco azul pixelado que late alrededor del retrato
+        if side == "e" then
+            T.color(T.blue, .45 + .15 * math.sin(app.t * 3))
+            V.pixelRing(math.floor(h.x / 3 + .5) * 3, math.floor(h.y / 3 + .5) * 3, h.r + 18, 4, 3)
+        end
+        local P, half = 3, h.r + 15
+        local x0, y0 = math.floor((h.x - half) / P) * P, math.floor((h.y - half) / P) * P
+        local sz = math.floor(half * 2 / P) * P
+        T.color(T.blue, side == "e" and 0 or (.45 + .15 * math.sin(app.t * 3)))
+        g.rectangle("fill", x0 + 2 * P, y0, sz - 4 * P, P); g.rectangle("fill", x0 + 2 * P, y0 + sz - P, sz - 4 * P, P)
+        g.rectangle("fill", x0, y0 + 2 * P, P, sz - 4 * P); g.rectangle("fill", x0 + sz - P, y0 + 2 * P, P, sz - 4 * P)
+        T.icon("shield", h.x + h.r * .8, h.y + h.r * .75, 16, {.25,.5,.85})
+        T.shadowText(tostring(s.shield), h.x + h.r * .8 - 16, h.y + h.r * .75 - 11, "bold", 18, {1,1,1}, 32, "center")
+    end
+    -- vida
+    if side == "e" then
+        local ns = 25
+        while T.width(enemy.name, "display", ns) > 225 and ns > 16 do ns = ns - 1 end
+        T.shadowText(enemy.name, 290, 14 + (25 - ns) * .6, "display", ns, T.paper, 230, "right")
+        T.text(enemy.title, 290, 42, "ui", 13, T.muted, 230, "right")
+        T.bar(330, 66, 190, 14, s.hp, s.max, {.85,.25,.25}, view.lag.e)
+        T.text(math.max(0, s.hp) .. " / " .. s.max, 330, 82, "bold", 16, T.paper, 190, "right")
+        -- maná y mano del rival
+        T.icon("mana", 646, 50, 9, {.5,.6,1})
+        T.text(s.mana .. "/" .. s.cap, 660, 40, "num", 15, T.paper)
+        T.icon("deck", 646, 78, 9, T.muted)
+        T.text(tostring(#s.deck), 660, 68, "num", 15, T.muted)
+        if T.inside(h.x - h.r, h.y - h.r, h.r * 2, h.r * 2, app.mx, app.my) or T.inside(300, 10, 220, 90, app.mx, app.my) then
+            T.tooltip(app, enemy.name, (enemy.passive and ("Habilidad: " .. enemy.passive .. "\n\n") or "") ..
+                "Vida " .. math.max(0, s.hp) .. "/" .. s.max .. " · Escudo " .. s.shield .. " · Maná " .. s.mana .. "/" .. s.cap ..
+                "\nCartas en mano: " .. #s.hand .. " · En el mazo: " .. #s.deck)
+        end
+    else
+        local IX = 142
+        T.rrect(IX - 10, 544, 138, 166, 10, {.04,.03,.06}, .78)
+        T.text("Tú", IX, 550, "display", 22, T.paper)
+        T.bar(IX, 580, 116, 12, s.hp, s.max, {.30,.80,.45}, view.lag.p)
+        T.text(math.max(0, s.hp) .. " / " .. s.max, IX, 594, "num", 16, T.paper)
+        -- gemas de maná
+        local total = math.max(s.cap, s.mana)
+        T.text("Maná " .. s.mana .. "/" .. s.cap, IX, 622, "ui", 15, {.62,.70,1})
+        for i = 1, total do
+            local col = (i - 1) % 5
+            local row = math.floor((i - 1) / 5)
+            local x = IX + 10 + col * 22
+            local gy = 652 + row * 22
+            local full = i <= s.mana
+            local extra = i > s.cap
+            T.icon("mana", x, gy, 9, full and (extra and T.violet or {.45,.58,1}) or {.2,.2,.3}, full and 1 or .22)
+        end
+        -- tu mazo, boca abajo
+        local n = math.min(5, #s.deck)
+        for i = 1, n do V.back(50 + i * 2, 676 - i * 2, 54, {shadow=i == 1}) end
+        if #s.deck == 0 then T.rrect(27, 638, 54, 76, 6, {0,0,0}, .3) end
+        T.rrect(86, 662, 32, 24, 6, {.04,.03,.06}, .9)
+        T.text(tostring(#s.deck), 86, 665, "num", 16, T.paper, 32, "center")
+        if T.inside(20, 630, 100, 90, app.mx, app.my) then T.tooltip(app, "Tu mazo", #s.deck .. " cartas por robar. Robas una al empezar cada turno.") end
+        if T.inside(h.x - h.r, h.y - h.r, h.r * 2, h.r * 2, app.mx, app.my) then
+            T.tooltip(app, "Tu héroe", "Vida " .. math.max(0, s.hp) .. "/" .. s.max .. ". El escudo absorbe daño y se pierde al empezar tu siguiente turno.")
+        end
+    end
+end
+
+local function chips(split, x, y, size, center, w)
+    local items = {}
+    local names = {"daño", "escudo", "vida", "maná"}
+    for s = 1, 4 do if split[s] > 0 then items[#items+1] = {s=s, n=split[s]} end end
+    -- se ajusta para que nunca se salga: primero se encoge y, si no basta, quita las palabras
+    local short = false
+    local widths, total
+    local function measure()
+        widths, total = {}, 0
+        for i, it in ipairs(items) do
+            local label = short and tostring(it.n) or (it.n .. " " .. names[it.s])
+            widths[i] = size * 1.25 + T.width(label, "bold", size) + 18
+            total = total + widths[i]
+        end
+    end
+    measure()
+    while w and total > w and size > 11 do size = size - 1; measure() end
+    if w and total > w then short = true; measure() end
+    local cx = center and x + (w - total) / 2 or x
+    for i, it in ipairs(items) do
+        local col = suitCol(it.s)
+        -- pastilla redondeada en pixel art (píxeles de 2)
+        do
+            local Q = 2
+            local px, py = math.floor(cx / Q) * Q, math.floor(y / Q) * Q
+            local pw, ph = math.floor((widths[i] - 8) / Q) * Q, math.floor((size + 12) / Q) * Q
+            local rr = ph / 2
+            local function pill(xx, yy, ww, hh, c, a)
+                local r2 = hh / 2
+                T.color(c, a)
+                V.pixelDisc(xx + r2, yy + r2, r2, Q); V.pixelDisc(xx + ww - r2, yy + r2, r2, Q)
+                g.rectangle("fill", xx + r2, yy, ww - 2 * r2, hh)
+            end
+            pill(px - Q, py - Q, pw + 2 * Q, ph + 2 * Q, T.mix(col, {0,0,0}, .25), .9)
+            pill(px, py, pw, ph, C.suits[it.s].dark, .95)
+            T.color({1,1,1}, .12); g.rectangle("fill", px + rr, py + Q, pw - 2 * rr, Q)
+        end
+        T.suitIcon(it.s, cx + size * .7, y + (size + 12) / 2, size * .45, col)
+        T.text(short and tostring(it.n) or (it.n .. " " .. names[it.s]), cx + size * 1.25, y + 5, "bold", size, T.paper)
+        cx = cx + widths[i]
+    end
+    return #items
+end
+
+local function drawPokerPanel()
+    local p = f.p.poker
+    local px, py, pw, ph = PANEL.x, PANEL.y, PANEL.w, PANEL.h
+    T.panel(px, py, pw, ph, {fill={.07,.05,.10}, gold=true})
+    T.text("Baza de póker", px + 16, py + 10, "display", 22, T.gold)
+    local info = p.used and "Usada este turno" or ("Cambios: " .. p.swapsLeft)
+    T.text(info, px + pw - 176, py + 16, "ui", 13, T.muted, 160, "right")
+    local res = (#p.hand > 0) and F.pokerResult(f, f.p) or nil
+    local scoring = {}
+    if res then for _, i in ipairs(res.scoring) do scoring[i] = true end end
+    -- cartas
+    local cw = 64
+    local myTurn = f.active == "p" and not busy() and not f.outcome
+    for i = 1, 5 do
+        local c = p.hand[i]
+        local x = px + 40 + (i - 1) * 70
+        local y = py + 100
+        if c then
+            local over = T.inside(x - cw/2, y - 46, cw, 92, app.mx, app.my) and not view.drag
+            local sel = view.swapSel[i]
+            local deal = math.max(0, math.min(1, (app.t - view.pokerDeal - (i - 1) * .07) / .25))
+            local flipT = view.pokerFlip[i] and math.min(1, (app.t - view.pokerFlip[i]) / .35) or 1
+            local flip = math.min(deal, flipT) * 2 - 1
+            local lift = (sel and 16 or 0) + (over and myTurn and not p.used and 5 or 0)
+            local glow = (scoring[i] and not sel) and T.gold or nil
+            V.poker(c, x, y - lift, cw, {flip=flip, glow=glow and nil, dim=sel})
+            if scoring[i] and not sel and flip > 0 then
+                T.rrect(x - 18, y + 50 - lift, 36, 4, 2, T.gold, .9)
+            end
+            if sel then
+                T.rrect(x - 30, y - lift - 12, 60, 22, 6, {.05,.03,.08}, .9)
+                T.text("Cambiar", x - 30, y - lift - 9, "ui", 12, T.gold, 60, "center")
+            end
+            if over and c.mod then
+                local m = P.mods[c.mod]
+                local extra = ""
+                if c.mod == "wild" and res and res.cards and res.cards[i] then
+                    extra = "\nAhora cuenta como " .. P.rankName[res.cards[i].r] .. " de " .. C.suits[res.cards[i].s].name .. "."
+                end
+                T.tooltip(app, "Carta " .. m.name, m.text .. extra, {color=m.color})
+            end
+            if myTurn and not p.used and p.swapsLeft > 0 then
+                T.hit(app, x - cw/2, y - 46 - lift, cw, 92, function()
+                    view.swapSel[i] = not view.swapSel[i] or nil
+                    app:play("flip")
+                end)
+            end
+        else
+            T.rrect(x - cw/2, y - 46, cw, 92, 8, {0,0,0}, .25)
+            T.rrect(x - cw/2 + .5, y - 45.5, cw - 1, 91, 8, T.line, .5, "line")
+        end
+    end
+    -- resultado
+    local ry = py + 162
+    if res and not p.used then
+        local bad = res.order <= 1
+        T.text(res.name, px + 16, ry - 4, "display", 26, bad and T.red or T.paper, pw - 32, "center")
+        local line = "Potencia " .. res.total .. (res.bonus > 0 and ("  (+" .. res.bonus .. ")") or res.bonus < 0 and ("  (" .. res.bonus .. ")") or "")
+        if (res.mult or 1) > 1.001 then
+            local parts = {}
+            for _, pt in ipairs(res.multParts) do parts[#parts+1] = pt[1] end
+            line = line .. "   x" .. string.format("%.2f", res.mult):gsub("0+$", ""):gsub("%.$", "") .. " " .. table.concat(parts, "·")
+        end
+        local ls = 14
+        while T.width(line, "ui", ls) > pw - 32 and ls > 10 do ls = ls - 1 end   -- que quepa en una línea
+        T.text(line, px + 16, ry + 26 + (14 - ls) / 2, "ui", ls, (res.mult or 1) > 1.001 and T.gold or T.muted, pw - 32, "center")
+        if bad then
+            T.text("¡Cuidado! Carta alta da 2 de escudo al rival", px + 16, ry + 44, "ui", 12, T.red, pw - 32, "center")
+        elseif (p.streak or 0) > 0 then
+            T.text("Racha de " .. p.streak .. (p.streak == 1 and " baza" or " bazas"), px + 16, ry + 44, "ui", 12, T.gold, pw - 32, "center")
+        end
+        chips(res.split, px + 10, ry + 60, 16, true, pw - 20)
+    elseif p.used then
+        T.text("Vuelve a tener cartas en tu próximo turno.", px + 20, ry + 22, "ui", 15, T.muted, pw - 40, "center")
+    end
+    -- botones
+    local nsel = 0
+    for _ in pairs(view.swapSel) do nsel = nsel + 1 end
+    local by = py + ph - 108
+    T.button(app, "pk_swap", nsel > 0 and ("Cambiar " .. nsel) or "Cambiar", px + 16, by, 104, 42,
+        (myTurn and not p.used and p.swapsLeft > 0 and nsel > 0) and function()
+            local idx = {}
+            for i = 1, 5 do if view.swapSel[i] then idx[#idx+1] = i end end
+            runAction(function() F.pokerSwap(f, f.p, idx) end)
+        end or nil, {size=15})
+    if p.canRevert and not p.used then
+        T.button(app, "pk_revert", "Volver", px + 126, by, 92, 42, myTurn and function()
+            runAction(function() F.pokerRevert(f, f.p) end)
+        end or nil, {style="danger", size=15})
+        if T.inside(px + 126, by, 92, 42, app.mx, app.my) then
+            T.tooltip(app, "Volver a la mano anterior", "Recuperas la mano de antes del cambio, pero tú y el rival recuperáis " ..
+                F.REVERT_HEAL .. " de vida cada uno. Si te quedas con la nueva, tendrás un cambio extra el próximo turno.", {w=300})
+        end
+    else
+    T.button(app, "pk_suggest", "Sugerir", px + 126, by, 92, 42,
+        (myTurn and not p.used and p.swapsLeft > 0) and function()
+            view.swapSel = {}
+            local list = P.suggestSwap(p.hand, K.deckById[run.deck].suit)
+            for _, i in ipairs(list) do view.swapSel[i] = true end
+            if #list == 0 then app:notify("Tu jugada ya es buena: úsala.") end
+        end or nil, {style="ghost", size=15})
+    end
+    T.button(app, "pk_play", "Usar baza", px + 224, by, 120, 42,
+        (myTurn and not p.used and #p.hand > 0) and function()
+            view.swapSel = {}
+            runAction(function() F.pokerPlay(f, f.p) end)
+        end or nil, {style="gold", size=16})
+    -- leyenda
+    local ly = py + ph - 50
+    T.divider(px + 16, ly - 6, pw - 32, T.goldDk, .6)
+    local names = {"Daño", "Escudo", "Vida", "Maná"}
+    for s = 1, 4 do
+        local x = px + 22 + (s - 1) * 84
+        T.suitIcon(s, x + 8, ly + 18, 9, suitCol(s))
+        T.text(names[s], x + 22, ly + 9, "ui", 14, T.paper)
+    end
+    if T.inside(px, py, pw, 60, app.mx, app.my) then
+        T.tooltip(app, "Cómo funciona el póker", "Cada turno recibes 5 cartas. La jugada (pareja, trío, escalera…) da la potencia. " ..
+            "Las cartas que forman la jugada reparten esa potencia según su palo: llama = daño al rival, gota = escudo, hoja = vida, luna = maná. " ..
+            "Puedes marcar cartas y cambiarlas antes de usar la baza.", {w=340})
+    end
+end
+
+local function drawPokerShow()
+    local ps = view.pokerShow
+    if not ps then return end
+    local k = (app.t - ps.t0) / ps.dur
+    local a = math.min(1, k * 6, (1 - k) * 5)
+    local cx, cy = 577, 300
+    T.rrect(250, cy - 96, 655, 192, 18, {.03,.02,.05}, .82 * a)
+    T.rrect(250.5, cy - 95.5, 654, 191, 18, ps.side == "p" and T.gold or T.red, .6 * a, "line")
+    local scoring = {}
+    for _, i in ipairs(ps.res.scoring) do scoring[i] = true end
+    for i, c in ipairs(ps.cards) do
+        local x = cx - 150 + (i - 1) * 75
+        local appear = math.max(0, math.min(1, (app.t - ps.t0 - i * .04) / .18))
+        local jump = scoring[i] and math.max(0, math.sin(math.min(1, (app.t - ps.t0 - .35) / .3) * math.pi)) * 14 or 0
+        V.poker(c, x, cy - 30 - jump, 62, {alpha=a * appear, dim=not scoring[i], glow=scoring[i] and T.gold or nil})
+    end
+    T.shadowText((ps.side == "p" and "" or (K.enemyById[f.enemyId].name .. ": ")) .. ps.res.name, 250, cy + 24, "display", 28,
+        ps.side == "p" and T.gold or T.red, 655, "center", a)
+    local items = 0
+    if a > .3 then chips(ps.res.split, 250, cy + 60, 15, true, 655) end
+    if (ps.res.mult or 1) > 1.001 and k > .25 then
+        local pop = math.min(1, (k - .25) * 8)
+        local sc = 1 + (1 - pop) * .8
+        local txt = "x" .. string.format("%.2f", ps.res.mult):gsub("0+$", ""):gsub("%.$", "")
+        g.push(); g.translate(860, cy - 70); g.scale(sc); g.rotate(-.12)
+        T.rrect(-56, -26, 112, 52, 10, {.6,.08,.15}, .95 * a)
+        T.text(txt, -56, -20, "display", 32, {1,.9,.6}, 112, "center", a)
+        g.pop()
+    end
+end
+
+-- Carta de un solo uso: se quema desde varios puntos al azar; los agujeros crecen con un
+-- borde incandescente y un halo chamuscado hasta que no queda nada (sin llamas).
+local function burnHole(b, i, cx, cy, k)
+    local h = b.holes[i]
+    local t = math.max(0, (k - h.d) / (1 - h.d))
+    if t <= 0 then return nil end
+    local r = (t ^ 1.25) * b.reach
+    local pts = {}
+    for j = 0, 17 do
+        local an = j / 18 * math.pi * 2
+        local rr = r * (1 + .22 * math.sin(an * 3 + h.ph) + .12 * math.sin(an * 7 + h.ph * 2))
+        pts[#pts+1] = cx + h.x + math.cos(an) * rr
+        pts[#pts+1] = cy + h.y + math.sin(an) * rr
+    end
+    return pts, r
+end
+
+local function drawBurns()
+    if not view.burns then return end
+    for bi = #view.burns, 1, -1 do
+        local b = view.burns[bi]
+        local k = (app.t - b.t0) / b.dur
+        local w = 210
+        local h = w * 1.4
+        local cx, cy = 577, 300
+        if not b.holes then
+            b.holes = {}
+            b.reach = math.sqrt(w * w + h * h) * .62
+            for i = 1, 6 do
+                b.holes[i] = {x=(love.math.random() - .5) * w * .8, y=(love.math.random() - .5) * h * .8,
+                    d=i == 1 and 0 or love.math.random() * .45, ph=love.math.random() * 6}
+            end
+        end
+        if k >= 1.05 then table.remove(view.burns, bi)
+        else
+            local polys = {}
+            for i = 1, #b.holes do
+                local pts, r = burnHole(b, i, cx, cy, k)
+                if pts then polys[#polys+1] = {pts=pts, r=r, h=b.holes[i]} end
+            end
+            local ok = pcall(function()
+                g.stencil(function()
+                    -- en triángulos desde el centro: el contorno irregular puede ser cóncavo
+                    for _, p in ipairs(polys) do
+                        local pts, n = p.pts, #p.pts
+                        local hx, hy = cx + p.h.x, cy + p.h.y
+                        for j = 1, n, 2 do
+                            local j2 = j + 2 > n and 1 or j + 2
+                            g.polygon("fill", hx, hy, pts[j], pts[j + 1], pts[j2], pts[j2 + 1])
+                        end
+                    end
+                end, "replace", 1)
+                g.setStencilTest("equal", 0)
+                V.card(b.inst.id, b.inst.up, cx, cy, w, {shadow=false})
+                -- la zona que rodea cada quemadura se oscurece poco a poco (papel tostado):
+                -- capas cada vez más anchas y más suaves, solo sobre lo que queda de carta
+                for _, p in ipairs(polys) do
+                    local hx, hy = cx + p.h.x, cy + p.h.y
+                    local pts, n = p.pts, #p.pts
+                    for _, layer in ipairs({{1.9, .10}, {1.55, .16}, {1.3, .24}, {1.12, .38}}) do
+                        local sc, al = layer[1], layer[2]
+                        T.color({.13,.06,.02}, al)
+                        for j = 1, n, 2 do
+                            local j2 = j + 2 > n and 1 or j + 2
+                            g.polygon("fill", hx, hy,
+                                hx + (pts[j] - hx) * sc, hy + (pts[j + 1] - hy) * sc,
+                                hx + (pts[j2] - hx) * sc, hy + (pts[j2 + 1] - hy) * sc)
+                        end
+                    end
+                    g.setLineWidth(8); T.color({.08,.03,.01}, .9); g.polygon("line", p.pts)
+                end
+                g.setLineWidth(1)
+                g.setStencilTest()
+            end)
+            if not ok then g.setStencilTest(); V.card(b.inst.id, b.inst.up, cx, cy, w, {shadow=false, alpha=math.max(0, 1 - k)}) end
+            -- borde incandescente
+            local mode = g.getBlendMode()
+            g.setBlendMode("add")
+            for _, p in ipairs(polys) do
+                g.setLineWidth(4); T.color({1,.42,.1}, .5 * (1 - k * .5)); g.polygon("line", p.pts)
+                g.setLineWidth(1.5); T.color({1,.85,.5}, .85 * (1 - k * .5)); g.polygon("line", p.pts)
+            end
+            g.setLineWidth(1)
+            g.setBlendMode(mode)
+            -- ceniza que se desprende de los bordes
+            for _, p in ipairs(polys) do
+                if love.math.random() < .35 then
+                    local an = love.math.random() * math.pi * 2
+                    local ex = cx + p.h.x + math.cos(an) * p.r
+                    local ey = cy + p.h.y + math.sin(an) * p.r
+                    if math.abs(ex - cx) < w / 2 and math.abs(ey - cy) < h / 2 then
+                        X.burst(view.fx, ex, ey, ({{.35,.32,.3}, {1,.55,.2}, {.2,.18,.18}})[love.math.random(3)], 1, 60, .9, 2)
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function drawShowcase()
+    local sc = view.showcase
+    if not sc then return end
+    local k = (app.t - sc.t0) / sc.dur
+    local appear = math.min(1, k * 5)
+    local flip = sc.side == "e" and (math.min(1, k * 4) * 2 - 1) or 1
+    local w = 190 + appear * 20
+    local x, y = 577, 300
+    if sc.side == "e" then
+        local sx, sy = enemyHandPos(#f.e.hand + 1, #f.e.hand + 1)
+        x = sx + (577 - sx) * appear
+        y = sy + (300 - sy) * appear
+    end
+    V.card(sc.inst.id, sc.inst.up, x, y, w, {flip=flip, alpha=math.min(1, (1 - k) * 6), glow=suitCol(C.byId[sc.inst.id].suit)})
+end
+
+local function hintText()
+    local p = f.p
+    if view.drag or view.sel then
+        local hi = view.drag and view.drag.hi or view.sel
+        local inst = p.hand[hi]
+        if not inst then return nil end
+        local c = C.byId[inst.id]
+        if F.costOf(f, p, inst) > p.mana then return C.byId[inst.id].type == "reinforce" and "Refuerzo: cuesta su maná + el de la criatura que proteges." or "No tienes maná suficiente para esta carta." end
+        if c.type == "unit" then return "Suelta la criatura en uno de tus carriles libres (fila de abajo)." end
+        if c.type == "reinforce" then return "Suéltalo sobre una criatura tuya: irá detrás como refuerzo (coste: el suyo + el de ella)." end
+        if c.target == "none" then return "Suelta el hechizo sobre el tablero para lanzarlo." end
+        if c.target == "enemy_any" then return "Elige objetivo: una criatura enemiga o el retrato del rival." end
+        if c.target == "ally_unit" then return "Elige una de tus criaturas." end
+        return "Elige una criatura como objetivo."
+    end
+    if f.active ~= "p" then return "Turno del rival…" end
+    if f.tutorial and false then
+        local hasUnit = false
+        for l = 1, F.LANES do if p.lanes[l] then hasUnit = true end end
+        if f.round == 1 and not view.placed and not hasUnit then
+            return "Paso 1 · Arrastra una criatura de tu mano a uno de tus tres carriles (la fila de abajo). Su coste en maná es la gema azul."
+        end
+        if f.round <= 2 and not p.poker.used then
+            return "Paso 2 · A la derecha tienes tu baza de póker. Pulsa «Usar baza»: la jugada da la potencia y el palo de cada carta decide el efecto."
+        end
+        if f.round <= 2 then
+            return "Paso 3 · Pulsa «Terminar turno». Tus criaturas atacan solas a lo que tengan enfrente. Si el carril de enfrente está vacío, golpean al rival."
+        end
+        if f.round <= 4 then
+            return "Consejo · Una criatura recién jugada ataca a partir de tu siguiente turno. Puedes marcar cartas de póker y pulsar «Cambiar» para buscar una jugada mejor."
+        end
+    end
+    if not F.hasMoves(f) then return "No te queda nada útil por hacer: termina el turno." end
+    return nil
+end
+
+local function drawLeftColumn(hoverInfo)
+    local enemy = K.enemyById[f.enemyId]
+    local kindName = run.fightKind == "boss" and "Guardián" or run.fightKind == "elite" and "Élite" or "Duelo"
+    -- a la altura del nombre del rival, para que la vista previa de una carta no lo tape
+    T.rrect(14, 16, 246, 30, 8, {.04,.03,.06}, .8)
+    T.text(kindName .. " · Ronda " .. f.round, 24, 22, "ui", 15, T.paper)
+    if f.round >= 10 then T.text("La vela se consume en la ronda 12", 22, 50, "ui", 13, f.round >= 12 and T.red or T.faint) end
+    local y = 118
+    if enemy.passive then
+        T.panel(18, y, 238, 70, {r=10, fill={.10,.05,.07}, border={.55,.25,.25}})
+        T.text("Habilidad del rival", 30, y + 8, "ui", 13, T.red)
+        T.text(enemy.passive, 30, y + 27, "body", 14, T.paper, 214)
+        y = y + 82
+    end
+    local ed = P.enemyDecks[f.e.pokerDeckId or "vulgar"]
+    if ed then
+        local danger = f.e.pokerDeckId ~= "vulgar"
+        T.panel(18, y, 238, 30, {r=8, fill={.08,.05,.10}, border=danger and {.55,.25,.35} or T.line})
+        T.text(ed.name, 30, y + 7, "ui", 14, danger and {1,.6,.65} or T.muted, 214)
+        if T.inside(18, y, 238, 30, app.mx, app.my) then
+            T.tooltip(app, "Su baraja de póker: " .. ed.name, ed.text ..
+                "\n\nSi juegas solo carta alta, el rival gana 2 de escudo. Si no usas tu baza, gana +2 de potencia.", {w=320})
+        end
+        y = y + 38
+    end
+    if view.enemyLast then
+        T.text("Su última baza", 22, y, "ui", 13, T.muted)
+        T.text(view.enemyLast.name, 22, y + 17, "display", 18, T.paper)
+        y = y + 48
+    end
+    if hoverInfo then return end
+    local hint = hintText()
+    if view.msg and app.t - view.msg.t < 2.2 then hint = view.msg.text end
+    if hint and app.data.options.hints ~= false then
+        local n, lh = T.lines(hint, "body", 16, 206)
+        local h = n * lh + 26
+        local hy = math.max(y + 6, 300)
+        local warn = view.msg and app.t - view.msg.t < 2.2
+        T.panel(18, hy, 238, h, {r=10, fill=warn and {.16,.06,.07} or {.07,.06,.11}, border=warn and T.red or T.goldDk})
+        T.text(hint, 32, hy + 13, "body", 16, T.paper, 210)
+    end
+end
+
+function S.draw(a)
+    B.draw(app, "combat", .35)
+    local ox, oy = X.offset(view.fx)
+    g.push()
+    g.translate(ox, oy)
+    -- mesa
+    T.rrect(262, 106, 640, 400, 26, {.02,.015,.035}, .55)
+    T.rrect(262.5, 106.5, 639, 399, 26, T.goldDk, .35, "line")
+    T.color(T.gold, .18); g.rectangle("fill", 280, 304, 604, 1)
+    T.text("RIVAL", 276, 116, "ui", 11, {.85,.45,.45}, nil, nil, .7)
+    T.text("TU LADO", 276, 486, "ui", 11, {.45,.8,.85}, nil, nil, .7)
+    -- objetivos
+    local activeHi = view.drag and view.drag.hi or view.sel
+    local targets = {}
+    if activeHi and f.p.hand[activeHi] and F.costOf(f, f.p, f.p.hand[activeHi]) <= f.p.mana then
+        for _, t in ipairs(targetsFor(activeHi)) do targets[#targets+1] = t end
+    end
+    local function isTarget(kind, side, lane)
+        for _, t in ipairs(targets) do
+            if kind == "lane" and t.lane == lane and not t.side and not t.hero then return true end
+            if kind == "unit" and t.side == side and t.lane == lane then return true end
+            if kind == "hero" and t.hero == side then return true end
+            if kind == "none" and t.none then return true end
+        end
+        return false
+    end
+    for l = 1, F.LANES do
+        drawSlot("e", l, false)
+        drawSlot("p", l, isTarget("lane", "p", l))
+    end
+    if isTarget("none") then
+        local p = math.sin(app.t * 5) * .5 + .5
+        T.rrect(264, 108, 636, 396, 26, T.gold, .05 + .05 * p)
+        g.setLineWidth(2); T.rrect(264.5, 108.5, 635, 395, 26, T.gold, .5 + .3 * p, "line"); g.setLineWidth(1)
+    end
+    -- criaturas
+    local hoverUnit
+    for _, side in ipairs({"e", "p"}) do
+        for l = 1, F.LANES do
+            local u = f[side].lanes[l]
+            if u then
+                drawUnit(side, l, u, isTarget("unit", side, l) and T.gold or nil)
+                local x, y, w, h = slotRect(side, l)
+                if T.inside(x, y, w, h, app.mx, app.my) and not view.drag and not view.hoverHand then hoverUnit = {u=u, side=side, lane=l} end
+            end
+        end
+    end
+    for _, gh in ipairs(view.ghosts) do
+        local k = (app.t - gh.t0) / .7
+        V.unit(gh.unit, gh.unit.atk, gh.x, gh.y + k * 20, UW * (1 - k * .3), {alpha=1 - k, rot=k * .3, flash=1 - k})
+    end
+    -- héroes
+    if isTarget("hero", "e") then
+        local p = math.sin(app.t * 6) * .5 + .5
+        T.glow(HERO.e.x, HERO.e.y, 110, T.gold, .4 + .3 * p)
+    end
+    drawHero("e")
+    drawHero("p")
+    drawArtifacts("p")
+    drawArtifacts("e")
+    -- mano rival
+    for i, inst in ipairs(f.e.hand) do
+        local v = view.vis[inst.uid]
+        if v then V.back(v.x, v.y, 46 * v.s, {rot=v.r}) end
+    end
+    g.pop()
+    -- columna izquierda
+    -- al mirar una criatura, su carta ocupa la columna izquierda y los avisos se ocultan un momento
+    if not hoverUnit then drawLeftColumn(false) end
+    if hoverUnit then
+        U.preview(app, hoverUnit.u.id, hoverUnit.u.up, 28, 60, 210, nil, 560)
+    end
+    -- botón de turno
+    local myTurn = f.active == "p" and not busy() and not f.outcome
+    local label = myTurn and "Terminar turno" or (f.active == "p" and not f.outcome and "Espera…" or (f.outcome and "Duelo terminado" or "Turno rival"))
+    if view.reacting then
+        -- ventana de instantáneos: el botón sirve para dejar que ataquen
+        T.button(app, "end_turn", "No responder", 950, 226, 272, 64, (not view.reactQueue) and function()
+            view.sel = nil; view.reacting = false
+        end or nil, {style="danger", size=22, font="display", pulse=true})
+        local pul = .6 + .4 * math.sin(app.t * 5)
+        T.text("¡Instantáneo! Lanza uno antes de que ataquen", 950, 294, "ui", 12, T.gold, 272, "center", pul)
+    else
+    T.button(app, "end_turn", label, 950, 226, 272, 64,
+        myTurn and function()
+            view.sel = nil
+            runAction(function() F.endTurn(f) end)
+        end or nil, {style="gold", size=22, font="display", pulse=myTurn and not F.hasMoves(f)})
+    if myTurn and not f.p.poker.used and #f.p.poker.hand > 0 then
+        local pul = .6 + .4 * math.sin(app.t * 5)
+        T.text("Baza sin usar: el rival ganará +2 de potencia", 950, 294, "ui", 12, T.red, 272, "center", pul)
+    else
+        T.text("Espacio", 950, 294, "ui", 12, T.faint, 272, "center")
+    end
+    end
+    -- reliquias y menú
+    T.button(app, "cb_menu", "", 1222, 12, 44, 40, (not busy()) and function() S.pause() end or nil, {style="ghost", icon="menu"})
+    T.button(app, "cb_map", "Mapa", 1124, 12, 90, 40, (not busy() and not f.outcome) and function() app:go("map", {peek=true, back="combat"}) end or nil, {style="ghost", size=15})
+    local rx = 1196
+    for i = #run.relics, 1, -1 do
+        local r = K.relicById[run.relics[i]]
+        rx = rx - 36
+        if rx > 920 then
+            T.relicIcon(r.icon, rx, 32, 14, nil, r.id)
+            if T.inside(rx - 15, 17, 30, 30, app.mx, app.my) then T.tooltip(app, r.name, r.text) end
+        end
+    end
+    T.button(app, "cb_deck", "Mazo", 950, 70, 110, 36, function()
+        local list = {}
+        for _, c in ipairs(f.p.deck) do list[#list+1] = c end
+        U.openDeck(app, {title="Cartas por robar", subtitle=#list .. " cartas en tu mazo (el orden es secreto)", cards=list})
+    end, {style="ghost", icon="deck", size=14})
+    T.button(app, "cb_disc", "Usadas", 1068, 70, 110, 36, function()
+        U.openDeck(app, {title="Cartas usadas", subtitle="Se vuelven a barajar cuando se acaba tu mazo.", cards=f.p.discard})
+    end, {style="ghost", size=14})
+    drawPokerPanel()
+    -- mano
+    local lay = handLayout(#f.p.hand)
+    local order = {}
+    for i = 1, #f.p.hand do order[#order+1] = i end
+    local top = view.drag and view.drag.hi or view.hoverHand
+    for _, i in ipairs(order) do
+        if i ~= top then
+            local inst = f.p.hand[i]
+            local v = view.vis[inst.uid]
+            if v then
+                local can = f.active == "p" and F.costOf(f, f.p, inst) <= f.p.mana and #targetsFor(i) > 0
+                local ready = can and not busy()
+                local fl = v.drawn and math.min(1, (app.t - v.drawn) / .45) * 2 - 1 or 1
+                V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot=v.r, flip=fl, outline=ready and fl > 0 and {.45,.9,1} or nil,
+                    outlineAlpha=.65 + .35 * math.sin(app.t * 4), dim=f.active == "p" and not can})
+            end
+        end
+    end
+    g.push(); g.translate(ox, oy)
+    X.draw(view.fx)
+    g.pop()
+    drawShowcase()
+    drawBurns()
+    drawPokerShow()
+    if top and f.p.hand[top] then
+        local inst = f.p.hand[top]
+        local v = view.vis[inst.uid]
+        if v then
+            local can = F.costOf(f, f.p, inst) <= f.p.mana
+            V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot=v.r, glow=view.drag and (can and T.gold or T.red) or nil})
+            if not view.drag and view.hoverHand == top then
+                V.keywordHelp(inst.id, v.x + HAND_W * v.s / 2 + 12, 400, 220, nil, 700)
+            end
+        end
+    end
+    if view.combo and app.t - view.combo.t < 2.2 and view.combo.hits >= 2 then
+        local c = view.combo
+        local k = app.t - c.t
+        local a = math.min(1, (2.2 - k) * 2)
+        local pop = 1 + math.max(0, .3 - k) * 1.5
+        local size = (28 + math.min(16, c.hits * 3)) * pop
+        T.shadowText("x" .. c.hits .. "  ·  " .. c.dmg .. " daño", 640, 104, "display", size, T.gold, 360, "left", a)
+    end
+    X.drawBanners(view.fx)
+    -- resultado
+    if f.outcome and not busy() and view.outcomeAt and app.t - view.outcomeAt > .6 then
+        local k = math.min(1, (app.t - view.outcomeAt - .6) / .4)
+        T.fill({.02,.01,.03}, .6 * k)
+        local win = f.outcome == "win"
+        T.glow(T.W/2, 300, 380, win and T.gold or T.red, .3 * k)
+        T.shadowText(win and "Victoria" or "Derrota", 0, 220 - (1 - k) * 30, "display", 84, win and T.gold or T.red, T.W, "center", k)
+        T.text(win and "El rival cae. Elige tu recompensa." or "Tu expedición termina aquí. Conservas el oro ganado.",
+            0, 330, "ui", 20, T.paper, T.W, "center", k)
+        T.button(app, "end_go", win and "Recompensas" or "Ver resumen", T.W/2 - 130, 400, 260, 58, finishFight, {style="gold", size=21})
+    end
+end
+
+function S.pause()
+    app.modal = {
+        outside = function() app.modal = nil end,
+        draw = function()
+            T.fill({.02,.01,.03}, .75)
+            local x0, w = T.W/2 - 200, 400
+            T.panel(x0, 150, w, 420, {gold=true})
+            T.text("Pausa", x0, 176, "display", 36, T.gold, w, "center")
+            local bx, bw = T.W/2 - 150, 300
+            T.button(app, "pz_go", "Continuar", bx, 240, bw, 50, function() app.modal = nil end, {style="gold"})
+            T.button(app, "pz_help", "Cómo se juega", bx, 300, 145, 48, function() app.modal = nil; app:go("help", {back="combat"}) end, {size=15})
+            T.button(app, "pz_opts", "Opciones", bx + 155, 300, 145, 48, function() app.modal = nil; app:go("options", {back="combat"}) end, {size=15, icon="gear"})
+            T.button(app, "pz_map", "Ver el mapa", bx, 358, 145, 48, function() app.modal = nil; app:go("map", {peek=true, back="combat"}) end, {size=15})
+            T.button(app, "pz_save", "Guardar y salir", bx + 155, 358, 145, 48, function() app.modal = nil; app:save(); app:go("menu") end, {size=15})
+            T.button(app, "pz_quit", "Rendirse", bx, 490, bw, 46, function()
+                app.modal = nil
+                f.p.hp = 0
+                f.outcome = "lose"
+                view.outcomeAt = app.t - 1
+            end, {style="danger", size=16})
+        end,
+    }
+end
+
+function S.mousepressed(a, x, y, b)
+    if b == 2 then view.sel = nil; view.drag = nil; view.press = nil; view.swapSel = {}; return true end
+    if b ~= 1 then return false end
+    if f.outcome then return false end
+    -- objetivo para carta seleccionada
+    if view.sel and (not busy() or view.reacting) then
+        local t = targetAt(view.sel, x, y)
+        if t then
+            playCard(view.sel, (not t.none) and t or nil)
+            return true
+        end
+    end
+    if canInteract() then
+        local hi = handIndexAt(x, y)
+        if hi and view.reacting and not F.isInstant(f.p.hand[hi]) then
+            message("En el turno rival solo puedes lanzar instantáneos.")
+            return true
+        end
+        if hi then
+            view.press = {hi=hi, x=x, y=y}
+            return true
+        end
+    end
+    if view.sel then
+        -- clic fuera: si no es un botón, deselecciona
+        for i = #app.hits, 1, -1 do
+            local h = app.hits[i]
+            if T.inside(h.x, h.y, h.w, h.h, x, y) then return false end
+        end
+        view.sel = nil
+        return true
+    end
+    return false
+end
+
+function S.mousereleased(a, x, y, b)
+    if b ~= 1 then return end
+    if view.drag then
+        local hi = view.drag.hi
+        view.drag = nil
+        view.press = nil
+        local t = targetAt(hi, x, y)
+        if t then playCard(hi, (not t.none) and t or nil)
+        elseif y < 520 then
+            local ok, why = F.canPlay(f, f.p, hi, nil)
+            if not ok then message(why) else message("Suéltala sobre un objetivo válido (resaltado en dorado).") end
+        end
+        return
+    end
+    if view.press then
+        local hi = view.press.hi
+        view.press = nil
+        if view.sel == hi then
+            -- segundo clic: si no necesita objetivo, se lanza
+            local inst = f.p.hand[hi]
+            if inst and not F.needsTarget(f, f.p, hi) and C.byId[inst.id].type ~= "unit" then playCard(hi, nil)
+            else view.sel = nil end
+        else
+            view.sel = hi
+            local ok, why = F.canPlay(f, f.p, hi, nil)
+            if not ok then message(why) end
+        end
+    end
+end
+
+function S.mousemoved() end
+S._play = function(hi, t) return playCard(hi, t) end
+S._run = function(fn) runAction(fn) end
+S._busy = function() return busy() end
+S._view = function() return view end
+
+function S.keypressed(a, key)
+    if key == "escape" then
+        if view.sel or view.drag then view.sel = nil; view.drag = nil
+        elseif not busy() then S.pause() end
+        return true
+    end
+    if f.outcome then
+        if (key == "return" or key == "space") and not busy() and view.outcomeAt then finishFight() end
+        return true
+    end
+    if key == "space" and f.active == "p" and not busy() then
+        view.sel = nil
+        runAction(function() F.endTurn(f) end)
+        return true
+    end
+    local n = tonumber(key)
+    if n and n >= 1 and n <= 5 and f.active == "p" and not busy() and not f.p.poker.used and f.p.poker.swapsLeft > 0 then
+        view.swapSel[n] = not view.swapSel[n] or nil
+        return true
+    end
+    if key == "return" and f.active == "p" and not busy() and not f.p.poker.used then
+        runAction(function() F.pokerPlay(f, f.p) end)
+        return true
+    end
+    return false
+end
+
+-- Tutorial guiado del primer duelo.
+local function tutorial()
+    if not f.tutorial or busy() or f.outcome or app.guide or f.active ~= "p" then return end
+    f.tut = f.tut or 0
+    local handRect = {x=270, y=560, w=620, h=160}
+    local myRow = {x=262, y=306, w=640, h=196}
+    if f.tut == 0 and f.p.turns >= 1 then
+        f.tut = 1
+        Gd.say(app, {"¡Hola! Soy El Loco y hoy te enseño a jugar. Tranquilo, es más fácil de lo que parece.",
+            "Abajo está tu mano. La gema azul de cada carta es lo que cuesta en maná. Tu maná está a la izquierda y sube cada turno.",
+            "Arrastra una criatura hasta uno de tus 4 carriles: la fila de abajo, la que está iluminada."},
+            {focus=handRect, side="right"})
+    elseif f.tut == 1 and view.placed then
+        f.tut = 2
+        Gd.say(app, {"¡Perfecto! Ojo: las criaturas recién llegadas no atacan este turno (salvo las que tienen Prisa). Defenderá su carril y atacará en tu próximo turno.",
+            "Ahora lo divertido: tu baza de póker. Cada turno recibes 5 cartas de póker.",
+            "La jugada (pareja, trío, color...) da la potencia. Y el palo decide qué hace: llama daño, gota escudo, hoja vida y luna maná.",
+            "Pulsa «Usar baza». Si la jugada es floja, primero marca cartas y pulsa «Cambiar»."},
+            {focus={x=PANEL.x, y=PANEL.y, w=PANEL.w, h=PANEL.h}, side="left"})
+    elseif f.tut == 2 and f.p.poker.used then
+        f.tut = 3
+        Gd.say(app, {"¡Eso es! Cuando no te quede nada útil, pulsa «Terminar turno».",
+            "Entonces tus criaturas atacan solas a lo que tengan enfrente. Si su carril está vacío... ¡golpe directo al rival!"},
+            {focus={x=946, y=222, w=280, h=72}, side="left"})
+    elseif f.tut == 3 and f.round >= 2 then
+        f.tut = 4
+        Gd.say(app, {"Bien jugado. Un último truco: si matas a una criatura y te sobra daño, lo que sobra también golpea al rival.",
+            "Pasa el ratón por cualquier carta para leer qué hace. ¡A por la victoria!"}, {focus=myRow, side="right"})
+    end
+end
+
+-- Arrastre: se activa al mover con el botón pulsado.
+local baseUpdate = S.update
+function S.update(a, dt)
+    tutorial()
+    if view.press and not view.drag and love.mouse.isDown(1) then
+        local dx, dy = app.mx - view.press.x, app.my - view.press.y
+        if dx*dx + dy*dy > 64 then
+            view.drag = {hi=view.press.hi}
+            view.sel = nil
+        end
+    end
+    baseUpdate(a, dt)
+end
+
+return S

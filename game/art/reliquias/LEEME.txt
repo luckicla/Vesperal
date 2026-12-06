@@ -1,0 +1,3 @@
+Reliquias opcionales (PNG cuadrado, fondo transparente).
+Nombres: brasa, sal, semilla, aguja, dado, marcada, reloj, corona, farol,
+caliz, moneda, pluma, lente, estandarte, grimorio, comodin.

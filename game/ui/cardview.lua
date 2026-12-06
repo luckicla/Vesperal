@@ -1,0 +1,1263 @@
+-- Dibujo de cartas: cara completa, ficha en el tablero, reverso y cartas de póker.
+local T = require("ui.theme")
+local C = require("data.cards")
+local PK = require("data.poker")
+local g = love.graphics
+local V = {}
+
+V.CW, V.CH = 300, 420     -- cara completa (resolución interna)
+V.TW, V.TH = 272, 356     -- ficha del tablero
+V.PW, V.PH = 140, 200     -- carta de póker
+
+-- Ilustraciones -----------------------------------------------------------
+local atlases = {}
+local variant = {s1_2=0, s1_5=1, s2_3=2, s2_5=3, s3_2=4, s3_5=5, s4_3=6, s4_5=7}
+local baseColumns = {{0,0,1,2,2,3},{0,1,1,2,2,3},{0,1,1,2,2,3},{0,1,1,2,2,3}}
+
+local function atlas(file)
+    if atlases[file] == nil then
+        local path = "art/" .. file .. ".png"
+        local ok, img = pcall(g.newImage, path)
+        atlases[file] = ok and img or false
+        if ok then img:setFilter("linear", "linear") end
+    end
+    return atlases[file]
+end
+
+-- Devuelve imagen y rectángulo (en píxeles del atlas) de la ilustración.
+function V.artRect(id)
+    local suit, index = id:match("^s(%d)_(%d+)$")
+    suit, index = tonumber(suit), tonumber(index)
+    local file, row, column, rows = "cards", suit - 1, 0, 4
+    if index >= 7 then file, column = "tarot", index - 7
+    elseif variant[id] then file, row, column, rows = "extra", math.floor(variant[id] / 4), variant[id] % 4, 2
+    else column = baseColumns[suit][index] end
+    local img = atlas(file)
+    if not img then return nil end
+    local aw, ah = img:getDimensions()
+    local tw, th = aw / 4, ah / rows
+    local inset = 4
+    return img, column * tw + inset, row * th + inset, tw - inset*2, th - inset*2
+end
+
+-- Ilustraciones pixeladas generadas una vez con ImageData (sin lienzos).
+local atlasData = {}
+local function atlasPixels(file)
+    if atlasData[file] == nil then
+        local ok, d = pcall(love.image.newImageData, "art/" .. file .. ".png")
+        atlasData[file] = ok and d or false
+    end
+    return atlasData[file]
+end
+local artFile = {}
+local function fileOf(id)
+    local suit, index = id:match("^s(%d)_(%d+)$")
+    index = tonumber(index)
+    if index >= 7 then return "tarot" elseif variant[id] then return "extra" end
+    return "cards"
+end
+
+-- Ilustraciones propias (ChatGPT) en art/ilustraciones/<id>.png; si no hay, la del atlas
+-- (las cartas nuevas sin dibujo usan de momento la de otra carta parecida: campo artOf).
+local customData = {}
+function V.artSource(id)
+    if customData[id] == nil then
+        local path = "art/ilustraciones/" .. id .. ".png"
+        local ok, d = false, nil
+        if love.filesystem.getInfo(path) then ok, d = pcall(love.image.newImageData, path) end
+        customData[id] = ok and d or false
+    end
+    local d = customData[id]
+    if d then return d, 0, 0, d:getWidth(), d:getHeight() end
+    local card = C.byId[id]
+    -- sin dibujo propio: usa el de la carta indicada en artOf (y si esa tiene ilustración propia, esa)
+    if card and card.artOf and card.artOf ~= id then return V.artSource(card.artOf) end
+    local aid = id
+    if not aid:match("^s%d_%d+$") then return nil end
+    local src = atlasPixels(fileOf(aid))
+    local _, ax, ay, aw, ah = V.artRect(aid)
+    return src, ax, ay, aw, ah
+end
+
+local pixelArt = {}
+V.PIXEL = 3 -- tamaño de cada píxel de las ilustraciones
+-- Crea una imagen pequeña (sw x sh) recortada del atlas, con promedio por bloques.
+local function pixelImage(id, sw, sh, fy, square)
+    local key = table.concat({id, sw, sh, fy or .5, square and "q" or ""}, "/")
+    local img = pixelArt[key]
+    if img ~= nil then return img end
+    pixelArt[key] = false
+    local src, ax, ay, aw, ah = V.artSource(id)
+    if not src or not ax then return false end
+    local qx, qy, qw, qh
+    if square then
+        local side = math.min(aw, ah) * .82
+        qx, qy, qw, qh = ax + (aw - side) / 2, ay + ah * .42 - side / 2, side, side
+    else
+        local scale = math.max(sw / aw, sh / ah)
+        qw, qh = sw / scale, sh / scale
+        qx, qy = ax + (aw - qw) / 2, ay + (ah - qh) * (fy or .5)
+    end
+    local out = love.image.newImageData(sw, sh)
+    local gray = C.byId[id] and C.byId[id].gray
+    local inv = C.byId[id] and C.byId[id].invert and not customData[id]   -- variante invertida (si no hay dibujo propio)
+    local bw, bh = qw / sw, qh / sh
+    local W, H = src:getWidth(), src:getHeight()
+    for y = 0, sh - 1 do
+        for x = 0, sw - 1 do
+            local r, g2, b, n = 0, 0, 0, 0
+            for j = 0, 1 do
+                for i = 0, 1 do
+                    local px = math.min(W - 1, math.max(0, math.floor(qx + (x + .25 + i * .5) * bw)))
+                    local py = math.min(H - 1, math.max(0, math.floor(qy + (y + .25 + j * .5) * bh)))
+                    local rr, gg, bb = src:getPixel(px, py)
+                    r, g2, b, n = r + rr, g2 + gg, b + bb, n + 1
+                end
+            end
+            local cr, cg, cb = r / n, g2 / n, b / n
+            if gray then
+                -- tonos grises (Espejo ciego): mezcla con la luminancia
+                local l = cr * .3 + cg * .59 + cb * .11
+                cr, cg, cb = cr + (l - cr) * gray, cg + (l - cg) * gray, cb + (l - cb) * gray
+            end
+            if inv then out:setPixel(x, y, 1 - cr, 1 - cg, 1 - cb, 1)
+            else out:setPixel(x, y, cr, cg, cb, 1) end
+        end
+    end
+    img = g.newImage(out)
+    img:setFilter("nearest", "nearest")
+    pixelArt[key] = img
+    return img
+end
+
+-- Dibuja la ilustración recortada para cubrir (x,y,w,h), en estilo pixelado.
+function V.art(id, x, y, w, h, fy, a)
+    local px = V.PIXEL
+    local sw, sh = math.max(4, math.floor(w / px + .5)), math.max(4, math.floor(h / px + .5))
+    local img = pixelImage(id, sw, sh, fy)
+    if not img then
+        T.rrect(x, y, w, h, 0, C.suits[C.byId[id].suit].dark, a)
+        return
+    end
+    T.color({1,1,1}, a)
+    g.draw(img, x, y, 0, w / sw, h / sh)
+end
+
+-- Retrato circular a partir de una imagen propia (art/retratos/...).
+local imgMeshes = {}
+function V.portraitImage(path, cx, cy, r, a)
+    local img = T.image(path)
+    if not img then return false end
+    local key = path .. "/" .. r
+    local mesh = imgMeshes[key]
+    if not mesh then
+        local verts = {{0, 0, .5, .5, 1, 1, 1, 1}}
+        for i = 0, 40 do
+            local an = i / 40 * math.pi * 2
+            local c, s2 = math.cos(an), math.sin(an)
+            verts[#verts+1] = {c * r, s2 * r, .5 + c * .5, .5 + s2 * .5, 1, 1, 1, 1}
+        end
+        mesh = g.newMesh(verts, "fan", "static")
+        mesh:setTexture(img)
+        imgMeshes[key] = mesh
+    end
+    T.color({1,1,1}, a)
+    g.draw(mesh, cx, cy)
+    return true
+end
+
+-- Retrato circular (malla con la imagen pixelada).
+local circleMeshes = {}
+function V.portrait(id, cx, cy, r, a, override)
+    if override and V.portraitImage(override, cx, cy, r, a) then return end
+    local key = id .. "/" .. r
+    local mesh = circleMeshes[key]
+    if mesh == nil then
+        local n = math.max(8, math.floor(r))
+        local img = pixelImage(id, n, n, .5, true)
+        mesh = false
+        if img then
+            local verts = {{0, 0, .5, .5, 1, 1, 1, 1}}
+            local seg = 40
+            for i = 0, seg do
+                local an = i / seg * math.pi * 2
+                local c, s2 = math.cos(an), math.sin(an)
+                verts[#verts+1] = {c * r, s2 * r, .5 + c * .5, .5 + s2 * .5, 1, 1, 1, 1}
+            end
+            mesh = g.newMesh(verts, "fan", "static")
+            mesh:setTexture(img)
+        end
+        circleMeshes[key] = mesh
+    end
+    if not mesh then
+        T.color(T.panel2, a); g.circle("fill", cx, cy, r, 40)
+        return
+    end
+    T.color({1,1,1}, a)
+    g.draw(mesh, cx, cy)
+end
+
+-- ===== Retratos en pixel art =====
+-- Rectángulo con las esquinas recortadas en escalera (k escalones de P píxeles).
+local function chamfer(x, y, w, h, k, P)
+    g.rectangle("fill", x + k * P, y, w - 2 * k * P, h)
+    for i = 1, k do
+        g.rectangle("fill", x + (k - i) * P, y + i * P, w - 2 * (k - i) * P, h - 2 * i * P)
+    end
+end
+V.chamfer = chamfer
+-- Gema de rombo en píxeles (5x5) con contorno oscuro, brillo y engaste dorado.
+local function pixelGem(cx, cy, P, col)
+    local x, y = math.floor(cx / P) * P - 3 * P, math.floor(cy / P) * P - 3 * P
+    local rows = {
+        "...O...",
+        "..OGO..",
+        ".OGHCO.",
+        "OGHCCSO",
+        ".OCCSO.",
+        "..OSO..",
+        "...O...",
+    }
+    local cols = {O={.04,.02,.05}, G=T.gold, H=T.mix(col, {1,1,1}, .55), C=col, S=T.mix(col, {0,0,0}, .35)}
+    for j, row in ipairs(rows) do
+        for i = 1, #row do
+            local ch = row:sub(i, i)
+            if ch ~= "." then T.color(cols[ch]); g.rectangle("fill", x + (i - 1) * P, y + (j - 1) * P, P, P) end
+        end
+    end
+end
+V.pixelGem = pixelGem
+
+-- Adorno de encima del retrato: "eye" (ojo que sigue al ratón), "dot" (gema), "crown",
+-- "crown_elite" o "none". ax = centro, ay = borde superior del marco.
+function V.ornament(kind, ax, ay, P, border)
+    P = P or 3
+    local O = {.04,.02,.05}
+    local gold = T.gold
+    if kind == "none" then return end
+    if kind == "dot" then V.pixelGem(ax, ay + P, P, T.mix(border or gold, {1,1,1}, .15)); return end
+    if kind == "crown" or kind == "crown_elite" then
+        local rows = {
+            "O.....O.....O",
+            "OGO..OGO..OGO",
+            "OGGOOGHGOOGGO",
+            "OGGGGGHGGGGGO",
+            "OGRGGGGGGGRGO",
+            "OGGGGGRGGGGGO",
+            "OHHHHHHHHHHHO",
+            "OOOOOOOOOOOOO",
+        }
+        local cols = {O=O, G=gold, H={1,.95,.7}, R=kind == "crown_elite" and {.55,.75,1} or {.95,.2,.25}}
+        local x0, y0 = math.floor(ax / P) * P - 6 * P, ay - 6 * P
+        for j, row in ipairs(rows) do
+            for i = 1, #row do
+                local ch = row:sub(i, i)
+                if ch ~= "." then T.color(cols[ch]); g.rectangle("fill", x0 + (i - 1) * P, y0 + (j - 1) * P, P, P) end
+            end
+        end
+        return
+    end
+    -- ojo
+    local mx = math.floor(ax / P) * P
+    local y = ay
+    -- cresta superior: un ojo dorado que mira hacia el ratón (se puede apagar en Opciones > Perfil)
+    local crest = {
+        "....OOOOO....",
+        "..OOGGGGGOO..",
+        ".OGGWWWWWGGO.",
+        "OGGWWWWWWWGGO",
+        ".OGGWWWWWGGO.",
+        "..OOGGGGGOO..",
+        "....OOOOO....",
+    }
+    local cc = {O=O, G=gold, W={.95,.92,.84}}
+    local cx0, cy0 = mx - 6 * P, y - 3 * P
+    for j, row in ipairs(crest) do
+        for i = 1, #row do
+            local ch = row:sub(i, i)
+            if ch ~= "." then T.color(cc[ch]); g.rectangle("fill", cx0 + (i - 1) * P, cy0 + (j - 1) * P, P, P) end
+        end
+    end
+    -- pupila: 2x2 píxeles que se desplazan hacia el puntero
+    local dx, dy = 0, 0
+    if V.eyeFollow ~= false and V.mx then
+        local ex, ey = cx0 + 6.5 * P, cy0 + 3.5 * P
+        local vx, vy = V.mx - ex, V.my - ey
+        local d = math.sqrt(vx * vx + vy * vy)
+        if d > 1 then
+            dx = math.max(-2, math.min(2, math.floor(vx / d * 2.4 + .5)))
+            dy = math.max(-1, math.min(0, math.floor(vy / d * 1.2 + .5)))
+            if vy > d * .5 then dy = 0 end
+        end
+    end
+    local px0, py0 = cx0 + (5 + dx) * P, cy0 + (3 + dy) * P
+    T.color({.30,.12,.45}); g.rectangle("fill", px0, py0, 2 * P, 2 * P)
+    T.color({.06,.03,.08}); g.rectangle("fill", px0 + P, py0 + P, P, P)
+    T.color({1,1,1}, .9); g.rectangle("fill", px0, py0, P, P)
+end
+
+-- Marco de retrato: octógono escalonado con doble borde (color y oro), gemas en las cuatro
+-- esquinas, una cresta con luna arriba y una placa abajo. drawInner(ix, iy, is) pinta la
+-- imagen recortada a la forma del hueco.
+function V.pixelFrame(cx, cy, size, border, P, fill, drawInner, top)
+    P = P or 3
+    local n = math.floor(size / P + .5)
+    size = n * P
+    local x, y = math.floor((cx - size / 2) / P + .5) * P, math.floor((cy - size / 2) / P + .5) * P
+    local O = {.04,.02,.05}
+    local light, shade = T.mix(border, {1,1,1}, .4), T.mix(border, {0,0,0}, .45)
+    local gold, goldDk = T.gold, T.mix(T.gold, {0,0,0}, .45)
+    -- sombra
+    T.color({0,0,0}, .45); chamfer(x + P, y + 2 * P, size, size, 4, P)
+    -- contorno
+    T.color(O); chamfer(x, y, size, size, 4, P)
+    -- borde de color con relieve (luz arriba-izquierda, sombra abajo-derecha)
+    T.color(shade); chamfer(x + P, y + P, size - 2 * P, size - 2 * P, 4, P)
+    T.color(light); chamfer(x + P, y + P, size - 3 * P, size - 3 * P, 4, P)
+    T.color(border); chamfer(x + 2 * P, y + 2 * P, size - 4 * P, size - 4 * P, 3, P)
+    -- filete dorado
+    T.color(O); chamfer(x + 4 * P, y + 4 * P, size - 8 * P, size - 8 * P, 3, P)
+    T.color(goldDk); chamfer(x + 5 * P, y + 5 * P, size - 10 * P, size - 10 * P, 3, P)
+    T.color(gold); chamfer(x + 5 * P, y + 5 * P, size - 11 * P, size - 11 * P, 3, P)
+    T.color(O); chamfer(x + 6 * P, y + 6 * P, size - 12 * P, size - 12 * P, 2, P)
+    local ix, iy, is = x + 7 * P, y + 7 * P, size - 14 * P
+    T.color(fill or {.06,.04,.09}); chamfer(ix, iy, is, is, 2, P)
+    if drawInner then
+        drawInner(ix, iy, is)
+        -- recorta las esquinas en escalón pintándolas encima (sin stencil: va en cualquier gráfica)
+        T.color(O)
+        for _, c in ipairs({{ix, iy, 1, 1}, {ix + is - P, iy, -1, 1}, {ix, iy + is - P, 1, -1}, {ix + is - P, iy + is - P, -1, -1}}) do
+            g.rectangle("fill", c[1], c[2], P, P)
+            g.rectangle("fill", c[1] + c[3] * P, c[2], P, P)
+            g.rectangle("fill", c[1], c[2] + c[4] * P, P, P)
+        end
+        -- viñeta interior en píxeles: oscurece un poco el borde de la imagen
+        T.color({0,0,0}, .28)
+        g.rectangle("fill", ix + 2 * P, iy, is - 4 * P, P)
+        g.rectangle("fill", ix, iy + 2 * P, P, is - 4 * P)
+        T.color({0,0,0}, .18)
+        g.rectangle("fill", ix + 2 * P, iy + is - P, is - 4 * P, P)
+        g.rectangle("fill", ix + is - P, iy + 2 * P, P, is - 4 * P)
+    end
+    -- gemas en las esquinas recortadas
+    local gc = T.mix(border, {1,1,1}, .15)
+    local d = 3 * P
+    pixelGem(x + d, y + d, P, gc); pixelGem(x + size - d, y + d, P, gc)
+    pixelGem(x + d, y + size - d, P, gc); pixelGem(x + size - d, y + size - d, P, gc)
+    V.ornament(top or "eye", x + size / 2, y, P, border)
+    local mx = math.floor((x + size / 2) / P) * P
+    -- placa inferior con gema
+    local px0, py0 = mx - 5 * P, y + size - 3 * P
+    T.color(O); g.rectangle("fill", px0, py0, 11 * P, 5 * P); g.rectangle("fill", px0 - P, py0 + P, 13 * P, 3 * P)
+    T.color(goldDk); g.rectangle("fill", px0 + P, py0 + P, 9 * P, 3 * P)
+    T.color(gold); g.rectangle("fill", px0 + P, py0 + P, 9 * P, P)
+    pixelGem(mx + P / 2, py0 + 2.5 * P, P, gc)
+    return ix, iy, is
+end
+
+-- Retrato redondo pequeño en pixel art (anillo hecho con píxeles de P).
+local pixCache = {}
+local pixelated   -- se define más abajo
+local function pixelDisc(cx, cy, r, P)
+    local n = math.ceil(r / P)
+    for j = -n, n - 1 do
+        local yy = (j + .5) * P
+        local half = math.sqrt(math.max(0, r * r - yy * yy))
+        local k = math.floor(half / P + .5)
+        if k > 0 then g.rectangle("fill", cx - k * P, cy + j * P, 2 * k * P, P) end
+    end
+end
+V.pixelDisc = pixelDisc
+-- Anillo de píxeles (grosor th) para auras como el escudo.
+function V.pixelRing(cx, cy, r, th, P)
+    P = P or 3
+    local n = math.ceil(r / P)
+    for j = -n, n - 1 do
+        for i = -n, n - 1 do
+            local d = math.sqrt(((i + .5) * P) ^ 2 + ((j + .5) * P) ^ 2)
+            if d <= r and d > r - th then g.rectangle("fill", cx + i * P, cy + j * P, P, P) end
+        end
+    end
+end
+function V.roundPortrait(cx, cy, r, border, path, artId, a, crown)
+    local P = 3
+    cx, cy = math.floor(cx / P + .5) * P, math.floor(cy / P + .5) * P
+    local O = {.04,.02,.05}
+    T.color({0,0,0}, .45); pixelDisc(cx + P, cy + 2 * P, r + 3 * P, P)
+    T.color(O); pixelDisc(cx, cy, r + 3 * P, P)
+    T.color(T.mix(border, {0,0,0}, .4)); pixelDisc(cx, cy + P, r + 2 * P, P)
+    T.color(T.mix(border, {1,1,1}, .35)); pixelDisc(cx, cy - P, r + 2 * P, P)
+    T.color(border); pixelDisc(cx, cy, r + P, P)
+    T.color(O); pixelDisc(cx, cy, r, P)
+    local ir = r - 2 * P
+    local img
+    if path and path:sub(1, 5) == "#pix:" then img = V.hasProfile() and pixelated(V.PROFILE, tonumber(path:sub(6)) or 48) or nil
+    elseif path and love.filesystem.getInfo(path) then img = pixelated(path, 40) or T.image(path)   -- retratos en pixel art
+    end
+    if img then
+        -- disco con la imagen ampliada y centrada en la cara (malla, sin stencil)
+        local key = tostring(path) .. "#disc" .. ir .. "/" .. img:getWidth()
+        local mesh = pixCache[key]
+        if not mesh then
+            local iw, ih = img:getDimensions()
+            local zoom = .78                         -- se ve el 78% central: más grande
+            local ur = zoom * .5 * math.min(iw, ih) / iw
+            local vr = zoom * .5 * math.min(iw, ih) / ih
+            local uc, vc = .5, .44                   -- algo por encima del centro (la cara)
+            local verts = {{0, 0, uc, vc, 1, 1, 1, 1}}
+            for i = 0, 48 do
+                local an = i / 48 * math.pi * 2
+                local c, s2 = math.cos(an), math.sin(an)
+                verts[#verts+1] = {c * (ir + 1), s2 * (ir + 1), uc + c * ur, vc + s2 * vr, 1, 1, 1, 1}
+            end
+            mesh = g.newMesh(verts, "fan", "static")
+            mesh:setTexture(img)
+            pixCache[key] = mesh
+        end
+        T.color({1,1,1}, a); g.draw(mesh, cx, cy)
+    elseif artId then
+        V.portrait(artId, cx, cy, ir + 1, a)
+    end
+    -- filete dorado en píxeles encima del borde de la imagen (esconde el borde liso)
+    T.color(O); V.pixelRing(cx, cy, ir + 2 * P, 2 * P, P)
+    T.color(T.gold); V.pixelRing(cx, cy, ir + 2 * P, P, P)
+    -- adorno de arriba (los jefes llevan corona)
+    local kind = crown == "boss" and "crown" or crown == "elite" and "crown_elite" or crown or "dot"
+    V.ornament(kind, cx, cy - r - 3 * P, P, border)
+    V.pixelGem(cx, cy + r + 2 * P, P, T.mix(border, {1,1,1}, .15))
+end
+
+-- Imagen de perfil propia (se guarda en la carpeta de guardado como perfil.png).
+V.PROFILE = "perfil.png"
+local hasProfileCache
+function V.hasProfile()
+    if hasProfileCache == nil then hasProfileCache = love.filesystem.getInfo(V.PROFILE) ~= nil end
+    return hasProfileCache
+end
+function V.forgetProfile()
+    hasProfileCache = nil
+    for k in pairs(pixCache) do
+        if k:find(V.PROFILE, 1, true) == 1 or k:sub(1, 5) == "#pix:" then pixCache[k] = nil end
+    end
+    if T.forgetImage then T.forgetImage(V.PROFILE) end
+end
+-- Reduce una imagen a res x res píxeles (recorte centrado) para el aspecto pixel art.
+function pixelated(path, res)
+    local key = path .. "#" .. res
+    local img = pixCache[key]
+    if img == nil then
+        img = false
+        local ok, src = pcall(love.image.newImageData, path)
+        if ok and src then
+            local sw, sh = src:getDimensions()
+            local side = math.min(sw, sh)
+            local ox, oy = (sw - side) / 2, (sh - side) / 2
+            local out = love.image.newImageData(res, res)
+            local step = side / res
+            for j = 0, res - 1 do
+                for i = 0, res - 1 do
+                    -- media de 4 muestras para que no salga ruido
+                    local r, gg, b, a = 0, 0, 0, 0
+                    for _, d in ipairs({{.25,.25}, {.75,.25}, {.25,.75}, {.75,.75}}) do
+                        local sx = math.min(sw - 1, math.floor(ox + (i + d[1]) * step))
+                        local sy = math.min(sh - 1, math.floor(oy + (j + d[2]) * step))
+                        local r2, g2, b2, a2 = src:getPixel(sx, sy)
+                        r, gg, b, a = r + r2, gg + g2, b + b2, a + a2
+                    end
+                    -- un poco más de contraste y menos colores (posterizado suave)
+                    local function q(v) v = v / 4; v = math.max(0, math.min(1, (v - .5) * 1.12 + .5)); return math.floor(v * 15 + .5) / 15 end
+                    out:setPixel(i, j, q(r), q(gg), q(b), 1)
+                end
+            end
+            local ok2, im = pcall(g.newImage, out)
+            if ok2 then im:setFilter("nearest", "nearest"); img = im end
+        end
+        pixCache[key] = img
+    end
+    return img
+end
+V.pixelated = pixelated
+
+-- Dibuja un retrato cuadrado con marco pixel. src: ruta de imagen (o nil) y id de arte de respaldo.
+function V.squarePortrait(cx, cy, r, border, path, artId, a, res, top)
+    local img
+    if path and path == V.PROFILE then
+        img = V.hasProfile() and pixelated(path, res or 48) or nil
+    elseif path then
+        img = T.image(path)
+    end
+    return V.pixelFrame(cx, cy, r * 2 + 42, border or T.gold, 3, nil, function(ix, iy, is)
+        if img then
+            local iw, ih = img:getDimensions()
+            local side = math.min(iw, ih)
+            local key = tostring(path) .. "/q" .. iw
+            local q = pixCache[key]
+            if not q then q = g.newQuad((iw - side) / 2, (ih - side) / 2, side, side, iw, ih); pixCache[key] = q end
+            T.color({1,1,1}, a); g.draw(img, q, ix, iy, 0, is / side, is / side)
+        elseif artId then
+            V.art(artId, ix, iy, is, is, .3, a)
+        end
+    end, top)
+end
+
+-- Retrato del jugador con el estilo elegido en Opciones > Perfil (forma, color y adorno).
+V.FRAME_COLORS = {
+    {"Turquesa", {.30,.58,.66}}, {"Oro", {.80,.62,.22}}, {"Rubí", {.72,.20,.26}},
+    {"Esmeralda", {.24,.58,.34}}, {"Violeta", {.50,.30,.70}}, {"Plata", {.62,.64,.72}},
+    {"Negro", {.13,.11,.15}},
+}
+V.profileStyle = {shape="Cuadrado", color=1, top="Ojo"}
+local TOPS = {Ojo="eye", Punto="dot", Corona="crown", Nada="none"}
+function V.playerPortrait(cx, cy, r, artId, a, res)
+    local st = V.profileStyle
+    local col = (V.FRAME_COLORS[st.color or 1] or V.FRAME_COLORS[1])[2]
+    local path = V.hasProfile() and V.PROFILE or "art/retratos/jugador.png"
+    local top = TOPS[st.top or "Ojo"] or "eye"
+    if st.shape == "Redondo" then
+        V.roundPortrait(cx, cy, r, col, path == V.PROFILE and ("#pix:" .. (res or 48)) or path, artId, a, top)
+        return cx - r, cy - r, r * 2
+    end
+    return V.squarePortrait(cx, cy, r, col, path, artId, a, res, top)
+end
+
+local function frameColors(card)
+    local suit = C.suits[card.suit]
+    local rar = C.rarities[card.rarity]
+    return suit.color, suit.dark, rar.color
+end
+
+-- Gema de coste.
+-- Piezas opcionales hechas con ChatGPT en art/cartas/ (ver PROMPTS-ChatGPT.txt).
+-- Estilo de las piezas según la rareza: bronce (común), plata (rara), oro (mítica y arcano).
+local STYLES = {"bronce", "plata", "oro", "oro"}
+V.pieceStyle = nil
+local function piece(name)
+    if V.pieceStyle then
+        local img = T.image("art/cartas/" .. name .. "_" .. V.pieceStyle .. ".png")
+        if img then return img end
+    end
+    return T.image("art/cartas/" .. name .. ".png")
+end
+function V.setPieceStyle(card) V.pieceStyle = card and STYLES[card.rarity or 1] or nil end
+local function fitPiece(img, x, y, w, h, a)
+    local iw, ih = img:getDimensions()
+    T.color({1,1,1}, a); g.draw(img, x, y, 0, w / iw, h / ih)
+end
+-- Centro real del hueco interior de cada pieza (medido sobre las imágenes de ChatGPT),
+-- para que el número quede centrado en el hueco y no en el lienzo.
+local CENTER = {   -- centro del hueco oscuro de cada pieza (medido rellenando desde el centro)
+    ataque_bronce = {.480, .455}, ataque_plata = {.500, .455}, ataque_oro = {.553, .451},
+    vida_bronce = {.455, .465}, vida_plata = {.498, .465}, vida_oro = {.533, .480},
+    gema_coste_bronce = {.459, .451}, gema_coste_plata = {.496, .455}, gema_coste_oro = {.547, .451},
+}
+local function pieceCenter(name)
+    local c = V.pieceStyle and CENTER[name .. "_" .. V.pieceStyle]
+    return c and c[1] or .5, c and c[2] or .5
+end
+
+-- Número de las gemas y escudos: cifras dibujadas píxel a píxel (5x7), con contorno oscuro.
+-- Se leen siempre bien (el 5 no se confunde con una S) y van exactamente centradas.
+local DIGITS = {
+    ["0"]={".###.","#...#","#..##","#.#.#","##..#","#...#",".###."},
+    ["1"]={"..#..",".##..","..#..","..#..","..#..","..#..",".###."},
+    ["2"]={".###.","#...#","....#","...#.","..#..",".#...","#####"},
+    ["3"]={"####.","....#","....#",".###.","....#","....#","####."},
+    ["4"]={"...#.","..##.",".#.#.","#..#.","#####","...#.","...#."},
+    ["5"]={"#####","#....","####.","....#","....#","#...#",".###."},
+    ["6"]={"..##.",".#...","#....","####.","#...#","#...#",".###."},
+    ["7"]={"#####","....#","...#.","..#..",".#...",".#...",".#..."},
+    ["8"]={".###.","#...#","#...#",".###.","#...#","#...#",".###."},
+    ["9"]={".###.","#...#","#...#",".####","....#","...#.",".##.."},
+    ["-"]={".....",".....",".....","#####",".....",".....","....."},
+}
+local function bigNumber(value, cx, cy, size, col, plain)
+    local s = tostring(value)
+    local P = math.max(1, math.floor(size / 12 + .5))   -- cifras pequeñas pero nítidas
+    local n = #s
+    local w = n * 5 * P + (n - 1) * P
+    local h = 7 * P
+    local x0 = math.floor(cx - w / 2 + .5)
+    local y0 = math.floor(cy - h / 2 + .5)
+    local o = math.max(1, math.floor(P * .7 + .5))
+    col = col or {1,.97,.9}
+    for pass = 1, 3 do
+        if pass == 1 then T.color({.05,.02,.05})
+        elseif pass == 2 then T.color(T.mix(col, {0,0,0}, .35))
+        else T.color(col) end
+        for k = 1, n do
+            local glyph = DIGITS[s:sub(k, k)]
+            if glyph then
+                local gx = x0 + (k - 1) * 6 * P
+                for j, row in ipairs(glyph) do
+                    for i = 1, 5 do
+                        if row:sub(i, i) == "#" then
+                            local px, py = gx + (i - 1) * P, y0 + (j - 1) * P
+                            if pass == 1 then g.rectangle("fill", px - o, py - o, P + 2 * o, P + 2 * o + (plain and 0 or math.max(1, math.floor(P / 2))))
+                            elseif pass == 2 then g.rectangle("fill", px, py + math.max(1, math.floor(P / 2)), P, P)
+                            else g.rectangle("fill", px, py, P, P) end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+V.bigNumber = bigNumber
+
+local function costGem(x, y, r, cost, accent)
+    local img = piece("gema_coste")
+    if img then
+        local fx, fy = pieceCenter("gema_coste")
+        fitPiece(img, x - r * 1.25, y - r * 1.25, r * 2.5, r * 2.5)
+        bigNumber(cost, x - r * 1.25 + fx * r * 2.5, y - r * 1.25 + fy * r * 2.5, r * 1.15)
+        return
+    else
+        -- gema facetada de ocho lados
+        local function oct(rr, cx, cy)
+            local pts = {}
+            for k = 0, 7 do local an = k * math.pi / 4 + math.pi / 8; pts[#pts+1] = cx + math.cos(an) * rr; pts[#pts+1] = cy + math.sin(an) * rr end
+            return pts
+        end
+        if r >= 16 then T.color({.04,.03,.08}); g.polygon("fill", oct(r + 4, x, y + 2)) end
+        T.color(accent or T.gold); g.polygon("fill", oct(r + 2, x, y))
+        T.color({.14,.20,.52}); g.polygon("fill", oct(r - 1, x, y))
+        T.color({.30,.44,.92}); g.polygon("fill", oct(r * .68, x, y - r * .05))
+        T.color({.55,.70,1}, .9); g.polygon("fill", x - r * .62, y - r * .26, x - r * .26, y - r * .62, x, y - r * .3, x - r * .3, y)
+        T.color({1,1,1}, .35); g.polygon("fill", x - r * .5, y - r * .2, x - r * .2, y - r * .5, x - r * .1, y - r * .35)
+    end
+    bigNumber(cost, x, y + r * .02, r * 1.3)
+end
+V.costGem = costGem
+
+-- Escudo heráldico (ataque) o corazón engarzado (vida).
+local function badgeShape(kind, x, y, r)
+    if kind == "atk" then
+        return {x - r, y - r * .82, x + r, y - r * .82, x + r, y + r * .1, x + r * .55, y + r * .7, x, y + r * 1.02,
+            x - r * .55, y + r * .7, x - r, y + r * .1}
+    end
+    local pts = {}
+    for k = 0, 11 do local an = k * math.pi / 6; pts[#pts+1] = x + math.cos(an) * r; pts[#pts+1] = y + math.sin(an) * r end
+    return pts
+end
+
+local function statBadge(kind, x, y, r, value, col, txtCol)
+    local img = piece(kind == "atk" and "ataque" or "vida")
+    if img then
+        local name = kind == "atk" and "ataque" or "vida"
+        local fx, fy = pieceCenter(name)
+        fitPiece(img, x - r * 1.3, y - r * 1.3, r * 2.6, r * 2.6)
+        bigNumber(value, x - r * 1.3 + fx * r * 2.6, y - r * 1.3 + fy * r * 2.6, r * 1.15, txtCol)
+        return
+    else
+        local function shift(pts, dx, dy, k)
+            local o = {}
+            for i2 = 1, #pts, 2 do o[i2] = x + (pts[i2] - x) * k + dx; o[i2 + 1] = y + (pts[i2 + 1] - y) * k + dy end
+            return o
+        end
+        local base = badgeShape(kind, x, y, r)
+        T.color({.04,.02,.04}); g.polygon("fill", shift(base, 0, 3, 1.18))
+        T.color({.85,.68,.32}); g.polygon("fill", shift(base, 0, 0, 1.1))
+        T.color(T.mix(col, {0,0,0}, .35)); g.polygon("fill", base)
+        T.color(col); g.polygon("fill", shift(base, 0, -r * .08, .82))
+        T.color({1,1,1}, .18); g.polygon("fill", x - r * .7, y - r * .7, x + r * .2, y - r * .7, x - r * .7, y + r * .1)
+        if kind == "atk" then T.icon("sword", x + r * .66, y - r * .66, r * .3, {1,.9,.75}, .7)
+        else T.icon("heart", x + r * .66, y - r * .66, r * .28, {1,.95,.85}, .7) end
+    end
+    bigNumber(value, x, y + (kind == "atk" and r * .04 or 0), r * 1.25, txtCol)
+end
+V.statBadge = statBadge
+V.atkColor = {.82,.14,.16}   -- ataque en rojo
+V.hpColor = {.22,.62,.30}    -- vida en verde
+
+-- Caja de texto de pergamino (estilo carta de Magic).
+local PARCH = {{.95,.90,.78}, {.86,.78,.62}}
+local parchQuads = {}
+local function parchQuad(img, key, qx, qy, qw, qh)
+    local e = parchQuads[key]
+    if not e then
+        local iw, ih = img:getDimensions()
+        local w, h = qw * iw / 1072, qh * ih / 600
+        e = {g.newQuad(qx * iw / 1072, qy * ih / 600, w, h, iw, ih), w, h}
+        parchQuads[key] = e
+    end
+    return e[1], e[2], e[3]
+end
+local function textBox(card, x, y, w, h)
+    local key = C.suits[card.suit].key
+    local img = piece("pergamino_" .. key) or piece("pergamino")
+    x, y, w, h = math.floor(x), math.floor(y), math.floor(w), math.floor(h)
+    -- marco pixel: contorno oscuro y filete dorado con esquinas cuadradas
+    T.color({.08,.05,.04}); g.rectangle("fill", x - 3, y - 3, w + 6, h + 6)
+    T.color({.80,.62,.28}); g.rectangle("fill", x - 1, y - 1, w + 2, h + 2)
+    if img then
+        -- sólo la zona limpia del pergamino: los adornos de la imagen tapaban el texto
+        local q, qw, qh = parchQuad(img, "centro", 300, 130, 470, 340)
+        T.color({1,1,1}); g.draw(img, q, x + 1, y + 1, 0, (w - 2) / qw, (h - 2) / qh)
+    else
+        T.color(PARCH[2]); g.rectangle("fill", x + 1, y + 1, w - 2, h - 2)
+        T.vgrad(x + 1, y + 1, w - 2, h * .7, PARCH[1], .9)
+    end
+    -- sombra interior suave y esquinas de pixel
+    T.color({.35,.22,.10}, .25); g.rectangle("fill", x + 1, y + 1, w - 2, 2); g.rectangle("fill", x + 1, y + 1, 2, h - 2)
+    T.color({.80,.62,.28})
+    for _, c in ipairs({{x - 3, y - 3}, {x + w - 3, y - 3}, {x - 3, y + h - 3}, {x + w - 3, y + h - 3}}) do
+        g.rectangle("fill", c[1], c[2], 6, 6)
+    end
+    T.color({.08,.05,.04})
+    for _, c in ipairs({{x - 1, y - 1}, {x + w - 1, y - 1}, {x - 1, y + h - 1}, {x + w - 1, y + h - 1}}) do
+        g.rectangle("fill", c[1], c[2], 2, 2)
+    end
+    -- emblema de la luna arriba, recortado de la imagen
+    if img then
+        local q, qw, qh = parchQuad(img, "luna", 438, 6, 196, 90)
+        local ew = 56; local sc = ew / qw
+        T.color({1,1,1}); g.draw(img, q, math.floor(x + w / 2 - ew / 2), y - math.floor(qh * sc * .45), 0, sc, sc)
+    end
+end
+
+local function drawFace(id, up)
+    local card = C.byId[id]
+    V.setPieceStyle(card)
+    local W, H = V.CW, V.CH
+    local tint, dark, rar = frameColors(card)
+    -- marco
+    T.rrect(0, 0, W, H, 20, {.03,.02,.04})
+    T.rrect(3, 3, W - 6, H - 6, 18, T.mix(dark, {.02,.01,.03}, .35))
+    T.vgrad(3, 3, W - 6, H * .5, tint, .18)
+    g.setLineWidth(3); T.rrect(4.5, 4.5, W - 9, H - 9, 17, rar, .95, "line")
+    g.setLineWidth(1); T.rrect(10.5, 10.5, W - 21, H - 21, 13, tint, .55, "line")
+    -- ilustración
+    local ax, ay, aw, ah = 16, 52, W - 32, 201   -- 4:3 exacto: la ilustración no se recorta
+    V.art(id, ax, ay, aw, ah, .45)
+    T.vgrad(ax, ay + ah - 50, aw, 50, {0,0,0}, .55, true)
+    g.setLineWidth(2); T.rrect(ax - 1, ay - 1, aw + 2, ah + 2, 3, tint, .8, "line"); g.setLineWidth(1)
+    -- nombre
+    T.rrect(16, 14, W - 32, 34, 8, {.05,.035,.07}, .95)
+    T.rrect(16.5, 14.5, W - 33, 33, 8, tint, .45, "line")
+    local name = card.name .. (up and "+" or "")
+    local size = 22
+    while T.width(name, "display", size) > W - 96 and size > 14 do size = size - 1 end
+    T.text(name, 60, 14 + (34 - T.font("display", size):getHeight()) / 2 + 1, "display", size, up and T.gold or T.paper, W - 84, "center")
+    -- coste
+    costGem(36, 32, 25, C.cost(id, up), rar)
+    -- línea de tipo
+    local ty = ay + ah + 6
+    T.rrect(16, ty, W - 32, 26, 6, tint, .22)
+    T.suitIcon(card.suit, 32, ty + 13, 9, tint)
+    T.text(C.typeName(id), 46, ty + 4, "ui", 15, T.paper)
+    T.color(rar); g.polygon("fill", W - 32, ty + 5, W - 25, ty + 13, W - 32, ty + 21, W - 39, ty + 13)
+    T.text(C.rarities[card.rarity].name, W - 160, ty + 4, "ui", 14, rar, 114, "right")
+    -- texto
+    local bx, by, bw = 16, ty + 32, W - 32
+    local bh = H - by - 14
+    textBox(card, bx, by, bw, bh)
+    local INK, KW, FL = {.17,.10,.07}, {.55,.12,.08}, {.38,.27,.18}
+    local unit = (card.type == "unit" or card.type == "reinforce")
+    local kwLine = C.keywordLine(id)
+    local text = C.describe(id, up)
+    local top = by + 14                       -- debajo del emblema
+    -- en criaturas el texto va en una columna central que no pisa los escudos de abajo
+    local tw = unit and bw - 104 or bw - 28
+    local tx = bx + (bw - tw) / 2
+    local mainBottom = H - 20
+    local size, kwSize, blockH
+    for sz = 18, 12, -1 do
+        size, kwSize = sz, sz + 1
+        blockH = 0
+        if kwLine ~= "" then
+            local n, lh = T.lines(kwLine, "bold", kwSize, tw)
+            blockH = blockH + n * lh + 4
+        end
+        if text ~= "" then
+            local n, lh = T.lines(text, "body", size, tw)
+            blockH = blockH + n * lh
+        end
+        if top + blockH <= mainBottom then break end
+    end
+    -- texto de ambientación: sólo si cabe entero debajo sin pisar nada
+    local flavorN, flavorLH, flavorY
+    if card.flavor then
+        local n, lh = T.lines(card.flavor, "italic", 14, tw)
+        local fy = top + blockH + 10
+        if fy + n * lh <= H - 20 then flavorN, flavorLH, flavorY = n, lh, fy end
+    end
+    local used = blockH + (flavorY and (10 + flavorN * flavorLH) or 0)
+    local cy = math.floor(top + math.max(0, mainBottom - top - used) * .4)
+    if kwLine ~= "" then
+        T.text(kwLine, tx, cy, "bold", kwSize, KW, tw, "center")
+        local n, lh = T.lines(kwLine, "bold", kwSize, tw)
+        cy = cy + n * lh + 4
+    end
+    if text ~= "" then
+        T.text(text, tx, cy, "body", size, INK, tw, "center")
+        local n, lh = T.lines(text, "body", size, tw)
+        cy = cy + n * lh
+    end
+    if flavorY then
+        local fy = cy + 10
+        T.color(FL, .45); g.rectangle("fill", math.floor(bx + bw / 2 - 24), fy - 5, 48, 1)
+        T.text(card.flavor, tx, fy, "italic", 14, FL, tw, "center")
+    end
+    if (card.type == "unit" or card.type == "reinforce") then
+        local a, h = C.stats(id, up)
+        statBadge("atk", 38, H - 36, 24, a, V.atkColor)
+        statBadge("hp", W - 38, H - 36, 24, h, V.hpColor)
+    end
+    if up then T.star(W - 30, 66, 8, T.gold) end
+end
+
+-- Versión full art: la ilustración ocupa toda la carta y el texto va sobre un cristal oscuro.
+local fullQuads = {}
+local function drawFull(id, up)
+    local card = C.byId[id]
+    V.setPieceStyle(card)
+    local W, H = V.CW, V.CH
+    local tint, dark, rar = frameColors(card)
+    T.rrect(0, 0, W, H, 20, {.03,.02,.04})
+    local img = T.image("art/fullart/" .. id .. ".png")
+    if img then
+        local iw, ih = img:getDimensions()
+        local aw, ah = W - 10, H - 10
+        local sc = math.max(aw / iw, ah / ih)
+        local key = id
+        if not fullQuads[key] then fullQuads[key] = g.newQuad((iw - aw / sc) / 2, (ih - ah / sc) / 2, aw / sc, ah / sc, iw, ih) end
+        T.color({1,1,1}); g.draw(img, fullQuads[key], 5, 5, 0, sc, sc)
+    else
+        V.art(id, 5, 5, W - 10, H - 10, .3)
+    end
+    T.vgrad(5, 5, W - 10, 90, {0,0,0}, .55)
+    T.vgrad(5, H * .45, W - 10, H * .55, {0,0,0}, .75, true)
+    g.setLineWidth(3); T.rrect(4.5, 4.5, W - 9, H - 9, 17, rar, .95, "line"); g.setLineWidth(1)
+    -- nombre
+    local name = card.name .. (up and "+" or "")
+    local size = 22
+    while T.width(name, "display", size) > W - 96 and size > 14 do size = size - 1 end
+    T.rrect(16, 14, W - 32, 34, 8, {0,0,0}, .45)
+    T.text(name, 60, 14 + (34 - T.font("display", size):getHeight()) / 2 + 1, "display", size, up and T.gold or T.paper, W - 84, "center")
+    if card.token ~= true then costGem(36, 32, 25, C.cost(id, up), rar) end
+    -- texto sobre cristal
+    local by = H - 152
+    T.rrect(16, by, W - 32, 138, 10, {.02,.01,.04}, .55)
+    T.rrect(16.5, by + .5, W - 33, 137, 10, tint, .5, "line")
+    T.suitIcon(card.suit, 34, by + 16, 8, tint)
+    T.text(C.typeName(id), 48, by + 7, "ui", 14, T.paper, W - 100)
+    local cy = by + 32
+    local kwLine = C.keywordLine(id)
+    if kwLine ~= "" then T.text(kwLine, 26, cy, "bold", 18, T.gold, W - 52, "center"); cy = cy + 24 end
+    local text = C.describe(id, up)
+    if text ~= "" then T.text(text, 28, cy, "body", 16, T.paper, W - 56, "center") end
+    if card.flavor and text == "" and kwLine ~= "" then T.text(card.flavor, 40, cy + 4, "italic", 15, T.muted, W - 80, "center") end
+    if (card.type == "unit" or card.type == "reinforce") then
+        local a, h = C.stats(id, up)
+        statBadge("atk", 38, H - 36, 24, a, V.atkColor)
+        statBadge("hp", W - 38, H - 36, 24, h, V.hpColor)
+    end
+    if card.token == true then T.text("FICHA", 0, H - 30, "ui", 13, T.muted, W, "center") end
+end
+
+-- Brillo foil: bandas de arcoíris que se mueven y destellos.
+local function hue(h)
+    h = h % 1
+    local r = math.abs(h * 6 - 3) - 1
+    local gg = 2 - math.abs(h * 6 - 2)
+    local b = 2 - math.abs(h * 6 - 4)
+    return {math.max(0, math.min(1, r)), math.max(0, math.min(1, gg)), math.max(0, math.min(1, b))}
+end
+-- Foil: brillo holográfico suave por toda la carta (malla con colores que se desplazan) y
+-- destellos en píxeles. Sin bandas rectas ni bordes redondos lisos.
+local foilMesh
+local FGX, FGY = 6, 8
+local function foilOverlay(W, H)
+    local t = love.timer.getTime()
+    local verts = {}
+    local x0, y0, x1, y1 = 8, 8, W - 8, H - 8
+    for j = 0, FGY do
+        for i = 0, FGX do
+            local u, v = i / FGX, j / FGY
+            local x, y = x0 + (x1 - x0) * u, y0 + (y1 - y0) * v
+            -- franja diagonal que recorre la carta + tono que cambia con la posición
+            local band = math.sin((u * 1.3 + v * 1.0) * 5.5 - t * 1.6) * .5 + .5
+            local c = hue(t * .08 + u * .35 + v * .25)
+            local a = .06 + band * band * .16
+            verts[#verts + 1] = {x, y, u, v, c[1], c[2], c[3], a}
+        end
+    end
+    if not foilMesh then
+        local map = {}
+        for j = 0, FGY - 1 do
+            for i = 0, FGX - 1 do
+                local a1 = j * (FGX + 1) + i + 1
+                local b1, c1, d1 = a1 + 1, a1 + FGX + 1, a1 + FGX + 2
+                for _, vv in ipairs({a1, b1, c1, b1, d1, c1}) do map[#map + 1] = vv end
+            end
+        end
+        foilMesh = g.newMesh(verts, "triangles", "stream")
+        foilMesh:setVertexMap(map)
+    else
+        foilMesh:setVertices(verts)
+    end
+    local mode = g.getBlendMode()
+    g.setBlendMode("add")
+    T.color({1,1,1})
+    g.draw(foilMesh)
+    -- destellos en cruz, hechos de píxeles
+    local P = 3
+    for k = 1, 9 do
+        local px = math.floor(((k * 97.3) % (W - 40) + 20) / P) * P
+        local py = math.floor(((k * 151.7) % (H - 40) + 20) / P) * P
+        local tw = math.max(0, math.sin(t * 3 + k * 1.7))
+        if tw > .55 then
+            local a = (tw - .55) * 2.2
+            local arm = tw > .85 and 2 or 1
+            T.color({1,1,1}, a)
+            g.rectangle("fill", px, py, P, P)
+            for d = 1, arm do
+                g.rectangle("fill", px - d * P, py, P, P); g.rectangle("fill", px + d * P, py, P, P)
+                g.rectangle("fill", px, py - d * P, P, P); g.rectangle("fill", px, py + d * P, P, P)
+            end
+        end
+    end
+    g.setBlendMode(mode)
+end
+V.foilOverlay = foilOverlay
+
+-- Qué versiones especiales tiene el jugador de una carta (se ven en todas sus copias).
+function V.variant(id)
+    local pr = V.profile
+    if not pr then return false, false end
+    return (pr.foils and (pr.foils[id] or 0) > 0) or false, (pr.fullarts and (pr.fullarts[id] or 0) > 0) or false
+end
+
+local function drawToken(id, up)
+    local card = C.byId[id]
+    local W, H = V.TW, V.TH
+    local tint, dark, rar = frameColors(card)
+    -- marco en pixel art: esquinas en escalón con píxeles gruesos (6 unidades = ~3 px en pantalla)
+    local Q = 6
+    local O = {.03,.02,.04}
+    T.color(O); V.chamfer(0, 0, W, H, 3, Q)
+    T.color(T.mix(rar, {0,0,0}, .35)); V.chamfer(Q, Q, W - 2 * Q, H - 2 * Q, 2, Q)
+    T.color(rar); V.chamfer(Q, Q, W - 2 * Q, H - 3 * Q, 2, Q)
+    T.color(O); V.chamfer(2 * Q, 2 * Q, W - 4 * Q, H - 4 * Q, 2, Q)
+    T.color(T.mix(dark, {.02,.01,.03}, .3)); V.chamfer(2 * Q + 2, 2 * Q + 2, W - 4 * Q - 4, H - 4 * Q - 4, 1, Q)
+    -- ilustración en su proporción 4:3 (sin comerse los lados); el nombre va debajo
+    V.art(id, 16, 16, W - 32, 180, .42)
+    -- esquinas de la ilustración recortadas en escalón
+    T.color(O)
+    for _, c in ipairs({{16, 16, 1, 1}, {W - 16 - Q, 16, -1, 1}}) do
+        g.rectangle("fill", c[1], c[2], Q, Q)
+    end
+    T.vgrad(16, 130, W - 32, 66, {0,0,0}, .7, true)
+    T.color(T.mix(tint, {0,0,0}, .2), .8); g.rectangle("fill", 16, 196, W - 32, 2)
+    T.color({.04,.03,.06}, .96); V.chamfer(16, 258, W - 32, 82, 1, Q)
+    T.color(T.mix(tint, {0,0,0}, .2), .7)
+    g.rectangle("fill", 16 + Q, 258, W - 32 - 2 * Q, 2)
+    local name = card.name .. (up and "+" or "")
+    local size = 25
+    while T.width(name, "display", size) > W - 30 and size > 15 do size = size - 1 end
+    T.shadowText(name, 12, 210 + (34 - T.font("display", size):getHeight()) / 2, "display", size, up and T.gold or T.paper, W - 24, "center")
+    local kw = C.keywordLine(id)
+    if kw ~= "" then T.text(kw, 70, 268, "bold", 20, T.gold, W - 140, "center")
+    else
+        local tag = card.death and "Al morir" or card.turn and "Cada turno" or card.aura and "Aura"
+        if tag then T.text(tag, 70, 268, "ui", 19, T.muted, W - 140, "center") end
+    end
+    T.suitIcon(card.suit, W / 2, 316, 12, tint, .8)
+end
+
+local function drawBack()
+    local W, H = V.CW, V.CH
+    local custom = T.image("art/ui/reverso.png")
+    if custom then
+        -- mismo marco que la cara: borde oscuro redondeado, la imagen dentro y filete dorado
+        T.rrect(0, 0, W, H, 20, {.03,.02,.04})
+        T.drawCover(custom, 9, 9, W - 18, H - 18)
+        g.setLineWidth(10); T.rrect(4, 4, W - 8, H - 8, 18, {.03,.02,.04}, 1, "line")
+        g.setLineWidth(3); T.rrect(4.5, 4.5, W - 9, H - 9, 17, T.gold, .9, "line")
+        g.setLineWidth(1); T.rrect(10.5, 10.5, W - 21, H - 21, 13, T.gold, .45, "line")
+        return
+    end
+    T.rrect(0, 0, W, H, 20, {.03,.02,.04})
+    T.rrect(3, 3, W - 6, H - 6, 18, {.12,.07,.20})
+    T.vgrad(3, 3, W - 6, H - 6, {.45,.22,.55}, .35)
+    g.setLineWidth(3); T.rrect(4.5, 4.5, W - 9, H - 9, 17, T.gold, .8, "line")
+    g.setLineWidth(1.5); T.rrect(16.5, 16.5, W - 33, H - 33, 11, T.gold, .45, "line")
+    for i = 0, 11 do
+        local an = i * math.pi / 6
+        T.star(W/2 + math.cos(an) * 92, H/2 + math.sin(an) * 92, 6, T.gold, .7)
+    end
+    g.setLineWidth(2)
+    T.color(T.gold, .7); g.circle("line", W/2, H/2, 72, 48)
+    T.color(T.gold, .35); g.circle("line", W/2, H/2, 112, 48)
+    g.setLineWidth(1)
+    T.suitIcon(4, W/2, H/2, 46, T.gold, .9)
+    T.star(W/2, 46, 10, T.gold); T.star(W/2, H - 46, 10, T.gold)
+end
+
+V.pokerInk = {{.78,.20,.12},{.10,.42,.72},{.15,.52,.20},{.45,.24,.70}}
+-- Arte opcional de ChatGPT en art/poker/ (ver PROMPTS-ChatGPT.txt):
+--   <baraja>_cara.png       cara en blanco de esa baraja (marco, sin números)
+--   <baraja>_J/Q/K/A.png    ilustración de figura de esa baraja (o figura_J.png... genéricas)
+--   especial_dorada/cristal/acero.png   cara de las cartas especiales
+--   comodin.png             carta comodín completa
+local MODIMG = {gold="dorada", glass="cristal", steel="acero", ruby="rubi", hex="hechizo"}
+local function pokerImg(name) return T.image("art/poker/" .. name .. ".png") end
+local function fitImg(img, x, y, w, h)
+    T.drawCover(img, x, y, w, h)   -- sin estirar
+end
+
+local function drawPokerArt(card, W, H)
+    local r, s, mod = card.r, card.s, card.mod
+    local st = card.st or V.pokerStyle or "clasica"
+    if mod == "curse" then
+        local img = pokerImg("maldita")
+        if img then fitImg(img, 0, 0, W, H); return true end
+        return false
+    end
+    if mod == "wild" then
+        local img = pokerImg("comodin") or pokerImg(st .. "_comodin")
+        if img then fitImg(img, 0, 0, W, H); return true end
+        return false
+    end
+    local bg
+    if mod then bg = MODIMG[mod] and pokerImg("especial_" .. MODIMG[mod]) else bg = pokerImg(st .. "_cara") end
+    if not bg then return false end
+    fitImg(bg, 0, 0, W, H)
+    local ink = V.pokerInk[s]
+    if mod == "ruby" then ink = {1,.9,.82} end   -- la cara de rubí es oscura: números claros
+    local name = PK.rankName[r]
+    if r >= 11 then
+        local fig = pokerImg(st .. "_" .. name) or pokerImg("figura_" .. name)
+        if fig then fitImg(fig, W * .2, H * .2, W * .6, H * .6) end
+        T.suitIcon(s, W / 2, H * .82, 14, ink)
+    else
+        T.suitIcon(s, W / 2 + 6, H / 2 + 22, 34, ink)
+    end
+    T.text(name, 10, 6, "num", 30, ink, 50, "center")
+    T.suitIcon(s, 35, 62, 12, ink)
+    g.push(); g.translate(W, H); g.rotate(math.pi)
+    T.text(name, 10, 6, "num", 30, ink, 50, "center")
+    g.pop()
+    return true
+end
+
+local function drawPoker(card)
+    local r, s, mod = card.r, card.s, card.mod
+    local W, H = V.PW, V.PH
+    if drawPokerArt(card, W, H) then return end
+    local face = {.97,.93,.84}
+    if mod == "gold" then face = {1,.88,.55}
+    elseif mod == "glass" then face = {.80,.93,1}
+    elseif mod == "steel" then face = {.78,.81,.86}
+    elseif mod == "wild" then face = {.30,.16,.42}
+    elseif mod == "ruby" then face = {1,.78,.80}
+    elseif mod == "hex" then face = {.82,.95,.74}
+    elseif mod == "curse" then face = {.16,.08,.20} end
+    T.rrect(0, 0, W, H, 12, {.10,.07,.06})
+    T.rrect(2, 2, W - 4, H - 4, 11, face, mod == "glass" and .85 or 1)
+    T.vgrad(2, 2, W - 4, H * .4, {1,1,1}, mod == "wild" and .15 or .5)
+    local ink = V.pokerInk[s]
+    if mod == "wild" then
+        g.setLineWidth(3); T.rrect(7, 7, W - 14, H - 14, 8, T.gold, .8, "line"); g.setLineWidth(1)
+        T.relicIcon(16, W / 2, H / 2 - 8, 34)
+        T.text("COMODÍN", 0, H - 52, "display", 18, T.gold, W, "center")
+        T.star(22, 24, 10, T.gold); T.star(W - 22, H - 24, 10, T.gold)
+        return
+    end
+    if mod == "curse" then
+        g.setLineWidth(3); T.rrect(7, 7, W - 14, H - 14, 8, {.55,.3,.65}, .9, "line"); g.setLineWidth(1)
+        local cx, cy = W / 2, H / 2 - 10
+        T.color({.75,.45,.9}, .9); g.ellipse("line", cx, cy, 30, 16, 24)
+        T.color({.9,.6,1}); g.circle("fill", cx, cy, 8, 16)
+        T.color({.05,.02,.08}); g.circle("fill", cx, cy, 4, 12)
+        for k = -2, 2 do T.color({.6,.35,.75}, .8); g.line(cx + k * 10, cy + 18, cx + k * 12, cy + 34) end
+        T.text("MALDITA", 0, H - 50, "display", 17, {.85,.6,1}, W, "center")
+        return
+    end
+    local frame = mod == "gold" and {.80,.55,.12} or mod == "steel" and {.35,.38,.44} or mod == "glass" and {.35,.65,.9}
+        or mod == "ruby" and {.8,.12,.25} or mod == "hex" and {.35,.65,.25} or ink
+    g.setLineWidth(mod and 4 or 2); T.rrect(7, 7, W - 14, H - 14, 8, frame, mod and .9 or .35, "line"); g.setLineWidth(1)
+    local name = PK.rankName[r]
+    T.text(name, 10, 6, "num", 30, ink, 50, "center")
+    T.suitIcon(s, 35, 62, 12, ink)
+    T.suitIcon(s, W / 2 + 6, H / 2 + 22, 34, ink)
+    g.push(); g.translate(W, H); g.rotate(math.pi)
+    T.text(name, 10, 6, "num", 30, ink, 50, "center")
+    g.pop()
+    if mod == "glass" then
+        T.color({1,1,1}, .7); g.setLineWidth(2)
+        g.line(W * .62, 8, W * .55, H * .35, W * .7, H * .5, W * .6, H * .8)
+        g.line(W * .55, H * .35, W * .4, H * .42)
+        g.setLineWidth(1)
+    elseif mod == "steel" then
+        for _, p in ipairs({{14, 14}, {W - 14, 14}, {14, H - 14}, {W - 14, H - 14}}) do
+            T.color({.25,.27,.3}); g.circle("fill", p[1], p[2], 4, 10)
+        end
+    elseif mod == "gold" then
+        T.star(W - 20, 22, 8, {1,1,1}); T.star(20, H - 22, 6, {1,1,1})
+    elseif mod == "ruby" then
+        local function gem(x, y, r)
+            T.color({.85,.1,.25}); g.polygon("fill", x, y - r, x + r, y, x, y + r, x - r, y)
+            T.color({1,.6,.7}); g.polygon("fill", x, y - r, x + r * .5, y - r * .3, x, y)
+        end
+        gem(W - 20, 24, 9); gem(20, H - 24, 7)
+        T.text("x1,5", W - 52, H - 34, "display", 14, {.8,.1,.25}, 40, "right")
+    elseif mod == "hex" then
+        T.color({.3,.6,.2}, .8); g.setLineWidth(2)
+        g.circle("line", W - 22, 24, 9, 16); g.line(W - 22, 15, W - 22, 33); g.line(W - 31, 24, W - 13, 24)
+        g.setLineWidth(1)
+    end
+end
+
+-- Dibujo en pantalla (directo, sin lienzos) ---------------------------------
+local function withCard(x, y, rot, sx, sy, W, H, alpha, dim, fn)
+    local oa, od, ol = T.gAlpha, T.gDim, T.localScale
+    g.push()
+    g.translate(x, y)
+    g.rotate(rot or 0)
+    g.scale(sx, sy)
+    g.translate(-W / 2, -H / 2)
+    T.gAlpha = oa * (alpha or 1)
+    T.gDim = od * (dim or 1)
+    T.localScale = ol * math.max(.05, math.abs(sy))
+    fn()
+    T.gAlpha, T.gDim, T.localScale = oa, od, ol
+    g.pop()
+end
+
+local function overlay(x, y, rot, w, h, r, color, a, mode)
+    g.push(); g.translate(x, y); g.rotate(rot or 0)
+    if mode == "add" then g.setBlendMode("add") end
+    T.rrect(-w/2, -h/2, w, h, r, color, a)
+    g.setBlendMode("alpha")
+    g.pop()
+end
+
+-- Carta centrada en (x,y) con ancho w. o: {rot, alpha, flip (−1..1), back, glow, dim, shadow, outline, flash}
+function V.card(id, up, x, y, w, o)
+    o = o or {}
+    local s = w / V.CW
+    local rot = o.rot or 0
+    local fx = o.flip or 1
+    local showBack = o.back or fx < 0 or not id
+    local a = o.alpha or 1
+    local h = w * V.CH / V.CW
+    local ww = w * math.abs(fx)
+    if o.shadow ~= false then overlay(x + 6, y + 10, rot, ww, h, 14 * s * 2, {0,0,0}, .35 * a) end
+    if o.glow then T.glow(x, y, w * 1.05, o.glow, .55 * a * (o.glowPulse or 1)) end
+    withCard(x, y, rot, s * math.abs(fx), s, V.CW, V.CH, a, o.dim and .55 or 1, function()
+        if showBack then drawBack()
+        else
+            local vf, vfull = V.variant(id)
+            local foil = o.foil; if foil == nil then foil = vf end
+            local full = o.full; if full == nil then full = vfull end
+            if full or C.byId[id].token == true then drawFull(id, up) else drawFace(id, up) end
+            if foil then foilOverlay(V.CW, V.CH) end
+        end
+    end)
+    if o.flash and o.flash > 0 then overlay(x, y, rot, ww, h, 14 * s * 2, {1,1,1}, o.flash * .6 * a, "add") end
+    if o.outline then
+        g.push(); g.translate(x, y); g.rotate(rot)
+        g.setLineWidth(3)
+        T.color(o.outline, (o.outlineAlpha or 1) * a)
+        g.rectangle("line", -ww/2 - 2, -h/2 - 2, ww + 4, h + 4, 10 * s * 2, 10 * s * 2)
+        g.setLineWidth(1)
+        g.pop()
+    end
+end
+
+function V.back(x, y, w, o)
+    o = o or {}
+    o.back = true
+    V.card(nil, false, x, y, w, o)
+end
+
+-- Ficha de criatura en el tablero con estadísticas actuales.
+function V.unit(unit, atk, x, y, w, o)
+    o = o or {}
+    V.setPieceStyle(C.byId[unit.id])
+    local s = w / V.TW
+    local h = V.TH * s
+    local a = o.alpha or 1
+    local rot = o.rot or 0
+    local sc = o.scale or 1
+    overlay(x + 5, y + 9, rot, w * sc, h * sc, 12, {0,0,0}, .4 * a)
+    if o.glow then T.glow(x, y, w * 1.1, o.glow, .6 * a * (o.glowPulse or 1)) end
+    withCard(x, y, rot, s * sc, s * sc, V.TW, V.TH, a, o.dim and .6 or 1, function() drawToken(unit.id, unit.up) end)
+    if o.flash and o.flash > 0 then overlay(x, y, rot, w * sc, h * sc, 12, {1,.85,.8}, o.flash * .7 * a, "add") end
+    local oa = T.gAlpha
+    T.gAlpha = oa * a
+    g.push()
+    g.translate(x, y)
+    g.rotate(rot)
+    g.scale(sc)
+    local base, bhp = C.stats(unit.id, unit.up)
+    local r = 17 * (w / 136)
+    local atkCol = atk > base and {1,.9,.5} or atk < base and {1,.6,.6} or {1,1,1}
+    local hpCol = unit.hp < unit.max and {1,.7,.7} or unit.max > bhp and {.75,1,.7} or {1,1,1}
+    statBadge("atk", -w/2 + r * .9, h/2 - r * .9, r, atk, V.atkColor, atkCol)
+    statBadge("hp", w/2 - r * .9, h/2 - r * .9, r, math.max(0, unit.hp), V.hpColor, hpCol)
+    if unit.aegis then
+        T.color(T.gold, .9); g.setLineWidth(2.5)
+        g.rectangle("line", -w/2 - 4, -h/2 - 4, w + 8, h + 8, 14, 14); g.setLineWidth(1)
+        T.icon("shield", 0, -h/2 + 2, 11 * (w/136), T.gold)
+    end
+    if unit.stun then
+        T.rrect(-w/2, -h/2, w, h, 10, {.2,.35,.6}, .35)
+        T.rrect(-w/2 + 10, -14, w - 20, 26, 8, {.05,.08,.15}, .85)
+        T.text("Aturdida", -w/2, -11, "ui", 15, T.blue, w, "center")
+    elseif unit.sick and not unit.kw.haste and o.showSick then
+        T.rrect(-w/2 + 14, -h/2 + 12, w - 28, 22, 8, {.03,.02,.05}, .75)
+        T.text("Recién llegada", -w/2, -h/2 + 14, "ui", 12, T.muted, w, "center")
+    end
+    g.pop()
+    T.gAlpha = oa
+end
+
+-- Carta de póker centrada.
+function V.poker(card, x, y, w, o)
+    o = o or {}
+    local s = w / V.PW
+    local fx = o.flip or 1
+    local a = o.alpha or 1
+    local rot = o.rot or 0
+    local h = w * V.PH / V.PW
+    overlay(x + 4, y + 7, rot, w * math.abs(fx), h, 8, {0,0,0}, .35 * a)
+    if o.glow then T.glow(x, y, w * 1.15, o.glow, .7 * a) end
+    if fx < 0 then
+        withCard(x, y, rot, s * math.abs(fx), s, V.PW, V.PH, a, 1, function()
+            T.rrect(0, 0, V.PW, V.PH, 12, {.18,.10,.26})
+            g.setLineWidth(3); T.rrect(8, 8, V.PW - 16, V.PH - 16, 8, T.gold, .7, "line"); g.setLineWidth(1)
+            T.suitIcon(4, V.PW / 2, V.PH / 2, 30, T.gold)
+        end)
+        return
+    end
+    withCard(x, y, rot, s * math.abs(fx), s, V.PW, V.PH, a, o.dim and .5 or 1, function() drawPoker(card) end)
+    if card.mod and card.mod ~= "wild" and fx > 0 and o.badge ~= false then
+        T.glow(x, y - h * .45, w * .5, PK.mods[card.mod].color, .25 * a)
+    end
+end
+
+-- Cuadros con la explicación de las palabras clave de una carta.
+function V.keywordHelp(id, x, y, w, extra, maxY)
+    local card = C.byId[id]
+    local items = {}
+    for _, k in ipairs(C.keywordOrder) do
+        if card.kw[k] then items[#items+1] = C.keywords[k] end
+    end
+    for _, e in ipairs(extra or {}) do items[#items+1] = e end
+    if card.instant then table.insert(items, 1, C.keywords.instant) end
+    if card.type == "reinforce" then table.insert(items, 1, C.keywords.reinforce) end
+    for _, it in ipairs(items) do
+        local n, lh = T.lines(it.text, "body", 14, w - 20)
+        local h = 30 + n * lh
+        if maxY and y + h > maxY then break end   -- nunca tapa la interfaz de debajo
+        T.panel(x, y, w, h, {r=8, fill={.07,.05,.10}, border=T.goldDk})
+        T.text(it.name, x + 10, y + 6, "ui", 15, T.gold)
+        T.text(it.text, x + 10, y + 25, "body", 14, T.paper, w - 20)
+        y = y + h + 6
+    end
+    return y
+end
+
+return V

@@ -1,0 +1,23 @@
+MÚSICA
+======
+Zona de las expediciones (como en Balatro): las cinco versiones de "Sketchbook 2025-12-11"
+duran exactamente lo mismo y suenan siempre a la vez y sincronizadas. Al cambiar de
+pantalla solo cambia qué versión se oye: la música sigue en el mismo segundo con otro tono.
+  run_piano.ogg      inicio de la expedición, mapa, recompensas y eventos (apagada)
+  run_verse.ogg      combates normales
+  run_intro.ogg      élites (mini jefes) y mercader
+  run_neuro.ogg      jefes
+  run_breakdown.ogg  hoguera (descanso, la más tranquila)
+  La ventana del mazo pone la versión que suena, apagada (como la pausa de Balatro).
+
+Fuera de esa familia (fundido cruzado con filtro; cada una sigue por donde iba):
+  menu.ogg       menú principal y cómo se juega ("Week 36 - Unknown Lands", CURIOUS CREATURES)
+  menu2.ogg      álbum y opciones ("Week 36 - Unknown Lands", FINDING HOME)
+  bazar.ogg      Bazar y apertura de sobres ("Week 23 - Workshop", BREADBOARD)
+  jefefinal.ogg  jefe final del acto 3 y cada tercer jefe del modo infinito
+                 ("Week 33 - Forbidden Luxuries", HUMAN RIGHTS)
+  derrota.ogg    al perder, eventos oscuros y combate con poca vida
+                 ("Week 35 - Reverence", ENDLESS, volumen subido)
+
+Para añadir otra versión a la familia de la expedición: mismo nombre con prefijo run_ y
+añadirla en audio.lua (A.TRACKS y A.FAMILY).

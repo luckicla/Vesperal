@@ -1,0 +1,39 @@
+SONIDOS GRABADOS
+================
+Pon aquí archivos .ogg, .wav o .mp3 con estos nombres y el juego los usará en lugar
+de los sonidos sintetizados. Puedes poner varias versiones: nombre.ogg, nombre_2.ogg,
+nombre_3.ogg... y el juego elige una al azar cada vez (con una pequeña variación de tono).
+
+Interfaz
+  tap        clic de botón
+  hover      pasar el ratón por encima (muy suave)
+  confirm    aceptar
+  error      acción no válida
+  buy        comprar (monedas)
+Cartas
+  draw       robar una carta
+  flip       dar la vuelta a una carta
+  place      poner una carta en la mesa
+  shuffle    barajar
+  burn       carta de un solo uso que se quema (papel ardiendo / chisporroteo)
+Combate
+  hit        golpe normal
+  bighit     golpe fuerte
+  shield     ganar escudo
+  heal       curarse
+  mana       ganar maná
+  death      muere una criatura
+  turn       empieza un turno
+  win        ganar el duelo
+  lose       perder el duelo
+Póker
+  chips      fichas
+  poker      jugar la baza
+Sobres
+  pack       sacudir el sobre
+  rip        romper el sobre
+  whoosh     cartas que salen volando
+  thud       carta que cae sobre la mesa
+  ding       brillo / campanita
+  chord      acorde mágico al revelar algo bueno
+  rare       carta rara

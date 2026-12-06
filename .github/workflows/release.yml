@@ -1,0 +1,49 @@
+# Crea una release con el juego listo para jugar cada vez que se sube una etiqueta vX.Y.Z
+#   git tag v0.9.1 && git push origin v0.9.1
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versión desde la etiqueta
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then echo "return \"$V\"" > game/version.lua; fi
+          cat game/version.lua
+
+      - name: Empaquetar .love
+        run: |
+          mkdir -p build
+          cd game && zip -9 -q -r ../build/Vesperal.love . -x "*.DS_Store"
+
+      - name: Versión de Windows (LÖVE 11.5)
+        run: |
+          cd build
+          curl -sSL -o love.zip https://github.com/love2d/love/releases/download/11.5/love-11.5-win64.zip
+          unzip -q love.zip
+          mkdir -p Vesperal
+          cat love-11.5-win64/love.exe Vesperal.love > Vesperal/Vesperal.exe
+          cp love-11.5-win64/*.dll Vesperal/
+          cp love-11.5-win64/license.txt Vesperal/Licencias-LOVE.txt
+          cp ../game/README.txt Vesperal/LEEME.txt
+          zip -9 -q -r Vesperal-Windows.zip Vesperal
+
+      - name: Publicar release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            build/Vesperal-Windows.zip
+            build/Vesperal.love
+          generate_release_notes: true

@@ -1,0 +1,4 @@
+Iconos opcionales (PNG cuadrado con fondo transparente, por ejemplo 64x64).
+Nombres: heart, shield, mana, coin, chip, sword, swords, skull, crown, bag,
+fire, question, chest, star, card, deck, book, gear, back, menu, swap, x,
+palo_ascuas, palo_marea, palo_zarza, palo_eclipse.

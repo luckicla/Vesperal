@@ -1,0 +1,409 @@
+PROMPTS PARA GENERAR LOS GRÁFICOS DE VESPERAL CON CHATGPT
+=========================================================
+
+Cómo usarlos: pega primero el ESTILO BASE y luego el encargo concreto.
+Guarda cada imagen con el nombre indicado en la carpeta indicada
+(dentro del .love o junto al juego). Si falta una imagen, el juego usa la
+versión que trae dibujada.
+
+
+ESTILO BASE (pégalo siempre al principio)
+-----------------------------------------
+Pixel art de fantasía mágica, estilo de videojuego indie de cartas a la luz
+de las velas. Píxeles grandes y nítidos (sin suavizado ni desenfoque),
+paleta limitada de unos 24 colores: violetas profundos, azul noche, dorado
+viejo, ámbar de vela, toques turquesa. Contorno oscuro de 1 píxel,
+iluminación cálida desde arriba, ambiente místico y elegante. Sin texto,
+sin letras, sin marcas de agua.
+
+
+1) FONDOS  ->  art/fondos/<nombre>.png  (1920x1080, 16:9)
+---------------------------------------------------------
+Encargo común: "Fondo horizontal 16:9 para la pantalla de un juego. El
+centro debe quedar más oscuro y con poco detalle para que se lea la
+interfaz encima. Sin personajes en primer plano."
+
+menu.png      Un salón de juego abandonado en una torre, mesas con mantel
+              violeta, cientos de velas, ventanales con luna creciente.
+combat.png    Mesa de juego de piedra antigua vista desde arriba, tapete
+              verde azulado oscuro, runas apagadas grabadas, velas en las
+              esquinas, niebla baja.
+map.png       Mapa de pergamino nocturno de un reino de puentes y torres,
+              caminos de puntos, constelaciones en el cielo.
+bazaar.png    Tienda mágica de un mercader: estanterías con sobres de cartas,
+              frascos brillantes, alfombras, farolillos dorados.
+opening.png   Haz de luz mágica dorada y violeta saliendo de un sobre abierto,
+              chispas y destellos, fondo muy oscuro.
+shop.png      Carromato de mercader ambulante de noche en un bosque, farol,
+              mantas, monedas y cartas sobre una mesa.
+rest.png      Hoguera pequeña en un claro de bosque de noche, piedras,
+              estrellas, luciérnagas.
+event.png     Biblioteca hundida con estanterías bajo el agua y luz azul que
+              entra desde arriba.
+reward.png    Cofre abierto con resplandor dorado sobre una mesa de juego,
+              monedas y cartas esparcidas.
+album.png     Estudio de un coleccionista: grandes libros abiertos con cartas,
+              lupa, velas.
+newrun.png    Entrada de un puente de piedra iluminado por velas que se pierde
+              en la niebla.
+help.png      Pizarra de pergamino con símbolos arcanos dibujados, velas.
+options.png   Mecanismos de relojería dorados y engranajes sobre terciopelo.
+summary.png   Amanecer sobre un castillo lejano visto desde un puente, cielo
+              rosado y dorado.
+
+
+2) ICONOS  ->  art/iconos/<nombre>.png  (cuadrado, 64x64 o 128x128)
+-------------------------------------------------------------------
+Encargo común: "Icono de interfaz en pixel art, objeto único centrado,
+FONDO TRANSPARENTE (PNG con canal alfa), silueta muy legible a tamaño
+pequeño, borde oscuro de 1 píxel, brillo mágico sutil. Genera solo un
+icono por imagen."
+
+heart.png         Corazón rubí facetado con brillo.
+shield.png        Escudo de plata con gema azul en el centro.
+mana.png          Cristal de maná azul celeste en forma de rombo.
+coin.png          Moneda de oro antigua con una estrella grabada.
+chip.png          Ficha de casino dorada y violeta con borde dentado.
+sword.png         Espada corta mágica con empuñadura dorada.
+swords.png        Dos espadas cruzadas.
+skull.png         Calavera con ojos de llama roja.
+crown.png         Corona dorada con gemas.
+bag.png           Saco de mercader atado con cordón dorado.
+fire.png          Hoguera pequeña con troncos.
+question.png      Signo de interrogación hecho de humo violeta.
+chest.png         Cofre de madera con herrajes dorados.
+star.png          Estrella de cuatro puntas brillante.
+card.png          Carta de tarot vista de frente.
+deck.png          Pequeño mazo de cartas.
+book.png          Grimorio abierto.
+gear.png          Engranaje dorado.
+back.png          Flecha mágica apuntando a la izquierda.
+menu.png          Tres barras horizontales doradas.
+swap.png          Dos flechas en círculo, mágicas.
+x.png             Aspa roja de energía.
+palo_ascuas.png   Llama naranja (palo de Ascuas: daño).
+palo_marea.png    Gota de agua azul (palo de Marea: escudo).
+palo_zarza.png    Hoja verde con espina (palo de Zarza: vida).
+palo_eclipse.png  Luna creciente violeta (palo de Eclipse: maná).
+
+
+3) RELIQUIAS  ->  art/reliquias/<nombre>.png  (cuadrado, fondo transparente)
+---------------------------------------------------------------------------
+Mismo encargo que los iconos, un objeto por imagen:
+
+brasa.png       Brasa ardiente dentro de una jaula de hierro.
+sal.png         Frasco de vidrio con sal azul brillante.
+semilla.png     Semilla dorada con un brote.
+aguja.png       Aguja plateada con una luna en la punta.
+dado.png        Dado de hueso con puntos dorados.
+marcada.png     Carta de póker con una marca secreta brillante.
+reloj.png       Reloj de arena dorado con arena violeta.
+corona.png      Corona de espinas verde oscuro.
+farol.png       Farol de bronce encendido.
+caliz.png       Cáliz de plata con rocío luminoso.
+moneda.png      Moneda con dos caras distintas (sol y luna).
+pluma.png       Pluma de fénix en llamas.
+lente.png       Lente de amatista con montura dorada.
+estandarte.png  Estandarte rojo con bordes dorados.
+grimorio.png    Libro cerrado con candado y runas.
+comodin.png     Gorro de bufón de ónice con cascabeles dorados.
+
+
+4) SOBRES DE CARTAS  ->  art/sobres/<nombre>.png  (vertical 2:3, 1024x1536)
+---------------------------------------------------------------------------
+Encargo común: "Sobre de cartas coleccionables REAL visto de frente, en pixel
+art de alta calidad, como un sobre de booster de verdad: envoltorio de lámina
+metalizada con brillos holográficos, arrugas suaves y reflejos. Arriba, una
+tira de sellado dentada (termosellada, con picos en el borde) que ocupa el
+10% superior de la imagen; abajo, otra tira dentada igual. El sobre ocupa
+TODA la imagen de borde a borde, FONDO TRANSPARENTE fuera del sobre, sin
+sombra. En el tercio inferior deja una banda lisa más oscura SIN TEXTO
+(el juego escribe el nombre encima). Ilustración central grande. Sin letras."
+
+vela.png      Lámina roja y dorada. Ilustración: una hechicera rodeada de
+              anillos de fuego y velas.
+eclipse.png   Lámina violeta y negra con destellos. Ilustración: un eclipse
+              devorando el sol entre galaxias.
+arcano.png    Lámina azul noche y oro, la más lujosa, con filigranas.
+              Ilustración: una rueda astral dorada con lunas.
+
+(La rotura la hace el juego cortando la imagen por debajo de la tira de
+sellado con un borde irregular, así que no hace falta dibujar el sobre roto.)
+
+
+5) BARAJAS DE PÓKER EN 3D  ->  art/barajas/<nombre>_frente.png, _dorso.png, _lomo.png, _tapa.png
+--------------------------------------------------------------------------------------------------
+Son cajas de BARAJAS DE PÓKER de lujo (como una caja de naipes premium).
+El juego monta la caja en 3D con 4 caras. Pide las 4 de cada baraja seguidas
+para que combinen. Todas planas, sin perspectiva, ocupando toda la imagen:
+ _frente (768x1024): cara frontal con un emblema central (los cuatro palos:
+   llama, gota, hoja y luna, alrededor de una estrella), marco dorado, y una
+   banda lisa oscura SIN TEXTO en el 30% inferior.
+ _dorso (768x1024): parte de atrás con marco ornamentado y un panel central
+   grande, liso y oscuro, SIN TEXTO (ahí va la descripción).
+ _lomo (256x1024): lateral estrecho con una franja central lisa SIN TEXTO.
+ _tapa (768x256): parte de arriba con la solapa de cierre y un sello.
+
+clasica   Cartón color marfil y granate, sobria y elegante.
+dorada    Toda en pan de oro con relieves y rubíes.
+bufon     Violeta y dorado con rombos de arlequín y cascabeles.
+cristal   Azul hielo translúcido, como de vidrio tallado con reflejos.
+hierro    Metal gris oscuro con remaches y grabados de hierro forjado.
+arcanos   (Baraja arcana) Rojo carmesí y negro con símbolos de tarot y un ojo dorado.
+
+6) LOGO  ->  art/ui/logo.png  (horizontal, 2048x700, fondo transparente)
+--------------------------------------------------------------------------
+"Logotipo del videojuego VESPERAL en pixel art de alta calidad: letras
+capitales doradas con relieve y bisel, ornamentos de fantasía, una luna
+creciente y una estrella de cuatro puntas sobre la palabra, pequeñas velas o
+destellos en los extremos, cintas violetas detrás. Escribe exactamente
+VESPERAL (8 letras: V-E-S-P-E-R-A-L). Fondo transparente, sin sombra
+cuadrada, sin más texto."
+(Revisa que la palabra salga bien escrita; si no, pide que lo repita.)
+
+
+7) GUÍA DEL TUTORIAL  ->  art/ui/guia.png y art/ui/guia_habla.png  (cuadrado, transparente)
+--------------------------------------------------------------------------------------------
+"Personaje mascota en pixel art para el tutorial de un juego de cartas:
+un bufón místico simpático (El Loco del tarot), cuerpo entero, de pie y
+mirando al jugador, traje violeta y dorado con cascabeles, sonrisa
+traviesa, sosteniendo una carta. Estilo expresivo y caricaturesco. Fondo
+transparente, sin sombra."
+Después: "El mismo personaje, idéntico en todo, pero con la boca abierta
+como si estuviera hablando." -> guia_habla.png
+(El juego alterna las dos imágenes mientras habla.)
+
+
+8) REVERSO DE LAS CARTAS  ->  art/ui/reverso.png  (500x700)
+----------------------------------------------------------
+"Reverso de carta de tarot en pixel art, proporción 5:7, fondo violeta
+oscuro, marco dorado ornamentado, luna creciente en el centro rodeada de
+un círculo de estrellas, simétrico. Que ocupe toda la imagen, sin
+márgenes blancos."
+
+
+9) TIPOGRAFÍA
+-------------
+ChatGPT no genera archivos de fuente. Busca una fuente pixel de fantasía
+gratuita (por ejemplo «Alagard», de estilo medieval pixelado; revisa su
+licencia antes de usarla) y cópiala como:
+  fonts/titulo.ttf   ->  títulos y botones
+  fonts/texto.ttf    ->  textos (opcional; mejor una pixel muy legible)
+
+
+10) CARTAS DE PÓKER DE CADA BARAJA  ->  art/poker/  (700x1000, proporción 7:10)
+--------------------------------------------------------------------------------
+Encargo común: "Cara de un naipe de póker de lujo en pixel art, plana y de
+frente, ocupando toda la imagen sin márgenes, esquinas redondeadas. SIN
+números, SIN letras y SIN símbolos de palo: deja el centro y las dos
+esquinas (arriba a la izquierda y abajo a la derecha) lisos y claros,
+porque el juego dibuja ahí el número y el palo. Solo marco y adornos."
+
+clasica_cara.png    Papel marfil envejecido, filete granate fino y florituras
+                    en las esquinas.
+dorada_cara.png     Pan de oro cálido, marco grabado con hojas de acanto y
+                    pequeños rubíes.
+bufon_cara.png      Fondo crema con un borde de rombos de arlequín violeta y
+                    dorado y cascabeles diminutos.
+cristal_cara.png    Vidrio azul hielo translúcido con facetas talladas y
+                    reflejos blancos.
+hierro_cara.png     Plancha gris acero con remaches en el borde y grabados
+                    de hierro forjado.
+arcanos_cara.png    Pergamino oscuro rojizo con marco carmesí, símbolos de
+                    tarot y un ojo dorado pequeño arriba.
+
+Cartas especiales (mismo encargo común):
+especial_dorada.png   Carta de oro macizo brillante con destellos, aspecto de
+                      tesoro.
+especial_cristal.png  Carta de cristal azul con una grieta fina en diagonal,
+                      frágil y preciosa.
+especial_acero.png    Carta de acero pulido con cuatro remaches grandes y
+                      un escudo grabado muy tenue en el fondo.
+
+comodin.png   "Naipe comodín de póker en pixel art, de frente y ocupando toda
+              la imagen: un bufón místico del tarot (El Loco) de busto,
+              traje violeta y dorado con cascabeles, sonrisa traviesa, sobre
+              fondo violeta oscuro con estrellas. Marco dorado. Sin texto."
+
+FIGURAS  ->  <baraja>_J.png, _Q.png, _K.png, _A.png  (cuadradas, fondo transparente)
+"Ilustración en pixel art de busto para la figura de un naipe, centrada,
+fondo transparente, sin marco ni texto."
+  _J  Sota: joven escudero con farol y capa.
+  _Q  Reina: hechicera con corona fina y luna creciente.
+  _K  Rey: rey sabio con barba y cetro con estrella.
+  _A  As: gran emblema mágico (estrella de cuatro puntas sobre un sello).
+Adapta los colores y materiales a cada baraja (dorada = todo oro y rubíes,
+hierro = armadura de acero, cristal = figuras de hielo, bufón = arlequines,
+arcanos = figuras del tarot, clásica = estilo naipe antiguo).
+Si prefieres menos trabajo, pide solo un juego genérico:
+figura_J.png, figura_Q.png, figura_K.png, figura_A.png.
+
+Cartas especiales nuevas (mismo encargo común del apartado 10):
+especial_rubi.png     Carta con incrustaciones de rubíes rojos tallados y filigrana
+                      dorada en el borde.
+especial_hechizo.png  Carta de pergamino verdoso con runas brujas verdes brillantes
+                      en el marco (es la carta trampa del rival).
+maldita.png           Carta completa: fondo morado casi negro, un ojo violeta abierto
+                      en el centro con lágrimas de tinta, cadenas en las esquinas.
+                      Aspecto amenazante. Sin texto.
+
+
+11) PIEZAS DE LAS CARTAS DE FANTASÍA  ->  art/cartas/
+------------------------------------------------------
+Todas: pixel art de fantasía, contorno oscuro, SIN números, SIN letras.
+
+pergamino.png  (1072x600, horizontal)
+  "Caja de texto de una carta de fantasía estilo Magic, vista de frente y
+  ocupando toda la imagen: pergamino color crema envejecido con fibras
+  suaves, borde fino dorado oscuro, esquinas ligeramente redondeadas.
+  Centro limpio y claro para escribir texto encima. Sin texto."
+  (Opcional, una por palo con un tinte en el borde: pergamino_ascuas.png
+  rojizo, pergamino_marea.png azulado, pergamino_zarza.png verdoso,
+  pergamino_eclipse.png violáceo.)
+
+gema_coste.png  (512x512, fondo transparente)
+  "Gema octogonal tallada azul zafiro engarzada en oro, vista de frente,
+  facetas brillantes, centro liso y oscuro para poner un número encima.
+  Fondo transparente, sin número."
+
+ataque.png  (512x512, fondo transparente)
+  "Escudo heráldico rojo carmesí con borde de oro y una pequeña espada
+  grabada arriba a la derecha, centro liso para poner un número encima.
+  Fondo transparente, sin número."
+
+vida.png  (512x512, fondo transparente)
+  "Emblema redondo verde esmeralda con borde de oro y un pequeño corazón
+  grabado arriba a la derecha, centro liso para poner un número encima.
+  Fondo transparente, sin número."
+
+
+12) ILUSTRACIONES DE LAS CARTAS NUEVAS  ->  art/ilustraciones/<id>.png  (1024x768, 4:3)
+--------------------------------------------------------------------------------------
+Encargo común: "Ilustración para una carta de fantasía en pixel art detallado,
+4:3, escena centrada con un sujeto claro, fondo con atmósfera. Sin texto, sin
+marco, sin bordes."
+Ascuas = fuego, naranjas y rojos · Marea = agua, azules y turquesas ·
+Zarza = bosque, verdes y dorados · Eclipse = noche, violetas y negros.
+
+s1_11 Salamandra forjadora: salamandra de escamas de metal al rojo sobre un yunque, chispas.
+s1_12 Gnomo pirómano: gnomo travieso con gafas de herrero lanzando bolitas de fuego.
+s1_13 Coloso de magma: gigante de roca y lava caminando entre volcanes.
+s1_14 Lluvia de brasas: cielo nocturno del que caen brasas sobre tejados medievales.
+s1_15 Furia del volcán: volcán en erupción con un rostro de fuego en el humo.
+s1_16 Brasero eterno: brasero de bronce antiguo con una llama que nunca se apaga.
+s1_17 Corona de llamas: corona dorada flotando envuelta en llamas sobre un cojín rojo.
+s1_18 Espada flamígera: espada de hoja ondulada ardiendo, clavada en una piedra.
+s1_19 Guantelete de ceniza: guantelete negro con grietas de brasa brillante.
+s1_20 Fénix del alba: fénix enorme de fuego dorado elevándose al amanecer.
+s2_11 Tortuga de coral: tortuga marina con un arrecife de coral en el caparazón.
+s2_12 Sirena de bruma: sirena cantando sobre una roca entre niebla azulada.
+s2_13 Leviatán dormido: leviatán gigantesco dormido en el fondo del mar, burbujas.
+s2_14 Marea creciente: ola enorme que se alza con un brillo protector.
+s2_15 Torbellino: remolino de agua mágico con cartas girando dentro.
+s2_16 Faro de sal: faro blanco de piedra iluminando un mar oscuro.
+s2_17 Concha del oráculo: caracola nacarada que brilla con símbolos de cartas.
+s2_18 Escudo de nácar: escudo redondo de nácar irisado con perlas.
+s2_19 Tridente abisal: tridente de coral y plata con brillo turquesa.
+s2_20 Kraken de las profundidades: kraken colosal abrazando un barco bajo la luna.
+s3_11 Erizo espinado: erizo pequeño con púas de espino y florecillas.
+s3_12 Druida de musgo: druida anciano con barba de musgo y bastón con hojas.
+s3_13 Treant milenario: árbol gigante con rostro sabio en un bosque antiguo.
+s3_14 Floración: claro del bosque explotando en flores mágicas.
+s3_15 Semillero: semillas brillantes brotando en un huerto encantado.
+s3_16 Árbol de la vida: árbol dorado con raíces luminosas sobre un manantial.
+s3_17 Raíz madre: raíz enorme palpitante de energía verde bajo la tierra.
+s3_18 Capa de hiedra: capa de hiedra viva con espinas colgada de una rama.
+s3_19 Colmillo de jabalí: colmillo de jabalí tallado con runas verdes.
+s3_20 Gran Ent guardián: ent gigante de corteza y musgo protegiendo una aldea.
+s3_21 Semilla del mundo: semilla dorada flotando con un pequeño planeta dentro.
+s4_11 Búho de medianoche: búho de plumas oscuras con ojos violetas brillantes bajo la luna.
+s4_12 Bruja del velo: bruja tejiendo hilos de luz violeta con un velo de estrellas.
+s4_13 Devorador de estrellas: criatura cósmica tragándose estrellas en el vacío.
+s4_14 Pacto sombrío: dos manos estrechándose sobre un pergamino con sello de sombra.
+s4_15 Ejecución: hoja de guadaña negra contra una luna roja.
+s4_16 Reloj de luna: reloj de arena con arena de plata lunar que cae hacia arriba.
+s4_17 Cáliz de sombras: cáliz negro del que brota humo violeta.
+s4_18 Velo de humo: velo de humo violeta en forma de alas.
+s4_19 Daga del eclipse: daga curva con un eclipse grabado en la hoja.
+s4_20 Señor de la noche: señor oscuro con capa de cielo estrellado y corona de luna.
+s4_21 Trueque del destino: dos cartas intercambiándose en el aire entre hilos dorados.
+s1_21 Pira final: pira de fuego blanco que consume un pergamino.
+s2_21 Oráculo de espuma: figura de espuma de mar que se deshace mientras habla.
+
+Fichas (criaturas pequeñas, mismo encargo):
+t_chispa Chispa: espíritu diminuto de fuego con ojos alegres.
+t_gota Gota: gotita de agua viva con un pequeño escudo de burbuja.
+t_brote Brote: brote verde con dos hojitas como brazos.
+t_sombra Sombra: sombrita alada con ojos violetas.
+
+
+13) FULL ART  ->  art/fullart/<id>.png  (1000x1400, vertical 5:7)
+------------------------------------------------------------------
+Encargo común: "Ilustración vertical 5:7 para la versión full art de una carta
+de fantasía en pixel art muy detallado, que ocupe toda la imagen, sujeto en el
+tercio superior y la parte de abajo más oscura y tranquila (ahí va el texto).
+Sin texto, sin marco."
+s1_10 El Sol: ciervo blanco luminoso bajo un sol enorme, rayos dorados.
+s2_10 La Luna: lobo plateado aullando a una luna gigante sobre el mar.
+s3_10 El Mundo: árbol del mundo sosteniendo un planeta verde entre estrellas.
+s4_10 El Juicio: ángel con trompeta sobre nubes violetas, luz cegadora.
+s1_17 Corona de llamas: corona de fuego flotando sobre un trono de obsidiana.
+s2_13 Leviatán dormido: leviatán gigantesco enroscado en un abismo azul.
+s3_13 Treant milenario: treant colosal visto desde abajo, copa que tapa el cielo.
+s4_16 Reloj de luna: reloj de arena gigante en un templo bajo la luna llena.
+s1_6 Corona de lava: corona de lava fundida goteando sobre un volcán.
+s3_6 Corazón del bosque: corazón de esmeralda latiendo dentro de un árbol hueco.
+
+
+14) SOBRES NUEVOS  ->  art/sobres/<id>.png  (1024x1536, mismo estilo que los otros sobres)
+-----------------------------------------------------------------------------------------
+"Sobre de cartas coleccionables de fantasía en pixel art, de frente, lámina
+metalizada con brillo holográfico, sellos dentados arriba y abajo, ilustración
+grande en la parte superior y una franja oscura lisa SIN TEXTO en el tercio
+inferior. Fondo transparente."
+forja.png    Yunque mágico con un martillo y chispas verdes y doradas; lámina verde y bronce.
+prisma.png   Prisma de cristal que separa la luz en un arcoíris; lámina iridiscente arcoíris.
+
+
+15) GEMA, ATAQUE Y VIDA EN TRES ESTILOS  ->  art/cartas/  (512x512, fondo transparente)
+----------------------------------------------------------------------------------------
+Encargo común: "Pieza de interfaz para una carta de fantasía en pixel art, vista
+de frente, centro liso y oscuro para que el juego ponga un número encima. Fondo
+transparente, SIN números ni letras."
+Bronce (cartas comunes), plata (raras) y oro (míticas y arcanas):
+gema_coste_bronce.png / gema_coste_plata.png / gema_coste_oro.png
+   Gema octogonal azul zafiro tallada, engarzada en bronce / plata / oro.
+ataque_bronce.png / ataque_plata.png / ataque_oro.png
+   Escudo heráldico rojo carmesí con borde de bronce / plata / oro y una espadita grabada.
+vida_bronce.png / vida_plata.png / vida_oro.png
+   Emblema redondo verde esmeralda con borde de bronce / plata / oro y un corazoncito grabado.
+
+
+16) VARIOS  
+-----------
+art/iconos/yunque.png     Icono pixel art de un yunque con martillo dorado, fondo transparente (para «Templar»).
+art/eventos/hoguera.png   (1600x900) Hoguera en un campamento nocturno junto a un lago, tienda de campaña,
+                          farol y mochila, cielo con luna. Sin personajes, sin texto.
+
+17) CARTAS NUEVAS (instantáneos, prisa, robo y venganza)
+--------------------------------------------------------
+Ilustraciones normales -> art/ilustraciones/<id>.png (1024x768, 4:3), mismo encargo común del apartado 12.
+
+s1_22 Rayo súbito: un rayo de fuego naranja que cae en zigzag sobre un campo de batalla nocturno, chispas.
+s2_22 Contracorriente: una ola turquesa que se enrosca y arrastra a una criatura hacia atrás, espuma brillante.
+s3_22 Raíz trampa: raíces verdes y doradas que brotan del suelo y atrapan a una bestia, hojas volando.
+s4_22 Golpe de sombra: una daga violeta que surge de la oscuridad con una estela de humo negro, luna detrás.
+s1_23 Jinete de magma: caballero sobre un caballo de lava galopando, dejando un surco de fuego.
+s1_24 Dragón de la aurora: dragón de escamas doradas y rosadas que abre las alas al amanecer sobre montañas.
+s2_24 Tiburón de vidrio: tiburón transparente de cristal azul saltando del agua con la boca abierta.
+s3_24 Lobo de zarzas: lobo hecho de ramas y espinas, ojos verdes, en un bosque oscuro.
+s4_24 Asesina del velo: asesina encapuchada violeta con dos dagas, saltando desde un tejado bajo la luna.
+s4_25 Caballero sin sombra: caballero de armadura negra y violeta en un pasillo iluminado... sin sombra en el suelo.
+s4_26 Sombra rencorosa (opcional: si no hay imagen se usa Sombra breve con los colores invertidos):
+      espíritu de humo blanco y cian con ojos rojos sobre fondo claro, aspecto de negativo fotográfico.
+
+FULL ART -> art/fullart/s4_23.png (1000x1400, vertical 5:7). Viene de serie en versión full art.
+s4_23 Hurto del alma: "Ilustración de carta full art de fantasía en pixel art detallado, vertical 5:7,
+      sin texto ni marco. Una mano espectral violeta sale de un espejo negro y arrastra el alma luminosa
+      de un guerrero (con su espada y armadura) hacia el otro lado. Hilos de energía morada, ambiente de
+      noche y eclipse, la parte de abajo más oscura para que se lea el texto encima."

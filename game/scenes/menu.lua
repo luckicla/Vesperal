@@ -1,0 +1,208 @@
+local T = require("ui.theme")
+local V = require("ui.cardview")
+local B = require("ui.backdrop")
+local K = require("data.content")
+local C = require("data.cards")
+local g = love.graphics
+local S = {}
+
+local showcase = {"s1_10", "s4_9", "s2_8"}
+
+function S.enter(app)
+    S.t0 = app.t
+end
+
+local function continueRun(app)
+    local run = app.data.run
+    local screen = run.screen
+    if screen == "fight" then app:go("combat")
+    elseif screen == "reward" then app:go("reward")
+    elseif screen == "shop" then app:go("shop")
+    elseif screen == "rest" then app:go("rest")
+    elseif screen == "event" then app:go("event")
+    elseif screen == "summary" then app:go("summary")
+    elseif screen == "cashout" then app:go("cashout")
+    else app:go("map") end
+end
+
+function S.draw(app)
+    B.draw(app, "menu", .15)
+    local k = math.min(1, (app.t - S.t0) / .6)
+    local e = 1 - (1 - k) ^ 3
+    -- logotipo
+    if app.logo then
+        local w, h = app.logo:getDimensions()
+        local s = math.min(560 / w, 200 / h)
+        local bob = math.sin(app.t * 1.3) * 4
+        T.glow(80 + w * s / 2, 150 + bob, 300, T.gold, .12 + .05 * math.sin(app.t * 2))
+        g.setColor(1, 1, 1, e)
+        g.draw(app.logo, 80 - (1 - e) * 30, 50 + bob, 0, s, s)
+    else
+        T.shadowText("VESPERAL", 80, 70, "display", 90, T.gold)
+    end
+    -- botones (tan anchos como el logotipo)
+    local run = app.data.run
+    local BX, BW = 84, 556
+    local y = 270
+    if run then
+        -- botón partido: Continuar | Nuevo. El que tiene el ratón encima crece y se come al otro.
+        local gap, H = 12, 66
+        local mx, my = app.mx, app.my
+        S.split = S.split or 0
+        local half = (BW - gap) / 2
+        local function widths(sv)
+            local wc = half + sv * (BW * .82 - half)
+            return wc, BW - gap - wc
+        end
+        local wc, wn = widths(S.split)
+        local target = 0
+        if not app.modal and my >= y - 6 and my <= y + H + 6 then
+            if mx >= BX and mx < BX + wc + gap / 2 then target = 1
+            elseif mx >= BX + wc + gap / 2 and mx <= BX + BW then target = -1 end
+        end
+        S.split = S.split + (target - S.split) * math.min(1, app.dt * 10)
+        wc, wn = widths(S.split)
+        local bobC = math.sin(app.t * 2.1) * 3
+        local bobN = math.sin(app.t * 2.1 + 2.2) * 3
+        -- el texto siempre cabe en una línea: si no, letra más pequeña y luego la versión corta
+        -- en cuanto el texto largo no cabe holgado a tamaño normal, se pasa al corto
+        local function fit(long, short, w)
+            for sz = 26, 23, -1 do
+                if T.width(long, "display", sz) <= w - 48 then return long, sz end
+            end
+            for sz = 26, 15, -1 do
+                if T.width(short, "display", sz) <= w - 36 then return short, sz end
+            end
+            return short, 14
+        end
+        local lc, fc = fit("Continuar expedición", "Continuar", wc)
+        local ln, fn = fit("Nueva expedición", "Nuevo", wn)
+        -- a partir del 70% del recorrido, el pequeño pasa a su texto corto
+        if S.split >= .7 then ln, fn = fit("Nuevo", "Nuevo", wn) end
+        if S.split <= -.7 then lc, fc = fit("Continuar", "Continuar", wc) end
+        T.button(app, "m_cont", lc, BX, y + bobC, wc, H, function() continueRun(app) end,
+            {style="gold", size=fc, font="display", pulse=S.split > .5})
+        T.button(app, "m_new", ln, BX + wc + gap, y + bobN, wn, H, function()
+            app.modal = S.confirmModal(app, "¿Abandonar la expedición actual?", "Perderás el progreso de esta expedición.", function()
+                app.data.run = nil; app:save(); app:go("newrun")
+            end)
+        end, {size=fn, font="display"})
+        local deck = K.deckById[run.deck]
+        T.text(deck.name .. " · Acto " .. run.act .. " · Vida " .. run.hp .. "/" .. run.max, BX, y + H + 8, "ui", 16, T.paper, BW, "center")
+        y = y + H + 40
+    else
+        T.button(app, "m_new", "Jugar", BX, y, BW, 66, function() app:go("newrun") end,
+            {style="gold", size=28, font="display", pulse=true})
+        y = y + 82
+    end
+    local items = {
+        {"Bazar", "bazaar", "bag"},
+        {"Álbum", "album", "book"},
+        {"Cómo se juega", "help", "question"},
+        {"Opciones", "options", "gear"},
+    }
+    local cw = (BW - 14) / 2
+    for i, it in ipairs(items) do
+        local bx = BX + ((i - 1) % 2) * (cw + 14)
+        local by = y + math.floor((i - 1) / 2) * 60
+        T.button(app, "m_" .. it[2], it[1], bx, by, cw, 50, function() app:go(it[2]) end, {icon=it[3], size=20})
+    end
+    T.button(app, "m_credits", "Créditos", BX, y + 128, cw, 40, function() app.modal = S.creditsModal(app) end, {style="ghost", size=17})
+    T.button(app, "m_quit", "Salir", BX + cw + 14, y + 128, cw, 40, function() love.event.quit() end, {style="ghost", size=17})
+    -- estado del perfil
+    local d = app.data
+    T.panel(84, 646, 556, 52, {r=10, fill={.06,.04,.08}, alpha=.85})
+    T.icon("coin", 112, 672, 12, T.gold)
+    T.text(d.oro .. " oro", 132, 660, "bold", 20, T.gold)
+    local owned = 0
+    for _, c in ipairs(C.list) do if c.rarity == 1 or (d.collection[c.id] or 0) > 0 then owned = owned + 1 end end
+    T.icon("book", 282, 672, 12, T.paper)
+    T.text(owned .. "/" .. #C.list .. " cartas", 302, 661, "ui", 18, T.paper)
+    T.icon("crown", 470, 672, 12, T.gold)
+    T.text(d.wins .. " victorias", 490, 661, "ui", 18, T.paper)
+    -- cartas flotantes
+    local motion = app.data.options.motion
+    local t = motion and app.t or 0
+    local par = motion and (app.mx - 900) / 600 or 0
+    local cards = {{showcase[1], 790, 380, -.24}, {showcase[3], 1110, 390, .22}, {showcase[2], 950, 350, .02}}
+    for i, c in ipairs(cards) do
+        local fy = math.sin(t * .9 + i * 1.7) * 8
+        local w = i == 3 and 250 or 215
+        local x = c[2] + par * (i == 3 and 18 or 10) + (1 - e) * 80
+        T.glow(x, c[3] + fy, w * 1.1, C.suits[C.byId[c[1]].suit].color, .16)
+        V.card(c[1], false, x, c[3] + fy, w, {rot=c[4] + par * .03, alpha=e})
+    end
+    if app.data.options.particles and motion then
+        for i = 1, 14 do
+            local px = (i * 97 + t * (8 + i)) % 560 + 680
+            local py = 700 - ((t * (14 + i * 3) + i * 53) % 640)
+            T.glow(px, py, 6 + (i % 3) * 3, T.gold, .5)
+        end
+    end
+end
+
+function S.confirmModal(app, title, body, yes)
+    return {
+        outside = function() app.modal = nil end,
+        draw = function()
+            T.fill({.02,.01,.03}, .75)
+            -- alto calculado según las líneas del título y del texto (nada se pisa)
+            local nt, lt = T.lines(title, "display", 26, 420)
+            local nb, lb = T.lines(body, "body", 17, 400)
+            local h = 30 + nt * lt + 12 + nb * lb + 30 + 48 + 26
+            local y0 = math.floor(T.H / 2 - h / 2)
+            T.panel(T.W/2 - 230, y0, 460, h, {gold=true})
+            T.text(title, T.W/2 - 210, y0 + 30, "display", 26, T.gold, 420, "center")
+            local by = y0 + 30 + nt * lt + 12
+            T.text(body, T.W/2 - 200, by, "body", 17, T.paper, 400, "center")
+            local bty = by + nb * lb + 30
+            T.button(app, "cf_no", "Cancelar", T.W/2 - 200, bty, 190, 48, function() app.modal = nil end, {style="ghost"})
+            T.button(app, "cf_yes", "Sí, empezar de nuevo", T.W/2 + 10, bty, 190, 48, function() app.modal = nil; yes() end, {style="danger", size=15})
+        end,
+    }
+end
+
+-- Créditos. Para añadir o cambiar nombres, edita esta lista.
+S.CREDITS = {
+    {"Creado por", {"FerenJoy"}},
+    {"Diseño, dirección y arte", {"FerenJoy"}},
+    {"Música", {"Sketchbook · Unknown Lands · Workshop", "Forbidden Luxuries · Reverence"}},
+    {"Tipografías (SIL Open Font License)", {"Pixelify Sans · Cardo · Fira Sans · Archivo Black"}},
+    {"Motor", {"LÖVE 11.5"}},
+}
+function S.creditsModal(app)
+    return {
+        outside = function() app.modal = nil end,
+        draw = function()
+            T.fill({.02,.01,.03}, .8)
+            local w, h = 560, 470
+            local x, y = T.W / 2 - w / 2, 120
+            T.panel(x, y, w, h, {gold=true})
+            T.text("Vesperal", x, y + 22, "display", 40, T.gold, w, "center")
+            T.text("Un juego de FerenJoy", x, y + 74, "ui", 17, T.paper, w, "center")
+            T.color(T.gold, .5); g.rectangle("fill", T.W / 2 - 60, y + 106, 120, 2)
+            local cy = y + 124
+            for i = 2, #S.CREDITS do
+                local sec = S.CREDITS[i]
+                T.text(sec[1], x, cy, "ui", 13, T.muted, w, "center")
+                cy = cy + 20
+                for _, line in ipairs(sec[2]) do
+                    T.text(line, x + 20, cy, "body", 17, T.paper, w - 40, "center")
+                    cy = cy + 22
+                end
+                cy = cy + 12
+            end
+            T.button(app, "cr_back", "Volver", T.W / 2 - 100, y + h - 64, 200, 46, function() app.modal = nil end, {style="ghost"})
+        end,
+    }
+end
+
+function S.keypressed(app, key)
+    if key == "return" then
+        if app.data.run then continueRun(app) else app:go("newrun") end
+        return true
+    end
+    if key == "escape" then love.event.quit(); return true end
+end
+
+return S
