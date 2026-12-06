@@ -993,7 +993,7 @@ local function drawFull(id, up)
             end
             layer(lf, .2)
             layer(lg, .75)
-        elseif par then
+        elseif false and par then   -- sin capas, desplazar la imagen entera queda raro: quieta
             -- profundidad sutil: la ilustración se acerca un 4 % y se desliza poco, a saltos de píxel
             -- de la propia imagen para que no tiemble ni rompa el pixel art
             local z = 1.04
