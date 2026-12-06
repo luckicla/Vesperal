@@ -14,6 +14,7 @@ uniform float power;    // fuerza del aura (0..1.5)
 uniform float foil;     // 0..1: tono iridiscente
 uniform float burst;    // -1: sin explosión; 0..1: progreso de la explosión
 uniform float reach;    // alcance de la explosión (px)
+uniform float punch;    // 1: normal; >1: explosión más intensa (arcano, foil)
 
 float sdBox(vec2 p, vec2 b, float r) {
     vec2 q = abs(p) - b + r;
@@ -41,12 +42,17 @@ vec4 effect(vec4 color, Image tex, vec2 uv, vec2 sc) {
     if (burst >= 0.0) {
         float e = clamp(burst, 0.0, 1.0);
         float fade = (1.0 - e) * (1.0 - e);
-        float flash = exp(-d / (22.0 + 90.0 * e)) * fade * 1.7;
+        float pk = max(punch - 1.0, 0.0);
+        float flash = exp(-d / (22.0 + 90.0 * e)) * fade * 1.7 * punch;
         float R = reach * (1.0 - pow(1.0 - e, 3.0));
         float w = 10.0 + 26.0 * e;
         float rr = (d - R) / w;
-        float ring = exp(-rr * rr) * (1.0 - e) * 1.3;
-        float rays = pow(abs(sin(ang * 9.0 + 1.3)), 10.0) * exp(-d / (reach * 0.45)) * pow(1.0 - e, 1.4) * 1.1;
+        float ring = exp(-rr * rr) * (1.0 - e) * 1.3 * punch;
+        // segunda onda, más ancha y rezagada, solo en las más especiales
+        float R2 = reach * 1.35 * (1.0 - pow(1.0 - e, 2.0));
+        float rr2 = (d - R2) / (w * 1.4);
+        ring += exp(-rr2 * rr2) * pow(1.0 - e, 1.6) * 0.9 * min(pk * 2.0, 1.0);
+        float rays = pow(abs(sin(ang * 9.0 + 1.3)), 10.0) * exp(-d / (reach * 0.45)) * pow(1.0 - e, 1.4) * 1.1 * punch;
         float B = (flash + ring + rays) * edge;
         outc += mix(col, vec3(1.0), clamp(flash * 0.5, 0.0, 0.85)) * B;
     }
@@ -73,7 +79,7 @@ end
 Au.BURST_DUR = .85
 
 -- Dibuja la aureola de una carta centrada en (x,y) de tamaño w×h girada rot.
--- color: color de la rareza. o: {power=0..1.5, t=tiempo, foil=bool, burst=0..1 o nil, reach=px, alpha=0..1, still=bool}
+-- color: color de la rareza. o: {power=0..1.5, t=tiempo, foil=bool o 0..1 (iridiscencia), burst=0..1 o nil, reach=px, punch=1.., alpha=0..1, still=bool}
 -- Devuelve false si no hay shader (quien llama puede usar T.glow).
 function Au.draw(x, y, w, h, rot, color, o)
     init()
@@ -82,7 +88,8 @@ function Au.draw(x, y, w, h, rot, color, o)
     local burst = o.burst
     if power <= .003 and not burst then return true end
     local reach = o.reach or math.max(w, h) * .9
-    local pad = math.max(70, burst and reach + 40 or 0)
+    local punch = o.punch or 1
+    local pad = math.max(70, burst and (punch > 1.2 and reach * 1.4 or reach) + 40 or 0)
     local bw, bh = w + pad * 2, h + pad * 2
     local rad = math.min(w, h) * .09
     send("hsize", {w / 2, h / 2})
@@ -91,9 +98,10 @@ function Au.draw(x, y, w, h, rot, color, o)
     send("time", o.still and 0 or (o.t or 0))
     send("tint", {color[1], color[2], color[3]})
     send("power", power)
-    send("foil", o.foil and 1 or 0)
+    send("foil", type(o.foil) == "number" and o.foil or (o.foil and 1 or 0))
     send("burst", burst or -1)
     send("reach", reach)
+    send("punch", punch)
     local prevShader = g.getShader()
     local mode, amode = g.getBlendMode()
     local cr, cg, cb, ca = g.getColor()
