@@ -128,9 +128,11 @@ function love.load()
     A.load()
     for _, n in ipairs(sceneNames) do scenes[n] = require("scenes." .. n) end
     app:switch("menu")
+    pcall(function() app:checkUpdates() end)
 end
 
 function love.update(dt)
+    if app.updThread then app:pollUpdates() end
     -- respuesta del selector de imagen de perfil (hilo aparte)
     if app.pickThread and love.thread then
         local r = love.thread.getChannel("vesperal_pick"):pop()
@@ -405,6 +407,41 @@ function app:clearProfileImage()
     V.forgetProfile()
     self:notify("Retrato por defecto restaurado.", T.gold)
 end
+-- Aviso de actualizaciones: en segundo plano pregunta a GitHub por la última versión publicada.
+app.version = (function() local ok, v = pcall(require, "version"); return ok and v or "0" end)()
+local function newer(a, b)   -- ¿a es más nueva que b? (formato 1.2.3)
+    local function parts(v) local t = {}; for n in tostring(v):gmatch("%d+") do t[#t + 1] = tonumber(n) end; return t end
+    local pa, pb = parts(a), parts(b)
+    for i = 1, math.max(#pa, #pb) do
+        local x, y = pa[i] or 0, pb[i] or 0
+        if x ~= y then return x > y end
+    end
+    return false
+end
+function app:checkUpdates()
+    if not love.thread or self.updThread then return end
+    local code = [[
+        require("love.thread")
+        local cmd = 'curl -s -m 8 -H "Accept: application/vnd.github+json" https://api.github.com/repos/luckicla/Vesperal/releases/latest'
+        local ok, r = pcall(function()
+            local h = io.popen(cmd)
+            if not h then return "" end
+            local out = h:read("*a"); h:close(); return out
+        end)
+        love.thread.getChannel("vesperal_upd"):push(ok and r or "")
+    ]]
+    local ok, th = pcall(love.thread.newThread, code)
+    if ok and th then self.updThread = th; th:start() end
+end
+function app:pollUpdates()
+    if not self.updThread or self.update then return end
+    local r = love.thread.getChannel("vesperal_upd"):pop()
+    if not r then return end
+    local tag = r:match('"tag_name"%s*:%s*"v?([^"]+)"')
+    local url = r:match('"html_url"%s*:%s*"(https://github.com/[^"]-/releases/tag/[^"]+)"')
+    if tag and newer(tag, self.version) then self.update = {version=tag, url=url or "https://github.com/luckicla/Vesperal/releases/latest"} end
+end
+
 function love.filedropped(file)
     local name = (file:getFilename() or ""):lower()
     if name:match("%.png$") or name:match("%.jpe?g$") or name:match("%.bmp$") or name:match("%.tga$") then

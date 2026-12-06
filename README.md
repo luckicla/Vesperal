@@ -18,9 +18,14 @@ Un juego de **FerenJoy**.
 
 ## Publicar una versión nueva
 
-```
-git tag v0.9.1
-git push origin v0.9.1
-```
+1. Cambia el número en `game/version.lua` (por ejemplo `return "0.9.2"`).
+2. Sube el cambio a `main`.
 
-GitHub Actions empaqueta el juego y crea una release con `Vesperal-Windows.zip` (listo para jugar) y `Vesperal.love`.
+GitHub Actions empaqueta el juego y crea la release `v0.9.2` con `Vesperal-Windows.zip` (listo para jugar) y `Vesperal.love`.
+También se puede lanzar a mano desde la pestaña **Actions → Release → Run workflow**.
+
+## Actualizaciones
+
+Al abrir el juego, pregunta a GitHub por la última release. Si hay una más nueva que la instalada,
+el menú muestra «Nueva versión … · Descargar». (Para que funcione sin iniciar sesión, las releases
+tienen que ser visibles: repositorio público, o un repositorio público solo para las releases.)

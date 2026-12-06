@@ -108,7 +108,14 @@ function S.draw(app)
         T.button(app, "m_" .. it[2], it[1], bx, by, cw, 50, function() app:go(it[2]) end, {icon=it[3], size=20})
     end
     T.button(app, "m_credits", "Créditos", BX, y + 128, cw, 40, function() app.modal = S.creditsModal(app) end, {style="ghost", size=17})
-    T.button(app, "m_quit", "Salir", BX + cw + 14, y + 128, cw, 40, function() love.event.quit() end, {style="ghost", size=17})
+    T.button(app, "m_quit", "Salir", BX + cw + 14, y + 128, cw, 40, function() app.modal = S.quitModal(app, 1) end, {style="ghost", size=17})
+    -- versión y aviso de actualización
+    T.text("v" .. (app.version or "?"), T.W - 90, T.H - 26, "ui", 13, T.faint, 70, "right")
+    if app.update then
+        T.button(app, "m_update", "Nueva versión " .. app.update.version .. " · Descargar", T.W - 380, T.H - 76, 360, 44, function()
+            love.system.openURL(app.update.url)
+        end, {style="gold", size=15, pulse=true})
+    end
     -- estado del perfil
     local d = app.data
     T.panel(84, 646, 556, 52, {r=10, fill={.06,.04,.08}, alpha=.85})
@@ -197,12 +204,42 @@ function S.creditsModal(app)
     }
 end
 
+-- Salir: tres pasos, con cariño
+function S.quitModal(app, step)
+    local texts = {
+        {"¿Seguro?", "¿Quieres salir del juego?", {"No", function() app.modal = nil end, "ghost"}, {"Sí", function() app.modal = S.quitModal(app, 2) end, "danger"}},
+        {"¿De verdad de verdad?", "¡Noo, quédate! Aún quedan cartas por descubrir y mesas por ganar.", {"Me quedo", function() app.modal = nil end, "gold"}, {"Que sí, que me voy", function() app.modal = S.quitModal(app, 3) end, "danger"}},
+        {"Vale...", "Te guardamos la partida. Te echaremos de menos. Vuelve pronto.", nil, {"Cerrar", function() app:save(); love.event.quit() end, "danger"}},
+    }
+    local d = texts[step]
+    return {
+        outside = function() app.modal = nil end,
+        draw = function()
+            T.fill({.02,.01,.03}, .75)
+            local w = 480
+            local nb, lb = T.lines(d[2], "body", 17, w - 60)
+            local h = 30 + 40 + 14 + nb * lb + 30 + 48 + 26
+            local x0, y0 = T.W / 2 - w / 2, math.floor(T.H / 2 - h / 2)
+            T.panel(x0, y0, w, h, {gold=true})
+            T.text(d[1], x0, y0 + 26, "display", 30, T.gold, w, "center")
+            T.text(d[2], x0 + 30, y0 + 80, "body", 17, T.paper, w - 60, "center")
+            local by = y0 + 80 + nb * lb + 30
+            if d[3] then
+                T.button(app, "q_a" .. step, d[3][1], T.W / 2 - 210, by, 200, 48, d[3][2], {style=d[3][3], size=16})
+                T.button(app, "q_b" .. step, d[4][1], T.W / 2 + 10, by, 200, 48, d[4][2], {style=d[4][3], size=15})
+            else
+                T.button(app, "q_b" .. step, d[4][1], T.W / 2 - 100, by, 200, 48, d[4][2], {style=d[4][3], size=16})
+            end
+        end,
+    }
+end
+
 function S.keypressed(app, key)
     if key == "return" then
         if app.data.run then continueRun(app) else app:go("newrun") end
         return true
     end
-    if key == "escape" then love.event.quit(); return true end
+    if key == "escape" then app.modal = S.quitModal(app, 1); return true end
 end
 
 return S

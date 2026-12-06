@@ -1,10 +1,12 @@
-# Crea una release con el juego listo para jugar cada vez que se sube una etiqueta vX.Y.Z
-#   git tag v0.9.1 && git push origin v0.9.1
+# Crea una release lista para jugar:
+#  - automáticamente cuando cambia game/version.lua en main (la versión sale de ese archivo)
+#  - o a mano desde la pestaña Actions (botón «Run workflow»)
 name: Release
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: ["game/version.lua"]
   workflow_dispatch:
 
 permissions:
@@ -16,11 +18,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Versión desde la etiqueta
+      - name: Leer versión
+        id: ver
         run: |
-          V="${GITHUB_REF_NAME#v}"
-          if [ "$GITHUB_REF_TYPE" = "tag" ]; then echo "return \"$V\"" > game/version.lua; fi
-          cat game/version.lua
+          V=$(sed -n 's/^return "\(.*\)"/\1/p' game/version.lua)
+          echo "Versión: $V"
+          echo "v=$V" >> "$GITHUB_OUTPUT"
 
       - name: Empaquetar .love
         run: |
@@ -40,9 +43,11 @@ jobs:
           zip -9 -q -r Vesperal-Windows.zip Vesperal
 
       - name: Publicar release
-        if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.v }}
+          name: Vesperal ${{ steps.ver.outputs.v }}
+          target_commitish: ${{ github.sha }}
           files: |
             build/Vesperal-Windows.zip
             build/Vesperal.love
