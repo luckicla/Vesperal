@@ -11,6 +11,7 @@ Online.SCENES = {"login", "online_menu"}
 -- Menú online, sala previa, amigos, perfil y clasificación (parte «menú»).
 for _, n in ipairs({"lobby", "friends", "profile", "leaderboard"}) do Online.SCENES[#Online.SCENES + 1] = n end
 Online.SCENES = {"login", "online_menu", "coop_game", "coop"}
+Online.SCENES = {"login", "online_menu", "relay"}
 
 Online.active = false
 Online.errors = {}          -- errores al cargar escenas (para depurar; nunca contienen tokens)
@@ -26,6 +27,9 @@ function Online.registerScenes(scenes)
         if ok and type(sc) == "table" then scenes[name] = sc
         else Online.errors[#Online.errors + 1] = name .. ": " .. tostring(sc) end
     end
+    -- entrada del modo relevos en el registro de modos (normas editables de la sala)
+    local ok, err = pcall(require, "online.modes_relay")
+    if not ok then Online.errors[#Online.errors + 1] = "modes_relay: " .. tostring(err) end
 end
 
 -- ¿Hay una escena registrada con ese nombre? (online/modes.lua lo usa para saber qué modos se pueden jugar.)
