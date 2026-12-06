@@ -9,10 +9,10 @@ Las pantallas de cada modo las harán otros agentes sobre esta base.
 | Archivo | Para qué |
 |---|---|
 | `build.lua` | `ONLINE_BUILD` (false = juego normal; true = arranca en la escena `online_menu`). |
-| `config.lua` | `URL` y `ANON_KEY` (clave **publishable** `sb_publishable_...`, pública y no JWT; ya rellenas con el proyecto de Vesperal Online) y lectura de `VESPERAL_SUPABASE_URL` / `VESPERAL_SUPABASE_KEY`. La clave va solo en la cabecera `apikey`; `Authorization: Bearer` lleva únicamente el `access_token` del usuario. La secreta (`sb_secret_...`) jamás va en el juego (se rechaza). Solo hay inicio de sesión con correo y contraseña: sin OAuth. Vacías = todo lo online queda apagado. |
+| `config.lua` | `URL` y `ANON_KEY` (clave **publishable** `sb_publishable_...`, pública y no JWT; ya rellenas con el proyecto de Vesperal Online) y lectura de `VESPERAL_SUPABASE_URL` / `VESPERAL_SUPABASE_KEY`. La clave va solo en la cabecera `apikey`; `Authorization: Bearer` lleva únicamente el `access_token` del usuario. La secreta (`sb_secret_...`) jamás va en el juego (se rechaza). El acceso es con nombre de usuario (o correo) y contraseña: sin OAuth. Vacías = todo lo online queda apagado. |
 | `json.lua` | `decode` (usa el de `mods.lua`), `encode`, `null`, `array({})`, `try(texto)`. |
 | `net.lua` | HTTPS asíncrono con cola, reintentos y tiempos máximos. |
-| `auth.lua` | Sesión: archivo del launcher, renovación, login por correo, cierre. |
+| `auth.lua` | Sesión: archivo del launcher, renovación, login por nombre o correo (el nombre se convierte en un correo interno `<nombre>@u.vesperal.invalid`; si la cuenta tiene correo real se usa la RPC `login_email`), registro solo con nombre y contraseña, `nameAvailable` (RPC `username_available`), `setEmail` (RPC `set_account_email`) y cierre. |
 | `api.lua` | Todas las RPC y Edge Functions del contrato, con callbacks. |
 | `presence.lua` | Heartbeat cada 15 s. |
 | `sync.lua` | Sincronización con el juego normal (estado, cola de pendientes, compras del Bazar, expediciones). |
@@ -74,7 +74,7 @@ Api.edge("nombre", {...}, cb)                  -- cualquier Edge Function
 - `Auth.loggedIn()`, `Auth.userId()`, `Auth.username()`, `Auth.email()`, `Auth.source()` (`"launcher"`/`"local"`),
   `Auth.on(function(evento, info) end)` con los eventos `login`, `refresh`, `logout`, `expired`, `profile`.
 - Con launcher: se lee `VESPERAL_SESSION_FILE`, se borra y la sesión vive solo en memoria. En el juego suelto
-  (Android), `Auth.signIn/signUp/signOut`; la sesión se guarda en `online_session.dat` (ofuscada, fuera de `perfil.dat`).
+  (Android), `Auth.signIn(nombre_o_correo, clave, cb)`, `Auth.signUp(nombre, clave, correo_opcional, cb)`, `Auth.nameAvailable(nombre, cb)`, `Auth.setEmail(correo, clave, cb)`, `Auth.signOut`; la sesión se guarda en `online_session.dat` (ofuscada, fuera de `perfil.dat`).
 - Sesión del launcher renovada: el juego escribe la sesión nueva en `<VESPERAL_SESSION_FILE>.out.json` (mismo JSON del
   contrato: `access_token, refresh_token, expires_at, user{id, username}, url, anon_key`; permisos 600 en Linux/macOS; se escribe
   en un temporal y se renombra) para que el launcher la adopte y no renueve el mismo `refresh_token` por su cuenta.
