@@ -177,6 +177,8 @@ end
 -- Dibuja la ilustración recortada para cubrir (x,y,w,h), en estilo pixelado.
 function V.art(id, x, y, w, h, fy, a)
     local px = V.PIXEL
+    -- las cartas «Joana» usan píxeles más finos (card.pixel) para conservar la belleza del dibujo
+    if C.byId[id] and C.byId[id].pixel then px = C.byId[id].pixel end
     local st = styleOf(C.byId[id])
     if st and st.pixel then
         if st.pixel == 0 then
@@ -837,11 +839,69 @@ local function styleImages(card)
     return st, im
 end
 
+-- ===== Estilo «Joana» (las 12 cartas con ilustraciones pintadas por Joana Margareta) =====
+-- Mismo diseño que el resto de cartas. Las cuadradas llevan un marco de color nacarado (más rico que el
+-- del palo) y las verticales son full art. Los adornos pequeños se cargan de art/deco/<nombre>.png
+-- (128x128, fondo transparente); si el archivo no existe, no se dibuja nada en su lugar.
+--   deco_esquina (filigrana de esquina, se gira para las 4), deco_flor, deco_estrella, deco_luna,
+--   deco_hoja, deco_gema, deco_cinta (lazo).
+-- Huecos (unidades de carta, 300x420), todos libres de textos, números e iconos:
+--   esquinas: 28x28 sobre las esquinas del hueco de la ilustración (arriba a la derecha, abajo a la izquierda
+--     y abajo a la derecha; arriba a la izquierda está la gema del coste). En el full art, sobre la cristalera.
+--   nombre: 18x18 al final de la placa del nombre (el texto del nombre se acorta para dejarle sitio).
+--   remaches: 14x14 en los extremos de la cinta del tipo (sobre el marco), solo en la cara normal.
+--   lazo: 14x14 centrado en el borde superior de la carta.
+local JOANA = {
+    -- tinte nacarado del marco por palo: {color base, color oscuro, brillo nacarado arriba, reflejo abajo, filete}
+    {key="ascuas",  tint={1.00,.58,.47}, dark={.40,.11,.12}, hi={1.00,.86,.80}, lo={.95,.50,.62}, line={1.00,.80,.66}, name="estrella", stud="gema"},
+    {key="marea",   tint={.50,.84,.97},  dark={.06,.21,.37}, hi={.86,.97,1.00}, lo={.62,.55,.95}, line={.80,.95,1.00}, name="luna",     stud="gema"},
+    {key="zarza",   tint={.52,.90,.68},  dark={.08,.25,.19}, hi={.88,1.00,.88}, lo={.40,.80,.78}, line={.82,.98,.78}, name="flor",     stud="hoja"},
+    {key="eclipse", tint={.80,.62,1.00}, dark={.21,.09,.36}, hi={.96,.88,1.00}, lo={.95,.58,.85}, line={.92,.80,1.00}, name="luna",     stud="estrella"},
+}
+V.JOANA_SLOTS = {   -- también lo usa la vista previa para comprobar que nada se solapa
+    nameEnd = {264, 22, 18, 18},
+    nameTextX = 60, nameTextW = 202,
+    stud = {{1, 265, 14, 14}, {285, 265, 14, 14}},
+    bow = {143, 0, 14, 14},
+    cornerFace = {{259, 49, 28, 28, "tr"}, {13, 228, 28, 28, "bl"}, {259, 228, 28, 28, "br"}},
+    cornerFull = {{259, 49, 28, 28, "tr"}, {13, 240, 28, 28, "bl"}, {259, 240, 28, 28, "br"}},
+}
+local function deco(name, x, y, w, h, rot, a)
+    local img = T.image("art/deco/" .. name .. ".png")
+    if not img then return false end
+    local iw, ih = img:getDimensions()
+    T.color({1,1,1}, a)
+    g.draw(img, x + w / 2, y + h / 2, rot or 0, w / iw, h / ih, iw / 2, ih / 2)
+    return true
+end
+local CORNER_ROT = {tl = 0, tr = math.pi / 2, br = math.pi, bl = math.pi * 1.5}
+local function joanaDecor(card, full, up)
+    local sl, js = V.JOANA_SLOTS, JOANA[card.suit]
+    local list = full and sl.cornerFull or sl.cornerFace
+    for _, c in ipairs(list) do
+        -- la estrella de «mejorada» ocupa la esquina de arriba a la derecha de la cara normal
+        if not (up and not full and c[5] == "tr") then deco("deco_esquina", c[1], c[2], c[3], c[4], CORNER_ROT[c[5]]) end
+    end
+    local ne = sl.nameEnd
+    deco("deco_" .. js.name, ne[1], ne[2], ne[3], ne[4])
+    if not full then
+        for _, r in ipairs(sl.stud) do deco("deco_" .. js.stud, r[1], r[2], r[3], r[4]) end
+    end
+    local b = sl.bow
+    deco("deco_cinta", b[1], b[2], b[3], b[4])
+end
+-- Firma discreta de la autora, al pie de la caja de texto (entre las insignias de ataque y vida).
+local function joanaSign(y, col)
+    T.text("Ilus. Joana Margareta", 70, y, "ui", 8, col, V.CW - 140, "center", .85)
+end
+
 local function drawFace(id, up)
     local card = C.byId[id]
     V.setPieceStyle(card)
     local W, H = V.CW, V.CH
     local tint, dark, rar = frameColors(card)
+    local js = card.joana and JOANA[card.suit] or nil
+    if js then tint, dark = js.tint, js.dark end   -- marco nacarado (mismo diseño, color más rico)
     local st, im = styleImages(card)
     st = st or {}
     local frameImg = im.frame
@@ -854,6 +914,12 @@ local function drawFace(id, up)
         T.vgrad(3, 3, W - 6, H * .5, tint, .18)
         g.setLineWidth(3); T.rrect(4.5, 4.5, W - 9, H - 9, 17, rar, .95, "line")
         g.setLineWidth(1); T.rrect(10.5, 10.5, W - 21, H - 21, 13, tint, .55, "line")
+        if js then
+            -- nácar: brillo claro arriba, reflejo de otro matiz abajo y un filete fino
+            T.vgrad(3, 3, W - 6, H * .5, js.hi, .24)
+            T.vgrad(3, H * .5, W - 6, H * .5 - 3, js.lo, .30, true)
+            T.rrect(7.5, 7.5, W - 15, H - 15, 15, js.line, .38, "line")
+        end
     end
     -- ilustración
     local ax, ay, aw, ah = 16, 52, W - 32, 201   -- 4:3 exacto: la ilustración no se recorta
@@ -880,10 +946,12 @@ local function drawFace(id, up)
     end
     local name = card.name .. (up and "+" or "")
     local size = 22
-    while T.width(name, "display", size) > W - 96 and size > 14 do size = size - 1 end
+    local nx, nw = 60, W - 84
+    if js then nx, nw = V.JOANA_SLOTS.nameTextX, V.JOANA_SLOTS.nameTextW end   -- deja sitio al adorno del final
+    while T.width(name, "display", size) > nw - 12 and size > 14 do size = size - 1 end
     local ny = 14 + (34 - T.font("display", size):getHeight()) / 2 + 1
-    if frameImg then T.shadowText(name, 60, ny, "display", size, nameCol, W - 84, "center")
-    else T.text(name, 60, ny, "display", size, nameCol, W - 84, "center") end
+    if frameImg then T.shadowText(name, nx, ny, "display", size, nameCol, nw, "center")
+    else T.text(name, nx, ny, "display", size, nameCol, nw, "center") end
     -- coste
     costGem(36, 32, 25, C.cost(id, up), rar, im.costGem, st.numberColor)
     -- línea de tipo
@@ -909,7 +977,7 @@ local function drawFace(id, up)
     -- en criaturas el texto va en una columna central que no pisa los escudos de abajo
     local tw = unit and bw - 104 or bw - 28
     local tx = bx + (bw - tw) / 2
-    local mainBottom = H - 20
+    local mainBottom = card.joana and H - 28 or H - 20   -- las «Joana» dejan sitio a la firma bajo el texto
     local size, kwSize, blockH
     for sz = 18, 12, -1 do
         size, kwSize = sz, sz + 1
@@ -929,7 +997,7 @@ local function drawFace(id, up)
     if card.flavor then
         local n, lh = T.lines(card.flavor, "italic", 14, tw)
         local fy = top + blockH + 10
-        if fy + n * lh <= H - 20 then flavorN, flavorLH, flavorY = n, lh, fy end
+        if fy + n * lh <= mainBottom then flavorN, flavorLH, flavorY = n, lh, fy end
     end
     local used = blockH + (flavorY and (10 + flavorN * flavorLH) or 0)
     local cy = math.floor(top + math.max(0, mainBottom - top - used) * .4)
@@ -954,6 +1022,7 @@ local function drawFace(id, up)
         statBadge("hp", W - 38, H - 36, 24, h, V.hpColor, st.numberColor, im.hpBadge)
     end
     if up then T.star(W - 30, 66, 8, T.gold) end
+    if js then joanaDecor(card, false, up); joanaSign(H - 25, {.40,.28,.18}) end
 end
 
 -- Versión full art: la ilustración ocupa toda la carta y el texto va sobre un cristal oscuro.
@@ -1012,8 +1081,10 @@ local function drawFull(id, up)
     else
         V.art(id, 5, 5, W - 10, H - 10, .3)
     end
-    T.vgrad(5, 5, W - 10, 90, {0,0,0}, .55)
-    T.vgrad(5, H * .45, W - 10, H * .55, {0,0,0}, .75, true)
+    -- las cartas «Joana» oscurecen menos la ilustración (es pintura, no se quiere perder)
+    local gl = card.joana and .72 or 1
+    T.vgrad(5, 5, W - 10, 90, {0,0,0}, .55 * gl)
+    T.vgrad(5, H * .45, W - 10, H * .55, {0,0,0}, .75 * gl, true)
     g.setLineWidth(3); T.rrect(4.5, 4.5, W - 9, H - 9, 17, rar, .95, "line"); g.setLineWidth(1)
     -- marco propio del mod: encima de la ilustración
     if im.frame then
@@ -1023,9 +1094,11 @@ local function drawFull(id, up)
     -- nombre
     local name = card.name .. (up and "+" or "")
     local size = 22
-    while T.width(name, "display", size) > W - 96 and size > 14 do size = size - 1 end
+    local nx, nw = 60, W - 84
+    if card.joana then nx, nw = V.JOANA_SLOTS.nameTextX, V.JOANA_SLOTS.nameTextW end
+    while T.width(name, "display", size) > nw - 12 and size > 14 do size = size - 1 end
     if not im.frame then T.rrect(16, 14, W - 32, 34, 8, {0,0,0}, .45) end
-    T.text(name, 60, 14 + (34 - T.font("display", size):getHeight()) / 2 + 1, "display", size, st.nameColor or (up and T.gold or T.paper), W - 84, "center")
+    T.text(name, nx, 14 + (34 - T.font("display", size):getHeight()) / 2 + 1, "display", size, st.nameColor or (up and T.gold or T.paper), nw, "center")
     if card.token ~= true then costGem(36, 32, 25, C.cost(id, up), rar, im.costGem, st.numberColor) end
     -- texto sobre cristal (o sobre la caja de texto propia del mod)
     local by = H - 152
@@ -1046,7 +1119,9 @@ local function drawFull(id, up)
     local kwLine = C.keywordLine(id)
     if kwLine ~= "" then T.text(kwLine, 26, cy, "bold", 18, kwCol, W - 52, "center"); cy = cy + 24 end
     local text = C.describe(id, up)
-    if text ~= "" then T.text(text, 28, cy, "body", 16, inkCol, W - 56, "center") end
+    -- las cartas «Joana» con insignias dejan libres las esquinas de abajo: el texto va en una columna más estrecha
+    local tcol = (card.joana and (card.type == "unit" or card.type == "reinforce")) and W - 140 or W - 56
+    if text ~= "" then T.text(text, (W - tcol) / 2, cy, "body", 16, inkCol, tcol, "center") end
     if card.flavor and text == "" and kwLine ~= "" then T.text(card.flavor, 40, cy + 4, "italic", 15, im.textBox and inkCol or T.muted, W - 80, "center") end
     if (card.type == "unit" or card.type == "reinforce") then
         local a, h = C.stats(id, up)
@@ -1054,6 +1129,7 @@ local function drawFull(id, up)
         statBadge("hp", W - 38, H - 36, 24, h, V.hpColor, st.numberColor, im.hpBadge)
     end
     if card.token == true then T.text("FICHA", 0, H - 30, "ui", 13, T.muted, W, "center") end
+    if card.joana then joanaDecor(card, true, up); joanaSign(H - 28, {.86,.78,.60}) end
 end
 
 -- El brillo foil, el barrido del full art y el contorno del Arcano son shaders (ui/cardfx.lua):
@@ -1337,14 +1413,16 @@ function V.card(id, up, x, y, w, o)
             local foil = o.foil; if foil == nil then foil = vf end
             local full = o.full; if full == nil then full = vfull end
             local cd = C.byId[id]
-            local asFull = full or cd.token == true
+            -- las cartas «Joana» verticales son siempre full art (con su barrido de luz)
+            local always = cd.fullOnly == true
+            local asFull = full or always or cd.token == true
             local function body() if asFull then drawFull(id, up) else drawFace(id, up) end end
             local arcano = cd.rarity == 4
-            if foil or full or arcano then
+            if foil or full or always or arcano then
                 local motion, particles = fxOptions()
                 if not FX.card({kind = asFull and "full" or "face", W = V.CW, H = V.CH, fn = body,
                         foil = foil, foilStyle = foil and V.foilStyle(id, o.foilStyle) or nil, id = id,
-                        sweep = full and true or nil, aura = arcano and C.rarities[4].color or nil,
+                        sweep = (full or always) and true or nil, aura = arcano and C.rarities[4].color or nil,
                         seed = FX.seedOf(id), x = x, y = y, w = w, motion = motion, particles = particles,
                         mx = V.mx, my = V.my, tilt = o.tilt}) then body() end
             else
