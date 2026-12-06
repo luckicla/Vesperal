@@ -148,10 +148,40 @@ end
 
 -- Retrato circular a partir de una imagen propia (art/retratos/...).
 local imgMeshes = {}
-function V.portraitImage(path, cx, cy, r, a)
+-- Versión pixelada de una imagen de retrato: se reduce a n x n, se posteriza y se
+-- pinta con píxeles grandes para que case con el pixel art del juego.
+local pixelPortraits = {}
+local function pixelPortrait(path, n)
+    local key = path .. "#" .. n
+    local hit = pixelPortraits[key]
+    if hit ~= nil then return hit end
     local img = T.image(path)
+    if not img then pixelPortraits[key] = false; return false end
+    local ok, out = pcall(function()
+        local cv = g.newCanvas(n, n, {dpiscale = 1})
+        g.push("all")
+        g.setCanvas(cv); g.origin(); g.setScissor(); g.setShader(); g.clear(0, 0, 0, 0)
+        g.setColor(1, 1, 1, 1)
+        local iw, ih = img:getDimensions()
+        g.draw(img, 0, 0, 0, n / iw, n / ih)
+        g.pop()
+        local data = cv:newImageData()
+        local L = 9 -- niveles por canal
+        data:mapPixel(function(_, _, r, gg, b, al)
+            return math.floor(r * L + .5) / L, math.floor(gg * L + .5) / L, math.floor(b * L + .5) / L, al > .5 and 1 or 0
+        end)
+        local pi = g.newImage(data)
+        pi:setFilter("nearest", "nearest")
+        return pi
+    end)
+    pixelPortraits[key] = ok and out or false
+    return pixelPortraits[key]
+end
+
+function V.portraitImage(path, cx, cy, r, a)
+    local img = pixelPortrait(path, math.max(16, math.floor(r * .7))) or T.image(path)
     if not img then return false end
-    local key = path .. "/" .. r
+    local key = path .. "/" .. r .. tostring(img)
     local mesh = imgMeshes[key]
     if not mesh then
         local verts = {{0, 0, .5, .5, 1, 1, 1, 1}}
