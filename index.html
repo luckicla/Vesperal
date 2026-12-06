@@ -88,7 +88,12 @@ header.hero { min-height: calc(100vh - 64px); display: grid; place-items: center
 .hero .tag { font-size: clamp(18px, 2.2vw, 24px); color: var(--paper); margin: 18px auto 6px; max-width: 760px; text-shadow: 2px 2px 0 #000; }
 .hero .sub { color: var(--muted); font-size: 16px; margin-bottom: 34px; }
 .hero .dl { display: flex; gap: 22px; justify-content: center; flex-wrap: wrap; }
-.hero .meta { margin-top: 24px; font-size: 14px; color: var(--muted); }
+.btn.big { font-size: 30px; padding: 24px 56px 30px; --P: 6px; }
+.btn.big small { font-size: 16px; margin-top: 4px; }
+.hero .others { margin-top: 26px; font-size: 15px; color: var(--muted); }
+.hero .others a { margin: 0 8px; border-bottom: 3px solid var(--goldDk); padding-bottom: 2px; }
+.hero .others a:hover { color: var(--gold2); border-color: var(--gold); }
+.hero .meta { margin-top: 18px; font-size: 14px; color: var(--muted); }
 .hero .meta b { color: var(--gold); font-weight: normal; }
 .fan { position: relative; height: 330px; margin: 46px auto 0; width: min(900px, 94vw); }
 .fan .card { position: absolute; left: 50%; bottom: 0; width: 200px; transform-origin: 50% 120%;
@@ -208,11 +213,10 @@ footer .brand { font-family: "PixT"; color: var(--gold); font-size: 22px; margin
   <p class="tag" data-i="tag">Un roguelike de cartas de fantasía en pixel art, con una baraja de póker que lo cambia todo.</p>
   <p class="sub" data-i="sub">Gratis · Windows, Android, Mac y Linux · Se actualiza solo</p>
   <div class="dl">
-    <a class="btn gold" id="mainDl" href="https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Instalar.exe">
-      <span class="lbl"><span data-i="dlwin">Descargar para Windows</span><small data-i="dlwin2">Instalador .exe</small></span></a>
-    <a class="btn blue" href="https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Android.apk">
-      <span class="lbl"><span data-i="dland">Descargar para Android</span><small data-i="dland2">Archivo .apk</small></span></a>
+    <a class="btn gold big" id="mainDl" href="https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Instalar.exe">
+      <span class="lbl"><span id="mainT">Descargar para Windows</span><small id="mainS">Instalador .exe</small></span></a>
   </div>
+  <p class="others"><span data-i="also">También para:</span> <span id="otherLinks"></span></p>
   <p class="meta"><span data-i="latest">Última versión:</span> <b id="ver">—</b> <span id="date"></span></p>
   <div class="fan" id="fan"></div>
 </div>
@@ -463,8 +467,8 @@ const EN = {
   r1: "Windows 10 or 11 · 64-bit · any graphics card from the last 10 years", r2: "Android 7 or newer · allow “unknown sources” to install the APK",
   r3: "All versions", r4: "macOS 10.15 or newer (Intel and Apple Silicon) · 64-bit Linux", foot: "A game by luckicla · Made with LÖVE", close: "Close", open: "Open"
 };
-const ES = { dlmac: "Descargar para Mac", dlmac2: "App para macOS", dllin: "Descargar para Linux", dllin2: "AppImage" };
-Object.assign(EN, { dlmac: "Download for Mac", dlmac2: "macOS app", dllin: "Download for Linux", dllin2: "AppImage" });
+const ES = {};
+EN.also = "Also for:";
 document.querySelectorAll("[data-i]").forEach(e => ES[e.dataset.i] = e.textContent);
 ES.open = "Abrir";
 let LANG = (localStorage.getItem("vlang") || (navigator.language || "es")).slice(0, 2) === "es" ? "es" : "en";
@@ -475,6 +479,7 @@ function setLang(l) {
   document.querySelectorAll("[data-i]").forEach(e => { const t = tr(e.dataset.i); if (t) e.textContent = t; });
   document.querySelectorAll(".lang button").forEach(b => b.classList.toggle("on", b.dataset.l === l));
   document.querySelectorAll("[data-es]").forEach(e => e.textContent = l === "en" ? e.dataset.en : e.dataset.es);
+  if (typeof paintMain === "function") paintMain();
 }
 document.querySelectorAll(".lang button").forEach(b => b.onclick = () => setLang(b.dataset.l));
 
@@ -621,16 +626,27 @@ fetch(`https://api.github.com/repos/${REPO}/releases/latest`).then(r => r.ok ? r
   const d = new Date(j.published_at);
   $("#date").textContent = "· " + d.toLocaleDateString(LANG === "en" ? "en-GB" : "es-ES", { day: "numeric", month: "long", year: "numeric" });
 }).catch(() => {});
-{
-  const ua = navigator.userAgent, main = $("#mainDl");
-  if (/android/i.test(ua)) { const dl = $(".hero .dl"); dl.insertBefore(dl.children[1], dl.children[0]); }
-  else if (/Mac OS X|Macintosh/.test(ua) && !/iPhone|iPad/.test(ua)) {
-    main.href = "https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Mac.zip";
-    main.querySelector("[data-i=dlwin]").dataset.i = "dlmac"; main.querySelector("[data-i=dlwin2]").dataset.i = "dlmac2";
-  } else if (/Linux/.test(ua)) {
-    main.href = "https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Linux.AppImage";
-    main.querySelector("[data-i=dlwin]").dataset.i = "dllin"; main.querySelector("[data-i=dlwin2]").dataset.i = "dllin2";
-  }
+const DL = "https://github.com/luckicla/Vesperal/releases/latest/download/";
+const PLAT = {
+  win: { file: "Vesperal-Instalar.exe", name: "Windows", es: ["Descargar para Windows", "Instalador .exe"], en: ["Download for Windows", ".exe installer"] },
+  android: { file: "Vesperal-Android.apk", name: "Android", es: ["Descargar para Android", "Archivo .apk"], en: ["Download for Android", ".apk file"] },
+  mac: { file: "Vesperal-Mac.zip", name: "Mac", es: ["Descargar para Mac", "App para macOS"], en: ["Download for Mac", "macOS app"] },
+  linux: { file: "Vesperal-Linux.AppImage", name: "Linux", es: ["Descargar para Linux", "AppImage"], en: ["Download for Linux", "AppImage"] },
+};
+const UA = navigator.userAgent;
+const MYOS = /android/i.test(UA) ? "android" : /iPhone|iPad|iPod/.test(UA) ? "ios"
+  : /Mac OS X|Macintosh/.test(UA) ? "mac" : /Linux|X11|CrOS/.test(UA) ? "linux" : "win";
+function paintMain() {
+  const k = PLAT[MYOS] ? MYOS : "win", p = PLAT[k], main = $("#mainDl");
+  main.href = DL + p.file;
+  $("#mainT").textContent = (MYOS === "ios" ? (LANG === "en" ? ["Not on iPhone yet"] : ["Aún no hay versión para iPhone"]) : p[LANG])[0];
+  $("#mainS").textContent = MYOS === "ios" ? (LANG === "en" ? "Windows installer" : "Instalador de Windows") : p[LANG][1];
+  $("#otherLinks").innerHTML = Object.keys(PLAT).filter(x => x !== k).map(x => `<a href="${DL + PLAT[x].file}">${PLAT[x].name}</a>`).join("");
+  // en la sección de descargas, tu sistema va el primero
+  const grid = $(".dlgrid"), mine = grid.querySelector(`a[href$="${p.file}"]`);
+  if (mine && grid.firstElementChild !== mine) grid.insertBefore(mine, grid.firstElementChild);
+  grid.querySelectorAll("a").forEach(a => a.classList.remove("gold", "blue"));
+  if (mine) mine.classList.add("gold");
 }
 
 /* ---------- fondo: el mismo shader del juego ---------- */
