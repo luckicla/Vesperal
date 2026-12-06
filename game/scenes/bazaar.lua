@@ -4,6 +4,7 @@ local V = require("ui.cardview")
 local B = require("ui.backdrop")
 local U = require("ui.common")
 local X = require("ui.fx")
+local Au = require("ui.aura")
 local D = require("ui.three")
 local Gd = require("ui.guide")
 local K = require("data.content")
@@ -356,8 +357,24 @@ end
 local function drawPacks(app)
     local np = #K.packs
     local gap = math.min(390, 1180 / np)
+    -- con muchos sobres (por ejemplo de mods) no se encogen: carrusel lateral como el de las barajas de póker
+    local scroll = np > 4
+    local off, left, right = 0, 40, T.W - 40
+    if scroll then
+        gap = 290
+        S.pp = S.pp or {x=0, target=0}
+        U.hscrollMove(app, S.pp)
+        off = U.hscroll(app, S.pp, np * gap, right - left)
+        g.setScissor()
+    else
+        S.pp = nil
+    end
     for i, pack in ipairs(K.packs) do
         local x, y = T.W / 2 + (i - (np + 1) / 2) * gap, 340
+        if scroll then
+            x = left + gap / 2 + (i - 1) * gap - off
+            if x < left - gap or x > right + gap then goto continue end
+        end
         local t, over = tiltFor(pack.id, x, y, 200, 300, app)
         local float = math.sin(app.t * 1.2 + i * 1.7) * 6
         local scale = (np > 3 and .5 or .62) + t.hover * .05
@@ -392,6 +409,11 @@ local function drawPacks(app)
                 px = px + T.width(pt[1], "ui", 13) + 10
             end
         end
+        ::continue::
+    end
+    if scroll then
+        U.hscrollBar(app, S.pp, 340, 678, 600)
+        T.text("Desliza o usa la rueda para ver más sobres", 0, 94, "ui", 14, T.muted, T.W, "center")
     end
     T.text("Probabilidad por carta: C común · R rara · M mítica · A arcano. Las repetidas se convierten en oro.", 0, 630, "ui", 14, T.muted, T.W, "center")
 end
@@ -809,8 +831,9 @@ local STACK_X, STACK_Y, STACK_W = 600, 372, 236
 local T_OUT0, T_OUT1, T_FLY0, T_FLY1 = .2, .85, .9, 1.6   -- tiempos de la apertura (s)
 
 local function stackPos(o, i)
-    local depth = i - (o.cur or 1)
-    return STACK_X + depth * 5, STACK_Y - depth * 5
+    -- apiladas una encima de otra: solo 1-2 px de desfase para que se note el grosor
+    local depth = math.min(math.max(0, i - (o.cur or 1)), 8)
+    return STACK_X + depth, STACK_Y - depth * 1.5
 end
 local function viewedPos(k)
     return 1006 + ((k - 1) % 2) * 124, 170 + math.floor((k - 1) / 2) * 168, 100
@@ -822,11 +845,22 @@ local function level(c)
     if (c.foil or c.full) and l < 3 then l = 3 end
     return clamp(l, 1, 4)
 end
-local FLIP_DUR = {.34, .95, 1.6, 2.3}      -- cuanto más especial, más despacio gira
+local FLIP_DUR = {.16, .7, 1.2, 1.5}       -- las normales giran al instante; cuanto más especial, más despacio
 local function flipDur(o, i)
-    local d = FLIP_DUR[level(o.cards[i])]
-    if i == #o.cards then d = math.max(d, .95) end
+    local lvl = level(o.cards[i])
+    local d = FLIP_DUR[lvl]
+    if i == #o.cards and lvl >= 2 then d = math.max(d, .95) end
     return d
+end
+
+-- Aureola (shader) de una carta especial: power según el nivel; burst = progreso de la explosión
+local AURA_POWER = {0, .75, 1, 1.3}
+local function cardAura(app, c, x, y, w, ww, rot, power, burst)
+    local lvl = level(c)
+    if lvl < 2 then return true end
+    local rc = C.rarities[C.byId[c.id].rarity].color
+    return Au.draw(x, y, math.max(ww, 10), w * 1.4, rot, rc, {power=power, t=app.t, still=not app.data.options.motion,
+        foil=(c.foil or c.full) and true or nil, burst=burst, reach=w * (lvl >= 4 and 1.25 or .95)})
 end
 
 -- Caras del sobre ---------------------------------------------------------------
@@ -1455,10 +1489,7 @@ local function onShown(app, o, c)
     end
     if c.foil or c.full then app:play("chord", 1.12) end
     if c.new then app:play("ding", 1.5) end
-    if o.faceUp and lvl >= 2 then
-        c.spinT0 = app.t     -- las especiales bocarriba dan una vuelta lenta para lucirse
-        c.spinDur = flipDur(o, o.cur) * 1.15
-    end
+    if lvl >= 2 then c.burstT0 = app.t end     -- explosión de luz (shader) al quedar a la vista
 end
 
 local function dismissTop(app, o)
@@ -1478,22 +1509,15 @@ local function tapTop(app, o)
     if not c or o.stage ~= "cards" then return end
     if not c.shown then
         if not o.faceUp then c.fpT = 1 end
-    elseif app.t - c.shownAt > .3 then
+    elseif app.t - c.shownAt > (level(c) >= 2 and .3 or .1) then
         dismissTop(app, o)
     end
 end
 
+-- Arrastrar solo deja asomarse a la carta de atrás (vuelve con un muelle); un toque gira o aparta la carta.
 local function releaseCard(app, o, c, cd)
-    if not c.shown then
-        if o.faceUp then return end
-        if cd.moved then c.fpT = (c.fp > .35) and 1 or 0 else c.fpT = 1 end
-    else
-        local dist = hypot(cd.dx, cd.dy)
-        local fast = dist > 40 and dist / math.max(.05, app.t - cd.t0) > 700
-        if (not cd.moved) or math.abs(cd.dx) > 90 or math.abs(cd.dy) > 120 or fast then
-            if app.t - c.shownAt > .3 then dismissTop(app, o) end
-        end
-    end
+    if cd.moved then return end
+    tapTop(app, o)
 end
 
 local function startCards(app, o)
@@ -1501,7 +1525,7 @@ local function startCards(app, o)
     for _, c in ipairs(o.cards) do
         c.fp = o.faceUp and 1 or 0
         c.fpT = c.fp
-        c.shown, c.ox, c.oy = false, 0, 0
+        c.shown, c.ox, c.oy, c.ovx, c.ovy = false, 0, 0, 0, 0
     end
 end
 
@@ -1524,28 +1548,30 @@ local function updateCards(app, o, dt)
             cd = nil
         end
     end
+    -- la carta de arriba sigue al dedo con un límite y vuelve a su sitio con un muelle suave
+    local lim = STACK_W * .38
+    if cd and cd.moved then
+        local sk = 1 / math.sqrt(1 + (hypot(cd.dx, cd.dy) / lim) ^ 2)
+        c.ox, c.oy = cd.dx * sk, cd.dy * sk * .6
+        c.ovx, c.ovy = 0, 0
+    else
+        local sd = math.min(dt, .03)
+        c.ovx = (c.ovx or 0) + (-(c.ox or 0) * 220 - (c.ovx or 0) * 21) * sd
+        c.ovy = (c.ovy or 0) + (-(c.oy or 0) * 220 - (c.ovy or 0) * 21) * sd
+        c.ox, c.oy = (c.ox or 0) + c.ovx * sd, (c.oy or 0) + c.ovy * sd
+    end
     if not c.shown then
         local lvl = level(c)
-        if cd and cd.moved and not o.faceUp then
-            c.fp = clamp(math.abs(cd.dx) / (200 + 60 * (lvl - 1)), 0, .97)   -- arrastrar a un lado va girando la carta
-            c.fpT = c.fp
-        else
-            local rate = 1 / flipDur(o, o.cur)
-            if c.fp < c.fpT then c.fp = math.min(c.fpT, c.fp + rate * dt)
-            elseif c.fp > c.fpT then c.fp = math.max(c.fpT, c.fp - rate * dt * 1.5) end
-        end
+        local rate = 1 / flipDur(o, o.cur)
+        if c.fp < c.fpT then c.fp = math.min(c.fpT, c.fp + rate * dt)
+        elseif c.fp > c.fpT then c.fp = math.max(c.fpT, c.fp - rate * dt * 1.5) end
         if c.fp > .02 and not c.sndStart and not o.faceUp then
             c.sndStart = true
-            app:play(lvl >= 3 and "reveal_charge" or "flip", lvl >= 3 and 1 or 1 - lvl * .04)
+            -- la carga dura lo que el giro (a más especial, más grave)
+            if lvl >= 3 then app:play("reveal_charge", 1.2 / flipDur(o, o.cur))
+            else app:play("flip", 1 - lvl * .04) end
         end
         if c.fp >= 1 then onShown(app, o, c) end
-    else
-        if cd and cd.moved then
-            c.ox, c.oy = cd.dx, cd.dy * .6
-        else
-            local k = math.exp(-14 * dt)
-            c.ox, c.oy = c.ox * k, c.oy * k
-        end
     end
 end
 
@@ -1595,9 +1621,10 @@ local function cardTearPos(o, i, t)
     local n = #o.cards
     local out = o.out
     local e1 = ease((t - T_OUT0) / (T_OUT1 - T_OUT0))
-    local trav = out.travel * (1 - (i - 1) * .05)
+    -- salen apiladas, una encima de otra (solo 1-2 px de desfase)
+    local trav = out.travel - (i - 1) * 1.5
     local x1, y1 = out.cx + out.nx * trav * e1, out.cy + out.ny * trav * e1
-    local rot1 = out.rot + (i - (n + 1) / 2) * .04 * e1
+    local rot1 = out.rot + (i - (n + 1) / 2) * .004 * e1
     if t <= T_FLY0 then return x1, y1, CARD_W1, rot1 end
     local tx, ty = stackPos(o, i)
     local k = smooth((t - T_FLY0 - (n - i) * .05) / .7)
@@ -1694,13 +1721,6 @@ local function drawCards(app, o)
             lift = math.sin(c.fp * math.pi)
         else
             fparam = 1
-            if c.spinT0 then
-                local k = (app.t - c.spinT0) / c.spinDur
-                if k < 1 then
-                    fparam = math.cos(2 * math.pi * smooth(k))
-                    lift = math.sin(k * math.pi)
-                end
-            end
             -- se ladea un poco hacia el puntero para que el foil / full art brille
             local tilt = clamp((app.mx - x) / 700, -.4, .4)
             fparam = fparam * math.cos(tilt * .9)
@@ -1712,8 +1732,15 @@ local function drawCards(app, o)
         x, y = x + (c.ox or 0), y + (c.oy or 0)
         rot = rot + (c.ox or 0) * .0012
         c.drawX, c.drawY, c.drawW = x, y, w
+        -- aureola de las especiales: crece mientras gira y respira al quedar a la vista
+        local aura = false
+        if lvl >= 2 then
+            local k = c.shown and smooth((app.t - c.shownAt) / .35) or smooth(c.fp) * .85
+            local bk = Au.burstAt(app.t, c.burstT0, lvl >= 4 and 1.1 or Au.BURST_DUR)
+            aura = cardAura(app, c, x, y, w, w * math.abs(fparam), rot, AURA_POWER[lvl] * k, bk)
+        end
         V.card(c.id, false, x, y, w, {flip=fparam, rot=rot, foil=c.foil or nil, full=c.full or nil,
-            glow=(c.shown and lvl >= 2) and rc or nil, glowPulse=.35 + .25 * math.sin(app.t * 3)})
+            glow=(c.shown and lvl >= 2 and not aura) and rc or nil, glowPulse=.35 + .25 * math.sin(app.t * 3)})
         if c.shown then
             hovered = c
             if c.new then T.newTag(x, y - w * .7 - 24)
@@ -1738,7 +1765,7 @@ local function drawCards(app, o)
     if hovered then V.keywordHelp(hovered.id, 40, 160, 220, nil, 620) end
     T.text((math.min(cur, n)) .. " / " .. n, STACK_X - 60, STACK_Y + STACK_W * .7 + 50, "ui", 15, T.muted, 120, "center")
     if c and not c.shown and not faceUp and level(c) >= 2 then
-        T.shadowText("¡Algo especial! Gírala despacio", 0, 74, "ui", 22, T.paper, T.W, "center")
+        T.shadowText("¡Algo especial! Tócala para girarla", 0, 74, "ui", 22, T.paper, T.W, "center")
     end
 end
 
@@ -1797,11 +1824,22 @@ local function drawSummary(app, o)
         end
         local sel = (i == o.sel and k >= 1)
         local lift = sel and 34 or 0
+        -- movimiento en reposo: cada carta flota arriba y abajo y se ladea un poco, con desfase
+        local idle = app.data.options.motion and smooth((t - (i - 1) * .07 - .55) / .4) or 0
+        local bob = idle * math.sin(app.t * 1.25 + i * .9) * 5
+        local sway = idle * math.sin(app.t * .85 + i * 1.7) * .02
         local x = lerp(sx, tx, k) + math.sin(a) * lift
-        local y = lerp(sy, ty, k) - math.sin(k * math.pi) * 50 - math.cos(a) * lift
+        local y = lerp(sy, ty, k) - math.sin(k * math.pi) * 50 - math.cos(a) * lift + bob
         local w = lerp(sw, cw, k) * (sel and 1.08 or 1)
-        V.card(c.id, false, x, y, w, {rot=a * k + (1 - k) * .12, foil=c.foil or nil, full=c.full or nil,
-            glow=sel and rc or nil, glowPulse=.6, alpha=o.skipped and not c.vt and clamp(k * 3, 0, 1) or 1})
+        local rot = a * k + (1 - k) * .12 + sway
+        local alpha = o.skipped and not c.vt and clamp(k * 3, 0, 1) or 1
+        -- aureola suave de las especiales (más viva en la seleccionada)
+        local aura = false
+        if level(c) >= 2 and k >= .5 then
+            aura = cardAura(app, c, x, y, w, w, rot, AURA_POWER[level(c)] * (sel and .8 or .45) * alpha * smooth((k - .5) * 2), nil)
+        end
+        V.card(c.id, false, x, y, w, {rot=rot, foil=c.foil or nil, full=c.full or nil,
+            glow=(sel and not aura) and rc or nil, glowPulse=.6, alpha=alpha})
         if k >= 1 and c.new then
             T.newTag(x + math.sin(a) * w * .7, y - math.cos(a) * w * .7 - 26)
         end
@@ -1854,8 +1892,9 @@ local function drawOpening(app)
         local c = o.cards[o.cur]
         if c then
             local hint
-            if not c.shown then hint = "Toca la carta o arrástrala a un lado para girarla"
-            else hint = (o.cur < #o.cards) and "Desliza la carta a un lado para ver la siguiente" or "Desliza la carta para terminar" end
+            if not c.shown then hint = "Toca la carta para girarla"
+            elseif o.cur < #o.cards then hint = "Toca la carta para ver la siguiente"
+            else hint = "Toca la carta para terminar" end
             T.text(hint, 0, 668, "ui", 17, T.muted, T.W, "center")
         end
     elseif st == "summary" then
@@ -1875,6 +1914,10 @@ function S.wheelmoved(app, dx, dy)
     end
     if S.tab == "poker" and S.pk and not S.view then
         S.pk.target = (S.pk.target or 0) - (dy + dx) * 120
+        return true
+    end
+    if S.tab == "packs" and S.pp and (S.pp.max or 0) > 0 then
+        S.pp.target = (S.pp.target or 0) - (dy + dx) * 120
         return true
     end
 end
@@ -1904,9 +1947,13 @@ function S.mousepressed(app, x, y, b)
     if b == 1 and S.tab == "poker" and not S.view and S.pk and (S.pk.max or 0) > 0 then
         return U.hscrollPress(S.pk, x, y, 150, 585)
     end
+    if b == 1 and S.tab == "packs" and S.pp and (S.pp.max or 0) > 0 then
+        return U.hscrollPress(S.pp, x, y, 100, 545)
+    end
 end
 function S.mousereleased(app, x, y, b)
     if b == 1 and S.pk and S.pk.drag then U.hscrollRelease(app, S.pk, x, y) end
+    if b == 1 and S.pp and S.pp.drag then U.hscrollRelease(app, S.pp, x, y) end
 end
 
 function S.update(app, dt)
