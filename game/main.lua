@@ -353,6 +353,7 @@ end
 
 function love.draw()
     require("ui.cardview").pokerStyle = app.data and app.data.run and app.data.run.pokerDeck or "clasica"
+    require("ui.cardfx").beginFrame()
     local s, ox, oy = viewport()
     local ww, wh = g.getDimensions()
     T.screenScale = s
