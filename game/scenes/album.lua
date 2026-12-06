@@ -25,6 +25,7 @@ end
 
 -- desplazamiento vertical de la rejilla: rueda o arrastrar
 local GRID_Y0, GRID_Y1 = 196, 716
+local GRID_ZONE = {40, GRID_Y0, 890, GRID_Y1}   -- las celdas que no tocan la rejilla no se dibujan
 
 -- hay scroll en marcha (arrastre o rueda aún moviéndose): sin hover ni flotación en las cartas
 function S.scrolling()
@@ -39,6 +40,39 @@ local function copt(rot, alpha, dim, glow, pulse, outline, oa)
     OPT.back = nil
     return OPT
 end
+-- Scroll vertical de la rejilla (rueda o arrastre), el mismo en Cartas y Mazo. Devuelve y, max.
+-- El destino y la posición se mantienen siempre dentro de [0, max] (sin rebotes al arrastrar más
+-- allá del final) y el arrastre suelta si el botón ya no está pulsado (p. ej. lo tragó un aviso).
+local function scrollUpdate(app, contentH)
+    local v = S.vs
+    local maxS = math.max(0, contentH - (GRID_Y1 - GRID_Y0))
+    v.max = maxS
+    if v.drag and v.drag.moved and not love.mouse.isDown(1) then v.drag = nil end
+    if v.drag then
+        local dy = app.my - v.drag.y
+        if math.abs(dy) > 8 then v.drag.moved = true end
+        if v.drag.moved then v.target = math.max(0, math.min(maxS, v.drag.start - dy)); v.y = v.target end
+    end
+    v.target = math.max(0, math.min(maxS, v.target))
+    v.y = v.y + (v.target - v.y) * math.min(1, math.min(app.dt, .05) * 12)
+    if math.abs(v.target - v.y) < .25 then v.y = v.target end
+    v.y = math.max(0, math.min(maxS, v.y))
+    return v.y, maxS
+end
+
+local function pixelScrollbar(scrollY, maxS)
+    if maxS <= 0 then return end
+    local P = 3
+    local bx, by, bh = 876, GRID_Y0 + 6, GRID_Y1 - GRID_Y0 - 12
+    T.color({.04,.02,.05}); g.rectangle("fill", bx, by, 3 * P, bh)
+    T.color({.16,.12,.22}); g.rectangle("fill", bx + P, by + P, P, bh - 2 * P)
+    local kh = math.max(12 * P, math.floor(bh * bh / (bh + maxS) / P) * P)
+    local ky = by + math.floor((bh - kh) * (scrollY / maxS) / P) * P
+    T.color({.04,.02,.05}); g.rectangle("fill", bx - P, ky, 5 * P, kh)
+    T.color(T.gold); g.rectangle("fill", bx, ky + P, 3 * P, kh - 2 * P)
+    T.color({1,.95,.7}); g.rectangle("fill", bx, ky + P, P, kh - 2 * P)
+end
+
 function S.wheelmoved(app, dx, dy)
     S.vs.target = S.vs.target - dy * 90
     return true
@@ -131,16 +165,7 @@ function S.draw(app)
     -- scroll
     local rows = math.ceil(#list / 7)
     local contentH = rows * 160 + 20
-    local maxS = math.max(0, contentH - (GRID_Y1 - GRID_Y0))
-    S.vs.max = maxS
-    if S.vs.drag and love.mouse.isDown(1) then
-        local dy = app.my - S.vs.drag.y
-        if math.abs(dy) > 8 then S.vs.drag.moved = true end
-        if S.vs.drag.moved then S.vs.target = S.vs.drag.start - dy; S.vs.y = S.vs.target end
-    end
-    S.vs.target = math.max(0, math.min(maxS, S.vs.target))
-    S.vs.y = S.vs.y + (S.vs.target - S.vs.y) * math.min(1, app.dt * 12)
-    local scrollY = S.vs.y
+    local scrollY, maxS = scrollUpdate(app, contentH)
     U.scissorVirtual(40, GRID_Y0, 850, GRID_Y1 - GRID_Y0)
     local hovered
     local cells, nc = S.cells, 0
@@ -151,21 +176,21 @@ function S.draw(app)
         local w = 104
         local x = 56 + col * 118 + w/2
         local y = 202 + row * 160 + w * .7 - scrollY
-        if y + w * .7 > GRID_Y0 - 16 and y - w * .7 < GRID_Y1 + 16 then   -- solo lo visible
-            local over = app.my > GRID_Y0 and app.my < GRID_Y1 and T.inside(x - w/2, y - w * .7, w, w * 1.4, app.mx, app.my)
-            local s, dy, rot = U.cardAnim(app, S.hv, c.id, over and not still, still)
+        if y + w * .7 > GRID_Y0 and y - w * .7 < GRID_Y1 then   -- solo lo visible
+            local over = not still and not app.modal and app.my > GRID_Y0 and app.my < GRID_Y1
+                and T.inside(x - w/2, y - w * .7, w, w * 1.4, app.mx, app.my)
+            local s, dy, rot = U.cardAnim(app, S.hv, c.id, over, still)
             nc = nc + 1
             local cell = cells[nc]
             if not cell then cell = {}; cells[nc] = cell end
             cell.c, cell.s, cell.rot = c, s, rot
             cell.gx, cell.gy, cell.gw = U.cardRaise(x, y + dy, w, s, .14, 8, 44, GRID_Y0 + 2, 870, GRID_Y1 - 2)
             if over then hovered = c end
-            if y + w * .7 > GRID_Y0 and y - w * .7 < GRID_Y1 then
-                T.hit(app, x - w/2, math.max(GRID_Y0, y - w * .7), w, math.min(GRID_Y1, y + w * .7) - math.max(GRID_Y0, y - w * .7), function() S.sel = c.id end)
-            end
+            T.hit(app, x - w/2, math.max(GRID_Y0, y - w * .7), w, math.min(GRID_Y1, y + w * .7) - math.max(GRID_Y0, y - w * .7), function() S.sel = c.id end)
         end
     end
-    -- la carta bajo el ratón se dibuja la última: queda por encima de sus vecinas
+    -- la carta bajo el ratón se dibuja la última: queda por encima de sus vecinas (todo, con el
+    -- recorte de la rejilla aún activo; las celdas que no tocan la rejilla ni se dibujan)
     U.drawRaisedLast(cells, nc, function(cell)
         local c, gx, gy, gw, s = cell.c, cell.gx, cell.gy, cell.gw, cell.s
         local glowOn = s > .02 or S.sel == c.id
@@ -192,21 +217,14 @@ function S.draw(app)
             T.rrect(gx - 50, gy - 14, 100, 28, 14, {.04,.03,.06}, .9)
             T.text(C.rarities[c.rarity].name, gx - 50, gy - 10, "ui", 14, C.rarities[c.rarity].color, 100, "center")
         end
-    end)
+    end, GRID_ZONE)
     g.setScissor()
     -- barra de desplazamiento pixel
-    if maxS > 0 then
-        local P = 3
-        local bx, by, bh = 876, GRID_Y0 + 6, GRID_Y1 - GRID_Y0 - 12
-        T.color({.04,.02,.05}); g.rectangle("fill", bx, by, 3 * P, bh)
-        T.color({.16,.12,.22}); g.rectangle("fill", bx + P, by + P, P, bh - 2 * P)
-        local kh = math.max(12 * P, math.floor(bh * bh / (bh + maxS) / P) * P)
-        local ky = by + math.floor((bh - kh) * (scrollY / maxS) / P) * P
-        T.color({.04,.02,.05}); g.rectangle("fill", bx - P, ky, 5 * P, kh)
-        T.color(T.gold); g.rectangle("fill", bx, ky + P, 3 * P, kh - 2 * P)
-        T.color({1,.95,.7}); g.rectangle("fill", bx, ky + P, P, kh - 2 * P)
-    end
-    -- panel de detalle
+    pixelScrollbar(scrollY, maxS)
+    -- panel de detalle (mientras se hace scroll se queda con la última carta, sin saltos)
+    if hovered then S.lastHover = hovered
+    elseif still and S.lastHover then hovered = S.lastHover
+    else S.lastHover = nil end
     local show = hovered or (S.sel and C.byId[S.sel]) or list[1]
     T.panel(900, 130, 340, 570, {fill={.06,.045,.085}})
     if R.owned(app.data, show.id) then
@@ -221,32 +239,6 @@ end
 
 
 -- Constructor de mazo: eliges tus 17 cartas para las expediciones ---------------
-local function scrollUpdate(app, contentH)
-    local maxS = math.max(0, contentH - (GRID_Y1 - GRID_Y0))
-    S.vs.max = maxS
-    if S.vs.drag and love.mouse.isDown(1) then
-        local dy = app.my - S.vs.drag.y
-        if math.abs(dy) > 8 then S.vs.drag.moved = true end
-        if S.vs.drag.moved then S.vs.target = S.vs.drag.start - dy; S.vs.y = S.vs.target end
-    end
-    S.vs.target = math.max(0, math.min(maxS, S.vs.target))
-    S.vs.y = S.vs.y + (S.vs.target - S.vs.y) * math.min(1, app.dt * 12)
-    return S.vs.y, maxS
-end
-
-local function pixelScrollbar(scrollY, maxS)
-    if maxS <= 0 then return end
-    local P = 3
-    local bx, by, bh = 876, GRID_Y0 + 6, GRID_Y1 - GRID_Y0 - 12
-    T.color({.04,.02,.05}); g.rectangle("fill", bx, by, 3 * P, bh)
-    T.color({.16,.12,.22}); g.rectangle("fill", bx + P, by + P, P, bh - 2 * P)
-    local kh = math.max(12 * P, math.floor(bh * bh / (bh + maxS) / P) * P)
-    local ky = by + math.floor((bh - kh) * (scrollY / maxS) / P) * P
-    T.color({.04,.02,.05}); g.rectangle("fill", bx - P, ky, 5 * P, kh)
-    T.color(T.gold); g.rectangle("fill", bx, ky + P, 3 * P, kh - 2 * P)
-    T.color({1,.95,.7}); g.rectangle("fill", bx, ky + P, P, kh - 2 * P)
-end
-
 function S.drawMazo(app)
     local d = app.data
     Mz.ensure(d)
@@ -289,7 +281,8 @@ function S.drawMazo(app)
         local y = 202 + row * 166 + w * .7 - scrollY
         local visible = y + w * .7 > GRID_Y0 and y - w * .7 < GRID_Y1
         if visible then
-            local over = not still and app.my > GRID_Y0 and app.my < GRID_Y1 and T.inside(x - w/2, y - w * .7, w, w * 1.4, app.mx, app.my)
+            local over = not still and not app.modal and app.my > GRID_Y0 and app.my < GRID_Y1
+                and T.inside(x - w/2, y - w * .7, w, w * 1.4, app.mx, app.my)
             local s, dy, rot = U.cardAnim(app, S.hv, c.id, over, still)
             nc = nc + 1
             local cell = cells[nc]
@@ -313,7 +306,7 @@ function S.drawMazo(app)
         local tx, ty = gx - 26, gy + gw * .7 - 4
         T.color({.03,.02,.05}, .95); V.chamfer(tx, ty, 52, 18, 1, 3)
         T.text(used .. "/" .. avail, tx, ty + 1, "bold", 13, used > 0 and T.gold or T.muted, 52, "center")
-    end)
+    end, GRID_ZONE)
     g.setScissor()
     pixelScrollbar(scrollY, maxS)
     if #list == 0 then T.text("No tienes cartas de este palo todavía.", 56, 300, "ui", 18, T.muted, 820, "center") end
@@ -387,14 +380,15 @@ function S.drawMazo(app)
     if listHover then
         local rw = 168
         local rx = px - 12 - rw / 2
-        local ry = math.max(py + rw * .7, math.min(py + ph - rw * .7, listY))
-        U.cardTip(app, tip, listHover, rx, ry, rw, rw * 1.4, 890)
+        -- nunca por encima de la rejilla: ni sobre los botones de filtro ni sobre la cabecera
+        local ry = math.max(py + rw * .7, GRID_Y0 + 2 + rw * .7, math.min(py + ph - rw * .7, GRID_Y1 - 2 - rw * .7, listY))
+        U.cardTip(app, tip, listHover, rx, ry, rw, rw * 1.4, 890, nil, GRID_Y0 + 2)
         if tip.id == listHover and (tip.a or 0) > .01 then
             local e = tip.a * tip.a * (3 - 2 * tip.a)
             V.card(listHover, false, rx, ry + (1 - e) * 6, rw, copt(0, e, false, nil, 1, nil, 0))
         end
     elseif hovered then
-        U.cardTip(app, tip, hovered, hx, hy, hw, hw * 1.4, 890)
+        U.cardTip(app, tip, hovered, hx, hy, hw, hw * 1.4, 890, nil, GRID_Y0 + 2)
     else
         U.cardTip(app, tip, nil)
     end
