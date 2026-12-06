@@ -2,6 +2,7 @@
 local T = require("ui.theme")
 local V = require("ui.cardview")
 local X = require("ui.fx")
+local Burn = require("ui.burn")
 local B = require("ui.backdrop")
 local U = require("ui.common")
 local C = require("data.cards")
@@ -452,6 +453,7 @@ function S.enter(a)
     f = run.fight
     view = {vis={}, fx=X.new(app), ghosts={}, swapSel={}, pokerFlip={}, pokerDeal=app.t, heroFlash={p=0, e=0},
         lag={p=f.p.hp, e=f.e.hp}, sel=nil, drag=nil, press=nil, msg=nil, wait=0, extra=0}
+    Burn.release()
     F.setEnv(env)
     -- rivales de mods: diálogo de entrada (una sola vez por combate)
     local foe = K.enemyById[f.enemyId]
@@ -1108,6 +1110,78 @@ local function burnHole(b, i, cx, cy, k)
     return pts, r
 end
 
+-- Animación antigua (polígonos y stencil): se usa si el shader de ui/burn.lua no está disponible.
+local function drawBurnOld(b, k, w, h, cx, cy)
+    if not b.holes then
+        b.holes = {}
+        b.reach = math.sqrt(w * w + h * h) * .62
+        for i = 1, 6 do
+            b.holes[i] = {x=(love.math.random() - .5) * w * .8, y=(love.math.random() - .5) * h * .8,
+                d=i == 1 and 0 or love.math.random() * .45, ph=love.math.random() * 6}
+        end
+    end
+    local polys = {}
+    for i = 1, #b.holes do
+        local pts, r = burnHole(b, i, cx, cy, k)
+        if pts then polys[#polys+1] = {pts=pts, r=r, h=b.holes[i]} end
+    end
+    local ok = pcall(function()
+        g.stencil(function()
+            -- en triángulos desde el centro: el contorno irregular puede ser cóncavo
+            for _, p in ipairs(polys) do
+                local pts, n = p.pts, #p.pts
+                local hx, hy = cx + p.h.x, cy + p.h.y
+                for j = 1, n, 2 do
+                    local j2 = j + 2 > n and 1 or j + 2
+                    g.polygon("fill", hx, hy, pts[j], pts[j + 1], pts[j2], pts[j2 + 1])
+                end
+            end
+        end, "replace", 1)
+        g.setStencilTest("equal", 0)
+        V.card(b.inst.id, b.inst.up, cx, cy, w, {shadow=false})
+        -- la zona que rodea cada quemadura se oscurece poco a poco (papel tostado):
+        -- capas cada vez más anchas y más suaves, solo sobre lo que queda de carta
+        for _, p in ipairs(polys) do
+            local hx, hy = cx + p.h.x, cy + p.h.y
+            local pts, n = p.pts, #p.pts
+            for _, layer in ipairs({{1.9, .10}, {1.55, .16}, {1.3, .24}, {1.12, .38}}) do
+                local sc, al = layer[1], layer[2]
+                T.color({.13,.06,.02}, al)
+                for j = 1, n, 2 do
+                    local j2 = j + 2 > n and 1 or j + 2
+                    g.polygon("fill", hx, hy,
+                        hx + (pts[j] - hx) * sc, hy + (pts[j + 1] - hy) * sc,
+                        hx + (pts[j2] - hx) * sc, hy + (pts[j2 + 1] - hy) * sc)
+                end
+            end
+            g.setLineWidth(8); T.color({.08,.03,.01}, .9); g.polygon("line", p.pts)
+        end
+        g.setLineWidth(1)
+        g.setStencilTest()
+    end)
+    if not ok then g.setStencilTest(); V.card(b.inst.id, b.inst.up, cx, cy, w, {shadow=false, alpha=math.max(0, 1 - k)}) end
+    -- borde incandescente
+    local mode = g.getBlendMode()
+    g.setBlendMode("add")
+    for _, p in ipairs(polys) do
+        g.setLineWidth(4); T.color({1,.42,.1}, .5 * (1 - k * .5)); g.polygon("line", p.pts)
+        g.setLineWidth(1.5); T.color({1,.85,.5}, .85 * (1 - k * .5)); g.polygon("line", p.pts)
+    end
+    g.setLineWidth(1)
+    g.setBlendMode(mode)
+    -- ceniza que se desprende de los bordes
+    for _, p in ipairs(polys) do
+        if love.math.random() < .35 then
+            local an = love.math.random() * math.pi * 2
+            local ex = cx + p.h.x + math.cos(an) * p.r
+            local ey = cy + p.h.y + math.sin(an) * p.r
+            if math.abs(ex - cx) < w / 2 and math.abs(ey - cy) < h / 2 then
+                X.burst(view.fx, ex, ey, ({{.35,.32,.3}, {1,.55,.2}, {.2,.18,.18}})[love.math.random(3)], 1, 60, .9, 2)
+            end
+        end
+    end
+end
+
 local function drawBurns()
     if not view.burns then return end
     for bi = #view.burns, 1, -1 do
@@ -1116,78 +1190,22 @@ local function drawBurns()
         local w = 210
         local h = w * 1.4
         local cx, cy = 577, 300
-        if not b.holes then
-            b.holes = {}
-            b.reach = math.sqrt(w * w + h * h) * .62
-            for i = 1, 6 do
-                b.holes[i] = {x=(love.math.random() - .5) * w * .8, y=(love.math.random() - .5) * h * .8,
-                    d=i == 1 and 0 or love.math.random() * .45, ph=love.math.random() * 6}
-            end
-        end
         if k >= 1.05 then table.remove(view.burns, bi)
         else
-            local polys = {}
-            for i = 1, #b.holes do
-                local pts, r = burnHole(b, i, cx, cy, k)
-                if pts then polys[#polys+1] = {pts=pts, r=r, h=b.holes[i]} end
+            -- con shader (ui/burn.lua); si no compila o falla, la animación antigua
+            local done = false
+            if not b.old then
+                local ok, res = pcall(function()
+                    b.st = b.st or Burn.new()
+                    return Burn.draw(b.st, {id=b.inst.id, up=b.inst.up, x=cx, y=cy, w=w, rot=0, k=k, t=app.t, fx=view.fx})
+                end)
+                done = ok and res == true
+                if not done then b.old = true; b.st = nil end
             end
-            local ok = pcall(function()
-                g.stencil(function()
-                    -- en triángulos desde el centro: el contorno irregular puede ser cóncavo
-                    for _, p in ipairs(polys) do
-                        local pts, n = p.pts, #p.pts
-                        local hx, hy = cx + p.h.x, cy + p.h.y
-                        for j = 1, n, 2 do
-                            local j2 = j + 2 > n and 1 or j + 2
-                            g.polygon("fill", hx, hy, pts[j], pts[j + 1], pts[j2], pts[j2 + 1])
-                        end
-                    end
-                end, "replace", 1)
-                g.setStencilTest("equal", 0)
-                V.card(b.inst.id, b.inst.up, cx, cy, w, {shadow=false})
-                -- la zona que rodea cada quemadura se oscurece poco a poco (papel tostado):
-                -- capas cada vez más anchas y más suaves, solo sobre lo que queda de carta
-                for _, p in ipairs(polys) do
-                    local hx, hy = cx + p.h.x, cy + p.h.y
-                    local pts, n = p.pts, #p.pts
-                    for _, layer in ipairs({{1.9, .10}, {1.55, .16}, {1.3, .24}, {1.12, .38}}) do
-                        local sc, al = layer[1], layer[2]
-                        T.color({.13,.06,.02}, al)
-                        for j = 1, n, 2 do
-                            local j2 = j + 2 > n and 1 or j + 2
-                            g.polygon("fill", hx, hy,
-                                hx + (pts[j] - hx) * sc, hy + (pts[j + 1] - hy) * sc,
-                                hx + (pts[j2] - hx) * sc, hy + (pts[j2 + 1] - hy) * sc)
-                        end
-                    end
-                    g.setLineWidth(8); T.color({.08,.03,.01}, .9); g.polygon("line", p.pts)
-                end
-                g.setLineWidth(1)
-                g.setStencilTest()
-            end)
-            if not ok then g.setStencilTest(); V.card(b.inst.id, b.inst.up, cx, cy, w, {shadow=false, alpha=math.max(0, 1 - k)}) end
-            -- borde incandescente
-            local mode = g.getBlendMode()
-            g.setBlendMode("add")
-            for _, p in ipairs(polys) do
-                g.setLineWidth(4); T.color({1,.42,.1}, .5 * (1 - k * .5)); g.polygon("line", p.pts)
-                g.setLineWidth(1.5); T.color({1,.85,.5}, .85 * (1 - k * .5)); g.polygon("line", p.pts)
-            end
-            g.setLineWidth(1)
-            g.setBlendMode(mode)
-            -- ceniza que se desprende de los bordes
-            for _, p in ipairs(polys) do
-                if love.math.random() < .35 then
-                    local an = love.math.random() * math.pi * 2
-                    local ex = cx + p.h.x + math.cos(an) * p.r
-                    local ey = cy + p.h.y + math.sin(an) * p.r
-                    if math.abs(ex - cx) < w / 2 and math.abs(ey - cy) < h / 2 then
-                        X.burst(view.fx, ex, ey, ({{.35,.32,.3}, {1,.55,.2}, {.2,.18,.18}})[love.math.random(3)], 1, 60, .9, 2)
-                    end
-                end
-            end
+            if not done then drawBurnOld(b, k, w, h, cx, cy) end
         end
     end
+    if #view.burns == 0 then Burn.release() end
 end
 
 local function drawShowcase()
