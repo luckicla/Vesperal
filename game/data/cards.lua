@@ -287,6 +287,47 @@ local list = {
     {id="s4_23", name="Hurto del alma", type="spell", cost=7, target="enemy_unit", effect="steal", rar=3, artOf="s4_3",
         text="Roba una criatura enemiga con todo: ataque, vida, habilidades y equipos. Necesitas un carril libre. Atacará desde tu próximo turno.",
         flavor="Lo que era suyo ahora te obedece."},
+
+    -- ILUSTRACIONES DE JOANA MARGARETA: 12 cartas con pintura propia (pixel fino, marco nacarado en las cuadradas).
+    -- Las verticales (fullOnly) son siempre full art. Salen en sobres y recompensas según su rareza.
+    -- ASCUAS
+    {id="s1_41", name="Cicatrices de alas", type="equip", cost=2, target="ally_unit", rar=2, joana=true, fullOnly=true, pixel=2,
+        equip={atk=2, hp=1, kw="fury"},
+        text="Equipa: +2/+1 e Ira.", flavor="Donde estuvieron las alas, ahora arde."},
+    {id="s1_42", name="Siniestro total", type="unit", cost=4, atk=4, hp=2, rar=2, joana=true, fullOnly=true, pixel=2,
+        kw={haste=true}, death={"damage_enemy_units",2},
+        text="Al morir: 2 de daño a cada criatura enemiga.", flavor="Nadie mira atrás. Todos miran el humo."},
+    {id="s1_43", name="Rey Calabaza", type="unit", cost=6, atk=3, hp=5, rar=3, joana=true, fullOnly=true, pixel=2,
+        turn={"damage_enemy_units",1},
+        text="Al empezar tu turno: 1 de daño a cada criatura enemiga.", flavor="Cuando sopla el viento, las hojas cantan su nombre."},
+    -- MAREA
+    {id="s2_41", name="Dama de la Gran Ola", type="unit", cost=6, atk=3, hp=6, rar=4, joana=true, pixel=2,
+        enter={"tsunami",2},
+        text="Al entrar: devuelve a la mano a todas las criaturas enemigas y ganas 2 de escudo por cada una.", flavor="La luna le prestó el cabello. La ola, el resto."},
+    {id="s2_42", name="Último vals", type="unit", cost=3, atk=2, hp=3, rar=3, joana=true, fullOnly=true, pixel=2,
+        kw={echo=true}, enter={"heal",3},
+        text="Al entrar: recuperas 3 de vida.", flavor="Ella ya no pesa. Él aún no se cansa."},
+    {id="s2_43", name="Mirada fija", type="spell", cost=2, target="enemy_unit", effect="stare", rar=1, instant=true, joana=true, pixel=2,
+        text="Aturde a una criatura enemiga y roba 1 carta.", flavor="Nunca parpadea. Tú tampoco podrás."},
+    -- ZARZA
+    {id="s3_41", name="Durmiente de flores", type="unit", cost=4, atk=1, hp=5, rar=2, joana=true, pixel=2,
+        turn={"buff_random_ally",1},
+        text="Al empezar tu turno: otra criatura tuya gana +1/+1.", flavor="Sueña, y de su sueño brota todo."},
+    {id="s3_42", name="Cuervo tuerto", type="unit", cost=4, atk=2, hp=2, rar=3, joana=true, fullOnly=true, pixel=2,
+        kw={flying=true, stealth=true}, enter={"stun_front"},
+        text="Al entrar: aturde a la criatura de enfrente.", flavor="Se llevó el ojo como pago. No dice de quién."},
+    {id="s3_43", name="Unicornio de la última luz", type="unit", cost=6, atk=4, hp=6, rar=4, joana=true, fullOnly=true, pixel=2,
+        kw={aegis=true}, enter={"aegis_others"},
+        text="Al entrar: tus otras criaturas ganan Égida.", flavor="Queda uno solo. Aun así, protege a todos."},
+    -- ECLIPSE
+    {id="s4_41", name="Tejedora de pesadillas", type="unit", cost=4, atk=2, hp=3, rar=3, joana=true, fullOnly=true, pixel=2,
+        kw={deadly=true}, death={"summon",2,"t_sombra"},
+        text="Al morir: crea dos Sombras 1/1 con Vuelo.", flavor="Teje lo que sueñas antes de que lo sueñes."},
+    {id="s4_42", name="Ramo de despedida", type="spell", cost=1, target="ally_unit", effect="offering", rar=2, joana=true, fullOnly=true, pixel=2,
+        text="Destruye una criatura tuya. Recuperas tanta vida como salud tenía y robas 1 carta.", flavor="Las flores no preguntan para quién son."},
+    {id="s4_43", name="Catador de ultratumba", type="artifact", cost=3, target="none", rar=2, joana=true, fullOnly=true, pixel=2,
+        turn={"drain_hero",1},
+        text="Al empezar tu turno: 1 de daño al rival y recuperas 1 de vida.", flavor="Huele la cosecha. Siempre es buena añada."},
 }
 
 -- Fichas: criaturas que crean otras cartas (no se coleccionan; se dibujan a toda carta).

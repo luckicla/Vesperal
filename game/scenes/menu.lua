@@ -228,6 +228,7 @@ end
 S.CREDITS = {
     {"Creado por", {"luckicla"}},
     {"Diseño, dirección y arte", {"luckicla"}},
+    {"Ilustraciones de las cartas especiales", {"Joana Margareta"}},
     {"Música", {"Sketchbook · Unknown Lands · Workshop", "Forbidden Luxuries · Reverence"}},
     {"Tipografías (SIL Open Font License)", {"Pixelify Sans · Cardo · Fira Sans · Archivo Black"}},
     {"Motor", {"LÖVE 11.5"}},
@@ -237,8 +238,8 @@ function S.creditsModal(app)
         outside = function() app.modal = nil end,
         draw = function()
             T.fill({.02,.01,.03}, .8)
-            local w, h = 560, 470
-            local x, y = T.W / 2 - w / 2, 120
+            local w, h = 560, 520   -- cabe la sección de ilustraciones sin tapar el botón
+            local x, y = T.W / 2 - w / 2, 100
             T.panel(x, y, w, h, {gold=true})
             T.text("Vesperal", x, y + 22, "display", 40, T.gold, w, "center")
             T.text("Un juego de luckicla", x, y + 74, "ui", 17, T.paper, w, "center")

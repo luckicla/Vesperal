@@ -518,6 +518,25 @@ trigger = function(f, side, lane, t, unit)
         end
     elseif kind == "stun_front" then
         if lane and foe.lanes[lane] then foe.lanes[lane].stun = true; E.emit("stun", {side=foe.key, lane=lane}) end
+    elseif kind == "tsunami" then
+        -- Dama de la Gran Ola: devuelve a la mano todas las criaturas enemigas; n de escudo por cada una
+        E.emit("wave", {side=foe.key, suit=2}); E.wait(.3)
+        local k = 0
+        for l = 1, F.LANES do
+            if foe.lanes[l] then bounce(f, foe, l); k = k + 1 end
+        end
+        if k > 0 then addShield(f, side, n * k) end
+    elseif kind == "aegis_others" then
+        -- Unicornio de la última luz: Égida para tus otras criaturas
+        for l = 1, F.LANES do
+            local u = side.lanes[l]
+            if u and l ~= lane then u.aegis = true; E.emit("buff", {side=side.key, lane=l, a=0, h=0}) end
+        end
+    elseif kind == "drain_hero" then
+        -- Catador de ultratumba: n de daño al rival y n de vida para ti
+        E.emit("bolt", {from=lane and {side=side.key, lane=lane} or {hand=side.key}, to={hero=foe.key}, suit=4}); E.wait(.28)
+        hitHero(f, foe, n)
+        if not f.outcome then heal(f, side, n) end
     elseif kind == "destroy_strongest" then
         local best, bl = -1, nil
         for l = 1, F.LANES do
@@ -769,6 +788,25 @@ local function spell(f, side, inst, target)
     elseif e == "execute" then
         E.emit("bolt", {from={hand=side.key}, to={side=target.side, lane=target.lane}, suit=4}); E.wait(.3)
         kill(f, tside, target.lane)
+    elseif e == "stare" then
+        -- Mirada fija: aturde a una criatura enemiga y robas una carta
+        local u = tside.lanes[target.lane]
+        if u then
+            E.emit("bolt", {from={hand=side.key}, to={side=target.side, lane=target.lane}, suit=c.suit}); E.wait(.3)
+            u.stun = true
+            E.emit("stun", {side=target.side, lane=target.lane})
+        end
+        F.draw(f, side)
+    elseif e == "offering" then
+        -- Ramo de despedida: destruye una criatura tuya, te curas con su salud y robas una carta
+        local u = tside.lanes[target.lane]
+        if u then
+            local hp = math.max(0, u.hp)
+            E.emit("bolt", {from={hand=side.key}, to={side=target.side, lane=target.lane}, suit=c.suit}); E.wait(.3)
+            kill(f, tside, target.lane)
+            heal(f, side, hp)
+            F.draw(f, side)
+        end
     elseif e == "reap" then
         local u = tside.lanes[target.lane]
         if u then
@@ -1275,6 +1313,17 @@ local function scorePlay(f, side, inst, t)
         end
         if c.enter and c.enter[1] == "damage_front" and opp then s = s + 2 end
         if c.enter and c.enter[1] == "bounce_front" and opp then s = s + 2.5 end
+        if c.enter and c.enter[1] == "tsunami" then
+            for l = 1, F.LANES do
+                if foe.lanes[l] then s = s + 1.2 + unitValue(f, foe, l) * .25 end
+            end
+        end
+        if c.enter and c.enter[1] == "aegis_others" then
+            for l = 1, F.LANES do if side.lanes[l] then s = s + 1.2 end end
+        end
+        if c.enter and c.enter[1] == "stun_front" and opp then s = s + 1.5 end
+        if c.death and c.death[1] == "damage_enemy_units" then s = s + 1 end
+        if c.turn and c.turn[1] == "damage_enemy_units" then s = s + 2 end
         return s
     end
     local e = c.effect
@@ -1327,6 +1376,17 @@ local function scorePlay(f, side, inst, t)
     elseif e == "destroy_small" then return 2 + unitValue(f, tside, t.lane)
     elseif e == "steal" then return 3 + unitValue(f, tside, t.lane) * 1.8
     elseif e == "wheel" then return side.poker.used and -1 or 2
+    elseif e == "stare" then
+        local u = tside.lanes[t.lane]
+        if u.stun then return -1 end
+        return 1.2 + unitValue(f, tside, t.lane) * .45
+    elseif e == "offering" then
+        -- solo compensa con criaturas casi inútiles (o que dejan algo al morir)
+        local u = tside.lanes[t.lane]
+        local c2 = C.byId[u.id]
+        local gain = 1.8 + math.min(math.max(0, u.hp), side.max - side.hp) * .35
+            + (c2.death and 2 or 0) + (u.backup and 1 or 0)
+        return gain - unitValue(f, side, t.lane) * .55
     elseif e == "reap" then
         if t.side == side.key then return -5 end
         return 2 + unitValue(f, tside, t.lane) + math.min(tside.lanes[t.lane].hp, side.max - side.hp) * .3

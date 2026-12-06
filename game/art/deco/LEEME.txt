@@ -1,0 +1,11 @@
+Adornos pequeños de las cartas «Joana» (las 12 cartas con ilustraciones de Joana Margareta).
+Cada archivo: PNG de 128x128 con fondo transparente. Si un archivo no existe, simplemente no se dibuja nada.
+  deco_esquina.png   filigrana de esquina (dibújala en la esquina de ARRIBA A LA IZQUIERDA; el juego la gira para las otras)
+  deco_flor.png      al final de la placa del nombre (cartas de Zarza)
+  deco_estrella.png  al final de la placa del nombre (Ascuas) y remaches de la cinta del tipo (Eclipse)
+  deco_luna.png      al final de la placa del nombre (Marea y Eclipse)
+  deco_hoja.png      remaches a los lados de la cinta del tipo (Zarza)
+  deco_gema.png      remaches a los lados de la cinta del tipo (Ascuas y Marea)
+  deco_cinta.png     lazo pequeño, centrado en el borde superior de la carta
+Se pintan a 28x28 (esquinas), 18x18 (nombre) o 14x14 (remaches y lazo) unidades de una carta de 300x420:
+dibújalos con trazo grueso y pocos detalles para que se lean a ese tamaño. Los huecos están en ui/cardview.lua (V.JOANA_SLOTS).
