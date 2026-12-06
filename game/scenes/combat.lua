@@ -648,7 +648,7 @@ local function drawUnit(side, lane, u, glow)
     local drop = r > 0 and (r * r * (3 - 2 * r)) * 14 or 0
     V.unit(u, F.attackOf(f, f[side], lane), v.x + ox, v.y + oy + drop, UW * v.s, {
         flash=v.flash, glow=glow, glowPulse=math.sin(app.t * 6) * .3 + .7, showSick=side == "p",
-        scale=1 + land * .08})
+        scale=1 + land * .08, foil=(side == "p" and V.variant(u.id)) or nil})
 end
 
 -- Artefactos: fila discreta de huecos junto a tu retrato (y el del rival si tiene).

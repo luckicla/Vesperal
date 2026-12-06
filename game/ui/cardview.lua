@@ -2,6 +2,7 @@
 local T = require("ui.theme")
 local C = require("data.cards")
 local PK = require("data.poker")
+local FX = require("ui.cardfx")
 local g = love.graphics
 local V = {}
 
@@ -956,7 +957,7 @@ local function drawFace(id, up)
 end
 
 -- Versión full art: la ilustración ocupa toda la carta y el texto va sobre un cristal oscuro.
-local fullQuads = {}
+local fullQuads, parQuads = {}, {}
 local function drawFull(id, up)
     local card = C.byId[id]
     V.setPieceStyle(card)
@@ -973,7 +974,19 @@ local function drawFull(id, up)
         local sc = math.max(aw / iw, ah / ih)
         local key = id
         if not fullQuads[key] then fullQuads[key] = g.newQuad((iw - aw / sc) / 2, (ih - ah / sc) / 2, aw / sc, ah / sc, iw, ih) end
-        T.color({1,1,1}); g.draw(img, fullQuads[key], 5, 5, 0, sc, sc)
+        local par = FX.par
+        if par then
+            -- ligero parallax: la ilustración se acerca un 6 % y se desliza dentro de su marco
+            local z = 1.06
+            local ww, wh = aw / sc / z, ah / sc / z
+            local pq = parQuads[key]
+            if not pq then pq = g.newQuad(0, 0, ww, wh, iw, ih); parQuads[key] = pq end
+            local mx, my = (iw - ww) / 2, (ih - wh) / 2
+            pq:setViewport(mx - par.x * mx * .9, my - par.y * my * .9, ww, wh)
+            T.color({1,1,1}); g.draw(img, pq, 5, 5, 0, sc * z, sc * z)
+        else
+            T.color({1,1,1}); g.draw(img, fullQuads[key], 5, 5, 0, sc, sc)
+        end
     else
         V.art(id, 5, 5, W - 10, H - 10, .3)
     end
@@ -1021,71 +1034,13 @@ local function drawFull(id, up)
     if card.token == true then T.text("FICHA", 0, H - 30, "ui", 13, T.muted, W, "center") end
 end
 
--- Brillo foil: bandas de arcoíris que se mueven y destellos.
-local function hue(h)
-    h = h % 1
-    local r = math.abs(h * 6 - 3) - 1
-    local gg = 2 - math.abs(h * 6 - 2)
-    local b = 2 - math.abs(h * 6 - 4)
-    return {math.max(0, math.min(1, r)), math.max(0, math.min(1, gg)), math.max(0, math.min(1, b))}
+-- El brillo foil, el barrido del full art y el contorno del Arcano son shaders (ui/cardfx.lua):
+-- se aplican sobre la carta ya dibujada, así que respetan su silueta.
+local function fxOptions()
+    local op = V.profile and V.profile.options or nil
+    return not op or op.motion ~= false, not op or op.particles ~= false
 end
--- Foil: brillo holográfico suave por toda la carta (malla con colores que se desplazan) y
--- destellos en píxeles. Sin bandas rectas ni bordes redondos lisos.
-local foilMesh
-local FGX, FGY = 6, 8
-local function foilOverlay(W, H)
-    local t = love.timer.getTime()
-    local verts = {}
-    local x0, y0, x1, y1 = 8, 8, W - 8, H - 8
-    for j = 0, FGY do
-        for i = 0, FGX do
-            local u, v = i / FGX, j / FGY
-            local x, y = x0 + (x1 - x0) * u, y0 + (y1 - y0) * v
-            -- franja diagonal que recorre la carta + tono que cambia con la posición
-            local band = math.sin((u * 1.3 + v * 1.0) * 5.5 - t * 1.6) * .5 + .5
-            local c = hue(t * .08 + u * .35 + v * .25)
-            local a = .06 + band * band * .16
-            verts[#verts + 1] = {x, y, u, v, c[1], c[2], c[3], a}
-        end
-    end
-    if not foilMesh then
-        local map = {}
-        for j = 0, FGY - 1 do
-            for i = 0, FGX - 1 do
-                local a1 = j * (FGX + 1) + i + 1
-                local b1, c1, d1 = a1 + 1, a1 + FGX + 1, a1 + FGX + 2
-                for _, vv in ipairs({a1, b1, c1, b1, d1, c1}) do map[#map + 1] = vv end
-            end
-        end
-        foilMesh = g.newMesh(verts, "triangles", "stream")
-        foilMesh:setVertexMap(map)
-    else
-        foilMesh:setVertices(verts)
-    end
-    local mode = g.getBlendMode()
-    g.setBlendMode("add")
-    T.color({1,1,1})
-    g.draw(foilMesh)
-    -- destellos en cruz, hechos de píxeles
-    local P = 3
-    for k = 1, 9 do
-        local px = math.floor(((k * 97.3) % (W - 40) + 20) / P) * P
-        local py = math.floor(((k * 151.7) % (H - 40) + 20) / P) * P
-        local tw = math.max(0, math.sin(t * 3 + k * 1.7))
-        if tw > .55 then
-            local a = (tw - .55) * 2.2
-            local arm = tw > .85 and 2 or 1
-            T.color({1,1,1}, a)
-            g.rectangle("fill", px, py, P, P)
-            for d = 1, arm do
-                g.rectangle("fill", px - d * P, py, P, P); g.rectangle("fill", px + d * P, py, P, P)
-                g.rectangle("fill", px, py - d * P, P, P); g.rectangle("fill", px, py + d * P, P, P)
-            end
-        end
-    end
-    g.setBlendMode(mode)
-end
-V.foilOverlay = foilOverlay
+
 
 -- Qué versiones especiales tiene el jugador de una carta (se ven en todas sus copias).
 function V.variant(id)
@@ -1350,8 +1305,19 @@ function V.card(id, up, x, y, w, o)
             local vf, vfull = V.variant(id)
             local foil = o.foil; if foil == nil then foil = vf end
             local full = o.full; if full == nil then full = vfull end
-            if full or C.byId[id].token == true then drawFull(id, up) else drawFace(id, up) end
-            if foil then foilOverlay(V.CW, V.CH) end
+            local cd = C.byId[id]
+            local asFull = full or cd.token == true
+            local function body() if asFull then drawFull(id, up) else drawFace(id, up) end end
+            local arcano = cd.rarity == 4
+            if foil or full or arcano then
+                local motion, particles = fxOptions()
+                if not FX.card({kind = asFull and "full" or "face", W = V.CW, H = V.CH, fn = body,
+                        foil = foil, sweep = full and true or nil, aura = arcano and C.rarities[4].color or nil,
+                        seed = FX.seedOf(id), x = x, y = y, w = w, motion = motion, particles = particles,
+                        mx = V.mx, my = V.my, tilt = o.tilt}) then body() end
+            else
+                body()
+            end
         end
     end)
     if o.flash and o.flash > 0 then overlay(x, y, rot, ww, h, 14 * s * 2, {1,1,1}, o.flash * .6 * a, "add") end
@@ -1382,7 +1348,18 @@ function V.unit(unit, atk, x, y, w, o)
     local sc = o.scale or 1
     overlay(x + 5, y + 9, rot, w * sc, h * sc, 12, {0,0,0}, .4 * a)
     if o.glow then T.glow(x, y, w * 1.1, o.glow, .6 * a * (o.glowPulse or 1)) end
-    withCard(x, y, rot, s * sc, s * sc, V.TW, V.TH, a, o.dim and .6 or 1, function() drawToken(unit.id, unit.up) end)
+    withCard(x, y, rot, s * sc, s * sc, V.TW, V.TH, a, o.dim and .6 or 1, function()
+        local cd = C.byId[unit.id]
+        local arcano = cd and cd.rarity == 4
+        if arcano or o.foil then
+            local motion, particles = fxOptions()
+            if FX.card({kind = "token", W = V.TW, H = V.TH, fn = function() drawToken(unit.id, unit.up) end,
+                    foil = o.foil and true or nil, aura = arcano and C.rarities[4].color or nil,
+                    seed = FX.seedOf(unit.id), x = x, y = y, w = w * sc, motion = motion, particles = particles,
+                    mx = V.mx, my = V.my}) then return end
+        end
+        drawToken(unit.id, unit.up)
+    end)
     if o.flash and o.flash > 0 then overlay(x, y, rot, w * sc, h * sc, 12, {1,.85,.8}, o.flash * .7 * a, "add") end
     local oa = T.gAlpha
     T.gAlpha = oa * a
@@ -1468,6 +1445,7 @@ function V.resetArt()
     for k in pairs(pixelArt) do pixelArt[k] = nil end
     for k in pairs(circleMeshes) do circleMeshes[k] = nil end
     for k in pairs(fullQuads) do fullQuads[k] = nil end
+    for k in pairs(parQuads) do parQuads[k] = nil end
     for k in pairs(smoothQuads) do smoothQuads[k] = nil end
 end
 
