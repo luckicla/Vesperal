@@ -20,7 +20,7 @@ def render(logfile, out, bg=(14, 9, 24)):
     for line in open(logfile):
         e = json.loads(line)
         op = e["op"]
-        if op == "scissor": scissor = e["r"]; continue
+        if op == "scissor": scissor = e.get("r"); continue
         c = e.get("c", [1, 1, 1, 1])
         col = (int(c[0] * 255), int(c[1] * 255), int(c[2] * 255), int(max(0, min(1, c[3])) * 255))
         add = e.get("bm") == "add"

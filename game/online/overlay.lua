@@ -117,10 +117,11 @@ function O.draw(app)
     T.panel(x, y, w, h, {gold = true})
     T.text("Amigos", x + 22, y + 14, "display", 30, T.gold, w - 150)
     T.button(app, "ov_close", "Cerrar", x + w - 22 - 110, y + 16, 110, 38, function() O.close(app) end, {style = "ghost", size = 15})
-    local foot = 0
+    local foot = 30
+    T.text("Shift derecho o Esc para cerrar", x + 20, y + h - 26, "ui", 12, T.faint, w - 40, "center")
     if inMatch(app) then
-        foot = 44
-        T.text("La partida sigue: el tiempo del turno no se detiene.", x + 20, y + h - 34, "ui", 13, T.muted, w - 40, "center")
+        foot = 52
+        T.text("La partida sigue: el tiempo del turno no se detiene.", x + 20, y + h - 48, "ui", 13, T.muted, w - 40, "center")
     end
     if not Auth().loggedIn() then
         T.text("Inicia sesión para ver a tus amigos e invitarlos a jugar.", x + 30, y + 150, "ui", 18, T.paper, w - 60, "center")
@@ -131,7 +132,6 @@ function O.draw(app)
     else
         pcall(function() panel():draw(app, x, y + 64, w, h - 72 - foot, ctxFor(app)) end)
     end
-    T.text("Shift derecho o Esc para cerrar", x + 20, y + h + 2, "ui", 12, T.faint, w - 40, "center", k)
     T.drawTooltip(app)
 end
 

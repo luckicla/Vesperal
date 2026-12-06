@@ -1121,7 +1121,7 @@ local function feedText(l)
 end
 
 local function drawFeed()
-    local px, py, pw, ph = 14, 310, 242, 196
+    local px, py, pw, ph = 14, 310, 242, 168     -- termina antes del marco del héroe (y = 488)
     T.panel(px, py, pw, ph, {r = 10, fill = {.06, .05, .09}})
     T.text("Registro", px + 12, py + 8, "ui", 11, T.muted)
     local y = py + 28

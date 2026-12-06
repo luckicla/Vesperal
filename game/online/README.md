@@ -41,6 +41,8 @@ Fase 2 (menú): menú online, sala previa, amigos, perfil y clasificación dentr
 | `cosmetics.lua` | Cosméticos de perfil: rutas y carga de `game/art/cosmeticos/<tipo>/<id>.png`, avatar con marco, dorso, emblema, fondo y ficha de perfil con vista previa. `Cos.EXPECTED` lista el arte que se espera. |
 | `scenes/shop.lua` | La tienda (carrusel de carteles, ofertas, cosméticos, lotes). Escena **`online_shop`** (ver abajo). |
 | `modes.lua` | Registro mínimo de accesos (`M.acceso`): solo «Tienda». Al fusionar con el `modes.lua` del menú online, quedarse con el del menú y copiarle ese bloque. |
+| `avatar_sync.lua` | La foto del juego (`perfil.png`) es la foto online: se sube al cambiarla, se borra al quitarla y se descarga en un ordenador sin foto (compara por hash; reintenta sin red). |
+| `overlay.lua` | Panel de amigos superpuesto (Shift derecho en cualquier pantalla; en el menú del juego, el botón de amigos): invitar a tu sala o crear una de duelo, unirse, solicitudes. |
 | `init.lua` | `require("online")`: registro de escenas y arranque. |
 | `../lang_en_online.lua` | Inglés de todos los textos de esta carpeta (ya está en la lista de `idioma.lua`). |
 
@@ -240,7 +242,7 @@ cliente solo pinta la vista y envía acciones.
 |---|---|
 | `scenes/relay.lua` | Escena: orquesta tu mesa a pantalla completa, la vista general, la rotación, el aviso «Heredas esta partida» y el resultado. Entrada: `app:go("relay", {room_id, match_id, members, state, room, back})` (lo que pasa `Modes.open` de la sala previa; si falta algo lo pide con `room_state`). `Tab` alterna mesa/vista general. |
 | `relay_client.lua` | Adaptador sobre `api.lua` (`match_poll` cada 1 s, `match_act` con reintento de `version_mismatch`). No existe `match_client.lua` en esta rama: si llega, esta escena solo necesita `viewSeq`, `view`, `drain()`, `act()`, `remaining(i)`, `pending()`, `update(dt)`, `fails`. |
-| `relay_table.lua` | Tu mesa (mismo aspecto y controles que el combate: arrastrar cartas, baza de póker, `Espacio` termina el turno). Reimplementa el dibujo del combate sobre la vista del servidor porque aquí no hay `driver.lua`. |
+| `relay_duel.lua` | Adaptador de relevos para la escena de duelo online: tu mesa se juega con `scenes/match_duel.lua` + `scenes/combat.lua` (el mismo combate del juego). |
 | `relay_overview.lua` | Todas las mesas en pequeño (con estado, reloj y quién juega), banquillo y animación de rotación (los retratos viajan de silla en silla). |
 | `relay_hud.lua` | Retratos, nombres de equipo y marcador según la condición (`team_hp` barras de vida, `rounds` rondas ganadas, `last_table` mesas en pie). |
 | `modes.lua` | Registro mínimo de modos de esta rama. **Al fusionar, quedarse con el `modes.lua` del menú online** (mismo subconjunto de API). |

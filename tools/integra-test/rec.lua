@@ -135,6 +135,19 @@ g.setScissor = function(x, y, w, h)
     if x then local x1, y1 = xf(x, y); local x2, y2 = xf(x + w, y + h); R.scissor = {x1, y1, x2, y2} else R.scissor = nil end
     if not R.canvas then R.log[#R.log + 1] = {op = "scissor", r = R.scissor} end
 end
+g.getScissor = function()
+    local r = R.scissor
+    if not r then return nil end
+    return r[1], r[2], r[3] - r[1], r[4] - r[2]
+end
+g.intersectScissor = function(x, y, w, h)
+    local ox, oy, ow, oh = g.getScissor()
+    if not ox then return g.setScissor(x, y, w, h) end
+    local x1, y1 = xf(x, y); local x2, y2 = xf(x + w, y + h)
+    local a, b = math.max(ox, x1), math.max(oy, y1)
+    R.scissor = {a, b, math.max(a, math.min(ox + ow, x2)), math.max(b, math.min(oy + oh, y2))}
+    if not R.canvas then R.log[#R.log + 1] = {op = "scissor", r = R.scissor} end
+end
 g.rectangle = function(mode, x, y, w, h)
     local x1, y1 = xf(x, y); local x2, y2 = xf(x + w, y + h)
     emit({op = "rect", mode = mode, x1 = x1, y1 = y1, x2 = x2, y2 = y2, lw = R.lw})
