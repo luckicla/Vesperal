@@ -1113,7 +1113,9 @@ function M.packImage(pack, which)
     if not p then return nil end
     local ok, T = pcall(require, "ui.theme")
     if not ok then return nil end
-    return T.image(p) or nil
+    local img = T.image(p)
+    if img then return img, p end
+    return nil
 end
 
 -- ============================================================================
