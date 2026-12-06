@@ -81,8 +81,12 @@ function S.draw(app)
     U.header(app, "Opciones", "Los cambios se guardan al momento.")
     local o = app.data.options
     -- pestañas
+    local shown = 0
     for i, tb in ipairs(TABS) do
-        local y = PY + (i - 1) * 64
+      -- «Mods» no se ofrece con una partida en marcha (se llega desde la pausa del combate): recargar mods a mitad de un combate la rompería
+      if not (tb.id == "mods" and S.back) then
+        shown = shown + 1
+        local y = PY + (shown - 1) * 64
         local sel = S.tab == tb.id
         T.button(app, "otab_" .. tb.id, tb.name, 56, y, 236, 52, function()
             app:play("tap")
@@ -91,6 +95,7 @@ function S.draw(app)
             else S.tab = tb.id end
         end,
             {style=sel and "normal" or "ghost", selected=sel, size=18})
+      end
     end
     T.panel(PX, PY, PW, 500, {fill={.07,.05,.10}})
     local y = PY + 22
