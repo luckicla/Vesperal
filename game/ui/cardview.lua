@@ -1071,6 +1071,15 @@ function V.variant(id)
     return (pr.foils and (pr.foils[id] or 0) > 0) or false, (pr.fullarts and (pr.fullarts[id] or 0) > 0) or false
 end
 
+-- Estilo de foil de una carta: el que pida la vista (o.foilStyle, p. ej. un sobre), si no el guardado
+-- en el perfil (app.data.foilStyle[id], opcional) y si tampoco, uno estable por hash del id.
+-- Devuelve el nombre ("foil", "holo", "poly" o "eclipse").
+function V.foilStyle(id, forced)
+    local pr = V.profile
+    local fs = pr and type(pr.foilStyle) == "table" and pr.foilStyle or nil
+    return FX.styleOf(id, forced or (fs and fs[id]) or nil)
+end
+
 -- Ficha con marco propio de un mod: la misma composición que la carta completa (ilustración en el
 -- hueco del marco, nombre arriba, caja de texto abajo) a tamaño de ficha.
 local function drawStyledToken(id, up, card, st, im, tint, rar)
@@ -1309,7 +1318,7 @@ local function overlay(x, y, rot, w, h, r, color, a, mode)
     g.pop()
 end
 
--- Carta centrada en (x,y) con ancho w. o: {rot, alpha, flip (−1..1), back, glow, dim, shadow, outline, flash}
+-- Carta centrada en (x,y) con ancho w. o: {rot, alpha, flip (−1..1), back, glow, dim, shadow, outline, flash, foil, full, foilStyle}
 function V.card(id, up, x, y, w, o)
     o = o or {}
     local s = w / V.CW
@@ -1334,7 +1343,8 @@ function V.card(id, up, x, y, w, o)
             if foil or full or arcano then
                 local motion, particles = fxOptions()
                 if not FX.card({kind = asFull and "full" or "face", W = V.CW, H = V.CH, fn = body,
-                        foil = foil, sweep = full and true or nil, aura = arcano and C.rarities[4].color or nil,
+                        foil = foil, foilStyle = foil and V.foilStyle(id, o.foilStyle) or nil, id = id,
+                        sweep = full and true or nil, aura = arcano and C.rarities[4].color or nil,
                         seed = FX.seedOf(id), x = x, y = y, w = w, motion = motion, particles = particles,
                         mx = V.mx, my = V.my, tilt = o.tilt}) then body() end
             else
@@ -1376,8 +1386,8 @@ function V.unit(unit, atk, x, y, w, o)
         if arcano or o.foil then
             local motion, particles = fxOptions()
             if FX.card({kind = "token", W = V.TW, H = V.TH, fn = function() drawToken(unit.id, unit.up) end,
-                    foil = o.foil and true or nil, aura = arcano and C.rarities[4].color or nil,
-                    seed = FX.seedOf(unit.id), x = x, y = y, w = w * sc, motion = motion, particles = particles,
+                    foil = o.foil and true or nil, foilStyle = o.foil and V.foilStyle(unit.id, o.foilStyle) or nil, id = unit.id,
+                    aura = arcano and C.rarities[4].color or nil, seed = FX.seedOf(unit.id), x = x, y = y, w = w * sc, motion = motion, particles = particles,
                     mx = V.mx, my = V.my}) then return end
         end
         drawToken(unit.id, unit.up)
