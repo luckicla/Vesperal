@@ -3,6 +3,7 @@ local V = require("ui.cardview")
 local B = require("ui.backdrop")
 local K = require("data.content")
 local C = require("data.cards")
+local Lang = require("idioma")
 local g = love.graphics
 local S = {}
 
@@ -140,7 +141,8 @@ function S.draw(app)
         T.color(act > 0 and T.green or T.faint); g.circle("fill", bx, by, 11, 20)
         T.text(tostring(act), bx - 11, by - 8, "bold", 14, {.04,.12,.06}, 22, "center")
         if over then
-            T.tooltip(app, "Mods", act .. " de " .. nMods .. " activos. Pulsa para elegir mods, ver sus capturas y qué añaden.", {x=mx0 - 260, y=my0 + sz + 8, w=290})
+            T.tooltip(app, "Mods", act .. " / " .. nMods .. " " .. Lang.tr("activos") .. ". " .. Lang.tr("Pulsa para elegir mods, ver sus capturas y qué añaden."),
+                {x=mx0 - 260, y=my0 + sz + 8, w=290})
         end
     end
     -- versión y aviso de actualización

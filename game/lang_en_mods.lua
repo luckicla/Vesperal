@@ -124,6 +124,6 @@ return {
     ["Cancelar"] = "Cancel",
     ["Cerrar"] = "Close",
     ["Volver"] = "Back",
-    ["Pulsa para ver el mod"] = "Click to see the mod",
+    ["Pulsa para elegir mods, ver sus capturas y qué añaden."] = "Click to pick mods, see their screenshots and what they add.",
     ["Mods:"] = "Mods:",
 }
