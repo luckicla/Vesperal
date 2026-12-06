@@ -1,0 +1,62 @@
+-- Texto en español (sin tecnicismos) para los códigos de error de las RPC de salas, amigos y cola.
+require("online.i18n")
+local E = {}
+
+local MAP = {
+    not_authenticated = "Tu sesión ha caducado. Vuelve a entrar.",
+    no_session = "Inicia sesión para jugar en línea.",
+    unavailable = "Este dispositivo no puede conectarse todavía.",
+    unconfigured = "El servidor todavía no está configurado.",
+    network = "No hay conexión con el servidor.",
+    not_found = "No se ha encontrado.",
+    not_member = "Ya no estás en esa sala.",
+    not_host = "Solo el anfitrión puede hacerlo.",
+    invalid_mode = "Ese modo no existe.",
+    invalid_max_players = "Número de jugadores no válido.",
+    invalid_bet = "Apuesta no válida.",
+    bet_too_high = "La apuesta es demasiado alta.",
+    invalid_rules = "Alguna norma no es válida.",
+    insufficient_gold = "No hay oro suficiente para esa apuesta.",
+    already_in_match = "Ya estás en una partida.",
+    room_full = "La sala está llena.",
+    room_not_lobby = "La partida ya ha empezado.",
+    wrong_code = "Ese código no existe.",
+    not_invited = "Necesitas una invitación o un amigo dentro.",
+    mode_not_available = "Ese modo todavía no está disponible en el servidor.",
+    not_enough_players = "Faltan jugadores.",
+    too_many_players = "Hay demasiados jugadores.",
+    odd_players = "Los equipos deben tener los mismos jugadores.",
+    players_not_ready = "No todos están listos.",
+    teams_unbalanced = "Los equipos no están igualados.",
+    deck_invalid = "Tu mazo no es válido para estas normas.",
+    deck_rarity = "Tu mazo tiene cartas de más rareza de la permitida.",
+    deck_rule_not_supported = "Esa norma de mazo todavía no está disponible.",
+    invalid_team = "Ese equipo no es válido o está lleno.",
+    cannot_kick_host = "No puedes expulsarte a ti mismo.",
+    invite_expired = "La invitación ha caducado.",
+    invite_limit = "Hay demasiadas invitaciones pendientes.",
+    already_member = "Ya está en la sala.",
+    invalid_user = "Usuario no válido.",
+    blocked = "No se puede hacer con este usuario.",
+    friend_limit = "Se ha alcanzado el máximo de amigos.",
+    request_limit = "Tienes demasiadas solicitudes pendientes.",
+    no_request = "Esa solicitud ya no existe.",
+}
+
+-- err = {status, code, message} (como llega de api.lua). fallback: texto por defecto.
+function E.text(err, fallback)
+    if type(err) ~= "table" then return fallback or "No se pudo completar. Inténtalo de nuevo." end
+    local code = tostring(err.message or ""):match("^[%w_]+$") and tostring(err.message) or tostring(err.code or "")
+    if MAP[code] then return MAP[code] end
+    if err.status == 0 then return MAP[err.code] or MAP.network end
+    return fallback or "No se pudo completar. Inténtalo de nuevo."
+end
+
+function E.code(err)
+    if type(err) ~= "table" then return nil end
+    local m = tostring(err.message or "")
+    if m:match("^[%w_]+$") then return m end
+    return err.code
+end
+
+return E

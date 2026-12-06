@@ -119,9 +119,33 @@ local function drawChip(app, onClick)
     end
 end
 
+-- Botón de amigos del menú principal del juego normal (icono art/iconos/amigos.png), justo debajo de la ficha de
+-- conexión. Lleva una marca roja con las solicitudes de amistad e invitaciones pendientes.
+local function drawFriendsButton(app)
+    if not Auth.loggedIn() or app.modal then return end
+    local Social = require("online.social")
+    local sz = app.mobile and 60 or 52
+    local x = T.X0 + 12 + (72 - sz) / 2 - 4
+    local y = T.Y0 + 98
+    local over = T.button(app, "m_friends", "", x, y, sz, sz, function() app:go("friends", {back = "menu"}) end,
+        {icon = "amigos", size = app.mobile and 30 or 26, style = "ghost", r = 12})
+    local n = Social.incomingCount() + #Social.invites
+    if n > 0 then
+        local bx, by = x + sz - 6, y + 6
+        T.color({.03,.02,.05}); g.circle("fill", bx, by, 12, 20)
+        T.color(T.red); g.circle("fill", bx, by, 10, 20)
+        T.text(tostring(math.min(n, 99)), bx - 11, by - 8, "bold", 13, {1,1,1}, 22, "center")
+    end
+    if over then
+        T.tooltip(app, "Amigos", n > 0 and "Tienes solicitudes o invitaciones pendientes." or "Busca jugadores, mira qué hacen e invítalos a tu sala.",
+            {x = x + sz + 12, y = y, w = 260})
+    end
+end
+
 -- Para el menú principal (con pcall: nada de esto debe poder romper el menú).
 function UI.menuChip(app)
     local ok = pcall(drawChip, app, function() app:go("login", {back = "menu"}) end)
+    pcall(drawFriendsButton, app)
     return ok
 end
 

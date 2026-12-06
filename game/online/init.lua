@@ -8,17 +8,25 @@ Online.build = Build
 
 -- Escenas online (game/online/scenes/<nombre>.lua). Cada agente de pantalla añade la suya aquí.
 Online.SCENES = {"login", "online_menu"}
+-- Menú online, sala previa, amigos, perfil y clasificación (parte «menú»).
+for _, n in ipairs({"lobby", "friends", "profile", "leaderboard"}) do Online.SCENES[#Online.SCENES + 1] = n end
 
 Online.active = false
 Online.errors = {}          -- errores al cargar escenas (para depurar; nunca contienen tokens)
 
 -- Añade las escenas online a la tabla de escenas de main.lua.
 function Online.registerScenes(scenes)
+    Online.sceneTable = scenes
     for _, name in ipairs(Online.SCENES) do
         local ok, sc = pcall(require, "online.scenes." .. name)
         if ok and type(sc) == "table" then scenes[name] = sc
         else Online.errors[#Online.errors + 1] = name .. ": " .. tostring(sc) end
     end
+end
+
+-- ¿Hay una escena registrada con ese nombre? (online/modes.lua lo usa para saber qué modos se pueden jugar.)
+function Online.hasScene(name)
+    return Online.sceneTable ~= nil and Online.sceneTable[name] ~= nil
 end
 
 -- Escena con la que arranca el juego.
@@ -44,6 +52,9 @@ function Online.boot(app)
     Presence.registerScene("online_menu", "online", "En el menú online")
     Auth.init()
     app.onlineUpdate = Online.update
+    -- avisos de invitación en cualquier pantalla (main.lua los dibuja y les da el clic antes que a la escena)
+    local okN, Notices = pcall(require, "online.notices")
+    if okN then app.onlineDraw, app.onlineClick = Notices.draw, Notices.click end
     Online.app = app
 end
 
@@ -54,6 +65,7 @@ function Online.update(dt)
     pcall(require("online.auth").update, dt)
     pcall(require("online.sync").update, dt)
     pcall(require("online.presence").update, app, dt)
+    pcall(require("online.social").update, app, dt)
 end
 
 return Online

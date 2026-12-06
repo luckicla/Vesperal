@@ -403,6 +403,7 @@ function love.draw()
     if app.data.options.fps then
         T.text(love.timer.getFPS() .. " FPS", T.X1 - 90, T.Y0 + 4, "ui", 13, T.green, 84, "right")
     end
+    if app.onlineDraw then pcall(app.onlineDraw, app) end   -- avisos de invitación de Vesperal Online (en cualquier pantalla)
     if app.notice then
         local k = app.t - app.notice.t
         if k > 2.8 then app.notice = nil
@@ -457,6 +458,10 @@ function love.mousepressed(x, y, b, istouch)
     if app.trans then return end
     x, y = toVirtual(x, y)
     app.mx, app.my = x, y
+    if app.onlineClick then
+        local okC, used = pcall(app.onlineClick, app, x, y, b)
+        if okC and used then return end
+    end
     if app.guide and not app.modal then Gd.advance(app); return end
     if app.modal then
         if b == 1 then
