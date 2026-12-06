@@ -692,6 +692,7 @@ local function modDropped(ok, res, msg)
     local Mods = require("mods")
     if ok and res then
         Mods.dirty = true
+        Mods.lastInstalled = msg   -- la pantalla Mods selecciona el recién instalado
         if app.sceneName == "mods" or app.sceneName == "menu" then pcall(Mods.reload, app) end
         app:notify("Mod instalado: " .. tostring(msg), T.gold)
         app:play("confirm")

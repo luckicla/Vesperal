@@ -1387,7 +1387,7 @@ function M.contents(e)
 end
 
 -- Qué necesita un mod de fuera de sí mismo: otros mods y cartas o jefes que no existen.
--- Devuelve {mods={{id, state="ok"|"off"|"missing"}}, missing={textos}}. Solo lee el manifiesto.
+-- Devuelve {mods={{id, name, state="ok"|"off"|"missing"}}, missing={{what, ref, why, mod}}}. Solo lee el manifiesto.
 function M.requirements(e)
     local res = {mods={}, missing={}}
     local m = e.manifest
@@ -1397,8 +1397,13 @@ function M.requirements(e)
     for _, c in ipairs(m.cards or {}) do localCards[c.id] = true end
     for _, b in ipairs(m.bosses or {}) do localBosses[b.id] = true end
     local seenMod, seenMiss = {}, {}
-    local function miss(msg)
-        if not seenMiss[msg] and #res.missing < 40 then seenMiss[msg] = true; res.missing[#res.missing+1] = msg end
+    -- cada falta es {what="Carta"|"Rival"|"Reliquia", ref=id, why=motivo, mod=id del mod (si procede)}
+    local function miss(what, ref, why, modid)
+        local key = what .. ref .. why .. (modid or "")
+        if not seenMiss[key] and #res.missing < 40 then
+            seenMiss[key] = true
+            res.missing[#res.missing+1] = {what=what, ref=ref, why=why, mod=modid}
+        end
     end
     local function modState(id)
         local o = M.byId[id]
@@ -1410,23 +1415,23 @@ function M.requirements(e)
         if type(ref) ~= "string" then return end
         local idm, rest = ref:match("^([a-z0-9_]+):(.+)$")
         if idm and idm ~= e.id then
-            if modState(idm) == "ok" and not C.byId[ref] then miss("Carta «" .. ref .. "» no existe en el mod «" .. idm .. "».") end
+            if modState(idm) == "ok" and not C.byId[ref] then miss("Carta", ref, "no existe en el mod", idm) end
         elseif idm then
-            if not localCards[rest] then miss("Carta «" .. ref .. "» no existe.") end
+            if not localCards[rest] then miss("Carta", ref, "no existe") end
         elseif localCards[ref] then
         elseif ref:match("^s%d_%d+$") then
-            if not C.byId[ref] then miss("Carta «" .. ref .. "» no existe en esta versión del juego.") end
-        else miss("Carta «" .. ref .. "» no existe.") end
+            if not C.byId[ref] then miss("Carta", ref, "no existe en esta versión del juego") end
+        else miss("Carta", ref, "no existe") end
     end
     local function enemy(ref)
         if type(ref) ~= "string" then return end
         local idm, rest = ref:match("^([a-z0-9_]+):(.+)$")
         if idm and idm ~= e.id then
-            if modState(idm) == "ok" and not K.enemyById[ref] then miss("Rival «" .. ref .. "» no existe en el mod «" .. idm .. "».") end
+            if modState(idm) == "ok" and not K.enemyById[ref] then miss("Rival", ref, "no existe en el mod", idm) end
         elseif idm then
-            if not localBosses[rest] then miss("Rival «" .. ref .. "» no existe.") end
+            if not localBosses[rest] then miss("Rival", ref, "no existe") end
         elseif localBosses[ref] or K.baseEnemy[ref] then
-        else miss("Rival «" .. ref .. "» no existe.") end
+        else miss("Rival", ref, "no existe") end
     end
     for _, c in ipairs(m.cards or {}) do
         for _, k in ipairs({"enter", "death", "turn"}) do
@@ -1451,7 +1456,7 @@ function M.requirements(e)
             end
         end
         for _, rid in ipairs(r.relics or {}) do
-            if type(rid) == "string" and not K.relicById[rid] then miss("Reliquia «" .. rid .. "» no existe en esta versión del juego.") end
+            if type(rid) == "string" and not K.relicById[rid] then miss("Reliquia", rid, "no existe en esta versión del juego") end
         end
     end
     return res
