@@ -211,11 +211,16 @@ K.packs = {
     {id="prisma", name="Sobre prismático", price=160, count=4, art="s4_10", suit=4,
         text="4 cartas · foils y full art mucho más fáciles",
         odds={0, 0.7, 0.22, 0.08}, special=.6, foil=.5, full=.45, guarantee=3},
+    -- Todas las cartas son foil. Su arte (art/sobres/foil*.png) puede faltar: entonces usa el del prismático.
+    {id="foil", name="Sobre de foils", price=180, count=3, art="s4_7", suit=4, allFoil=true, artFallback="prisma",
+        text="3 cartas · todas foil",
+        odds={0, 0.7, 0.22, 0.08}, foil=1},
     {id="abismo", name="Sobre del Abismo", price=150, count=4, art="s4_10", suit=2, set="abismo",
         text="4 cartas de la colección Ecos del Abismo (solo aquí)",
         odds={0.5, 0.37, 0.1, 0.03}, guarantee=2},
 }
-for _, p in ipairs(K.packs) do p.foil = p.foil or .05; p.full = p.full or .04 end
+-- cualquier carta puede salir foil en cualquier sobre, pero poco (3 %); el prismático lo hace mucho más fácil
+for _, p in ipairs(K.packs) do p.foil = p.foil or .03; p.full = p.full or .04 end
 -- los sobres se muestran de más barato a más caro
 table.sort(K.packs, function(a, b) return a.price < b.price end)
 K.dupGold = {8, 18, 35, 50}

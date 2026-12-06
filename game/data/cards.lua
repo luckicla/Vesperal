@@ -364,8 +364,11 @@ end
 -- Versiones especiales: solo salen en sobres (sobre todo en el prismático).
 C.foils = {"s1_7","s2_7","s3_7","s4_7","s1_20","s2_20","s3_20","s4_20","s1_13","s4_13"}
 C.fullarts = {"s1_10","s2_10","s3_10","s4_10","s1_17","s2_13","s3_13","s4_16","s1_6","s3_6","s4_23"}
-C.isFoil, C.isFull = {}, {}
-for _, id in ipairs(C.foils) do C.isFoil[id] = true end
+-- C.foils sigue siendo la lista de cartas «destacadas» (las que busca a propósito el sobre prismático).
+-- Foil, en cambio, puede salir en cualquier carta jugable (no en fichas; las de mods solo si lo piden).
+C.isFoil, C.isFull, C.isFeaturedFoil = {}, {}, {}
+for _, id in ipairs(C.foils) do C.isFeaturedFoil[id] = true end
+for _, card in ipairs(C.list) do C.isFoil[card.id] = true end
 for _, id in ipairs(C.fullarts) do C.isFull[id] = true end
 
 -- Coste efectivo y descripción teniendo en cuenta la mejora.

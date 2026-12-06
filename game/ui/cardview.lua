@@ -849,8 +849,8 @@ end
 --   esquinas: 28x28 sobre las esquinas del hueco de la ilustración (arriba a la derecha, abajo a la izquierda
 --     y abajo a la derecha; arriba a la izquierda está la gema del coste). En el full art, sobre la cristalera.
 --   nombre: 18x18 al final de la placa del nombre (el texto del nombre se acorta para dejarle sitio).
---   remaches: 14x14 en los extremos de la cinta del tipo (sobre el marco), solo en la cara normal.
---   lazo: 14x14 centrado en el borde superior de la carta.
+--   remaches: 18x18 en los extremos de la cinta del tipo (sobre el marco), solo en la cara normal.
+--   lazo: 18x18 centrado en el borde superior de la carta.
 local JOANA = {
     -- tinte nacarado del marco por palo: {color base, color oscuro, brillo nacarado arriba, reflejo abajo, filete}
     {key="ascuas",  tint={1.00,.58,.47}, dark={.40,.11,.12}, hi={1.00,.86,.80}, lo={.95,.50,.62}, line={1.00,.80,.66}, name="estrella", stud="gema"},
@@ -861,8 +861,8 @@ local JOANA = {
 V.JOANA_SLOTS = {   -- también lo usa la vista previa para comprobar que nada se solapa
     nameEnd = {264, 22, 18, 18},
     nameTextX = 60, nameTextW = 202,
-    stud = {{1, 265, 14, 14}, {285, 265, 14, 14}},
-    bow = {143, 0, 14, 14},
+    stud = {{1, 263, 18, 18}, {281, 263, 18, 18}},
+    bow = {141, 0, 18, 18},
     cornerFace = {{259, 49, 28, 28, "tr"}, {13, 228, 28, 28, "bl"}, {259, 228, 28, 28, "br"}},
     cornerFull = {{259, 49, 28, 28, "tr"}, {13, 240, 28, 28, "bl"}, {259, 240, 28, 28, "br"}},
 }
@@ -1394,7 +1394,7 @@ local function overlay(x, y, rot, w, h, r, color, a, mode)
     g.pop()
 end
 
--- Carta centrada en (x,y) con ancho w. o: {rot, alpha, flip (−1..1), back, glow, dim, shadow, outline, flash, foil, full, foilStyle}
+-- Carta centrada en (x,y) con ancho w. o: {rot, alpha, flip (−1..1), back, glow, dim, shadow, outline, flash, foil, full, foilStyle, prio (la carta nunca pierde el efecto por el tope por fotograma)}
 function V.card(id, up, x, y, w, o)
     o = o or {}
     local s = w / V.CW
@@ -1424,7 +1424,7 @@ function V.card(id, up, x, y, w, o)
                         foil = foil, foilStyle = foil and V.foilStyle(id, o.foilStyle) or nil, id = id,
                         sweep = (full or always) and true or nil, aura = arcano and C.rarities[4].color or nil,
                         seed = FX.seedOf(id), x = x, y = y, w = w, motion = motion, particles = particles,
-                        mx = V.mx, my = V.my, tilt = o.tilt}) then body() end
+                        mx = V.mx, my = V.my, tilt = o.tilt, prio = o.prio}) then body() end
             else
                 body()
             end
