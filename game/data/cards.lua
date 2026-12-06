@@ -356,6 +356,8 @@ function C.describe(id, up)
 end
 
 C.keywords.once = {name="Un solo uso", text="Se quema al lanzarla: no vuelve a tu mazo en este duelo."}
+-- Los Instantáneos no se pueden mejorar (ni en la hoguera ni en sucesos).
+function C.canUpgrade(id) local c = C.byId[id]; return c ~= nil and not c.instant end
 C.keywords.instant = {name="Instantáneo", text="También puedes lanzarlo en el turno del rival, justo antes de que ataquen sus criaturas (con el maná que te sobró)."}
 function C.keywordLine(id)
     local c = C.byId[id]

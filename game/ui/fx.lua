@@ -39,6 +39,12 @@ function X.inward(fx, cx, cy, r, color, n)
     end
 end
 
+-- Onda expansiva de ruido a pantalla completa (la aplica main.lua al pintar).
+function X.shockwave(app, x, y, dur)
+    if not app.data.options.motion then return end
+    app.shock = {t0=app.t, x=x or 640, y=y or 360, dur=dur or 1.5, seed=love.math.random() * 100}
+end
+
 -- Confeti de colores que cae.
 function X.confetti(fx, n, x0, x1, y)
     if not fx.app.data.options.particles then n = math.floor(n / 4) end

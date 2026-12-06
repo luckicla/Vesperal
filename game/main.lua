@@ -283,11 +283,70 @@ function love.update(dt)
     Gd.update(app)
 end
 
+-- Onda expansiva de ruido (victoria): la pantalla se pinta en un lienzo y se deforma.
+local SHOCK_SRC = [[
+extern vec2 center;
+extern number prog;
+extern number aspect;
+extern number seed;
+float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + seed) * 43758.5453); }
+vec4 effect(vec4 col, Image tex, vec2 tc, vec2 sc) {
+    vec2 d = tc - center; d.x *= aspect;
+    float dist = max(length(d), 0.0001);
+    float r = prog * 1.7;
+    float x = (dist - r) / 0.11;
+    float band = exp(-x * x * 1.6);
+    float fade = (1.0 - prog) * (1.0 - prog);
+    vec2 dir = d / dist; dir.x /= aspect;
+    float n = h(floor(tc * vec2(320.0, 180.0)) + floor(prog * 50.0));
+    vec2 off = dir * 0.045 * band * fade * x + (n - 0.5) * 0.025 * band * fade;
+    vec4 c;
+    c.r = Texel(tex, tc - off * 1.25).r;
+    c.g = Texel(tex, tc - off).g;
+    c.b = Texel(tex, tc - off * 0.75).b;
+    c.a = 1.0;
+    c.rgb += (n - 0.5) * 0.5 * band * fade;
+    return c * col;
+}
+]]
+local shockShader, shockCanvas
+local function shockBegin()
+    local sh = app.shock
+    if not sh then return false end
+    if app.t - sh.t0 > sh.dur then app.shock = nil; return false end
+    if shockShader == nil then
+        local ok, s = pcall(g.newShader, SHOCK_SRC)
+        shockShader = ok and s or false
+    end
+    if not shockShader then return false end
+    local ww, wh = g.getDimensions()
+    if not shockCanvas or shockCanvas:getWidth() ~= ww or shockCanvas:getHeight() ~= wh then
+        shockCanvas = g.newCanvas(ww, wh)
+    end
+    g.setCanvas(shockCanvas)
+    return true
+end
+local function shockEnd(s, ox, oy)
+    local sh = app.shock
+    g.setCanvas()
+    local ww, wh = g.getDimensions()
+    local cx, cy = (sh.x * s + ox) / ww, (sh.y * s + oy) / wh
+    pcall(shockShader.send, shockShader, "center", {cx, cy})
+    pcall(shockShader.send, shockShader, "prog", (app.t - sh.t0) / sh.dur)
+    pcall(shockShader.send, shockShader, "aspect", ww / wh)
+    pcall(shockShader.send, shockShader, "seed", sh.seed)
+    g.setShader(shockShader)
+    g.setColor(1, 1, 1)
+    g.draw(shockCanvas, 0, 0)
+    g.setShader()
+end
+
 function love.draw()
     require("ui.cardview").pokerStyle = app.data and app.data.run and app.data.run.pokerDeck or "clasica"
     local s, ox, oy = viewport()
     local ww, wh = g.getDimensions()
     T.screenScale = s
+    local shocking = shockBegin()
     T.X0, T.Y0 = -ox / s, -oy / s
     T.X1, T.Y1 = (ww - ox) / s, (wh - oy) / s
     g.clear(.02, .014, .03)
@@ -334,6 +393,7 @@ function love.draw()
         end
     end
     g.pop()
+    if shocking then shockEnd(s, ox, oy) end
 end
 
 local function clickHits(x, y)

@@ -338,7 +338,7 @@ local function onEvent(kind, d)
         view.outcomeAt = app.t
         app:play(d.result == "win" and "win" or "lose")
         if d.result == "win" then
-            X.confetti(fx, 180)
+            X.shockwave(app, 640, 360, 1.5)
             app:play("chord")
             X.flashScreen(fx, T.gold, .35)
             app.pulseTime = app.t
@@ -1228,7 +1228,6 @@ function S.draw(a)
             T.color({1,.95,.7}); g.rectangle("fill", x0, y0 + i * 3 * P, 7 * P, P)
         end
     end})
-    T.button(app, "cb_map", "Mapa", 1124, 12, 90, 40, (not busy() and not f.outcome) and function() app:go("map", {peek=true, back="combat"}) end or nil, {style="ghost", size=15})
     local rx = 1196
     for i = #run.relics, 1, -1 do
         local r = K.relicById[run.relics[i]]

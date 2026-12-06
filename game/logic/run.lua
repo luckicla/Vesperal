@@ -217,7 +217,7 @@ function R.cardChoices(run, profile, kind)
         local id = pick(pool)
         if not seen[id] then
             seen[id] = true
-            chosen[#chosen+1] = {id=id, up=run.act >= 3 and rnd() < .25}
+            chosen[#chosen+1] = {id=id, up=run.act >= 3 and C.canUpgrade(id) and rnd() < .25}
         end
     end
     return chosen
@@ -481,7 +481,7 @@ end
 
 function R.upgradeable(run)
     local out = {}
-    for i, c in ipairs(run.cards) do if not c.up then out[#out+1] = i end end
+    for i, c in ipairs(run.cards) do if not c.up and C.canUpgrade(c.id) then out[#out+1] = i end end
     return out
 end
 
