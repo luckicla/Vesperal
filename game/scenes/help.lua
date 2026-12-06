@@ -11,7 +11,7 @@ local blocks = {
     {"1. Juega criaturas", "Cada turno tienes maná (gemas azules), y cada turno uno más. Arrastra una criatura a uno de tus 4 carriles. Los hechizos se sueltan sobre su objetivo. Los Instantáneos también valen en el turno del rival."},
     {"2. Atacan solas", "Al pulsar «Terminar turno», cada criatura golpea lo que tiene enfrente; si el carril está vacío, golpea al rival. Las recién llegadas no atacan ese turno (salvo con Prisa): empiezan en tu siguiente turno."},
     {"3. Usa tu baza de póker", "Cada turno recibes 5 cartas de póker. Puedes marcar algunas y cambiarlas una vez. Al usar la baza, la jugada da la potencia y el palo de las cartas que la forman decide el efecto."},
-    {"4. Avanza por el mapa", "Una expedición son 3 actos con un guardián al final de cada uno. Tu vida se mantiene entre duelos. Tras el último guardián puedes retirarte con tu oro o seguir en el infinito (x1,2)."},
+    {"4. Avanza por el mapa", "Una expedición son 3 actos con un guardián al final de cada uno. Tu vida se mantiene entre duelos. Tras el último guardián, y tras cada jefe del infinito, puedes retirarte con tu oro o seguir (sin multiplicador)."},
 }
 
 function S.draw(app)
@@ -19,7 +19,7 @@ function S.draw(app)
     T.text("Cómo se juega", 56, 34, "display", 42, T.gold)
     T.text("Baja al rival a 0 de vida antes de que él te lo haga a ti.", 58, 88, "ui", 18, T.muted)
     T.button(app, "hp_back", "Volver", 1110, 38, 130, 42, function()
-        app:go(S.back == "combat" and "combat" or "menu")
+        app:go(S.back == "combat" and "combat" or S.back == "options" and "options" or "menu")
     end, {style="ghost", size=17})
     for i, b in ipairs(blocks) do
         local x = 56 + ((i - 1) % 2) * 410

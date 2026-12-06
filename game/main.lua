@@ -48,7 +48,7 @@ local g = love.graphics
 local app = {t=0, dt=0, mx=0, my=0, hits={}, scene=nil, sceneName=nil, data=nil, fade=0}
 _G.VESPERAL = app
 
-local sceneNames = {"menu","bazaar","album","newrun","map","combat","reward","shop","rest","event","summary","options","help","cashout"}
+local sceneNames = {"menu","bazaar","album","newrun","map","combat","reward","shop","rest","event","summary","options","help","cashout","stats"}
 local scenes = {}
 
 function app:save()
@@ -238,7 +238,7 @@ function love.update(dt)
     local calmFight = (app.data and (app.data.options.battleMusic or "Tranquila") or "Tranquila") == "Tranquila"
     local OUT, FIGHT = calmFight and "run_verse" or "run_piano", calmFight and "run_piano" or "run_verse"
     if sn == "menu" or sn == "help" then music = "menu"
-    elseif sn == "album" or sn == "options" then music = "menu2"
+    elseif sn == "album" or sn == "options" or sn == "stats" then music = "menu2"
     elseif sn == "bazaar" then music = "bazar"
     elseif sn == "newrun" then music = "run_intro"          -- preparar la expedición: la de la tienda
     elseif sn == "map" or sn == "reward" then music = OUT

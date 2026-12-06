@@ -13,6 +13,7 @@ local TABS = {
     {id="game", name="Partida", icon="deck"},
     {id="profile", name="Perfil", icon="heart"},
     {id="lang", name="Idioma", icon="book"},
+    {id="help", name="Cómo se juega", icon="question"},   -- abre la ayuda
 }
 
 local DEFAULTS = {display="Ventana", window="1280 × 720", vsync=true, particles=true, motion=true, hints=true,
@@ -82,7 +83,10 @@ function S.draw(app)
     for i, tb in ipairs(TABS) do
         local y = PY + (i - 1) * 64
         local sel = S.tab == tb.id
-        T.button(app, "otab_" .. tb.id, tb.name, 56, y, 236, 52, function() S.tab = tb.id; app:play("tap") end,
+        T.button(app, "otab_" .. tb.id, tb.name, 56, y, 236, 52, function()
+            app:play("tap")
+            if tb.id == "help" then app:go("help", {back="options"}) else S.tab = tb.id end
+        end,
             {style=sel and "normal" or "ghost", selected=sel, size=18})
     end
     T.panel(PX, PY, PW, 500, {fill={.07,.05,.10}})
