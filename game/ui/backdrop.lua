@@ -70,7 +70,9 @@ function B.draw(app, mode, dim)
         return
     end
     if not canvas then
-        canvas = G.newCanvas(RW, RH)
+        -- dpiscale=1: en móvil (highdpi) el lienzo se creaba con 2-3x píxeles y el shader
+        -- (que trabaja en píxeles reales) descentraba el remolino y la viñeta lo dejaba negro.
+        canvas = G.newCanvas(RW, RH, {dpiscale = 1})
         canvas:setFilter("nearest", "nearest")
     end
     if shader == nil then

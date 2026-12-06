@@ -120,7 +120,8 @@ vec4 effect(vec4 tint, Image tex, vec2 st, vec2 screen) {
 
   // destello (rarezas): lavado de color + onda que se expande
   if (uPulse > .002) {
-    float ring = exp(-pow((r - uPulseR) * 7., 2.));
+    float rr = (r - uPulseR) * 7.;
+    float ring = exp(-rr * rr);   // sin pow() de base negativa: en móvil da NaN (negro)
     col += uPulseC * uPulse * (.22 * exp(-r * r * 2.2) + .12 + .7 * ring * (1. - uPulseR * .6));
   }
 
