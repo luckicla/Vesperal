@@ -1,4 +1,4 @@
-<p align="center"><img src="https://luckicla.github.io/Vesperal/img/logo.webp" width="640" alt="Vesperal"></p>
+<p align="center"><img src=".github/readme/logo.webp" width="640" alt="Vesperal"></p>
 
 <p align="center"><b>Roguelike de cartas de fantasía en pixel art, con una baraja de póker de apoyo.</b></p>
 
@@ -11,10 +11,10 @@
 </p>
 
 <p align="center">
-  <img src="https://luckicla.github.io/Vesperal/img/carta-juicio.png" width="160">
-  <img src="https://luckicla.github.io/Vesperal/img/carta-hurto.png" width="160">
-  <img src="https://luckicla.github.io/Vesperal/img/carta-fenix.png" width="160">
-  <img src="https://luckicla.github.io/Vesperal/img/carta-kraken.png" width="160">
+  <img src=".github/readme/carta-juicio.png" width="160">
+  <img src=".github/readme/carta-hurto.png" width="160">
+  <img src=".github/readme/carta-fenix.png" width="160">
+  <img src=".github/readme/carta-kraken.png" width="160">
 </p>
 
 ## Descargar
