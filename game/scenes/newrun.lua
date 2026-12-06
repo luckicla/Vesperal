@@ -8,8 +8,13 @@ local C = require("data.cards")
 local R = require("logic.run")
 local P = require("data.poker")
 local Mz = require("logic.mazo")
+local Mods = require("mods")
 local g = love.graphics
 local S = {}
+
+function S.wheelmoved(app, dx, dy)
+    if S.modView then S.mscroll = (S.mscroll or 0) - dy; return true end
+end
 
 function S.enter(app)
     S.sel = S.sel or "starter"
@@ -62,9 +67,8 @@ local function statBar(label, v, x, y, c)
     end
 end
 
-function S.draw(app)
-    B.draw(app, "newrun", .3)
-    U.header(app, "Nueva expedición", "Elige tu mesa. Juegas con tu mazo; durante el viaje ganarás cartas y reliquias.")
+-- Las mesas de siempre: lista de barajas y detalle. Devuelve la mesa elegida y si la tienes.
+local function drawTables(app)
     -- lista de barajas
     for i, d in ipairs(K.decks) do
         local x, y = 56, 130 + (i - 1) * 104
@@ -142,6 +146,96 @@ function S.draw(app)
     else
         V.card(ids[#ids] or d.cards[#d.cards], false, px + 690, py + 318, 214, {alpha=.85})
     end
+    return d, owned
+end
+
+-- «Expediciones de mods»: lista a la izquierda y detalle de la elegida a la derecha.
+local function drawModRuns(app)
+    local runs = Mods.runs
+    if not S.msel or not K.deckById[S.msel] or not K.deckById[S.msel].custom then S.msel = runs[1].id end
+    local rowsMax = 5
+    S.mscroll = math.max(0, math.min(S.mscroll or 0, math.max(0, #runs - rowsMax)))
+    local rw = #runs > rowsMax and 296 or 330
+    for i = 1, math.min(rowsMax, #runs - S.mscroll) do
+        local d = runs[i + S.mscroll]
+        local x, y = 56, 130 + (i - 1) * 104
+        local sel = S.msel == d.id
+        local over = T.inside(x, y, rw, 92, app.mx, app.my)
+        T.panel(x, y, rw, 92, {r=12, fill=sel and {.18,.12,.20} or {.08,.06,.11}, border=sel and T.gold or (over and T.goldDk or T.line)})
+        V.art(d.art, x + 8, y + 8, 76, 76, .4, 1)
+        T.rrect(x + 8.5, y + 8.5, 75, 75, 4, T.gold, .7, "line")
+        T.text(d.name, x + 98, y + 12, "display", 20, T.paper, rw - 108)
+        local mod = Mods.byId[d.mod]
+        T.text(mod and mod.name or d.mod, x + 98, y + 42, "ui", 14, T.gold, rw - 108)
+        T.text("Actos: " .. #d.custom.acts .. " · Cartas: " .. #d.cards, x + 98, y + 64, "ui", 13, T.muted, rw - 108)
+        T.hit(app, x, y, rw, 92, function() S.msel = d.id end)
+    end
+    if #runs > rowsMax then
+        T.button(app, "nr_mup", "^", 56 + rw + 6, 130, 28, 44, function() S.mscroll = math.max(0, S.mscroll - 1) end, {style="ghost", size=16, disabled=S.mscroll <= 0})
+        T.button(app, "nr_mdn", "v", 56 + rw + 6, 130 + 4 * 104 + 48, 28, 44, function() S.mscroll = math.min(#runs - rowsMax, S.mscroll + 1) end,
+            {style="ghost", size=16, disabled=S.mscroll >= #runs - rowsMax})
+    end
+    -- detalle
+    local d = K.deckById[S.msel]
+    local c = d.custom
+    local px, py, pw = 410, 130, 830
+    T.panel(px, py, pw, 508, {fill={.07,.05,.10}, gold=true})
+    T.text(d.name, px + 26, py + 18, "display", 34, T.gold, 480)
+    local mod = Mods.byId[d.mod]
+    local by = mod and mod.author and (" · " .. mod.author) or ""
+    T.text((mod and mod.name or d.mod) .. by, px + 28, py + 62, "ui", 15, T.muted, 480)
+    T.text(c.description ~= "" and c.description or "Una expedición creada por un mod.", px + 28, py + 88, "body", 17, T.paper, 470)
+    local function stat(i, label, value)
+        T.text(label, px + 520, py + 26 + i * 24, "ui", 15, T.muted)
+        T.text(value, px + 630, py + 26 + i * 24, "bold", 16, T.paper, 170)
+    end
+    stat(0, "Vida", tostring(d.hp))
+    stat(1, "Fichas", tostring(c.fichas))
+    stat(2, "Actos", tostring(#c.acts))
+    stat(3, "Rivales", c.enemyHp and c.enemyHp ~= 1 and ("vida x" .. tostring(c.enemyHp):gsub("%.", ",")) or "vida normal")
+    local y = py + 138
+    T.divider(px + 26, y, pw - 52, T.goldDk, .6)
+    y = y + 14
+    T.text("Actos", px + 28, y, "ui", 14, T.gold)
+    for i, a in ipairs(c.acts) do
+        local boss = a.boss and K.enemyById[a.boss]
+        T.text(i .. ". " .. a.name .. " · " .. (boss and boss.name or "guardián del juego"), px + 120, y, "body", 15, T.paper, pw - 150)
+        y = y + 24
+    end
+    T.text("Reliquias", px + 28, y, "ui", 14, T.gold)
+    local names = {}
+    for _, rid in ipairs(c.relics or {}) do local r = K.relicById[rid]; if r then names[#names+1] = r.name end end
+    T.text(#names > 0 and table.concat(names, ", ") or "Ninguna al empezar", px + 120, y, "body", 15, T.paper, pw - 150)
+    y = y + 24
+    T.text("Póker", px + 28, y, "ui", 14, T.gold)
+    local pd = P.deckById[c.poker]
+    T.text(pd and pd.name or "Clásica", px + 120, y, "body", 15, T.paper, pw - 150)
+    y = y + 30
+    T.text("Mazo de la expedición", px + 28, y, "ui", 15, T.muted)
+    T.text("(" .. #d.cards .. ")", px + 190, y, "ui", 15, T.muted)
+    local py2 = py + 448
+    local hovered = S.cardList(app, d.cards, px + 26, y + 24, 520, py2 - 18 - (y + 24))
+    if hovered then
+        V.card(hovered, false, px + 690, py + 318, 214, {})
+    else
+        V.card(d.cards[#d.cards], false, px + 690, py + 318, 214, {alpha=.85})
+    end
+    return d, true
+end
+
+function S.draw(app)
+    B.draw(app, "newrun", .3)
+    U.header(app, "Nueva expedición", S.modView and "Expediciones creadas por mods. Llevan su propio mazo, vida, rivales y recompensas."
+        or "Elige tu mesa. Juegas con tu mazo; durante el viaje ganarás cartas y reliquias.")
+    if S.modView and #Mods.runs == 0 then S.modView = false end
+    local d, owned
+    if S.modView then d, owned = drawModRuns(app) else d, owned = drawTables(app) end
+    -- cambio entre las mesas del juego y las expediciones de mods
+    T.button(app, "nr_modsv", S.modView and "Mesas del juego" or "Expediciones de mods", 840, 38, 250, 42, function()
+        if S.modView then S.modView = false
+        elseif #Mods.runs == 0 then app:notify("Ningún mod activo trae expediciones. Instala uno en la pantalla Mods.")
+        else S.modView = true end
+    end, {style="ghost", size=16})
     -- dificultad y empezar
     local diffs = {"Aprendiz", "Normal", "Experto"}
     T.text("Dificultad", 56, 660, "ui", 15, T.muted)

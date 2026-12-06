@@ -9,6 +9,7 @@ local PK = require("data.poker")
 local Lang = require("idioma")
 local Mz = require("logic.mazo")
 local Gd = require("ui.guide")
+local Mods = require("mods")
 local g = love.graphics
 local S = {}
 
@@ -41,21 +42,36 @@ end
 
 function S.draw(app)
     B.draw(app, "album", .3)
-    local owned, total = 0, #C.list
-    for _, c in ipairs(C.list) do if R.owned(app.data, c.id) then owned = owned + 1 end end
+    -- el progreso del álbum cuenta solo las cartas del juego base (las de mods van en su pestaña)
+    local owned, total = 0, 0
+    for _, c in ipairs(C.list) do
+        if not c.mod then
+            total = total + 1
+            if R.owned(app.data, c.id) then owned = owned + 1 end
+        end
+    end
     U.header(app, "Álbum", owned .. " de " .. total .. " cartas descubiertas. Las comunes las tienes desde el principio.")
     T.bar(58, 120, 400, 8, owned, total, T.gold)
     -- pestañas: los cuatro palos y la colección Ecos del Abismo
     local tabs = {}
     for s = 1, 4 do tabs[#tabs+1] = {id=s, name=C.suits[s].name, match=function(c) return c.suit == s and not c.set end} end
     tabs[#tabs+1] = {id=5, name="Abismo", match=function(c) return c.set == "abismo" end}
+    -- pestaña de mods: las cartas de un mod (con flechas para cambiar de mod si hay varios)
+    local modList = Mods.cardMods()
+    if #modList > 0 then
+        S.modSel = math.max(1, math.min(S.modSel or 1, #modList))
+        local selMod = modList[S.modSel]
+        tabs[#tabs+1] = {id=6, name="Mods", mods=true, match=function(c) return c.mod == selMod.id end}
+    end
+    if S.suit > #tabs then S.suit = 1 end
+    local tabStep, tabW = #tabs > 5 and 140 or 166, #tabs > 5 and 134 or 158
     for i, tb in ipairs(tabs) do
         local have, n = 0, 0
         for _, c in ipairs(C.list) do
             if tb.match(c) then n = n + 1; if R.owned(app.data, c.id) then have = have + 1 end end
         end
         local label = tb.decks and Lang.tr(tb.name) or (Lang.tr(tb.name) .. "  " .. have .. "/" .. n)
-        if S.mode == "cards" then T.button(app, "al_s" .. tb.id, label, 56 + (i - 1) * 166, 140, 158, 44, function()
+        if S.mode == "cards" then T.button(app, "al_s" .. tb.id, label, 56 + (i - 1) * tabStep, 140, tabW, 44, function()
             S.suit = tb.id; S.sel = nil; S.vs.target = 0; S.vs.y = 0
         end, {selected=S.suit == tb.id, style=S.suit == tb.id and "normal" or "ghost", size=15}) end
     end
@@ -75,6 +91,20 @@ function S.draw(app)
         return
     end
     local cur = tabs[S.suit] or tabs[1]
+    if S.mode == "cards" and cur.mods then
+        -- selector de mod: «‹ Nombre ›»
+        local selMod = modList[S.modSel]
+        local nm = selMod.name or selMod.id
+        T.text(nm, 520, 108, "ui", 17, T.gold, 330, "center")
+        if #modList > 1 then
+            T.button(app, "al_mprev", "<", 480, 104, 36, 28, function()
+                S.modSel = (S.modSel - 2) % #modList + 1; S.sel = nil; S.vs.target = 0; S.vs.y = 0
+            end, {style="ghost", size=15})
+            T.button(app, "al_mnext", ">", 856, 104, 36, 28, function()
+                S.modSel = S.modSel % #modList + 1; S.sel = nil; S.vs.target = 0; S.vs.y = 0
+            end, {style="ghost", size=15})
+        end
+    end
     if S.mode == "decks" then
         S.drawDecks(app)
         T.button(app, "al_bazaar", "Bazar", 950, 38, 150, 42, function() app:go("bazaar") end, {icon="bag", size=16, style="ghost"})
@@ -154,7 +184,7 @@ function S.draw(app)
     else
         V.back(1070, 342, 280, {})
         T.text("Sin descubrir", 920, 560, "display", 26, T.paper, 300, "center")
-        T.text(show.set and "Solo sale en el Sobre del Abismo del Bazar." or "Consíguela en los sobres del Bazar o como recompensa de élites y guardianes.", 930, 600, "body", 16, T.muted, 280, "center")
+        T.text(show.mod and "Consíguela en los sobres de este mod, en el Bazar." or show.set and "Solo sale en el Sobre del Abismo del Bazar." or "Consíguela en los sobres del Bazar o como recompensa de élites y guardianes.", 930, 600, "body", 16, T.muted, 280, "center")
     end
     T.button(app, "al_bazaar", "Bazar", 950, 38, 150, 42, function() app:go("bazaar") end, {icon="bag", size=16, style="ghost"})
 end

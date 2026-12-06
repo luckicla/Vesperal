@@ -387,6 +387,30 @@ local function runAction(fn)
     view.wait = 0
 end
 
+-- Diálogo de un rival de mod: ventana sencilla con su retrato, su nombre y lo que dice.
+function S.dialogueModal(enemy, line)
+    local function close() app.modal = nil end
+    return {
+        outside = close,
+        draw = function()
+            T.fill({.02,.01,.03}, .7)
+            local w, x0 = 700, T.W / 2 - 350
+            local text = "«" .. line .. "»"
+            local nb, lb = T.lines(text, "body", 20, w - 190)
+            local h = math.max(190, 70 + 28 + nb * lb + 76)
+            local y0 = math.floor(T.H / 2 - h / 2)
+            T.panel(x0, y0, w, h, {gold=true})
+            local path = enemy.portrait
+            if not path and not enemy.mod then path = "art/retratos/" .. (enemy.face or enemy.id) .. ".png" end
+            V.roundPortrait(x0 + 80, y0 + 90, 40, {.80,.62,.20}, path, enemy.art, 1, enemy.kind == "boss" and "boss" or enemy.kind == "elite" and "elite" or nil)
+            T.text(enemy.name, x0 + 150, y0 + 22, "display", 28, T.gold, w - 180)
+            T.text(enemy.title or "", x0 + 150, y0 + 58, "ui", 15, T.muted, w - 180)
+            T.text(text, x0 + 150, y0 + 88, "body", 20, T.paper, w - 190)
+            T.button(app, "dlg_ok", "Continuar", x0 + w - 190, y0 + h - 62, 160, 44, close, {style="gold", size=17})
+        end,
+    }
+end
+
 -- Escena ------------------------------------------------------------------
 function S.enter(a)
     app = a
@@ -396,6 +420,12 @@ function S.enter(a)
     view = {vis={}, fx=X.new(app), ghosts={}, swapSel={}, pokerFlip={}, pokerDeal=app.t, heroFlash={p=0, e=0},
         lag={p=f.p.hp, e=f.e.hp}, sel=nil, drag=nil, press=nil, msg=nil, wait=0, extra=0}
     F.setEnv(env)
+    -- rivales de mods: diálogo de entrada (una sola vez por combate)
+    local foe = K.enemyById[f.enemyId]
+    if foe and foe.dialogue and foe.dialogue.intro and not f.introShown then
+        f.introShown = true
+        app.modal = S.dialogueModal(foe, foe.dialogue.intro)
+    end
     -- Posiciones iniciales de la mano.
     local lay = handLayout(#f.p.hand)
     for i, inst in ipairs(f.p.hand) do
@@ -654,8 +684,14 @@ local function drawHero(side)
     local fl = view.heroFlash[side]
     local ox, oy = 0, 0
     if fl > 0 then ox = math.sin(app.t * 80) * fl * 5 end
-    local path = side == "e" and ("art/retratos/" .. (enemy.face or enemy.id) .. ".png")
-        or (V.hasProfile() and V.PROFILE or "art/retratos/jugador.png")
+    -- los rivales de mods traen su retrato en la ruta de su mod (o usan la ilustración de una carta)
+    local path
+    if side == "e" then
+        path = enemy.portrait
+        if not path and not enemy.mod then path = "art/retratos/" .. (enemy.face or enemy.id) .. ".png" end
+    else
+        path = V.hasProfile() and V.PROFILE or "art/retratos/jugador.png"
+    end
     local border = side == "e" and {.72,.26,.26} or {.30,.58,.66}
     if side == "e" then
         local kind = run and run.fightKind
@@ -1299,7 +1335,17 @@ function S.draw(a)
         T.shadowText(win and "Victoria" or "Derrota", 0, 220 - (1 - k) * 30, "display", 84, win and T.gold or T.red, T.W, "center", k)
         T.text(win and "El rival cae. Elige tu recompensa." or "Tu expedición termina aquí. Conservas el oro ganado.",
             0, 330, "ui", 20, T.paper, T.W, "center", k)
-        T.button(app, "end_go", win and "Recompensas" or "Ver resumen", T.W/2 - 130, 400, 260, 58, finishFight, {style="gold", size=21})
+        -- rivales de mods: su frase de victoria o derrota (si la tienen)
+        local foe = K.enemyById[f.enemyId]
+        local line = foe and foe.dialogue and (win and foe.dialogue.lose or foe.dialogue.win)
+        local by = 400
+        if line then
+            T.text(foe.name .. ":", 240, 362, "ui", 15, T.gold, 800, "center", k)
+            T.text("«" .. line .. "»", 240, 384, "body", 18, T.paper, 800, "center", k)
+            local nl, lh = T.lines("«" .. line .. "»", "body", 18, 800)
+            by = math.max(400, 384 + nl * lh + 16)
+        end
+        T.button(app, "end_go", win and "Recompensas" or "Ver resumen", T.W/2 - 130, by, 260, 58, finishFight, {style="gold", size=21})
     end
 end
 

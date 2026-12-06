@@ -39,10 +39,25 @@ function M.ensure(profile)
     end
     profile.mazo = profile.mazo or {}
     -- quita lo que ya no se pueda usar (por si cambió la colección)
+    -- las cartas de mods que no están (mod desactivado o desinstalado) se apartan en mazoOff
+    -- y vuelven al mazo si el mod vuelve (nunca se borran de la partida)
+    profile.mazoOff = type(profile.mazoOff) == "table" and profile.mazoOff or {}
     local used, clean = {}, {}
     for _, id in ipairs(profile.mazo) do
         used[id] = (used[id] or 0) + 1
-        if C.byId[id] and used[id] <= M.available(profile, id) then clean[#clean + 1] = id end
+        if C.byId[id] then
+            if used[id] <= M.available(profile, id) then clean[#clean + 1] = id end
+        elseif type(id) == "string" and id:find(":", 1, true) and #profile.mazoOff < 60 then
+            profile.mazoOff[#profile.mazoOff + 1] = id
+        end
+    end
+    for i = #profile.mazoOff, 1, -1 do
+        local id = profile.mazoOff[i]
+        if C.byId[id] then
+            used[id] = (used[id] or 0) + 1
+            if #clean < M.SIZE and used[id] <= M.available(profile, id) then clean[#clean + 1] = id end
+            table.remove(profile.mazoOff, i)
+        end
     end
     profile.mazo = clean
 end

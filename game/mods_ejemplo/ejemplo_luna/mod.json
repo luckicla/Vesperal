@@ -1,0 +1,110 @@
+{
+  "format": 1,
+  "id": "ejemplo_luna",
+  "name": "Ejemplo lunar",
+  "author": "Vesperal",
+  "version": "1.0.0",
+  "description": "Mod de muestra: dos cartas, un sobre, una guardiana y una expedición corta bajo la luna negra.",
+  "icon": "art/icono.png",
+  "i18n": {"en": {"name": "Lunar example", "description": "Sample mod: two cards, a pack, a guardian and a short expedition under the black moon."}},
+  "cards": [
+    {
+      "id": "lobo_lunar",
+      "name": "Lobo de la luna negra",
+      "type": "unit",
+      "suit": 4,
+      "rarity": 2,
+      "cost": 3,
+      "atk": 3,
+      "hp": 2,
+      "kw": ["flying"],
+      "enter": ["damage_front", 2],
+      "text": "Al entrar: 2 de daño a la criatura de enfrente.",
+      "flavor": "Aúlla a una luna que nadie más ve.",
+      "art": "art/lobo_lunar.png",
+      "foil": true,
+      "inRuns": true,
+      "i18n": {"en": {"name": "Black Moon Wolf", "text": "On enter: deal 2 damage to the creature in front.", "flavor": "It howls at a moon no one else can see."}}
+    },
+    {
+      "id": "bruma_lunar",
+      "name": "Bruma lunar",
+      "type": "spell",
+      "suit": 4,
+      "rarity": 1,
+      "cost": 1,
+      "target": "none",
+      "effect": "draw_shield",
+      "v": 2,
+      "uv": 3,
+      "text": "Roba 2 cartas y gana $ de escudo.",
+      "flavor": "La luna también sabe esconderse.",
+      "art": "art/bruma_lunar.png",
+      "inRuns": true,
+      "i18n": {"en": {"name": "Lunar Mist", "text": "Draw 2 cards and gain $ shield.", "flavor": "Even the moon knows how to hide."}}
+    }
+  ],
+  "packs": [
+    {
+      "id": "luna_negra",
+      "name": "Sobre de la luna negra",
+      "text": "4 cartas del mod lunar",
+      "price": 80,
+      "count": 4,
+      "odds": [0.5, 0.35, 0.12, 0.03],
+      "guarantee": 2,
+      "foil": 0.1,
+      "full": 0.05,
+      "cards": ["lobo_lunar", "bruma_lunar", "s4_2", "s4_5"],
+      "art": "art/sobre.png",
+      "back": "art/sobre_dorso.png",
+      "i18n": {"en": {"name": "Black Moon Pack", "text": "4 cards from the lunar mod"}}
+    }
+  ],
+  "bosses": [
+    {
+      "id": "madre_loba",
+      "name": "La Madre Loba",
+      "title": "Reina de la luna negra",
+      "kind": "boss",
+      "act": 1,
+      "hp": 30,
+      "suit": 4,
+      "art": "art/madre_loba.png",
+      "portraitCard": "lobo_lunar",
+      "deck": ["lobo_lunar", "lobo_lunar", "bruma_lunar", "s4_1", "s4_1", "s4_4", "s4_4", "s4_7"],
+      "passive": "Sus criaturas entran con +1/+1.",
+      "rule": {"unitBuff": 1},
+      "poker": "embrujada",
+      "dialogue": {
+        "intro": "La luna me dijo que vendrías. No le creí.",
+        "win": "Duerme, pequeño. La luna cuidará de ti.",
+        "lose": "Vaya... hoy la luna no estaba de mi lado."
+      },
+      "inRuns": false,
+      "i18n": {"en": {"name": "The Mother Wolf", "title": "Queen of the black moon", "passive": "Her creatures enter with +1/+1.",
+        "dialogue": {"intro": "The moon told me you would come. I did not believe it.", "win": "Sleep, little one. The moon will watch over you.", "lose": "Well... the moon was not on my side today."}}}
+    }
+  ],
+  "runs": [
+    {
+      "id": "noche_eterna",
+      "name": "La noche eterna",
+      "description": "Dos actos bajo la luna negra: primero el bosque sin sol y, después, la última mesa.",
+      "hp": 40,
+      "fichas": 40,
+      "poker": "clasica",
+      "deck": ["lobo_lunar", "lobo_lunar", "bruma_lunar", "bruma_lunar", "s4_1", "s4_1", "s4_4", "s4_4", "s4_2", "s4_5", "s1_1", "s2_1", "s2_2", "s3_1"],
+      "relics": ["aguja"],
+      "acts": [
+        {"name": "El bosque sin sol", "enemies": ["polilla", "acolita", "jardinero"], "elites": [], "boss": "madre_loba",
+          "i18n": {"en": {"name": "The Sunless Forest"}}},
+        {"name": "La mesa de sombras", "enemies": ["cerrajero", "nautilo"], "elites": ["devorasol"], "boss": "reina",
+          "i18n": {"en": {"name": "The Table of Shadows"}}}
+      ],
+      "rewards": ["lobo_lunar", "bruma_lunar", "s4_5", "s4_6", "s4_10", "s4_4"],
+      "rules": {"enemyHp": 1.0},
+      "i18n": {"en": {"name": "The Eternal Night", "description": "Two acts under the black moon: first the sunless forest, then the last table."}}
+    }
+  ]
+}

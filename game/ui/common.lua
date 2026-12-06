@@ -69,8 +69,9 @@ function U.runBar(app, opts)
         T.text("Modo infinito", 124, 8, "display", 20, T.gold)
         T.text("Ciclo " .. run.act .. " · récord " .. (app.data.bestEndless or 0), 124, 32, "ui", 13, T.muted)
     else
-        T.text(K.acts[run.act], 124, 8, "display", 20, T.gold)
-        T.text("Acto " .. run.act .. " de 3", 124, 32, "ui", 13, T.muted)
+        local RR = require("logic.run")
+        T.text(RR.actName(run) or "", 124, 8, "display", 20, T.gold)
+        T.text("Acto " .. run.act .. " de " .. RR.actCount(run), 124, 32, "ui", 13, T.muted)
     end
     -- vida
     local x = 370

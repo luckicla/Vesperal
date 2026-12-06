@@ -9,6 +9,7 @@ local Gd = require("ui.guide")
 local K = require("data.content")
 local C = require("data.cards")
 local PK = require("data.poker")
+local Mods = require("mods")
 local g = love.graphics
 local S = {}
 
@@ -29,6 +30,12 @@ function S.enter(app, args)
             "Los sobres traen cartas nuevas para tu álbum. Al abrir uno, mantén pulsado el sobre para cargar el ritual... y disfruta.",
             "En «Barajas de póker» compras barajas con cartas especiales: rubíes, comodines, cristal... Cambian mucho tus bazas."}, {side="right"})
     end
+end
+
+-- ¿Esta carta puede salir en este sobre? (los sobres de mods filtran por su lista «cards»)
+local function packOk(pack, c)
+    if pack.mod then return pack.cardSet and pack.cardSet[c.id] == true end
+    return pack.set == c.set
 end
 
 -- Contenido del sobre ---------------------------------------------------------
@@ -54,7 +61,7 @@ local function rollPack(app, pack)
         end
         local unowned, all = {}, {}
         for _, c in ipairs(C.list) do
-            local typeOk = (not pack.types or pack.types[c.type]) and (pack.set == c.set)
+            local typeOk = (not pack.types or pack.types[c.type]) and packOk(pack, c)
             if c.rarity == rar and not seen[c.id] and typeOk then
                 all[#all+1] = c.id
                 if (app.data.collection[c.id] or 0) == 0 then unowned[#unowned+1] = c.id end
@@ -62,13 +69,13 @@ local function rollPack(app, pack)
         end
         local pool = (#unowned > 0 and love.math.random() < .7) and unowned or all
         if #pool == 0 then
-            for _, c in ipairs(C.list) do if not seen[c.id] and (not pack.types or pack.types[c.type]) and pack.set == c.set then pool[#pool+1] = c.id end end
+            for _, c in ipairs(C.list) do if not seen[c.id] and (not pack.types or pack.types[c.type]) and packOk(pack, c) then pool[#pool+1] = c.id end end
         end
         -- el sobre prismático busca a propósito cartas con versión especial
         if pack.special and love.math.random() < pack.special then
             local sp = {}
             for _, c in ipairs(C.list) do
-                if (C.isFoil[c.id] or C.isFull[c.id]) and not seen[c.id] and pack.set == c.set then sp[#sp+1] = c.id end
+                if (C.isFoil[c.id] or C.isFull[c.id]) and not seen[c.id] and packOk(pack, c) then sp[#sp+1] = c.id end
             end
             if #sp > 0 then pool = sp end
         end
@@ -128,12 +135,15 @@ local function packMeshes(img, seed)
     tearMeshes[key] = m
     return m
 end
-local function packImage(pack) return T.image("art/sobres/" .. pack.id .. ".png") end
+local function packImage(pack)
+    if pack.mod then return Mods.packImage(pack, "front") end   -- sobres de mods: imagen desde el mod
+    return T.image("art/sobres/" .. pack.id .. ".png")
+end
 -- Zona opaca del PNG del sobre (los dibujos suelen traer margen transparente).
 local packUV = {}
 local function packBounds(pack)
     if packUV[pack.id] ~= nil then return packUV[pack.id] or nil end
-    local ok, data = pcall(love.image.newImageData, "art/sobres/" .. pack.id .. ".png")
+    local ok, data = pcall(love.image.newImageData, pack.mod and (Mods.packPath(pack, "front") or "") or ("art/sobres/" .. pack.id .. ".png"))
     if not ok or not data then packUV[pack.id] = false; return nil end
     local w, h = data:getDimensions()
     local x0, y0, x1, y1 = w, h, 0, 0
