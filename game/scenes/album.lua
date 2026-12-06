@@ -9,7 +9,6 @@ local PK = require("data.poker")
 local Lang = require("idioma")
 local Mz = require("logic.mazo")
 local Gd = require("ui.guide")
-local FX = require("ui.cardfx")
 local Mods = require("mods")
 local g = love.graphics
 local S = {}
@@ -25,14 +24,7 @@ function S.enter(app, args)
 end
 
 -- desplazamiento vertical de la rejilla: rueda o arrastrar
--- El recorte llega justo bajo los botones de pestañas/filtros (terminan en y=184). Las filas arrancan
--- ROW_Y0 - GRID_Y0 = 32 px por debajo del borde: ahí caben la elevación al pasar el ratón (8 px de
--- subida + 10 px de crecimiento), el resplandor, el contorno y la insignia ×N, de modo que en reposo
--- y con el ratón encima la fila de arriba nunca toca el borde del recorte.
-local GRID_Y0, GRID_Y1 = 190, 716
-local ROW_Y0 = 222
-local EDGE_PAD = 12                              -- una carta ampliada se desliza hasta quedar a esta distancia del borde
-local EDGE_COL = {.02, .03, .07}                 -- color al que se funde la carta junto al borde del scroll
+local GRID_Y0, GRID_Y1 = 196, 716
 local GRID_ZONE = {40, GRID_Y0, 890, GRID_Y1}   -- las celdas que no tocan la rejilla no se dibujan
 
 -- hay scroll en marcha (arrastre o rueda aún moviéndose): sin hover ni flotación en las cartas
@@ -43,57 +35,11 @@ end
 
 -- tabla de opciones reutilizada para V.card (sin crear una por carta y fotograma)
 local OPT = {}
-local function copt(rot, alpha, dim, glow, pulse, outline, oa, prio)
+local function copt(rot, alpha, dim, glow, pulse, outline, oa)
     OPT.rot, OPT.alpha, OPT.dim, OPT.glow, OPT.glowPulse, OPT.outline, OPT.outlineAlpha = rot, alpha, dim, glow, pulse, outline, oa
-    OPT.back, OPT.foil, OPT.full, OPT.prio = nil, nil, nil, prio
+    OPT.back = nil
     return OPT
 end
--- Versiones de una carta (Normal / Foil / Full art) para la vista previa del panel de detalle y la
--- vista grande. Se puede previsualizar cualquier versión que exista aunque no se tenga (con el
--- rótulo «Sin conseguir»); al principio se muestra lo que el jugador tiene. Una elección por carta.
-local function variantInfo(app, id)
-    local c = C.byId[id]
-    local d = app.data
-    local ownF = ((d.foils or {})[id] or 0) > 0
-    local ownU = ((d.fullarts or {})[id] or 0) > 0
-    local hasF = C.isFoil[id] == true or ownF
-    local hasU = (C.isFull[id] == true or ownU) and not c.fullOnly
-    S.pvs = S.pvs or {}
-    local pv = S.pvs[id]
-    if not pv then pv = {foil=ownF and hasF, full=ownU and hasU}; S.pvs[id] = pv end
-    return pv, hasF, hasU, ownF, ownU
-end
-
--- Opciones de V.card para la versión elegida (false fuerza «sin foil / sin full art»).
-local function variantOpts(app, id, o)
-    local pv, hasF, hasU = variantInfo(app, id)
-    o = o or {}
-    o.foil = (hasF and pv.foil) and true or false
-    if hasU then o.full = pv.full and true or false else o.full = nil end
-    return o
-end
-
--- Selector Normal / Foil / Full art (solo las versiones que existen). Se dibuja en fila (bw x bh por
--- botón, hueco gap) desde (x, y), o en columna si vertical. Devuelve true si la versión elegida
--- no está conseguida.
-local function variantBar(app, id, x, y, bw, bh, gap, vertical)
-    local pv, hasF, hasU, ownF, ownU = variantInfo(app, id)
-    local list = {{"Normal", not pv.foil and not pv.full, function() pv.foil, pv.full = false, false end}}
-    if hasF then list[#list+1] = {"Foil", pv.foil, function() pv.foil = not pv.foil end} end
-    if hasU then list[#list+1] = {"Full art", pv.full, function() pv.full = not pv.full end} end
-    if #list > 1 then
-        local n = #list
-        local total = n * (vertical and bh or bw) + (n - 1) * gap
-        for i, b in ipairs(list) do
-            local off = (i - 1) * ((vertical and bh or bw) + gap)
-            local bx, by = vertical and x or x + off, vertical and y + off or y
-            T.button(app, "al_v_" .. b[1], b[1], bx, by, bw, bh, function() b[3](); app:play("tap") end,
-                {selected=b[2], style=b[2] and "normal" or "ghost", size=14})
-        end
-    end
-    return (pv.foil and hasF and not ownF) or (pv.full and hasU and not ownU) or false
-end
-
 -- Scroll vertical de la rejilla (rueda o arrastre), el mismo en Cartas y Mazo. Devuelve y, max.
 -- El destino y la posición se mantienen siempre dentro de [0, max] (sin rebotes al arrastrar más
 -- allá del final) y el arrastre suelta si el botón ya no está pulsado (p. ej. lo tragó un aviso).
@@ -218,7 +164,7 @@ function S.draw(app)
     for _, c in ipairs(C.list) do if cur.match(c) then list[#list+1] = c end end
     -- scroll
     local rows = math.ceil(#list / 7)
-    local contentH = rows * 160 + 20 + (ROW_Y0 - 202)
+    local contentH = rows * 160 + 20
     local scrollY, maxS = scrollUpdate(app, contentH)
     U.scissorVirtual(40, GRID_Y0, 850, GRID_Y1 - GRID_Y0)
     local hovered
@@ -229,7 +175,7 @@ function S.draw(app)
         local row = math.floor((i - 1) / 7)
         local w = 104
         local x = 56 + col * 118 + w/2
-        local y = ROW_Y0 + row * 160 + w * .7 - scrollY
+        local y = 202 + row * 160 + w * .7 - scrollY
         if y + w * .7 > GRID_Y0 and y - w * .7 < GRID_Y1 then   -- solo lo visible
             local over = not still and not app.modal and app.my > GRID_Y0 and app.my < GRID_Y1
                 and T.inside(x - w/2, y - w * .7, w, w * 1.4, app.mx, app.my)
@@ -238,9 +184,9 @@ function S.draw(app)
             local cell = cells[nc]
             if not cell then cell = {}; cells[nc] = cell end
             cell.c, cell.s, cell.rot = c, s, rot
-            cell.gx, cell.gy, cell.gw = U.cardRaise(x, y + dy, w, s, .14, 8, 44, GRID_Y0 + EDGE_PAD, 870, GRID_Y1 - EDGE_PAD)
+            cell.gx, cell.gy, cell.gw = U.cardRaise(x, y + dy, w, s, .14, 8, 44, GRID_Y0 + 2, 870, GRID_Y1 - 2)
             if over then hovered = c end
-            T.hit(app, x - w/2, math.max(GRID_Y0, y - w * .7), w, math.min(GRID_Y1, y + w * .7) - math.max(GRID_Y0, y - w * .7), function() S.sel = c.id end)
+            T.hit(app, x - w/2, math.max(GRID_Y0, y - w * .7), w, math.min(GRID_Y1, y + w * .7) - math.max(GRID_Y0, y - w * .7), function() S.sel = c.id; if R.owned(app.data, c.id) then S.openCardView(app, c.id, x, y, w) end end)
         end
     end
     -- la carta bajo el ratón se dibuja la última: queda por encima de sus vecinas (todo, con el
@@ -248,14 +194,10 @@ function S.draw(app)
     U.drawRaisedLast(cells, nc, function(cell)
         local c, gx, gy, gw, s = cell.c, cell.gx, cell.gy, cell.gw, cell.s
         local glowOn = s > .02 or S.sel == c.id
-        -- el resplandor y el contorno se apagan si la carta toca el borde del recorte (nunca cortados en seco)
-        local room = U.edgeRoom(gy, gw, GRID_Y0, GRID_Y1)
-        local ring = math.min(1, room * 8)
         if R.owned(app.data, c.id) then
             V.card(c.id, false, gx, gy, gw, copt(cell.rot, nil, false,
-                glowOn and C.rarities[c.rarity].color or nil, math.max(s, S.sel == c.id and .8 or 0) * room,
-                s > .02 and T.gold or nil, .5 * s * ring, s > .02))
-            U.fadeCard(gx, gy, gw, GRID_Y0, GRID_Y1, 10, EDGE_COL)
+                glowOn and C.rarities[c.rarity].color or nil, math.max(s, S.sel == c.id and .8 or 0),
+                s > .02 and T.gold or nil, .5 * s))
             local n = app.data.collection[c.id] or 0
             if n > 1 then
                 T.rrect(gx + gw/2 - 30, gy - gw * .7 - 8, 36, 20, 10, {.05,.03,.07}, .95)
@@ -271,8 +213,7 @@ function S.draw(app)
                 T.text(tg[1], gx - 40, ty + 1, "ui", 11, tg[2] and T.gold or T.faint, 80, "center")
             end
         else
-            V.back(gx, gy, gw, copt(cell.rot, .55, false, nil, 1, s > .02 and T.gold or nil, .5 * s * ring))
-            U.fadeCard(gx, gy, gw, GRID_Y0, GRID_Y1, 10, EDGE_COL)
+            V.back(gx, gy, gw, copt(cell.rot, .55, false, nil, 1, s > .02 and T.gold or nil, .5 * s))
             T.rrect(gx - 50, gy - 14, 100, 28, 14, {.04,.03,.06}, .9)
             T.text(C.rarities[c.rarity].name, gx - 50, gy - 10, "ui", 14, C.rarities[c.rarity].color, 100, "center")
         end
@@ -287,14 +228,7 @@ function S.draw(app)
     local show = hovered or (S.sel and C.byId[S.sel]) or list[1]
     T.panel(900, 130, 340, 570, {fill={.06,.045,.085}})
     if R.owned(app.data, show.id) then
-        -- vista previa con la versión elegida (Normal / Foil / Full art) y el selector debajo del todo
-        local missing = variantBar(app, show.id, 916, 662, 96, 30, 10)
-        local pvw = S.pvs[show.id]
-        local note
-        if missing then note = {"Sin conseguir", T.red}
-        elseif pvw and pvw.foil then note = {Lang.tr("Efecto") .. ": " .. Lang.tr(FX.STYLE_NAMES[V.foilStyle(show.id)] or "Foil"), T.muted} end
-        U.preview(app, show.id, false, 935, 138, 270, nil, note and 636 or 650, variantOpts(app, show.id))
-        if note then T.text(note[1], 916, 640, "ui", 14, note[2], 308, "center") end
+        U.preview(app, show.id, false, 930, 146, 280)
     else
         V.back(1070, 342, 280, {})
         T.text("Sin descubrir", 920, 560, "display", 26, T.paper, 300, "center")
@@ -334,7 +268,7 @@ function S.drawMazo(app)
         return a.name < b.name
     end)
     local rows = math.ceil(#list / 7)
-    local scrollY, maxS = scrollUpdate(app, rows * 166 + 20 + (ROW_Y0 - 202))
+    local scrollY, maxS = scrollUpdate(app, rows * 166 + 20)
     U.scissorVirtual(40, GRID_Y0, 850, GRID_Y1 - GRID_Y0)
     local hovered, hx, hy, hw
     local cells, nc = S.cells, 0
@@ -344,7 +278,7 @@ function S.drawMazo(app)
         local row = math.floor((i - 1) / 7)
         local w = 104
         local x = 56 + col * 118 + w/2
-        local y = ROW_Y0 + row * 166 + w * .7 - scrollY
+        local y = 202 + row * 166 + w * .7 - scrollY
         local visible = y + w * .7 > GRID_Y0 and y - w * .7 < GRID_Y1
         if visible then
             local over = not still and not app.modal and app.my > GRID_Y0 and app.my < GRID_Y1
@@ -355,7 +289,7 @@ function S.drawMazo(app)
             if not cell then cell = {}; cells[nc] = cell end
             cell.c, cell.s, cell.rot = c, s, rot
             -- aquí la carta crece un poco más (~20%): es la forma de leerla, sin vista previa aparte
-            cell.gx, cell.gy, cell.gw = U.cardRaise(x, y + dy, w, s, .20, 8, 44, GRID_Y0 + EDGE_PAD, 870, GRID_Y1 - EDGE_PAD)
+            cell.gx, cell.gy, cell.gw = U.cardRaise(x, y + dy, w, s, .20, 8, 44, GRID_Y0 + 2, 870, GRID_Y1 - 2)
             if over then hovered, hx, hy, hw = c.id, cell.gx, cell.gy, cell.gw end
             local ox, oy, ow = x, y, w
             T.hit(app, x - w/2, math.max(GRID_Y0, y - w * .7), w, math.min(GRID_Y1, y + w * .7) - math.max(GRID_Y0, y - w * .7), function()
@@ -367,10 +301,8 @@ function S.drawMazo(app)
         local c, gx, gy, gw, s = cell.c, cell.gx, cell.gy, cell.gw, cell.s
         -- copias en el mazo / copias que tienes
         local avail, used = Mz.available(d, c.id), Mz.count(d, c.id)
-        local room = U.edgeRoom(gy, gw, GRID_Y0, GRID_Y1)   -- resplandor y contorno apagados junto al borde del recorte
         V.card(c.id, false, gx, gy, gw, copt(cell.rot, nil, used >= avail,
-            s > .02 and C.rarities[c.rarity].color or nil, s * room, s > .02 and T.gold or nil, .5 * s * math.min(1, room * 8), s > .02))
-        U.fadeCard(gx, gy, gw, GRID_Y0, GRID_Y1, 10, EDGE_COL)
+            s > .02 and C.rarities[c.rarity].color or nil, s, s > .02 and T.gold or nil, .5 * s))
         local tx, ty = gx - 26, gy + gw * .7 - 4
         T.color({.03,.02,.05}, .95); V.chamfer(tx, ty, 52, 18, 1, 3)
         T.text(used .. "/" .. avail, tx, ty + 1, "bold", 13, used > 0 and T.gold or T.muted, 52, "center")
@@ -508,6 +440,21 @@ end
 
 -- Vista grande de una carta del Mazo: la carta crece desde su sitio hasta el centro, con su
 -- explicación debajo y el botón para meterla en el mazo.
+-- Versiones de una carta que tiene el jugador (para la vista grande): la normal y, si las tiene,
+-- la foil y la full art, cada una con su número de copias.
+local function versionsOf(d, id)
+    local total = (d.collection or {})[id] or 0
+    local nf = math.min(total, (d.foils or {})[id] or 0)
+    local nu = math.min(total, (d.fullarts or {})[id] or 0)
+    local cd = C.byId[id]
+    local out = {}
+    local normal = math.max(0, total - nf - nu)
+    if normal > 0 or (nf == 0 and nu == 0) then out[#out+1] = {label="Normal", count=math.max(normal, cd.rarity == 1 and 1 or normal), foil=false, full=false} end
+    if nf > 0 then out[#out+1] = {label="Foil", count=nf, foil=true, full=false} end
+    if nu > 0 and not cd.fullOnly then out[#out+1] = {label="Full art", count=nu, foil=false, full=true} end
+    return out
+end
+
 function S.openCardView(app, id, ox, oy, ow)
     local d = app.data
     local t0 = app.t
@@ -532,21 +479,31 @@ function S.openCardView(app, id, ox, oy, ow)
             local x = ox + (CX - ox) * e
             local y = oy + (CY - oy) * e
             local oa = T.gAlpha
-            V.card(id, false, x, y, w, variantOpts(app, id, {shadow=true, glow=T.gold, glowPulse=.4, prio=true}))
+            -- versiones que tienes de esta carta: normal, foil y full art, una al lado de otra
+            local vers = versionsOf(d, id)
+            local n = #vers
+            local GAP = 36
+            for i, v in ipairs(vers) do
+                local vx = x + ((i - 1) - (n - 1) / 2) * (w + GAP) * e
+                V.card(id, false, vx, y, w, {shadow=true, glow=i == 1 and T.gold or nil, glowPulse=.4,
+                    foil=v.foil, full=v.full, prio=true})
+            end
             T.gAlpha = oa * e
             local card = C.byId[id]
             local avail, used = Mz.available(d, id), Mz.count(d, id)
             local ty = CY + CW * .7 + 14
+            if n > 1 then
+                for i, v in ipairs(vers) do
+                    local vx = CX + ((i - 1) - (n - 1) / 2) * (CW + GAP)
+                    T.text(v.label .. "  ×" .. v.count, vx - CW / 2, ty - 4, "bold", 15, v.foil and T.gold or T.paper, CW, "center")
+                end
+                ty = ty + 22
+            end
             T.text(C.typeName(id) .. " · " .. C.rarities[card.rarity].name .. " · En tu mazo " .. used .. " de " .. avail,
                 0, ty, "ui", 16, T.muted, T.W, "center")
             local endY = V.keywordHelp(id, CX - 270, ty + 30, 540, nil, 628)
             if endY == ty + 30 and card.flavor and card.flavor ~= "" then
                 T.text(card.flavor, CX - 270, ty + 34, "italic", 16, T.muted, 540, "center")
-            end
-            -- selector de versión, a la derecha de la carta (columna) cuando la vista ya está abierta
-            if k >= 1 and not closing then
-                local missing = variantBar(app, id, CX + CW / 2 + 28, CY - CW * .7 + 8, 112, 34, 8, true)
-                if missing then T.text("Sin conseguir", CX + CW / 2 + 28, CY - CW * .7 + 130, "ui", 14, T.red, 112, "center") end
             end
             T.button(app, "cv_add", "Meter en el mazo", CX - 230, 648, 220, 50, add, {style="gold", size=17})
             T.button(app, "cv_close", "Cerrar", CX + 10, 648, 220, 50, close, {style="ghost", size=17})

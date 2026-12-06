@@ -63,14 +63,29 @@ function UI.fit(s, kind, size, w)
     return s .. "..."
 end
 
--- Punto de estado.
+-- Círculo en pixel art: celdas de px unidades dentro de un radio de rc celdas, centrado en cx, cy.
+local function pixelDisc(cx, cy, rc, px)
+    local n = math.ceil(rc)
+    local x0, y0 = math.floor(cx - rc * px + .5), math.floor(cy - rc * px + .5)
+    for j = 0, 2 * n - 1 do
+        for i = 0, 2 * n - 1 do
+            local dx, dy = i + .5 - n, j + .5 - n
+            if dx * dx + dy * dy <= rc * rc then g.rectangle("fill", x0 + i * px, y0 + j * px, px, px) end
+        end
+    end
+end
+
+-- Punto de estado (pixel art, como el resto del juego): borde oscuro, color y un píxel de brillo.
 function UI.dot(app, cx, cy, r, st)
     local col = stateColor(st)
-    T.color({.03,.02,.05}); g.circle("fill", cx, cy, r + 2.5, 20)
+    local px = 2
+    local rc = math.max(2, math.floor(r / px + .5))
+    T.color({.03,.02,.05}); pixelDisc(cx, cy, rc + 1, px)
     local pulse = 0
     if st == "connecting" and app.data.options.motion then pulse = (math.sin(app.t * 5) * .5 + .5) * .5 end
-    T.color(col, .7 + pulse * .3); g.circle("fill", cx, cy, r, 20)
-    T.color({1,1,1}, .25); g.circle("fill", cx - r * .3, cy - r * .3, r * .35, 12)
+    T.color(col, .7 + pulse * .3); pixelDisc(cx, cy, rc, px)
+    T.color({1,1,1}, .45)
+    g.rectangle("fill", math.floor(cx - rc * px + .5) + px * math.floor(rc * .5), math.floor(cy - rc * px + .5) + px * math.floor(rc * .5), px, px)
 end
 
 -- Avatar cuadrado con marco en píxeles: la foto de perfil o el retrato por defecto del juego.
