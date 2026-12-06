@@ -580,8 +580,23 @@ local function drawUnit(side, lane, u, glow)
     local r = 0
     if #att > 0 then
         view.attRise = view.attRise or {}
-        local hover = not busy() and not view.drag and T.inside(cx0 - UW / 2 - 4, cy0 - UH / 2 - 4, UW + 30, UH + 8, app.mx, app.my)
         r = view.attRise[u.uid] or 0
+        local free = not busy() and not view.drag
+        local hover = free and T.inside(cx0 - UW / 2 - 4, cy0 - UH / 2 - 4, UW + 30, UH + 8, app.mx, app.my)
+        -- con las cartas ya levantadas, el ratón puede subir hasta ellas sin que se escondan;
+        -- la que tengas debajo se lee en la columna izquierda
+        local e0 = r * r * (3 - 2 * r)
+        if free and e0 > .3 then
+            for k = 1, #att do
+                local px = cx0 + 10 * k + e0 * (8 + 18 * (k - 1))
+                local py = cy0 - 8 * k - e0 * (UH * .42 + 22 * (k - 1))
+                if T.inside(px - cw / 2, py - cw * .7, cw, cw * 1.4, app.mx, app.my) then
+                    hover = true
+                    if e0 > .5 and not view.hoverAtt then view.hoverAtt = att[k] end
+                    break
+                end
+            end
+        end
         r = r + ((hover and 1 or 0) - r) * math.min(1, app.dt * 10)
         view.attRise[u.uid] = r
         local e = r * r * (3 - 2 * r)
@@ -1159,6 +1174,7 @@ function S.draw(a)
     end
     -- criaturas
     local hoverUnit
+    view.hoverAtt = nil
     for _, side in ipairs({"e", "p"}) do
         for l = 1, F.LANES do
             local u = f[side].lanes[l]
@@ -1190,9 +1206,13 @@ function S.draw(a)
     g.pop()
     -- columna izquierda
     -- al mirar una criatura, su carta ocupa la columna izquierda y los avisos se ocultan un momento
-    if not hoverUnit then drawLeftColumn(false) end
-    if hoverUnit then
+    local hoverAtt = view.hoverAtt
+    if hoverAtt then
+        U.preview(app, hoverAtt.id, hoverAtt.up, 28, 60, 210, nil, 560)
+    elseif hoverUnit then
         U.preview(app, hoverUnit.u.id, hoverUnit.u.up, 28, 60, 210, nil, 560)
+    else
+        drawLeftColumn(false)
     end
     -- botón de turno
     local myTurn = f.active == "p" and not busy() and not f.outcome

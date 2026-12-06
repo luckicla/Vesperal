@@ -325,7 +325,10 @@ end
 
 local function bounce(f, side, lane)
     local u = side.lanes[lane]
-    if u and u.backup then side.discard[#side.discard+1] = {uid=newUid(f), id=u.backup.id, up=u.backup.up}; u.backup = nil end
+    if u and u.backup then
+        if C.byId[u.backup.id].token ~= true then side.discard[#side.discard+1] = {uid=newUid(f), id=u.backup.id, up=u.backup.up} end
+        u.backup = nil
+    end
     if not u then return end
     side.lanes[lane] = nil
     local inst = {uid=u.uid, id=u.id, up=u.up}
@@ -351,12 +354,31 @@ function makeUnit(f, side, inst, lane, fresh)
 end
 
 -- Crea n fichas en los carriles libres.
-function F.summonTokens(f, side, tokenId, n)
+-- Las fichas invocadas por una criatura entran como Refuerzo detrás de tus criaturas
+-- (primero la que las invoca, luego las más cercanas). Si no hay sitio detrás de
+-- ninguna, ocupan un carril libre.
+function F.summonTokens(f, side, tokenId, n, fromLane)
     for _ = 1, n or 1 do
-        local free
-        for l = 1, F.LANES do if not side.lanes[l] then free = l; break end end
-        if not free then return end
-        makeUnit(f, side, {id=tokenId, up=false}, free, true)
+        local host
+        if fromLane then
+            for d = 0, F.LANES do
+                for _, l in ipairs({fromLane - d, fromLane + d}) do
+                    local u = l >= 1 and l <= F.LANES and side.lanes[l]
+                    if not host and u and not u.backup and C.byId[u.id].type == "unit" then host = l end
+                end
+                if host then break end
+            end
+        end
+        if host then
+            side.lanes[host].backup = {id=tokenId, up=false}
+            E.emit("reinforce", {side=side.key, lane=host, inst={uid=newUid(f), id=tokenId, up=false}})
+            E.wait(.3)
+        else
+            local free
+            for l = 1, F.LANES do if not side.lanes[l] then free = l; break end end
+            if not free then return end
+            makeUnit(f, side, {id=tokenId, up=false}, free, true)
+        end
     end
 end
 
@@ -393,7 +415,7 @@ trigger = function(f, side, lane, t, unit)
     elseif kind == "buff_others" then
         for l = 1, F.LANES do if l ~= lane and side.lanes[l] then buff(f, side, l, n, n) end end
     elseif kind == "summon" then
-        F.summonTokens(f, side, t[3], n)
+        F.summonTokens(f, side, t[3], n, lane and side.lanes[lane] and lane or nil)
     elseif kind == "mana" then
         side.mana = side.mana + n
         E.emit("mana", {side=side.key, n=n})

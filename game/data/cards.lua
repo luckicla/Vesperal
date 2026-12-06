@@ -124,7 +124,7 @@ local list = {
 
     -- AMPLIACIÓN · ASCUAS
     {id="s1_11", name="Salamandra forjadora", type="unit", cost=2, atk=2, hp=2, rar=1, artOf="s1_1", enter={"summon",1,"t_chispa"},
-        text="Al entrar: crea una Chispa 1/1 con Prisa.", flavor="Cada escama, un yunque diminuto."},
+        text="Al entrar: crea una Chispa 1/1 con Prisa, como Refuerzo.", flavor="Cada escama, un yunque diminuto."},
     {id="s1_12", name="Gnomo pirómano", type="unit", cost=3, atk=3, hp=2, rar=2, artOf="s1_2", turn={"damage_random_enemy",1},
         text="Al empezar tu turno: 1 de daño a una criatura enemiga al azar.", flavor="Nadie le prestó cerillas. Nadie."},
     {id="s1_13", name="Coloso de magma", type="unit", cost=6, atk=6, hp=6, rar=3, artOf="s1_4", enter={"damage_enemy_units",1},
@@ -163,7 +163,7 @@ local list = {
     {id="s2_19", name="Tridente abisal", type="equip", cost=3, target="ally_unit", rar=2, artOf="s2_4", equip={atk=2, hp=2},
         text="Equipa: +2/+2.", flavor="Tres puntas, tres mareas."},
     {id="s2_20", name="Kraken de las profundidades", type="unit", cost=6, atk=5, hp=6, rar=4, artOf="s2_7", enter={"summon",2,"t_gota"},
-        text="Al entrar: crea dos Gotas 0/3 con Égida.", flavor="Sus brazos llegan a todos los puertos."},
+        text="Al entrar: crea dos Gotas 0/3 con Égida, como Refuerzos.", flavor="Sus brazos llegan a todos los puertos."},
     -- AMPLIACIÓN · ZARZA
     {id="s3_11", name="Erizo espinado", type="unit", cost=1, atk=1, hp=2, rar=1, artOf="s3_1", kw={thorns=true},
         flavor="Pequeño, redondo e innegociable."},
@@ -184,7 +184,7 @@ local list = {
     {id="s3_19", name="Colmillo de jabalí", type="equip", cost=2, target="ally_unit", rar=2, artOf="s3_4", equip={atk=1, hp=1, kw="grow"},
         text="Equipa: +1/+1 y Crece.", flavor="Afilado por el hambre del bosque."},
     {id="s3_20", name="Gran Ent guardián", type="unit", cost=5, atk=3, hp=6, rar=4, artOf="s3_8", enter={"summon",2,"t_brote"},
-        text="Al entrar: crea dos Brotes 1/1 que Crecen.", flavor="Donde pisa, nace un bosque."},
+        text="Al entrar: crea dos Brotes 1/1 que Crecen, como Refuerzos.", flavor="Donde pisa, nace un bosque."},
     -- AMPLIACIÓN · ECLIPSE
     {id="s4_11", name="Búho de medianoche", type="unit", cost=2, atk=2, hp=1, rar=1, artOf="s4_2", kw={flying=true},
         flavor="Ve lo que tú no quieres ver."},
@@ -205,7 +205,7 @@ local list = {
     {id="s4_19", name="Daga del eclipse", type="equip", cost=3, target="ally_unit", rar=2, artOf="s4_6", equip={atk=1, kw="deadly"},
         text="Equipa: +1 de ataque y Letal.", flavor="Un corte. Una noche eterna."},
     {id="s4_20", name="Señor de la noche", type="unit", cost=7, atk=6, hp=6, rar=4, artOf="s4_10", kw={flying=true}, enter={"summon",2,"t_sombra"},
-        text="Al entrar: crea dos Sombras 1/1 con Vuelo.", flavor="Cuando llega, la luna se esconde."},
+        text="Al entrar: crea dos Sombras 1/1 con Vuelo, como Refuerzos.", flavor="Cuando llega, la luna se esconde."},
     -- UN SOLO USO: se queman al lanzarlas y no vuelven a tu mazo en este duelo
     {id="s1_21", name="Pira final", type="spell", cost=1, target="enemy_any", effect="damage", v=5, uv=7, rar=2, once=true, artOf="s1_8",
         text="Haz $ de daño a una criatura enemiga o al rival.", flavor="Arde una vez. Arde del todo."},
