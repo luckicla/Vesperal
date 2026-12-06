@@ -58,4 +58,9 @@ return {
     ["usos"] = "plays",
     ["vez"] = "time",
     ["veces"] = "times",
+    -- Mazo y usadas en el duelo
+    ["pulsa para verlas"] = "click to view",
+    ["1 carta"] = "1 card",
+    ["Robas una al empezar cada turno. El orden es secreto."] = "You draw one at the start of every turn. The order is secret.",
+    ["Se vuelven a barajar cuando se acaba tu mazo."] = "They are reshuffled when your deck runs out.",
 }
