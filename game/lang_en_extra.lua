@@ -30,4 +30,6 @@ return {
     ["El oro que ganes a partir de ahora se suma tal cual."] = "Any gold you earn from now on is added as is.",
     ["Tras el último guardián, y tras cada jefe del infinito, puedes retirarte con tu oro o seguir (sin multiplicador)."] = "After the last guardian, and after every endless boss, you can retire with your gold or keep going (no multiplier).",
     ["más en tu álbum"] = "more in your album",
+    ["Descargar la última versión"] = "Download the latest version",
+    ["Las actualizaciones se instalan desde Vesperal Launcher."] = "Updates are installed from Vesperal Launcher.",
 }

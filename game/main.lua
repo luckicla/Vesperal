@@ -208,7 +208,7 @@ function love.load()
     A.load()
     for _, n in ipairs(sceneNames) do scenes[n] = require("scenes." .. n) end
     app:switch("menu")
-    pcall(function() app:checkUpdates() end)
+    -- las actualizaciones ya no se buscan desde el juego: las hace el launcher
 end
 
 function love.update(dt)

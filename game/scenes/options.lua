@@ -216,13 +216,14 @@ function S.draw(app)
             app:save()
             app:notify("El tutorial saldrá en tu próxima expedición.", T.gold)
         end, {style="ghost", size=16})
-        -- buscar versiones nuevas en GitHub desde el propio juego
-        local u = app.update
-        local lbl = app.updChecking and "Buscando..." or (u and u.ready) and "Reiniciar para actualizar"
-            or (u and u.downloading) and "Descargando..." or "Buscar actualizaciones"
-        T.button(app, "o_upd", lbl, PX + 352, y + 8, 300, 46, function()
-            if u and u.ready then app:save(); love.event.quit("restart") else app:checkUpdates(true) end
-        end, {style=(u and u.ready) and "gold" or "ghost", size=16})
+        -- las actualizaciones se hacen desde el launcher (en el móvil, descargando el APK nuevo)
+        if app.mobile then
+            T.button(app, "o_upd", "Descargar la última versión", PX + 352, y + 8, 300, 46, function()
+                love.system.openURL("https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Android.apk")
+            end, {style="ghost", size=16})
+        else
+            T.text("Las actualizaciones se instalan desde Vesperal Launcher.", PX + 352, y + 22, "ui", 14, T.muted, 300)
+        end
         T.text("Versión instalada: v" .. (app.version or "?"), PX + 672, y + 22, "ui", 14, T.muted, 200)
         y = y + 62
     elseif S.tab == "profile" then
