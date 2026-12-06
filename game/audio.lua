@@ -225,6 +225,20 @@ function A.update(chosen, volume, dt, muffle)
     end
 end
 
+-- Al volver de segundo plano (sobre todo en Android) el sistema puede dejar las
+-- fuentes «sonando» pero mudas: se reinician desde donde iban.
+function A.resume()
+    if not A.tracks then return end
+    pcall(function() love.audio.setVolume(love.audio.getVolume()) end)
+    for name, s in pairs(A.tracks) do
+        local pos = 0
+        pcall(function() pos = s:tell() end)
+        local wasOn = (mus.k[name] or 0) > 0 or name == mus.cur
+        pcall(s.stop, s)
+        if wasOn then pcall(s.seek, s, pos); pcall(s.play, s) end
+    end
+end
+
 function A.load()
     for name, layers in pairs(S) do
         local ok, src = pcall(make, layers)

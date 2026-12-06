@@ -210,6 +210,7 @@ end
 
 function love.update(dt)
     if app.mobile then app.updateHold() end
+    if app.audioRetry and love.timer.getTime() > app.audioRetry then app.audioRetry = nil; A.resume() end
     if app.updThread then app:pollUpdates() end
     if app.dlThread then app:pollDownload() end
     -- respuesta del selector de imagen de perfil (hilo aparte)
@@ -623,6 +624,15 @@ function love.filedropped(file)
 end
 
 function love.resize() end
+
+-- volver al juego tras salir a otra app: recuperar el sonido
+local function backToGame()
+    pcall(love.audio.resume)
+    A.resume()
+    app.audioRetry = love.timer.getTime() + .6   -- segundo intento por si el sistema tarda
+end
+function love.focus(f) if f and app.mobile then backToGame() end end
+function love.visible(v) if v then backToGame() end end
 
 function love.quit()
     if app.data then app:save() end

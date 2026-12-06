@@ -29,21 +29,25 @@ function S.draw(app)
     B.draw(app, "menu", .15)
     local k = math.min(1, (app.t - S.t0) / .6)
     local e = 1 - (1 - k) ^ 3
+    -- en pantallas más anchas que 16:9 (móviles, ultrapanorámicos) se reparte hacia los lados
+    local L = math.floor(math.max(T.X0, -240) * .8)
+    local R = math.floor(math.min(T.X1 - T.W, 240) * .8)
+    local mob = app.mobile
     -- logotipo
     if app.logo then
         local w, h = app.logo:getDimensions()
         local s = math.min(560 / w, 200 / h)
         local bob = math.sin(app.t * 1.3) * 4
-        T.glow(80 + w * s / 2, 150 + bob, 300, T.gold, .12 + .05 * math.sin(app.t * 2))
+        T.glow(80 + L + w * s / 2, 150 + bob, 300, T.gold, .12 + .05 * math.sin(app.t * 2))
         g.setColor(1, 1, 1, e)
-        g.draw(app.logo, 80 - (1 - e) * 30, 50 + bob, 0, s, s)
+        g.draw(app.logo, 80 + L - (1 - e) * 30, (mob and 30 or 50) + bob, 0, s, s)
     else
         T.shadowText("VESPERAL", 80, 70, "display", 90, T.gold)
     end
     -- botones (tan anchos como el logotipo)
     local run = app.data.run
-    local BX, BW = 84, 556
-    local y = 270
+    local BX, BW = 84 + L, 556
+    local y = mob and 250 or 270
     if run then
         -- botón partido: Continuar | Nuevo. El que tiene el ratón encima crece y se come al otro.
         local gap, H = 12, 66
@@ -93,7 +97,7 @@ function S.draw(app)
     else
         T.button(app, "m_new", "Jugar", BX, y, BW, 66, function() app:go("newrun") end,
             {style="gold", size=28, font="display", pulse=true})
-        y = y + 82
+        y = y + (mob and 92 or 82)
     end
     local items = {
         {"Bazar", "bazaar", "bag"},
@@ -101,14 +105,18 @@ function S.draw(app)
         {"Cómo se juega", "help", "question"},
         {"Opciones", "options", "gear"},
     }
-    local cw = (BW - 14) / 2
+    -- en el móvil, botones más altos y más separados (más fáciles de pulsar)
+    local gapX = mob and 22 or 14
+    local rowH, btnH, minorH = mob and 76 or 60, mob and 60 or 50, mob and 48 or 40
+    local cw = (BW - gapX) / 2
     for i, it in ipairs(items) do
-        local bx = BX + ((i - 1) % 2) * (cw + 14)
-        local by = y + math.floor((i - 1) / 2) * 60
-        T.button(app, "m_" .. it[2], it[1], bx, by, cw, 50, function() app:go(it[2]) end, {icon=it[3], size=20})
+        local bx = BX + ((i - 1) % 2) * (cw + gapX)
+        local by = y + math.floor((i - 1) / 2) * rowH
+        T.button(app, "m_" .. it[2], it[1], bx, by, cw, btnH, function() app:go(it[2]) end, {icon=it[3], size=mob and 22 or 20})
     end
-    T.button(app, "m_credits", "Créditos", BX, y + 128, cw, 40, function() app.modal = S.creditsModal(app) end, {style="ghost", size=17})
-    T.button(app, "m_quit", "Salir", BX + cw + 14, y + 128, cw, 40, function() app.modal = S.quitModal(app, 1) end, {style="ghost", size=17})
+    local my2 = y + 2 * rowH + (mob and 10 or 8)
+    T.button(app, "m_credits", "Créditos", BX, my2, cw, minorH, function() app.modal = S.creditsModal(app) end, {style="ghost", size=17})
+    T.button(app, "m_quit", "Salir", BX + cw + gapX, my2, cw, minorH, function() app.modal = S.quitModal(app, 1) end, {style="ghost", size=17})
     -- versión y aviso de actualización
     T.text("v" .. (app.version or "?"), T.W - 90, T.H - 26, "ui", 13, T.faint, 70, "right")
     if app.update then
@@ -128,15 +136,15 @@ function S.draw(app)
     end
     -- estado del perfil
     local d = app.data
-    T.panel(84, 646, 556, 52, {r=10, fill={.06,.04,.08}, alpha=.85})
-    T.icon("coin", 112, 672, 12, T.gold)
-    T.text(d.oro .. " oro", 132, 660, "bold", 20, T.gold)
+    T.panel(84 + L, 646, 556, 52, {r=10, fill={.06,.04,.08}, alpha=.85})
+    T.icon("coin", 112 + L, 672, 12, T.gold)
+    T.text(d.oro .. " oro", 132 + L, 660, "bold", 20, T.gold)
     local owned = 0
     for _, c in ipairs(C.list) do if c.rarity == 1 or (d.collection[c.id] or 0) > 0 then owned = owned + 1 end end
-    T.icon("book", 282, 672, 12, T.paper)
-    T.text(owned .. "/" .. #C.list .. " cartas", 302, 661, "ui", 18, T.paper)
-    T.icon("crown", 470, 672, 12, T.gold)
-    T.text(d.wins .. " victorias", 490, 661, "ui", 18, T.paper)
+    T.icon("book", 282 + L, 672, 12, T.paper)
+    T.text(owned .. "/" .. #C.list .. " cartas", 302 + L, 661, "ui", 18, T.paper)
+    T.icon("crown", 470 + L, 672, 12, T.gold)
+    T.text(d.wins .. " victorias", 490 + L, 661, "ui", 18, T.paper)
     -- cartas flotantes
     local motion = app.data.options.motion
     local t = motion and app.t or 0
@@ -145,13 +153,13 @@ function S.draw(app)
     for i, c in ipairs(cards) do
         local fy = math.sin(t * .9 + i * 1.7) * 8
         local w = i == 3 and 250 or 215
-        local x = c[2] + par * (i == 3 and 18 or 10) + (1 - e) * 80
+        local x = c[2] + R + par * (i == 3 and 18 or 10) + (1 - e) * 80
         T.glow(x, c[3] + fy, w * 1.1, C.suits[C.byId[c[1]].suit].color, .16)
         V.card(c[1], false, x, c[3] + fy, w, {rot=c[4] + par * .03, alpha=e})
     end
     if app.data.options.particles and motion then
         for i = 1, 14 do
-            local px = (i * 97 + t * (8 + i)) % 560 + 680
+            local px = (i * 97 + t * (8 + i)) % 560 + 680 + R
             local py = 700 - ((t * (14 + i * 3) + i * 53) % 640)
             T.glow(px, py, 6 + (i % 3) * 3, T.gold, .5)
         end
