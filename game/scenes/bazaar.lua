@@ -26,7 +26,7 @@ function S.enter(app, args)
     if not app.data.seenBazaar then
         app.data.seenBazaar = true
         Gd.say(app, {"¡El Bazar! Aquí gastas el oro que ganas en las expediciones.",
-            "Los sobres traen cartas nuevas para tu álbum. Al abrir uno, mantén pulsado el sobre para cargar el ritual... y disfruta.",
+            "Los sobres traen cartas nuevas para tu álbum. Al abrir uno, gíralo con el dedo o el ratón y rasga el borde por donde quieras.",
             "En «Barajas de póker» compras barajas con cartas especiales: rubíes, comodines, cristal... Cambian mucho tus bazas."}, {side="right"})
     end
 end
@@ -87,54 +87,52 @@ local function rollPack(app, pack)
         app.data.oro = app.data.oro + gold
         cards[#cards+1] = {id=id, new=isNew or newVariant, gold=gold, flipped=false, foil=foil, full=full}
     end
-    table.sort(cards, function(a, b) return C.byId[a.id].rarity < C.byId[b.id].rarity end)
+    -- de menos a más especial: la última carta es siempre la mejor (a igual rareza, foil y full art al final)
+    local function weight(c) return C.byId[c.id].rarity * 10 + (c.full and 2 or 0) + (c.foil and 1 or 0) end
+    table.sort(cards, function(a, b) return weight(a) < weight(b) end)
     return cards
 end
 
--- Sobres con imagen propia (art/sobres/<id>.png) y rotura irregular ----------------
-local TEAR_Y = 54
+-- Sobres con imagen propia (art/sobres/<id>.png, <id>_dorso.png, <id>_tira.png) ----------
 local function lcg(seed)
     local st = seed % 2147483647
     if st <= 0 then st = st + 2147483646 end
     return function() st = (st * 16807) % 2147483647; return st / 2147483647 end
 end
-local function tearPoints(seed)
-    local r = lcg(seed)
-    local pts = {}
-    local n = 22
-    for i = 0, n do
-        local x = i / n * PW
-        local y = TEAR_Y + (r() - .5) * 16 + math.sin(i * 1.7) * 3
-        if i == 0 or i == n then y = TEAR_Y end
-        pts[#pts+1] = {x, y}
+-- Los sobres de mods los sirve mods.packImage(pack, "front"|"back") si el módulo existe.
+local modsMod
+local function getMods()
+    if modsMod == nil then
+        local ok, M = pcall(require, "mods")
+        modsMod = (ok and type(M) == "table") and M or false
     end
-    return pts
+    return modsMod
 end
-local function uvVert(x, y) return {x, y, x / PW, y / PH, 1, 1, 1, 1} end
-local tearMeshes = {}
-local function packMeshes(img, seed)
-    local key = tostring(img) .. seed
-    local m = tearMeshes[key]
-    if m then return m end
-    local pts = tearPoints(seed)
-    local bottom = {uvVert(PW / 2, PH * .62)}
-    for _, p in ipairs(pts) do bottom[#bottom+1] = uvVert(p[1], p[2]) end
-    bottom[#bottom+1] = uvVert(PW, PH); bottom[#bottom+1] = uvVert(0, PH); bottom[#bottom+1] = uvVert(pts[1][1], pts[1][2])
-    local top = {uvVert(PW / 2, TEAR_Y * .35), uvVert(0, 0), uvVert(PW, 0)}
-    for i = #pts, 1, -1 do top[#top+1] = uvVert(pts[i][1], pts[i][2]) end
-    top[#top+1] = uvVert(0, 0)
-    m = {bottom=g.newMesh(bottom, "fan", "static"), top=g.newMesh(top, "fan", "static"), pts=pts}
-    m.bottom:setTexture(img); m.top:setTexture(img)
-    tearMeshes[key] = m
-    return m
+local packImgCache = {}
+local function packImage(pack, side)
+    side = side or "front"
+    local key = tostring(pack.id) .. ":" .. side
+    local hit = packImgCache[key]
+    if hit then return hit.img, hit.path end
+    local M = getMods()
+    if M and type(M.packImage) == "function" then
+        local ok, img, path = pcall(M.packImage, pack, side)
+        if ok and img then
+            packImgCache[key] = {img=img, path=(type(path) == "string") and path or nil}
+            return img, packImgCache[key].path
+        end
+    end
+    local path = "art/sobres/" .. pack.id .. (side == "back" and "_dorso" or "") .. ".png"
+    local img = T.image(path)
+    if img then return img, path end
 end
-local function packImage(pack) return T.image("art/sobres/" .. pack.id .. ".png") end
 -- Zona opaca del PNG del sobre (los dibujos suelen traer margen transparente).
 local packUV = {}
-local function packBounds(pack)
-    if packUV[pack.id] ~= nil then return packUV[pack.id] or nil end
-    local ok, data = pcall(love.image.newImageData, "art/sobres/" .. pack.id .. ".png")
-    if not ok or not data then packUV[pack.id] = false; return nil end
+local function boundsOf(path)
+    if not path then return nil end
+    if packUV[path] ~= nil then return packUV[path] or nil end
+    local ok, data = pcall(love.image.newImageData, path)
+    if not ok or not data then packUV[path] = false; return nil end
     local w, h = data:getDimensions()
     local x0, y0, x1, y1 = w, h, 0, 0
     for y = 0, h - 1, 4 do
@@ -146,9 +144,13 @@ local function packBounds(pack)
             end
         end
     end
-    if x1 <= x0 then packUV[pack.id] = false; return nil end
-    packUV[pack.id] = {x0 / w, y0 / h, math.min(1, (x1 + 4) / w), math.min(1, (y1 + 4) / h)}
-    return packUV[pack.id]
+    if x1 <= x0 then packUV[path] = false; return nil end
+    packUV[path] = {x0 / w, y0 / h, math.min(1, (x1 + 4) / w), math.min(1, (y1 + 4) / h)}
+    return packUV[path]
+end
+local function packBounds(pack)
+    local img, path = packImage(pack)
+    return img and boundsOf(path) or nil
 end
 
 -- Cara frontal del sobre (coordenadas locales 320x460) ------------------------
@@ -195,28 +197,13 @@ local function packFront(app, pack, opts)
     opts = opts or {}
     local img = packImage(pack)
     if img then
-        local top = opts.torn and TEAR_Y or 0
-        if opts.torn then
-            local m = packMeshes(img, opts.seed or 1)
-            T.color({1,1,1})
-            g.draw(m.bottom)
-            local k = opts.light or 1
-            g.setBlendMode("add")
-            T.color({1,.9,.6}, .9 * k)
-            for i = 1, #m.pts - 1 do
-                g.setLineWidth(3)
-                g.line(m.pts[i][1], m.pts[i][2] + 2, m.pts[i + 1][1], m.pts[i + 1][2] + 2)
-            end
-            g.setLineWidth(1)
-            g.setBlendMode("alpha")
-            T.glow(PW / 2, TEAR_Y, 230, {1,.85,.5}, .75 * k)
-        elseif not opts.meshed then
+        if not opts.meshed then
             local iw, ih = img:getDimensions()
             T.color({1,1,1})
             g.draw(img, 0, 0, 0, PW / iw, PH / ih)
         end
         -- el texto ya viene impreso en la imagen del sobre
-        packOverlay(app, pack, opts, top)
+        packOverlay(app, pack, opts, 0)
         return
     end
     local col = C.suits[pack.suit].color
@@ -347,8 +334,7 @@ local function buyPack(app, pack, fromX, fromY, confirmed)
         return
     end
     app.data.oro = app.data.oro - pack.price
-    S.open = {pack=pack, stage="arrive", t0=app.t, cards=rollPack(app, pack), charge=0, fromX=fromX, fromY=fromY,
-        shake=0, seed=love.math.random(1, 99999)}
+    S.beginOpen(app, pack, fromX, fromY)
     app:play("whoosh")
     app:save()
     app:play("buy")
@@ -794,10 +780,21 @@ local function drawDecks(app)
 end
 
 -- Apertura ---------------------------------------------------------------------
-local CENTER_X, CENTER_Y = 640, 350
+-- El sobre aparece grande: se arrastra, se inclina, se voltea (cara/dorso), se rota y se rasga por
+-- donde quieras. Al abrirse salen las cartas: bocabajo si el sobre estaba de cara y bocarriba si
+-- estaba volteado. La última carta (la más especial) siempre se ve la última.
+local atan2 = math.atan2 or math.atan
+local function clamp(v, a, b) if v < a then return a elseif v > b then return b end return v end
+local function hypot(x, y) return math.sqrt(x * x + y * y) end
+local function lerp(a, b, k) return a + (b - a) * k end
+local function wrapPi(a) return (a + math.pi) % (2 * math.pi) - math.pi end
 
--- Mazo de revelado (como en los juegos de cartas coleccionables) ----------------
+local HOME_X, HOME_Y = 640, 330     -- dónde descansa el sobre
+local PACK_SC = 1.08                -- escala del sobre grande (unidades locales -> pantalla)
+local CARD_W1 = 190                 -- ancho de las cartas mientras salen del sobre
 local STACK_X, STACK_Y, STACK_W = 600, 372, 236
+local T_OUT0, T_OUT1, T_FLY0, T_FLY1 = .2, .85, .9, 1.6   -- tiempos de la apertura (s)
+
 local function stackPos(o, i)
     local depth = i - (o.cur or 1)
     return STACK_X + depth * 5, STACK_Y - depth * 5
@@ -805,225 +802,1093 @@ end
 local function viewedPos(k)
     return 1006 + ((k - 1) % 2) * 124, 170 + math.floor((k - 1) / 2) * 168, 100
 end
--- Aura en pixel art alrededor de una carta: contornos escalonados que laten hacia fuera.
-local function pixelAura(x, y, w, col, strength)
-    local h = w * 1.4
-    local P = 3
-    for layer = 1, 4 do
-        local grow = layer * 7 + math.floor(math.sin(love.timer.getTime() * 3 + layer) * 2)
-        local a = strength * (.55 - layer * .11)
-        if a > 0 then
-            local x0, y0 = math.floor((x - w / 2 - grow) / P) * P, math.floor((y - h / 2 - grow) / P) * P
-            local ww, hh = math.floor((w + 2 * grow) / P) * P, math.floor((h + 2 * grow) / P) * P
-            local k = 2 + layer
-            T.color(col, a)
-            g.rectangle("fill", x0 + k * P, y0, ww - 2 * k * P, P)
-            g.rectangle("fill", x0 + k * P, y0 + hh - P, ww - 2 * k * P, P)
-            g.rectangle("fill", x0, y0 + k * P, P, hh - 2 * k * P)
-            g.rectangle("fill", x0 + ww - P, y0 + k * P, P, hh - 2 * k * P)
-            for st = 1, k - 1 do   -- esquinas en escalón
-                g.rectangle("fill", x0 + st * P, y0 + (k - st) * P, P, P)
-                g.rectangle("fill", x0 + ww - (st + 1) * P, y0 + (k - st) * P, P, P)
-                g.rectangle("fill", x0 + st * P, y0 + hh - (k - st + 1) * P, P, P)
-                g.rectangle("fill", x0 + ww - (st + 1) * P, y0 + hh - (k - st + 1) * P, P, P)
+
+-- Nivel de «especial» de una carta: 1 común, 2 rara, 3 mítica (o foil/full art), 4 arcano.
+local function level(c)
+    local l = C.byId[c.id].rarity
+    if (c.foil or c.full) and l < 3 then l = 3 end
+    return clamp(l, 1, 4)
+end
+local FLIP_DUR = {.34, .95, 1.6, 2.3}      -- cuanto más especial, más despacio gira
+local function flipDur(o, i)
+    local d = FLIP_DUR[level(o.cards[i])]
+    if i == #o.cards then d = math.max(d, .95) end
+    return d
+end
+
+-- Caras del sobre ---------------------------------------------------------------
+-- frente: mods.packImage / art/sobres/<id>.png; dorso: _dorso.png o, si no existe, el frente
+-- oscurecido y espejado con un sello; tira: _tira.png (opcional) para el trozo arrancado.
+local faceCache = {}
+local function solidImage(r, gc, b)
+    local id = love.image.newImageData(4, 4)
+    id:mapPixel(function() return r, gc, b, 1 end)
+    return g.newImage(id)
+end
+local function newFaceCanvas(w, h)
+    local ok, cv = pcall(g.newCanvas, w, h)
+    if ok and cv then cv:setFilter("linear", "linear"); return cv end
+end
+-- Pinta en un lienzo sin alterar el estado gráfico de quien llama.
+local function withCanvas(cv, fn)
+    local prev = g.getCanvas()
+    local sx, sy, sw, sh = g.getScissor()
+    local cr, cg, cb, ca = g.getColor()
+    local mode, amode = g.getBlendMode()
+    local oa, ol = T.gAlpha, T.localScale
+    g.push()
+    g.origin()
+    g.setCanvas(cv)
+    g.setScissor()
+    g.clear(0, 0, 0, 0)
+    T.gAlpha, T.localScale = 1, 1
+    local ok = pcall(fn)
+    g.setCanvas(prev)
+    g.pop()
+    T.gAlpha, T.localScale = oa, ol
+    if sx then g.setScissor(sx, sy, sw, sh) else g.setScissor() end
+    g.setColor(cr, cg, cb, ca)
+    g.setBlendMode(mode, amode)
+    return ok
+end
+local function fallbackFront(app, pack)
+    local cv = newFaceCanvas(PW * 2, PH * 2)
+    if not cv then return nil end
+    withCanvas(cv, function()
+        g.scale(2)
+        T.localScale = 2
+        packFront(app, pack, {})
+    end)
+    return cv
+end
+local function fallbackBack(pack, front)
+    local img, uv = front.img, front.uv or {0, 0, 1, 1}
+    local iw, ih = img:getDimensions()
+    local cw = math.max(8, math.floor((uv[3] - uv[1]) * iw + .5))
+    local ch = math.max(8, math.floor((uv[4] - uv[2]) * ih + .5))
+    local cv = newFaceCanvas(cw, ch)
+    if not cv then return nil end
+    local col = C.suits[pack.suit].color
+    withCanvas(cv, function()
+        local quad = g.newQuad(uv[1] * iw, uv[2] * ih, cw, ch, iw, ih)
+        g.setBlendMode("replace")
+        g.setColor(.4, .36, .46, 1)
+        g.draw(img, quad, cw, 0, 0, -1, 1)        -- espejado y oscurecido
+        g.setBlendMode("alpha")
+        -- sello de cera con el palo del sobre
+        local r = cw * .14
+        g.setColor(0, 0, 0, .4); g.circle("fill", cw / 2 + r * .1, ch / 2 + r * .14, r * 1.05, 40)
+        g.setColor(col[1] * .75, col[2] * .75, col[3] * .75, 1); g.circle("fill", cw / 2, ch / 2, r, 40)
+        g.setColor(T.gold[1], T.gold[2], T.gold[3], .9); g.setLineWidth(math.max(2, r * .09)); g.circle("line", cw / 2, ch / 2, r * .86, 40)
+        g.setLineWidth(1)
+        T.suitIcon(pack.suit, cw / 2, ch / 2, r * .55, T.gold)
+    end)
+    return cv
+end
+local function getFaces(app, pack)
+    local f = faceCache[pack.id]
+    if f then return f end
+    f = {}
+    local img, path = packImage(pack, "front")
+    local uv
+    if img then uv = boundsOf(path) else img = fallbackFront(app, pack) or solidImage(.2, .15, .25) end
+    f.front = {img=img, uv=uv}
+    local bimg, bpath = packImage(pack, "back")
+    if bimg then
+        f.back = {img=bimg, uv=boundsOf(bpath) or uv}
+    else
+        local mirrored = fallbackBack(pack, f.front)
+        f.back = mirrored and {img=mirrored} or {img=img, uv=uv}
+    end
+    local strip = T.image("art/sobres/" .. tostring(pack.id) .. "_tira.png")
+    f.strip = strip or nil
+    local u = uv or {0, 0, 1, 1}
+    local iw, ih = img:getDimensions()
+    f.ar = clamp(((u[3] - u[1]) * iw) / ((u[4] - u[2]) * ih), .45, 1.1)
+    faceCache[pack.id] = f
+    return f
+end
+
+-- Hoja del sobre en 3D (malla con perspectiva, abombada y con luz) -------------------
+-- p = {x, y, rz, rx, yaw, ox, oy, sc, W, H, hd, bulge, alpha, front, back, slot, quads, dimBack}
+-- (ox, oy) es el pivote en coordenadas locales; quads recorta la hoja (trozos del rasgón).
+local GX, GY = 8, 12
+local meshPool = setmetatable({}, {__mode = "k"})
+local function getMesh(img, slot)
+    local pool = meshPool[img]
+    if not pool then pool = {}; meshPool[img] = pool end
+    local m = pool[slot]
+    if not m then
+        local verts, map = {}, {}
+        for j = 0, GY do for i = 0, GX do verts[#verts+1] = {0, 0, i / GX, j / GY, 1, 1, 1, 1} end end
+        for j = 0, GY - 1 do
+            for i = 0, GX - 1 do
+                local a = j * (GX + 1) + i + 1
+                local b, c, d = a + 1, a + GX + 1, a + GX + 2
+                for _, v in ipairs({a, b, c, b, d, c}) do map[#map+1] = v end
             end
         end
+        m = g.newMesh(verts, "triangles", "stream")
+        m:setVertexMap(map)
+        m:setTexture(img)
+        pool[slot] = m
     end
+    return m
 end
--- Ondas expansivas en pixel art, como ondas de sonido: anillos que crecen, se apagan y pueden
--- ondular (wob = amplitud, lobes = número de crestas, spin = giro) o cambiar de color (rainbow).
-S.waves = {}
-local function addWave(x, y, col, maxR, dur, thick, opts)
-    opts = opts or {}
-    S.waves[#S.waves + 1] = {x=x, y=y, col=col, r=maxR or 420, d=dur or .9, th=thick or 9, t0=love.timer.getTime() + (opts.delay or 0),
-        wob=opts.wob, lobes=opts.lobes or 6, spin=opts.spin or 0, rainbow=opts.rainbow, dash=opts.dash}
+local function bulgeAt(p, lx, ly)
+    if p.bulge <= .01 then return 0 end
+    local u, v = lx / p.W, ly / p.H
+    if u <= 0 or u >= 1 or v <= 0 or v >= 1 then return 0 end
+    local fv = clamp((math.min(v, 1 - v) - .04) / .12, 0, 1)   -- los extremos dentados quedan planos
+    return p.bulge * (math.sin(math.pi * u) ^ .7) * (math.sin(math.pi * v) ^ .5) * fv
 end
-local RAINBOW = {{1,.35,.35}, {1,.7,.25}, {1,.95,.4}, {.4,.95,.5}, {.35,.7,1}, {.7,.45,1}}
-local function drawWaves()
-    local now = love.timer.getTime()
-    local P = 3
-    for i = #S.waves, 1, -1 do
-        local wv = S.waves[i]
-        local k = (now - wv.t0) / wv.d
-        if k >= 1 then table.remove(S.waves, i)
-        elseif k >= 0 then
-            local e = 1 - (1 - k) ^ 3
-            local r = 20 + wv.r * e
-            local th = math.max(P, math.floor(wv.th * (1 - k) / P + .5) * P)
-            local cx, cy = math.floor(wv.x / P) * P, math.floor(wv.y / P) * P
-            if not wv.wob and not wv.rainbow and not wv.dash then
-                T.color(wv.col, (1 - k) * .75)
-                V.pixelRing(cx, cy, r, th, P)
-            else
-                -- anillo ondulado píxel a píxel
-                local steps = math.max(24, math.floor(2 * math.pi * r / P))
-                local amp = (wv.wob or 0) * (1 - k) * r * .08
-                for st = 0, steps - 1 do
-                    if not wv.dash or (st % 6) < 3 then
-                        local an = st / steps * math.pi * 2
-                        local rr = r + amp * math.sin(an * wv.lobes + wv.spin * now * 6)
-                        local col = wv.rainbow and RAINBOW[(math.floor(st / steps * 6 + now * 4) % 6) + 1] or wv.col
-                        T.color(col, (1 - k) * .8)
-                        for tt = 0, th - 1, P do
-                            local qx = math.floor((cx + math.cos(an) * (rr - tt)) / P) * P
-                            local qy = math.floor((cy + math.sin(an) * (rr - tt)) / P) * P
-                            g.rectangle("fill", qx, qy, P, P)
-                        end
-                    end
+-- punto local de la hoja -> pantalla (relativo a p.x, p.y y antes de rotar en el plano)
+local function sheetPoint(p, lx, ly)
+    local z = (math.cos(p.yaw) < 0 and 1 or -1) * (p.hd + bulgeAt(p, lx, ly)) * p.sc
+    local sx, sy = D.project((lx - p.ox) * p.sc, (ly - p.oy) * p.sc, z, p.rx, p.yaw, 0, 0)
+    return sx, sy
+end
+local function drawSheet(p)
+    if p.alpha <= .01 then return end
+    local back = math.cos(p.yaw) < 0
+    local face = back and p.back or p.front
+    local uv = face.uv or {0, 0, 1, 1}
+    local W, H, sc = p.W, p.H, p.sc
+    local cr, sr = math.cos(p.yaw), math.sin(p.yaw)
+    local cxr, sxr = math.cos(p.rx), math.sin(p.rx)
+    local sgn = back and 1 or -1
+    local dim = back and (p.dimBack or 1) or 1
+    local verts = {}
+    for j = 0, GY do
+        local v = j / GY
+        for i = 0, GX do
+            local u = i / GX
+            local lx, ly = u * W, v * H
+            local sx, sy = sheetPoint(p, lx, ly)
+            -- normal de la hoja (según la pendiente del abombado), girada como el sobre
+            local bx, by = 0, 0
+            if p.bulge > .01 then
+                bx = (bulgeAt(p, lx + 3, ly) - bulgeAt(p, lx - 3, ly)) / 6
+                by = (bulgeAt(p, lx, ly + 3) - bulgeAt(p, lx, ly - 3)) / 6
+            end
+            local nx, ny, nz = -bx * 3.5, -by * 3.5, sgn
+            local x1 = nx * cr + nz * sr
+            local z1 = -nx * sr + nz * cr
+            local y1 = ny * cxr - z1 * sxr
+            z1 = ny * sxr + z1 * cxr
+            local len = math.sqrt(x1 * x1 + y1 * y1 + z1 * z1)
+            local dot = (x1 * -.35 + y1 * -.55 + z1 * -.76) / len
+            local c = math.min(1.15, .62 + .42 * math.max(0, dot) + math.max(0, dot) ^ 18 * .35) * dim
+            local tu = back and (1 - u) or u
+            verts[#verts+1] = {sx, sy, uv[1] + tu * (uv[3] - uv[1]), uv[2] + v * (uv[4] - uv[2]), c, c, c * .98, p.alpha}
+        end
+    end
+    local m = getMesh(face.img, p.slot or 1)
+    m:setVertices(verts)
+    g.push()
+    g.translate(p.x, p.y)
+    g.rotate(p.rz)
+    local clipped = false
+    if p.quads then
+        clipped = pcall(g.stencil, function()
+            for _, q in ipairs(p.quads) do
+                local pts = {}
+                for k = 1, 8, 2 do
+                    local sx, sy = sheetPoint(p, q[k], q[k + 1])
+                    pts[#pts+1] = sx; pts[#pts+1] = sy
                 end
+                g.polygon("fill", pts)
             end
+        end, "replace", 1)
+        if clipped then g.setStencilTest("greater", 0) end
+    end
+    g.setColor(1, 1, 1, T.gAlpha)
+    g.draw(m)
+    if clipped then g.setStencilTest() end
+    g.pop()
+end
+-- Línea clara sobre una polilínea local de la hoja (fibras del papel rasgado).
+local function sheetLine(p, pts, a, width)
+    if #pts < 2 then return end
+    local flat = {}
+    for _, q in ipairs(pts) do
+        local sx, sy = sheetPoint(p, q[1], q[2])
+        flat[#flat+1] = sx; flat[#flat+1] = sy
+    end
+    g.push()
+    g.translate(p.x, p.y)
+    g.rotate(p.rz)
+    g.setLineWidth((width or 3) + 3); T.color({0, 0, 0}, .3 * a * p.alpha); g.line(flat)
+    g.setLineWidth(width or 3); T.color({1, .97, .88}, .92 * a * p.alpha); g.line(flat)
+    g.setLineWidth(1)
+    g.pop()
+end
+
+-- Geometría del sobre en pantalla ---------------------------------------------
+local function packSc(o) return o.sc * (1 + .1 * math.abs(math.sin(o.fl))) end
+local function localToScreen(o, lx, ly)
+    local sc = packSc(o)
+    local x, y = D.project((lx - o.W / 2) * sc, (ly - o.H / 2) * sc, 0, o.rx, o.ry + o.fl, 0, 0)
+    local cr, sr = math.cos(o.rz), math.sin(o.rz)
+    return o.px + x * cr - y * sr, o.py + x * sr + y * cr
+end
+-- pantalla -> coordenadas locales del frente (u a lo ancho, v a lo alto); nil si el sobre está de canto
+local function toLocal(o, x, y)
+    local ax, ay = localToScreen(o, 0, 0)
+    local bx, by = localToScreen(o, o.W, 0)
+    local cx, cy = localToScreen(o, 0, o.H)
+    local e1x, e1y, e2x, e2y = bx - ax, by - ay, cx - ax, cy - ay
+    local det = e1x * e2y - e1y * e2x
+    if math.abs(det) < 50 then return nil end
+    -- primera aproximación afín y unos pasos de refinado (la perspectiva no es afín)
+    local u, v = 0, 0
+    local dx, dy = x - ax, y - ay
+    for _ = 1, 4 do
+        u = u + ((dx * e2y - dy * e2x) / det) * o.W
+        v = v + ((e1x * dy - e1y * dx) / det) * o.H
+        local sx, sy = localToScreen(o, u, v)
+        dx, dy = x - sx, y - sy
+    end
+    return u, v
+end
+local function mainSheet(o)
+    return {x=o.px, y=o.py, rz=o.rz, rx=o.rx, yaw=o.ry + o.fl, ox=o.W / 2, oy=o.H / 2, sc=packSc(o),
+        W=o.W, H=o.H, hd=3, bulge=o.bulge, alpha=1, front=o.faces.front, back=o.faces.back, slot=1}
+end
+
+-- Rasgón -----------------------------------------------------------------------
+-- Un borde (1 arriba, 2 derecha, 3 abajo, 4 izquierda) y una línea paralela a él, dentada.
+-- Coordenadas canónicas: s a lo largo del borde, d hacia dentro.
+local function tearDims(o, e)
+    if e == 1 or e == 3 then return o.W, o.H end
+    return o.H, o.W
+end
+local function toLocalCanon(e, W, H, s, d)
+    if e == 1 then return s, d
+    elseif e == 3 then return s, H - d
+    elseif e == 4 then return d, s end
+    return W - d, s
+end
+local function jagAt(o, s)
+    local j = o.jag
+    local f = (s + 40) / 9
+    local i = math.floor(f)
+    local k = f - i
+    local a, b = j[i % #j + 1], j[(i + 1) % #j + 1]
+    return a + (b - a) * k
+end
+local function tearOffset(o, gs, s, Ls, Lp)
+    if gs.prof then
+        -- con _tira.png el corte sigue exactamente el borde rasgado dibujado en la tira
+        local f = clamp(s / Ls, 0, 1)
+        if gs.profRev then f = 1 - f end
+        local x = f * (#gs.prof - 1)
+        local i = math.min(#gs.prof - 2, math.floor(x))
+        local a, b = gs.prof[i + 1], gs.prof[i + 2]
+        return clamp(a + (b - a) * (x - i), 2, Lp * .4)
+    end
+    local d = clamp(gs.d0 + gs.slope * (s - Ls / 2), Lp * .06, Lp * .30)
+    return d + jagAt(o, s)
+end
+local function polyCentroid(qs)
+    local A, cx, cy = 0, 0, 0
+    for _, q in ipairs(qs) do
+        for _, tr in ipairs({{1, 2, 3}, {1, 3, 4}}) do
+            local x1, y1 = q[tr[1] * 2 - 1], q[tr[1] * 2]
+            local x2, y2 = q[tr[2] * 2 - 1], q[tr[2] * 2]
+            local x3, y3 = q[tr[3] * 2 - 1], q[tr[3] * 2]
+            local ar = math.abs((x2 - x1) * (y3 - y1) - (x3 - x1) * (y2 - y1)) / 2
+            A = A + ar
+            cx = cx + ar * (x1 + x2 + x3) / 3
+            cy = cy + ar * (y1 + y2 + y3) / 3
+        end
+    end
+    if A <= 0 then return 0, 0 end
+    return cx / A, cy / A
+end
+-- Borde inferior (rasgado) de la tira, en píxeles de imagen, en 65 columnas entre x0 y x1.
+local stripProf = {}
+local function stripProfile(pack, x0, x1)
+    local key = tostring(pack.id)
+    if stripProf[key] ~= nil then return stripProf[key] or nil end
+    local ok, data = pcall(love.image.newImageData, "art/sobres/" .. key .. "_tira.png")
+    if not ok or not data then stripProf[key] = false; return nil end
+    local w, h = data:getDimensions()
+    local prof = {}
+    for i = 0, 64 do
+        local col = clamp(math.floor(x0 + (x1 - x0) * i / 64), 0, w - 1)
+        local bottom = 0
+        for y = h - 1, 0, -1 do
+            local _, _, _, a = data:getPixel(col, y)
+            if a > .5 then bottom = y + 1; break end
+        end
+        prof[#prof+1] = bottom
+    end
+    stripProf[key] = prof
+    return prof
+end
+local function pieceFrom(o, quads, slot, cu, cv)
+    local x, y = localToScreen(o, cu, cv)
+    return {x=x, y=y, vx=0, vy=0, rz=o.rz, wz=0, rx=o.rx, wrx=0, yaw=o.ry + o.fl, wyaw=0, sc=packSc(o),
+        ox=cu, oy=cv, W=o.W, H=o.H, hd=3, bulge=o.bulge, alpha=1, front=o.faces.front, back=o.faces.back,
+        slot=slot, quads=quads, age=0}
+end
+
+-- Parte el sobre por la línea del rasgón: un trozo pequeño que sale despedido y el resto, que se abre.
+local function splitPack(app, o, gs)
+    local e = gs.edge
+    local W, H = o.W, o.H
+    local Ls, Lp = tearDims(o, e)
+    local F = o.faces
+    local strip = F.strip
+    local stripK, stripD0, siw, sih
+    if strip then
+        -- escala imagen -> unidades locales del sobre, y borde de la tira como línea de corte
+        local uv = F.front.uv or {0, 0, 1, 1}
+        local fiw, fih = F.front.img:getDimensions()
+        local ix0, iy0 = uv[1] * fiw, uv[2] * fih
+        local cw, ch = (uv[3] - uv[1]) * fiw, (uv[4] - uv[2]) * fih
+        stripK = o.H / ch
+        siw, sih = strip:getDimensions()
+        stripD0 = (sih / 2 - iy0) * stripK          -- centro de la tira medido desde el borde del sobre
+        local prof = stripProfile(o.pack, ix0, ix0 + cw)
+        local sum = 0
+        if prof then
+            gs.prof = {}
+            for i, b in ipairs(prof) do gs.prof[i] = (b - iy0) * stripK - 1.5; sum = sum + gs.prof[i] end
+            gs.profRev = (e == 3 or e == 4)
+            gs.d0 = sum / #prof
+        else
+            gs.d0 = clamp((sih * .9 - iy0) * stripK, Lp * .07, Lp * .3)
+        end
+        gs.slope = 0
+    end
+    local m = 8
+    local n = math.max(4, math.ceil((Ls + 2 * m) / 10))
+    local pts, smalls, bigs, line = {}, {}, {}, {}
+    for k = 0, n do
+        local s = -m + (Ls + 2 * m) * k / n
+        local d = tearOffset(o, gs, s, Ls, Lp)
+        pts[k + 1] = {s, d}
+        local lx, ly = toLocalCanon(e, W, H, s, d)
+        line[#line+1] = {lx, ly}
+    end
+    local function Q(a, b, c, d)
+        local q = {}
+        for _, p in ipairs({a, b, c, d}) do
+            local lx, ly = toLocalCanon(e, W, H, p[1], p[2])
+            q[#q+1] = lx; q[#q+1] = ly
+        end
+        return q
+    end
+    for k = 1, n do
+        local a, b = pts[k], pts[k + 1]
+        smalls[#smalls+1] = Q({a[1], -m}, {b[1], -m}, b, a)
+        bigs[#bigs+1] = Q(a, b, {b[1], Lp + m}, {a[1], Lp + m})
+    end
+    local cuB, cvB = polyCentroid(bigs)
+    local cuS, cvS = polyCentroid(smalls)
+    local pcB = pieceFrom(o, bigs, 1, cuB, cvB)
+    local pcS = pieceFrom(o, smalls, 2, cuS, cvS)
+    pcB.edgeLine, pcS.edgeLine = line, line
+    if strip then
+        -- el trozo arrancado usa su propia imagen (_tira.png), girada hacia el borde que se rasgó
+        local sx = (e == 2 or e == 4) and Ls / W or 1       -- en los lados la tira se estira a lo largo
+        local cu, cv = toLocalCanon(e, W, H, Ls / 2, stripD0)
+        local x, y = localToScreen(o, cu, cv)
+        pcS.quads = nil
+        pcS.edgeLine = nil
+        pcS.front, pcS.back = {img=strip}, {img=strip}
+        pcS.dimBack = .62
+        local pw, ph = siw * stripK * sx, sih * stripK
+        pcS.W, pcS.H, pcS.ox, pcS.oy, pcS.bulge = pw, ph, pw / 2, ph / 2, 0
+        pcS.x, pcS.y = x, y
+        pcS.rz = o.rz + ({0, math.pi / 2, math.pi, -math.pi / 2})[e]
+    end
+    -- hacia dónde se abre: del trozo grande al pequeño
+    local nx, ny = pcS.x - pcB.x, pcS.y - pcB.y
+    local len = hypot(nx, ny)
+    if len < 1 then nx, ny, len = 0, -1, 1 end
+    nx, ny = nx / len, ny / len
+    local tx, ty = -ny, nx
+    local sp = 520 + love.math.random() * 160
+    pcS.vx = nx * sp + tx * (love.math.random() - .5) * 240
+    pcS.vy = ny * sp + ty * (love.math.random() - .5) * 240 - 120
+    pcS.wz = (love.math.random() < .5 and -1 or 1) * (4 + love.math.random() * 7)
+    pcS.wyaw = (love.math.random() < .5 and -1 or 1) * (3 + love.math.random() * 5)
+    pcS.wrx = (love.math.random() - .5) * 4
+    pcB.vx, pcB.vy = -nx * 130, -ny * 130
+    pcB.wz = (love.math.random() - .5) * .8
+    pcB.x0, pcB.y0 = pcB.x, pcB.y
+    -- las cartas salen por la abertura
+    local sc = packSc(o)
+    local Lopen = (Lp / 2 - gs.d0) * sc
+    local ext = math.abs(nx) * CARD_W1 + math.abs(ny) * CARD_W1 * 1.4
+    o.out = {nx=nx, ny=ny, cx=o.px, cy=o.py, rot=wrapPi(o.rz), travel=Lopen + .2 * ext}
+    o.pcB, o.pcS = pcB, pcS
+    o.faceUp = math.cos(o.ry + o.fl) < 0       -- sobre volteado: las cartas salen de cara
+    o.stage, o.t0, o.gst, o.cd = "tear", app.t, nil, nil
+    o.slid, o.thudN = false, 0
+    app:play("rip")
+    app:play("whoosh", .8)
+    X.shake(S.fx, 3)
+end
+
+-- Abrir directamente por un borde (teclado)
+local function autoTear(app, o, e)
+    local Ls, Lp = tearDims(o, e)
+    splitPack(app, o, {edge=e, d0=Lp * .13, slope=0})
+end
+
+-- Estado inicial de la apertura -------------------------------------------------
+function S.beginOpen(app, pack, fromX, fromY)
+    local F = getFaces(app, pack)
+    local H = PH
+    local o = {pack=pack, stage="arrive", t0=app.t, cards=rollPack(app, pack), fromX=fromX, fromY=fromY, faces=F,
+        W=H * F.ar, H=H, bulge=24, seed=love.math.random(1, 99999), jag={},
+        px=fromX, py=fromY, vx=0, vy=0, sc=.62, scT=PACK_SC,
+        rz=0, wz=0, rzRest=(love.math.random() - .5) * .12, wzRest=0,
+        rx=0, vrx=0, ry=0, vry=0, fl=0, vfl=0, flT=0, lastTap=-9, tapX=0, tapY=0}
+    o.rz = o.rzRest
+    local r = lcg(o.seed)
+    for i = 1, 64 do o.jag[i] = (r() - .5) * 11 end
+    S.open = o
+    return o
+end
+
+-- Física del sobre (arrastre, inercia, inclinación, giro) ----------------------------
+local function flipPack(app, o, dir)
+    o.flT = o.flT + math.pi * (dir or 1)
+    o.vfl = o.vfl + 5 * (dir or 1)
+    app:play("whoosh", .7)
+end
+
+local function stepPose(app, o, dt)
+    local gs = o.gst
+    local drag = gs and gs.mode == "drag"
+    local trx, try
+    if drag then
+        trx, try = clamp(-o.vy / 1500, -.55, .55), clamp(o.vx / 1500, -.7, .7)
+    else
+        trx = clamp(-(app.my - o.py) / 1100, -.3, .3) + math.sin(app.t * .9) * .03
+        try = clamp((app.mx - o.px) / 1100, -.4, .4) + math.sin(app.t * .7) * .05
+    end
+    o.vrx = o.vrx + ((trx - o.rx) * 85 - o.vrx * 9) * dt
+    o.rx = o.rx + o.vrx * dt
+    o.vry = o.vry + ((try - o.ry) * 85 - o.vry * 9) * dt
+    o.ry = o.ry + o.vry * dt
+    o.vfl = o.vfl + ((o.flT - o.fl) * 70 - o.vfl * 8.5) * dt
+    o.fl = o.fl + o.vfl * dt
+    o.rzRest = o.rzRest + o.wzRest * dt
+    o.wzRest = o.wzRest * math.exp(-3 * dt)
+    o.wz = o.wz + ((o.rzRest - o.rz) * 40 - o.wz * 9) * dt
+    o.rz = o.rz + o.wz * dt
+    if o.stage ~= "hold" then return end
+    o.sc = o.sc + (o.scT - o.sc) * math.min(1, dt * 10)
+    if drag then
+        local cr, sr = math.cos(o.rz), math.sin(o.rz)
+        local offx, offy = gs.gx * cr - gs.gy * sr, gs.gx * sr + gs.gy * cr
+        local fx = (app.mx - offx - o.px) * 520 - o.vx * 34
+        local fy = (app.my - offy - o.py) * 520 - o.vy * 34
+        o.vx, o.vy = o.vx + fx * dt, o.vy + fy * dt
+        -- agarrado por una esquina, el sobre gira un poco al tirar de él
+        o.wz = o.wz + (offx * fy - offy * fx) * 7e-6 * dt
+        o.rz = clamp(o.rz, o.rzRest - .7, o.rzRest + .7)
+    else
+        local ax, ay = (HOME_X - o.px) * 5 - o.vx * 3.2, (HOME_Y - o.py) * 5 - o.vy * 3.2
+        o.vx, o.vy = o.vx + ax * dt, o.vy + ay * dt
+    end
+    o.px, o.py = o.px + o.vx * dt, o.py + o.vy * dt
+    if o.px < 150 then o.px = 150; o.vx = math.abs(o.vx) * .35
+    elseif o.px > 1130 then o.px = 1130; o.vx = -math.abs(o.vx) * .35 end
+    if o.py < 150 then o.py = 150; o.vy = math.abs(o.vy) * .35
+    elseif o.py > 530 then o.py = 530; o.vy = -math.abs(o.vy) * .35 end
+end
+
+-- Dos dedos: rotar (y pellizcar para acercar o alejar)
+local function pollTouches(app, o, dt)
+    if not (love.touch and love.touch.getTouches) then return end
+    local ids = love.touch.getTouches()
+    if #ids >= 2 then
+        local x1, y1 = app.toVirtual(love.touch.getPosition(ids[1]))
+        local x2, y2 = app.toVirtual(love.touch.getPosition(ids[2]))
+        local ang, dist = atan2(y2 - y1, x2 - x1), hypot(x2 - x1, y2 - y1)
+        local tt = o.tt
+        if tt then
+            local da = wrapPi(ang - tt.ang)
+            o.rzRest = o.rzRest + da
+            o.wzRest = lerp(o.wzRest, da / math.max(dt, 1e-3), .3)
+            if tt.dist > 20 and dist > 20 then o.scT = clamp(o.scT * dist / tt.dist, PACK_SC * .75, PACK_SC * 1.35) end
+        end
+        o.tt = {ang=ang, dist=dist}
+        o.gst = nil
+        o.twoUntil = app.t + .3
+    else
+        o.tt = nil
+    end
+end
+
+-- Gestos de un dedo / ratón sobre el sobre ------------------------------------------
+local EDGE_BAND = .17        -- franja (fracción de la dimensión perpendicular) donde empieza un rasgón
+-- ¿Empieza un rasgón? Debe arrancar junto a un borde y avanzar a lo largo de él.
+local function tearStart(o, u0, v0, du, dv)
+    local len = hypot(du, dv)
+    if len < 1e-3 then return nil end
+    local best, bestD
+    for e = 1, 4 do
+        local Ls, Lp = tearDims(o, e)
+        local dEdge = (e == 1 and v0) or (e == 2 and o.W - u0) or (e == 3 and o.H - v0) or u0
+        local along = ((e == 1 or e == 3) and math.abs(du) or math.abs(dv)) / len
+        if dEdge <= Lp * EDGE_BAND and along >= .8 and (not bestD or dEdge < bestD) then best, bestD = e, dEdge end
+    end
+    return best
+end
+
+local function beginTear(app, o, gs, e, u, v)
+    local Ls, Lp = tearDims(o, e)
+    local function sd(uu, vv)
+        if e == 1 then return uu, vv elseif e == 3 then return uu, o.H - vv
+        elseif e == 4 then return vv, uu end
+        return vv, o.W - uu
+    end
+    local s0, d0 = sd(gs.u0, gs.v0)
+    local s1, d1 = sd(u, v)
+    gs.mode, gs.edge = "tear", e
+    gs.smin, gs.smax = math.min(s0, s1), math.max(s0, s1)
+    gs.sFirst, gs.dFirst = s0, clamp(d0, Lp * .06, Lp * .3)
+    gs.dSum, gs.dN = gs.dFirst, 1
+    gs.d0, gs.slope = gs.dFirst, 0
+    gs.sd = sd
+    app:play("pack", 1.3)
+end
+
+local function endGesture(app, o)
+    local gs = o.gst
+    o.gst = nil
+    if not gs then return end
+    if gs.mode == "pending" then
+        -- toque: dos toques seguidos voltean el sobre
+        if app.t - o.lastTap < .34 and hypot(gs.sx - o.tapX, gs.sy - o.tapY) < 70 then
+            o.lastTap = -9
+            flipPack(app, o, 1)
+        else
+            o.lastTap, o.tapX, o.tapY = app.t, gs.sx, gs.sy
+        end
+    elseif gs.mode == "drag" then
+        -- arrastre horizontal rápido: voltea el sobre
+        local quick = app.t - gs.t0 < .45
+        if quick and math.abs(gs.pvx) > 1300 and math.abs(gs.pvx) > 2 * math.abs(gs.pvy) then
+            local dir = gs.pvx > 0 and 1 or -1
+            flipPack(app, o, dir)
+            o.vx, o.vy = o.vx * .5, o.vy * .5
+        elseif hypot(o.vx, o.vy) > 700 then
+            app:play("pack", .9)
+        end
+    elseif gs.mode == "tear" then
+        local Ls = tearDims(o, gs.edge)
+        if (gs.smax - gs.smin) / Ls >= .45 then splitPack(app, o, gs)
+        else o.hintT = app.t end
+    end
+end
+
+local function updateGesture(app, o, dt)
+    local gs = o.gst
+    if not gs then return end
+    if o.stage ~= "hold" then o.gst = nil; return end
+    if not love.mouse.isDown(1) then endGesture(app, o); return end
+    local mx, my = app.mx, app.my
+    local d = math.max(dt, 1e-3)
+    gs.pvx = lerp(gs.pvx, (mx - gs.lx) / d, .35)
+    gs.pvy = lerp(gs.pvy, (my - gs.ly) / d, .35)
+    gs.lx, gs.ly = mx, my
+    if gs.mode == "pending" then
+        if hypot(mx - gs.sx, my - gs.sy) > 12 then
+            local u, v = toLocal(o, mx, my)
+            local e = u and tearStart(o, gs.u0, gs.v0, u - gs.u0, v - gs.v0)
+            if e then
+                beginTear(app, o, gs, e, u, v)
+            else
+                gs.mode = "drag"
+                gs.gx, gs.gy = (gs.u0 - o.W / 2) * packSc(o), (gs.v0 - o.H / 2) * packSc(o)
+            end
+        end
+    elseif gs.mode == "tear" then
+        local u, v = toLocal(o, mx, my)
+        if u then
+            local Ls, Lp = tearDims(o, gs.edge)
+            local s, dd = gs.sd(u, v)
+            gs.smin, gs.smax = math.min(gs.smin, s), math.max(gs.smax, s)
+            gs.dSum, gs.dN = gs.dSum + clamp(dd, Lp * .06, Lp * .3), gs.dN + 1
+            gs.d0 = gs.dSum / gs.dN
+            if math.abs(s - gs.sFirst) > 60 then
+                gs.slope = clamp((clamp(dd, Lp * .06, Lp * .3) - gs.dFirst) / (s - gs.sFirst), -.3, .3)
+            end
+            gs.head = s
+            local cov = (gs.smax - gs.smin) / Ls
+            if cov >= .72 or (cov >= .4 and (gs.smin <= Ls * .1 or gs.smax >= Ls * .9)) then splitPack(app, o, gs) end
         end
     end
 end
-S.drawWaves = drawWaves
 
--- ¿Merece revelación épica? La última si es Mítica o mejor, y cualquier Arcano.
-local function isSpecial(o, i)
-    local r = C.byId[o.cards[i].id].rarity
-    return r >= 4 or (i == #o.cards and r >= 3)
+-- Cartas ---------------------------------------------------------------------------
+local function onShown(app, o, c)
+    if c.shown then return end
+    c.shown, c.shownAt, c.fp = true, app.t, 1
+    local lvl = level(c)
+    if lvl == 2 then app:play("confirm")
+    elseif lvl == 3 then app:play("rare"); X.shake(S.fx, 5)
+    elseif lvl >= 4 then
+        app:play("reveal_boom"); app:play("reveal_jingle"); X.shake(S.fx, 10)
+    end
+    if c.foil or c.full then app:play("chord", 1.12) end
+    if c.new then app:play("ding", 1.5) end
+    if o.faceUp and lvl >= 2 then
+        c.spinT0 = app.t     -- las especiales bocarriba dan una vuelta lenta para lucirse
+        c.spinDur = flipDur(o, o.cur) * 1.15
+    end
 end
-S.isSpecial = isSpecial
 
--- Toca la carta de arriba: darle la vuelta (o cargar la especial) o pasar a la siguiente.
-local function advanceStack(app, o)
-    local i = o.cur or 1
-    local c = o.cards[i]
-    if not c or o.stage ~= "reveal" then return end
-    if not c.flipped then
-        if isSpecial(o, i) then
-            if not c.charging then
-                c.charging = app.t
-                app:play("reveal_charge")
-            end
-        else
-            S.flipCard(app, o, c, STACK_X, STACK_Y)
+local function dismissTop(app, o)
+    local c = o.cards[o.cur]
+    if not c then return end
+    c.vt = app.t
+    c.sx, c.sy, c.sw = c.drawX or STACK_X, c.drawY or STACK_Y, c.drawW or STACK_W
+    o.cur = o.cur + 1
+    o.cd = nil
+    app:play("slide", 1 + o.cur * .04)
+    if o.cur > #o.cards then o.endAt = app.t + .6 end
+end
+
+-- Tocar: girar la carta de arriba o pasar a la siguiente
+local function tapTop(app, o)
+    local c = o.cards[o.cur]
+    if not c or o.stage ~= "cards" then return end
+    if not c.shown then
+        if not o.faceUp then c.fpT = 1 end
+    elseif app.t - c.shownAt > .3 then
+        dismissTop(app, o)
+    end
+end
+
+local function releaseCard(app, o, c, cd)
+    if not c.shown then
+        if o.faceUp then return end
+        if cd.moved then c.fpT = (c.fp > .35) and 1 or 0 else c.fpT = 1 end
+    else
+        local dist = hypot(cd.dx, cd.dy)
+        local fast = dist > 40 and dist / math.max(.05, app.t - cd.t0) > 700
+        if (not cd.moved) or math.abs(cd.dx) > 90 or math.abs(cd.dy) > 120 or fast then
+            if app.t - c.shownAt > .3 then dismissTop(app, o) end
         end
+    end
+end
+
+local function startCards(app, o)
+    o.stage, o.t0, o.cur = "cards", app.t, 1
+    for _, c in ipairs(o.cards) do
+        c.fp = o.faceUp and 1 or 0
+        c.fpT = c.fp
+        c.shown, c.ox, c.oy = false, 0, 0
+    end
+end
+
+local function updateCards(app, o, dt)
+    local n = #o.cards
+    if o.endAt then
+        if app.t >= o.endAt then o.endAt = nil; o.stage = "summary"; o.t0 = app.t; o.sel = n end
         return
     end
-    if app.t - c.ft < .35 then return end
-    c.vt = app.t
-    o.cur = i + 1
-    app:play("slide", 1 + i * .04)
-    if o.cur > #o.cards then o.endAt = app.t + .5 end
+    local c = o.cards[o.cur]
+    if not c then return end
+    local cd = o.cd
+    if cd then
+        if love.mouse.isDown(1) then
+            cd.dx, cd.dy = app.mx - cd.x0, app.my - cd.y0
+            if not cd.moved and hypot(cd.dx, cd.dy) > 10 then cd.moved = true end
+        else
+            o.cd = nil
+            releaseCard(app, o, c, cd)
+            cd = nil
+        end
+    end
+    if not c.shown then
+        local lvl = level(c)
+        if cd and cd.moved and not o.faceUp then
+            c.fp = clamp(math.abs(cd.dx) / (200 + 60 * (lvl - 1)), 0, .97)   -- arrastrar a un lado va girando la carta
+            c.fpT = c.fp
+        else
+            local rate = 1 / flipDur(o, o.cur)
+            if c.fp < c.fpT then c.fp = math.min(c.fpT, c.fp + rate * dt)
+            elseif c.fp > c.fpT then c.fp = math.max(c.fpT, c.fp - rate * dt * 1.5) end
+        end
+        if c.fp > .02 and not c.sndStart and not o.faceUp then
+            c.sndStart = true
+            app:play(lvl >= 3 and "reveal_charge" or "flip", lvl >= 3 and 1 or 1 - lvl * .04)
+        end
+        if c.fp >= 1 then onShown(app, o, c) end
+    else
+        if cd and cd.moved then
+            c.ox, c.oy = cd.dx, cd.dy * .6
+        else
+            local k = math.exp(-14 * dt)
+            c.ox, c.oy = c.ox * k, c.oy * k
+        end
+    end
 end
-S.advanceStack = advanceStack
 
-function S.drawStack(app, o, t)
+-- Sobre rasgándose: piezas con física y cartas saliendo -------------------------------
+local function stepPiece(pc, dt, gravity)
+    pc.age = pc.age + dt
+    pc.vy = pc.vy + gravity * dt
+    pc.x, pc.y = pc.x + pc.vx * dt, pc.y + pc.vy * dt
+    pc.rz = pc.rz + pc.wz * dt
+    pc.yaw = pc.yaw + pc.wyaw * dt
+    pc.rx = pc.rx + pc.wrx * dt
+    pc.bulge = pc.bulge * math.exp(-7 * dt)       -- el papel rasgado se aplana
+end
+
+local function updateTear(app, o, dt, t)
     local n = #o.cards
-    o.cur = o.cur or 1
-    local hovered
-    -- resto del mazo (de atrás hacia delante)
-    for i = n, o.cur, -1 do
+    local pcS, pcB = o.pcS, o.pcB
+    stepPiece(pcS, dt, 1500)
+    pcS.vx = pcS.vx * math.exp(-.3 * dt)
+    pcS.alpha = clamp(1 - (pcS.age - 1.0) / .6, 0, 1)
+    -- el trozo grande retrocede un poco, se asienta y al final cae
+    if t < T_OUT1 - .1 then
+        pcB.vx = pcB.vx + ((pcB.x0 - pcB.x) * 60 - pcB.vx * 10) * dt
+        pcB.vy = pcB.vy + ((pcB.y0 - pcB.y) * 60 - pcB.vy * 10) * dt
+        pcB.x, pcB.y = pcB.x + pcB.vx * dt, pcB.y + pcB.vy * dt
+        pcB.rz = pcB.rz + pcB.wz * dt
+        pcB.wz = pcB.wz * math.exp(-4 * dt)
+        pcB.bulge = pcB.bulge * math.exp(-5 * dt)
+    else
+        stepPiece(pcB, dt, 2200)
+        pcB.alpha = clamp(1 - (t - (T_OUT1 - .1)) / .55, 0, 1)
+    end
+    if not o.slid and t > T_OUT0 then o.slid = true; app:play("slide", .9) end
+    for i = 1, n do
         local c = o.cards[i]
-        local card = C.byId[c.id]
-        local rc = C.rarities[card.rarity].color
-        local tx, ty = stackPos(o, i)
-        local x, y, w, rot, flip = tx, ty, STACK_W, 0, -1
-        if o.stage == "tear" then
-            -- salen del sobre una a una y caen en el mazo
-            local ts = .5 + (n - i) * .09
-            local k = smooth((t - ts) / .7)
-            if k <= 0 then goto skip end
-            local sx, sy = CENTER_X, CENTER_Y - 110
-            x = sx + (tx - sx) * k
-            y = sy + (ty - sy) * k - math.sin(k * math.pi) * 120
-            w = STACK_W * (.45 + .55 * k)
-            rot = (1 - k) * ((i % 2 == 0) and .5 or -.5)
-        elseif i == o.cur then
-            -- carta de arriba
-            if c.flipped then
-                local fk = math.min(1, math.max(0, (app.t - c.ft) / .32))
-                flip = fk * 2 - 1
-                -- al girar se acerca a ti (sube y crece un poco), así se ve que gira por delante
-                local lift = math.sin(fk * math.pi)
-                y = y - lift * 26
-                w = w * (1 + lift * .12)
-            end
-            local special = isSpecial(o, i) and not c.flipped
-            if special then
-                local p = math.sin(app.t * 5) * .5 + .5
-                local chg = c.charging and math.min(1, (app.t - c.charging) / 1.4) or 0
-                T.glow(x, y, w * (1.1 + chg * .6), rc, .18 + .12 * p + chg * .25)
-                pixelAura(x, y, w * (1 + chg * .08), rc, .6 + .4 * p + chg)
-                if chg > 0 then
-                    x = x + (love.math.random() - .5) * 14 * chg
-                    y = y + (love.math.random() - .5) * 14 * chg
-                    w = w * (1 + chg * .08)
-                    if love.math.random() < chg * .6 then
-                        X.inward(S.fx, x, y, 260, rc, 1)
+        if not c.landed and t > T_FLY0 + (n - i) * .05 + .7 then
+            c.landed = true
+            app:play("thud", .9 + i * .05)
+            X.shake(S.fx, 2)
+        end
+    end
+    if t > T_FLY1 + n * .05 + .15 then startCards(app, o) end
+end
+
+-- Dibujo: sobre -------------------------------------------------------------------
+local function cardTearPos(o, i, t)
+    local n = #o.cards
+    local out = o.out
+    local e1 = ease((t - T_OUT0) / (T_OUT1 - T_OUT0))
+    local trav = out.travel * (1 - (i - 1) * .05)
+    local x1, y1 = out.cx + out.nx * trav * e1, out.cy + out.ny * trav * e1
+    local rot1 = out.rot + (i - (n + 1) / 2) * .04 * e1
+    if t <= T_FLY0 then return x1, y1, CARD_W1, rot1 end
+    local tx, ty = stackPos(o, i)
+    local k = smooth((t - T_FLY0 - (n - i) * .05) / .7)
+    return lerp(x1, tx, k), lerp(y1, ty, k) - math.sin(k * math.pi) * 60, lerp(CARD_W1, STACK_W, k), lerp(rot1, 0, k)
+end
+
+local function drawPackHold(app, o)
+    local col = C.suits[o.pack.suit].color
+    local sc = packSc(o)
+    local yaw = o.ry + o.fl
+    T.glow(o.px, o.py, o.W * sc * 1.35, col, .13)
+    T.color({0, 0, 0}, .38)
+    g.ellipse("fill", o.px, o.py + o.H * sc * .5 + 16, o.W * sc * .4 * (.45 + .55 * math.abs(math.cos(yaw))), 14, 32)
+    local p = mainSheet(o)
+    drawSheet(p)
+    local gs = o.gst
+    if gs and gs.mode == "tear" then
+        -- tramo ya rasgado
+        local e = gs.edge
+        local Ls, Lp = tearDims(o, e)
+        local pts = {}
+        local a, b = math.max(0, gs.smin), math.min(Ls, gs.smax)
+        local s = a
+        while s < b do
+            local lx, ly = toLocalCanon(e, o.W, o.H, s, tearOffset(o, gs, s, Ls, Lp))
+            pts[#pts+1] = {lx, ly}
+            s = s + 7
+        end
+        local lx, ly = toLocalCanon(e, o.W, o.H, b, tearOffset(o, gs, b, Ls, Lp))
+        pts[#pts+1] = {lx, ly}
+        sheetLine(p, pts, 1, 3)
+    elseif not gs and o.stage == "hold" and not app.mobile then
+        -- al acercar el puntero a un borde se insinúa por dónde rasgar
+        local u, v = toLocal(o, app.mx, app.my)
+        if u and u > -10 and u < o.W + 10 and v > -10 and v < o.H + 10 then
+            for e = 1, 4 do
+                local Ls, Lp = tearDims(o, e)
+                local dEdge = (e == 1 and v) or (e == 2 and o.W - u) or (e == 3 and o.H - v) or u
+                if dEdge <= Lp * EDGE_BAND then
+                    local pts = {}
+                    local gh = {d0=Lp * .11, slope=0}
+                    for s = 0, Ls, 12 do
+                        local lx, ly = toLocalCanon(e, o.W, o.H, s, tearOffset(o, gh, s, Ls, Lp))
+                        pts[#pts+1] = {lx, ly}
                     end
-                else
-                    rot = math.sin(app.t * 20) * .015
+                    sheetLine(p, pts, .28 + .12 * math.sin(app.t * 4), 2)
+                    break
                 end
             end
-            local popK = c.flipped and math.max(0, 1 - math.max(0, app.t - c.ft - .32) * 3) or 0
-            w = w * (1 + popK * .12)
-            local over = T.inside(x - w / 2, y - w * .7, w, w * 1.4, app.mx, app.my)
-            if over and not c.flipped then y = y - 6 end
-            if c.flipped and flip >= 1 then hovered = c end
-            T.hit(app, x - w / 2, y - w * .7, w, w * 1.4, function() advanceStack(app, o) end)
         end
-        V.card(c.id, false, x, y, w, {flip=flip, rot=rot, foil=c.foil or nil, full=c.full or nil,
-            glow=(c.flipped and flip >= 1) and rc or nil, glowPulse=.6})
-        if i == o.cur and c.flipped and flip >= 1 then
+    end
+end
+
+local function drawCardsInPack(app, o, t)
+    for i = #o.cards, 1, -1 do
+        local c = o.cards[i]
+        local x, y, w, rot = cardTearPos(o, i, t)
+        V.card(c.id, false, x, y, w, {flip=o.faceUp and 1 or -1, rot=rot, foil=c.foil or nil, full=c.full or nil})
+    end
+end
+
+local function drawTear(app, o, t)
+    local behind = t < T_OUT1 + .05
+    if behind then drawCardsInPack(app, o, t) end
+    local pcB, pcS = o.pcB, o.pcS
+    drawSheet(pcB)
+    if pcB.edgeLine and pcB.alpha > .05 then sheetLine(pcB, pcB.edgeLine, .8, 2.5) end
+    if not behind then drawCardsInPack(app, o, t) end
+    drawSheet(pcS)
+    if pcS.edgeLine and pcS.alpha > .05 then sheetLine(pcS, pcS.edgeLine, .8, 2.5) end
+end
+
+-- Dibujo: mazo de cartas ---------------------------------------------------------------
+local function drawCards(app, o)
+    local n = #o.cards
+    local cur = o.cur
+    local faceUp = o.faceUp
+    local hovered
+    for i = n, cur + 1, -1 do
+        local c = o.cards[i]
+        local x, y = stackPos(o, i)
+        V.card(c.id, false, x, y, STACK_W, {flip=faceUp and 1 or -1, foil=c.foil or nil, full=c.full or nil})
+    end
+    local c = o.cards[cur]
+    if c then
+        local card = C.byId[c.id]
+        local rc = C.rarities[card.rarity].color
+        local lvl = level(c)
+        local x, y = stackPos(o, cur)
+        local w = STACK_W
+        local fparam, rot = 2 * c.fp - 1, 0
+        local lift = 0
+        if not c.shown then
+            lift = math.sin(c.fp * math.pi)
+        else
+            fparam = 1
+            if c.spinT0 then
+                local k = (app.t - c.spinT0) / c.spinDur
+                if k < 1 then
+                    fparam = math.cos(2 * math.pi * smooth(k))
+                    lift = math.sin(k * math.pi)
+                end
+            end
+            -- se ladea un poco hacia el puntero para que el foil / full art brille
+            local tilt = clamp((app.mx - x) / 700, -.4, .4)
+            fparam = fparam * math.cos(tilt * .9)
+            rot = tilt * .1
+        end
+        o.topRect = {x - w / 2, y - w * .7, w, w * 1.4}
+        y = y - lift * 26 * (1 + .3 * (lvl - 1) / 3)
+        w = w * (1 + lift * .12 + (lvl >= 2 and .06 * smooth(c.fp) or 0))
+        x, y = x + (c.ox or 0), y + (c.oy or 0)
+        rot = rot + (c.ox or 0) * .0012
+        c.drawX, c.drawY, c.drawW = x, y, w
+        V.card(c.id, false, x, y, w, {flip=fparam, rot=rot, foil=c.foil or nil, full=c.full or nil,
+            glow=(c.shown and lvl >= 2) and rc or nil, glowPulse=.35 + .25 * math.sin(app.t * 3)})
+        if c.shown then
+            hovered = c
             if c.new then T.newTag(x, y - w * .7 - 24)
             else T.text("Repetida · +" .. c.gold .. " oro", x - w / 2, y + w * .7 + 10, "ui", 15, T.muted, w, "center") end
             T.text(C.rarities[card.rarity].name, x - w / 2, y + w * .7 + (c.new and 10 or 30), "display", 18, rc, w, "center")
         end
-        ::skip::
     end
-    -- cartas ya vistas: vuelan por delante del mazo y se colocan a la derecha
-    for k = 1, math.min(n, o.cur - 1) do
+    -- cartas ya vistas: vuelan a la derecha y se colocan en el montón
+    for k = 1, math.min(n, cur - 1) do
         local c = o.cards[k]
         local vx, vy, vw = viewedPos(k)
-        local e = smooth(math.min(1, (app.t - (c.vt or 0)) / .35))
-        local x = STACK_X + (vx - STACK_X) * e
-        local y = STACK_Y + (vy - STACK_Y) * e - math.sin(e * math.pi) * 40
-        local w = STACK_W + (vw - STACK_W) * e
+        local e = smooth(math.min(1, (app.t - (c.vt or 0)) / .4))
+        local sx, sy, sw = c.sx or STACK_X, c.sy or STACK_Y, c.sw or STACK_W
+        local x = sx + (vx - sx) * e
+        local y = sy + (vy - sy) * e - math.sin(e * math.pi) * 40
+        local w = sw + (vw - sw) * e
         local over = e >= 1 and T.inside(x - w / 2, y - w * .7, w, w * 1.4, app.mx, app.my)
         V.card(c.id, false, x, y, w, {foil=c.foil or nil, full=c.full or nil, rot=(1 - e) * .2,
             glow=over and C.rarities[C.byId[c.id].rarity].color or nil})
         if over then hovered = c end
     end
-    if o.stage == "reveal" then
-        local c = o.cards[o.cur]
-        local msg
-        if not c then msg = ""
-        elseif not c.flipped then
-            msg = isSpecial(o, o.cur) and (c.charging and "..." or "¡Algo especial! Tócala") or "Toca la carta para darle la vuelta"
-        else msg = (o.cur < n) and "Toca para pasar a la siguiente" or "Toca para terminar" end
-        T.shadowText(msg, 0, 74, "ui", 22, T.paper, T.W, "center")
-        T.text((math.min(o.cur, n)) .. " / " .. n, STACK_X - 60, STACK_Y + STACK_W * .7 + 50, "ui", 15, T.muted, 120, "center")
-        T.button(app, "reveal_skip", "Saltar", 40, 650, 140, 44, function()
-            for _, cc in ipairs(o.cards) do cc.flipped = true; cc.ft = app.t - 1 end
-            o.stage = "summary"; o.t0 = app.t
-        end, {style="ghost", size=16})
-        if hovered then V.keywordHelp(hovered.id, 40, 160, 220) end
+    if hovered then V.keywordHelp(hovered.id, 40, 160, 220, nil, 620) end
+    T.text((math.min(cur, n)) .. " / " .. n, STACK_X - 60, STACK_Y + STACK_W * .7 + 50, "ui", 15, T.muted, 120, "center")
+    if c and not c.shown and not faceUp and level(c) >= 2 then
+        T.shadowText("¡Algo especial! Gírala despacio", 0, 74, "ui", 22, T.paper, T.W, "center")
     end
 end
 
-
-local function slotPos(o, i)
+-- Dibujo: abanico final ----------------------------------------------------------------
+local function fanSlot(o, i)
     local n = #o.cards
-    local w = n >= 5 and 182 or 200
-    local gap = w + 26
-    return CENTER_X + (i - (n + 1) / 2) * gap, 340, w
+    local A = math.min(.95, .15 * (n - 1))
+    local a = (n == 1) and 0 or (-A / 2 + A * (i - 1) / (n - 1))
+    local R = 620
+    local cw = n >= 5 and 176 or 196
+    return 640 + math.sin(a) * R, 930 - math.cos(a) * R, a, cw
+end
+local function inFanCard(x, y, a, w, px, py)
+    local dx, dy = px - x, py - y
+    local lx = dx * math.cos(a) + dy * math.sin(a)
+    local ly = -dx * math.sin(a) + dy * math.cos(a)
+    return math.abs(lx) <= w / 2 and math.abs(ly) <= w * .7
+end
+-- ¿Qué carta del abanico hay bajo el puntero? (la seleccionada, levantada, tiene prioridad)
+local function pickFan(o, px, py)
+    local n = #o.cards
+    if o.sel and o.sel >= 1 and o.sel <= n then
+        local x, y, a, w = fanSlot(o, o.sel)
+        if inFanCard(x + math.sin(a) * 34, y - math.cos(a) * 34, a, w * 1.08, px, py) then return o.sel end
+    end
+    for i = n, 1, -1 do
+        local x, y, a, w = fanSlot(o, i)
+        if inFanCard(x, y, a, w, px, py) then return i end
+    end
 end
 
-local function startTear(app, o)
-    o.stage = "tear"
-    o.t0 = app.t
-    app:play("pack")
+local function drawSummary(app, o)
+    local n = #o.cards
+    local pack = o.pack
+    local t = app.t - o.t0
+    local settled = t > .55 + (n - 1) * .07
+    if settled and not app.mobile then
+        local hi = pickFan(o, app.mx, app.my)
+        if hi then o.sel = hi end
+    end
+    o.sel = o.sel or n
+    local order = {}
+    for i = 1, n do if i ~= o.sel then order[#order+1] = i end end
+    order[#order+1] = o.sel
+    for _, i in ipairs(order) do
+        local c = o.cards[i]
+        local card = C.byId[c.id]
+        local rc = C.rarities[card.rarity].color
+        local tx, ty, a, cw = fanSlot(o, i)
+        local k = smooth((t - (i - 1) * .07) / .55)
+        local sx, sy, sw
+        if c.vt then
+            sx, sy, sw = viewedPos(i)
+        else
+            sx, sy, sw = STACK_X, STACK_Y, STACK_W
+        end
+        local sel = (i == o.sel and k >= 1)
+        local lift = sel and 34 or 0
+        local x = lerp(sx, tx, k) + math.sin(a) * lift
+        local y = lerp(sy, ty, k) - math.sin(k * math.pi) * 50 - math.cos(a) * lift
+        local w = lerp(sw, cw, k) * (sel and 1.08 or 1)
+        V.card(c.id, false, x, y, w, {rot=a * k + (1 - k) * .12, foil=c.foil or nil, full=c.full or nil,
+            glow=sel and rc or nil, glowPulse=.6, alpha=o.skipped and not c.vt and clamp(k * 3, 0, 1) or 1})
+        if k >= 1 and c.new then
+            T.newTag(x + math.sin(a) * w * .7, y - math.cos(a) * w * .7 - 26)
+        end
+    end
+    local sc = o.cards[o.sel]
+    if sc and settled then
+        local card = C.byId[sc.id]
+        local rc = C.rarities[card.rarity].color
+        T.text(C.rarities[card.rarity].name, 0, 482, "display", 22, rc, T.W, "center")
+        if sc.new then T.text("Nueva en tu álbum", 0, 514, "ui", 17, T.gold, T.W, "center")
+        else T.text("Repetida · +" .. sc.gold .. " oro", 0, 514, "ui", 17, T.muted, T.W, "center") end
+        V.keywordHelp(sc.id, 40, 170, 230, nil, 600)
+    end
+    local nNew, gold = 0, 0
+    for _, c in ipairs(o.cards) do if c.new then nNew = nNew + 1 else gold = gold + c.gold end end
+    T.shadowText(pack.name, 0, 76, "display", 34, T.gold, T.W, "center")
+    T.text(nNew .. " nuevas" .. (gold > 0 and (" · repetidas convertidas en " .. gold .. " oro") or ""), 0, 120, "ui", 18, T.paper, T.W, "center")
+    local can = app.data.oro >= pack.price
+    T.button(app, "op_again", "Abrir otro · " .. pack.price, T.W / 2 - 390, 630, 250, 54, can and function()
+        buyPack(app, pack, HOME_X, HOME_Y + 400)
+    end or nil, {style="gold", icon="coin", size=18})
+    T.button(app, "op_album", "Ver álbum", T.W / 2 - 125, 630, 250, 54, function() S.open = nil; app:go("album") end, {size=18, icon="book"})
+    T.button(app, "op_back", "Seguir", T.W / 2 + 140, 630, 250, 54, function() S.open = nil end, {size=18, style="ghost"})
 end
 
+local function skipAll(app, o)
+    for _, c in ipairs(o.cards) do c.shown, c.fp, c.fpT = true, 1, 1 end
+    o.cur = #o.cards + 1
+    o.stage, o.t0, o.skipped, o.sel = "summary", app.t, true, #o.cards
+    o.gst, o.cd, o.endAt = nil, nil, nil
+    app:play("whoosh", .6)
+end
+
+local function drawOpening(app)
+    local o = S.open
+    T.fill({.02, .01, .03}, .72)
+    local st = o.stage
+    local t = app.t - o.t0
+    if st == "arrive" or st == "hold" then
+        drawPackHold(app, o)
+        local a = (o.hintT and app.t - o.hintT < 2) and 1 or 0
+        T.shadowText("Arrastra para girar · Rasga un borde para abrir", 0, 632, "ui", 22, T.paper, T.W, "center")
+        T.text(app.mobile and "Doble toque: dar la vuelta · Dos dedos: rotar" or "Doble clic o desliza rápido: dar la vuelta · Rueda: rotar",
+            0, 664, "ui", 15, T.muted, T.W, "center")
+        if a > 0 then T.shadowText("Sigue hasta el otro lado del borde", 0, 590, "ui", 20, T.gold, T.W, "center") end
+    elseif st == "tear" then
+        drawTear(app, o, t)
+    elseif st == "cards" then
+        drawCards(app, o)
+        local c = o.cards[o.cur]
+        if c then
+            local hint
+            if not c.shown then hint = "Toca la carta o arrástrala a un lado para girarla"
+            else hint = (o.cur < #o.cards) and "Desliza la carta a un lado para ver la siguiente" or "Desliza la carta para terminar" end
+            T.text(hint, 0, 668, "ui", 17, T.muted, T.W, "center")
+        end
+    elseif st == "summary" then
+        drawSummary(app, o)
+    end
+    if st ~= "summary" then
+        T.button(app, "op_skip", "Saltar", 40, 650, 140, 44, function() skipAll(app, o) end, {style="ghost", size=16})
+    end
+end
+
+-- Entrada ------------------------------------------------------------------------------
 function S.wheelmoved(app, dx, dy)
-    if not S.open and not S.view and S.tab == "poker" and S.pk then
+    local o = S.open
+    if o then
+        if o.stage == "hold" then o.wzRest = o.wzRest - dy * 1.6 - dx * 1.6; return true end
+        return true
+    end
+    if S.tab == "poker" and S.pk and not S.view then
         S.pk.target = (S.pk.target or 0) - (dy + dx) * 120
         return true
     end
 end
+
 function S.mousepressed(app, x, y, b)
-    if b == 1 and not S.open and not S.view and S.tab == "poker" and S.pk and (S.pk.max or 0) > 0 then
+    local o = S.open
+    if o then
+        if b ~= 1 then return nil end
+        if o.stage == "hold" and not o.gst and app.t >= (o.twoUntil or 0) then
+            local u, v = toLocal(o, x, y)
+            if u and u >= -16 and u <= o.W + 16 and v >= -16 and v <= o.H + 16 then
+                o.gst = {mode="pending", sx=x, sy=y, lx=x, ly=y, t0=app.t, u0=u, v0=v, pvx=0, pvy=0}
+                return true
+            end
+        elseif o.stage == "cards" and not o.endAt and not o.cd and o.topRect then
+            local r = o.topRect
+            if T.inside(r[1] - 30, r[2] - 30, r[3] + 60, r[4] + 60, x, y) then
+                o.cd = {x0=x, y0=y, t0=app.t, dx=0, dy=0, moved=false}
+                return true
+            end
+        elseif o.stage == "summary" then
+            local i = pickFan(o, x, y)
+            if i then o.sel = i; return true end
+        end
+        return nil
+    end
+    if b == 1 and S.tab == "poker" and not S.view and S.pk and (S.pk.max or 0) > 0 then
         return U.hscrollPress(S.pk, x, y, 150, 585)
     end
 end
@@ -1036,267 +1901,41 @@ function S.update(app, dt)
     local o = S.open
     if not o then return end
     local t = app.t - o.t0
-    if o.stage == "arrive" and t > .7 then o.stage = "charge"; o.t0 = app.t end
-    if o.stage == "charge" then
-        local holding = love.mouse.isDown(1) or love.keyboard.isDown("space")
-        if holding then o.charge = o.charge + dt * .75
-        elseif o.charge < .42 then o.charge = math.max(0, o.charge - dt * .35)
-        else o.charge = o.charge + dt * .4 end
-        if holding and love.math.random() < dt * 30 then X.inward(S.fx, CENTER_X, CENTER_Y, 300, {1,.8,.45}, 2) end
-        if math.floor(o.charge * RUNES) > (o.lastRune or 0) then
-            o.lastRune = math.floor(o.charge * RUNES)
-            app:play("ding", .7 + o.lastRune * .07)
-            o.pop = app.t
-            X.shake(S.fx, 2 + o.lastRune * .4)
-            X.inward(S.fx, CENTER_X, CENTER_Y, 260, {1,.85,.5}, 14)
-            app.pulseTime = app.t - .6
-        end
-        if o.charge >= 1 then o.stage = "ritual"; o.t0 = app.t; app:play("rare", 1.2); app:play("whoosh", .6) end
-    elseif o.stage == "ritual" and t > .55 then
-        startTear(app, o)
+    if o.stage == "arrive" then
+        local k = ease(t / .7)
+        o.px = o.fromX + (HOME_X - o.fromX) * k
+        o.py = o.fromY + (HOME_Y - o.fromY) * k - math.sin(k * math.pi) * 60
+        o.sc = lerp(.62, PACK_SC, k)
+        if t >= .7 then o.stage = "hold"; o.t0 = app.t; o.px, o.py, o.sc = HOME_X, HOME_Y, PACK_SC end
+    end
+    if o.stage == "arrive" or o.stage == "hold" then
+        pollTouches(app, o, dt)
+        updateGesture(app, o, dt)
+        local n = math.max(1, math.ceil(dt / .012))
+        for _ = 1, n do stepPose(app, o, dt / n) end
     elseif o.stage == "tear" then
-        if not o.ripped then o.ripped = true; app:play("rip") end
-        if not o.sparked and t > .42 then
-            o.sparked = true
-            app:play("chord"); app:play("bighit")
-            local col = C.suits[o.pack.suit].color
-            X.burst(S.fx, CENTER_X, CENTER_Y - 170, {1,.92,.7}, 70, 420, 1.2, 7)
-            X.burst(S.fx, CENTER_X, CENTER_Y - 170, col, 40, 300, 1, 6)
-            X.flashScreen(S.fx, {1,.95,.85}, .55)
-            X.shake(S.fx, 8)
-            app.pulseTime = app.t
-        end
-        for i, c in ipairs(o.cards) do
-            local ts = .5 + (#o.cards - i) * .09
-            if not c.launched and t > ts then c.launched = true; app:play("slide", .9 + i * .06) end
-            if not c.landed and t > ts + .7 then
-                c.landed = true
-                app:play("thud", .9 + i * .05)
-                local x, y = stackPos(o, i)
-                X.burst(S.fx, x, y + 120, {.9,.8,.6}, 10, 140, .5, 4)
-                X.shake(S.fx, 3)
-            end
-        end
-        if t > 1.8 then o.stage = "reveal"; o.t0 = app.t; o.cur = 1 end
-    end
-    if o.stage == "reveal" then
-        local c = o.cards[o.cur or 1]
-        if c and c.charging and not c.flipped and app.t - c.charging >= 1.4 then
-            S.flipCard(app, o, c, STACK_X, STACK_Y)
-        end
-        if o.endAt and app.t >= o.endAt then o.endAt = nil; o.stage = "summary"; o.t0 = app.t end
-    end
-    if o.slowUntil and app.t > o.slowUntil then o.slowUntil = nil end
-end
-
-local function flipCard(app, o, c, x, y, bulk)
-    if c.flipped then return end
-    c.flipped = true
-    c.ft = app.t
-    if c.charging then
-        -- ¡boom! tras la carga: explosión, destello y fanfarria
-        local rc0 = C.rarities[C.byId[c.id].rarity].color
-        app:play("reveal_boom"); app:play("reveal_jingle")
-        X.flashScreen(S.fx, rc0, .35)
-        X.shake(S.fx, 14)
-        -- cada categoría con su propia onda
-        local r0 = C.byId[c.id].rarity
-        if r0 >= 4 then
-            -- Arcano: ondas de sonido que ondulan en sentidos opuestos y un anillo de colores
-            addWave(x, y, {1,1,1}, 520, .7, 12)
-            addWave(x, y, rc0, 680, 1.3, 9, {wob=1, lobes=8, spin=1})
-            addWave(x, y, rc0, 680, 1.3, 9, {wob=1, lobes=8, spin=-1, delay=.12})
-            addWave(x, y, nil, 820, 1.7, 6, {rainbow=true, delay=.25})
-            addWave(x, y, rc0, 900, 2.0, 3, {dash=true, delay=.4})
-        else
-            -- Mítica: tres pulsos ondulados, como un latido
-            addWave(x, y, {1,1,1}, 460, .6, 10)
-            addWave(x, y, rc0, 600, 1.1, 8, {wob=.8, lobes=5})
-            addWave(x, y, rc0, 600, 1.1, 6, {wob=.8, lobes=5, delay=.18})
-            addWave(x, y, rc0, 700, 1.4, 4, {dash=true, delay=.36})
-        end
-        if c.foil or c.full then addWave(x, y, nil, 560, 1.4, 6, {rainbow=true, wob=.4, lobes=12, delay=.5}) end
-        X.burst(S.fx, x, y, rc0, 70, 420, 1.2, 6)
-        o.slowUntil = app.t + .25
-    end
-    local card = C.byId[c.id]
-    local rc = C.rarities[card.rarity].color
-    if card.rarity == 1 then
-        app:play("flip")
-        X.burst(S.fx, x, y, rc, 14, 160, .6, 4)
-    elseif card.rarity == 2 then
-        app:play("confirm")
-        addWave(x, y, rc, 280, .6, 6, {dash=true})
-        X.burst(S.fx, x, y, rc, 30, 240, .8, 5)
-    elseif card.rarity == 3 then
-        app:play("rare")
-        addWave(x, y, rc, 340, .8, 8)
-        addWave(x, y, {.8,.5,1}, 240, .6, 5)
-        X.burst(S.fx, x, y, rc, 60, 340, 1, 6)
-        X.shake(S.fx, 6)
-    end
-    if bulk and card.rarity < bulk then return end
-    if card.rarity == 3 then
-    end
-    if card.rarity == 4 then
-        app:play("chord", 1.12)
-    end
-    if c.new then app:play("ding", 1.5) end
-    if card.rarity == 4 then
-        app:play("rare")
-        app:play("win")
-        addWave(x, y, rc, 420, 1.0, 9)
-        X.burst(S.fx, x, y, rc, 90, 420, 1.3, 7)
-        X.burst(S.fx, x, y, {1,1,1}, 40, 300, 1, 5)
-        addWave(x, y, rc, 480, 1.0, 9)
-        X.shake(S.fx, 12)
-        app.pulseTime = app.t
+        updateTear(app, o, dt, t)
+    elseif o.stage == "cards" then
+        updateCards(app, o, dt)
     end
 end
 
-S.flipCard = flipCard
-local function drawOpening(app)
+function S.keypressed(app, key)
     local o = S.open
-    local pack = o.pack
-    local col = C.suits[pack.suit].color
-    T.fill({.02,.01,.03}, .72)
-    local t = app.t - o.t0
-    -- sobre
-    if o.stage == "arrive" or o.stage == "charge" or o.stage == "ritual" or o.stage == "tear" then
-        local x, y, sc = CENTER_X, CENTER_Y, .78
-        local a = 1
-        if o.stage == "arrive" then
-            local k = ease(t / .7)
-            x = o.fromX + (CENTER_X - o.fromX) * k
-            y = o.fromY + (CENTER_Y - o.fromY) * k - math.sin(k * math.pi) * 60
-            sc = .62 + (.78 - .62) * k
-        end
-        local charge = o.stage == "charge" and o.charge or 1
-        local intensity = o.stage == "ritual" and 1 or charge
-        local shake = intensity * (o.stage == "ritual" and 9 or 4)
-        x = x + math.sin(app.t * 47) * shake
-        y = y + math.cos(app.t * 39) * shake * .6 + math.sin(app.t * 1.4) * 6
-        local rx = -(app.my - y) / 600 * .4
-        local ry = (app.mx - x) / 600 * .5 + math.sin(app.t * 30) * intensity * .03
-        local torn = o.stage == "tear" and t > .42
-        if o.stage == "tear" then
-            local fall = smooth((t - 1.1) / .8)
-            y = y + fall * 260
-            a = 1 - fall
-            rx, ry = rx * (1 - fall), ry * (1 - fall)
-        end
-        -- círculo de runas detrás
-        local ra = (o.stage == "arrive" and ease(t / .7) or 1) * (o.stage == "tear" and math.max(0, 1 - t) or 1)
-        T.color({1,.8,.4}, .25 * ra)
-        g.setLineWidth(2)
-        g.circle("line", CENTER_X, CENTER_Y, 250 + math.sin(app.t) * 6, 64)
-        g.circle("line", CENTER_X, CENTER_Y, 214, 64)
-        for i = 0, 23 do
-            local an = i / 24 * math.pi * 2 + app.t * .15
-            local lit = i / 24 <= charge
-            T.star(CENTER_X + math.cos(an) * 232, CENTER_Y + math.sin(an) * 232, lit and 7 or 4, lit and {1,.85,.45} or {.5,.4,.55}, ra)
-        end
-        g.setLineWidth(1)
-        local pop = o.pop and math.max(0, 1 - (app.t - o.pop) * 6) or 0
-        sc = sc * (1 + pop * .06)
-        -- rayos detrás del sobre al abrirse
-        if o.stage == "tear" and t > .42 then
-            local ra = math.max(0, 1 - (t - .42) / 1.4)
-            for r = 0, 13 do
-                local an = app.t * .5 + r * math.pi / 7
-                T.color({1,.85,.5}, .16 * ra)
-                g.polygon("fill", x, y - 120, x + math.cos(an) * 900, y - 120 + math.sin(an) * 900,
-                    x + math.cos(an + .1) * 900, y - 120 + math.sin(an + .1) * 900)
-            end
-        end
-        drawPack(app, pack, x, y, sc, rx, ry, {seed=o.seed, charge=charge, torn=torn, light=torn and math.max(0, 1 - (t - .42)) + .3 or 0,
-            glow=.25 + intensity * .5, glowColor={1,.8,.45}, hot=o.stage == "ritual" and smooth(t / .55) or 0, alpha=a})
-        -- chispa recorriendo la tira
-        if o.stage == "tear" and t <= .42 then
-            local k = t / .42
-            local sx = x - PW * sc / 2 + PW * sc * k
-            local sy = y - PH * sc / 2 + 50 * sc
-            T.glow(sx, sy, 60, {1,.9,.6}, 1)
-            T.glow(sx, sy, 20, {1,1,1}, 1)
-            X.burst(S.fx, sx, sy, {1,.85,.5}, 2, 140, .4, 3)
-        end
-        -- tira arrancada volando
-        if torn then
-            local k = smooth((t - .42) / .75)
-            g.push()
-            g.translate(x + k * 280, y - PH * sc / 2 + 25 * sc - k * 230 + k * k * 120)
-            g.rotate(k * 1.8)
-            g.scale(sc)
-            local img = packImage(pack)
-            if img then
-                local m = packMeshes(img, o.seed)
-                T.color({1,1,1}, 1 - k)
-                g.translate(-PW / 2, -25)
-                g.draw(m.top)
-            else
-                T.rrect(-PW / 2, -25, PW, 50, 6, T.mix(col, {1,1,1}, .25), 1 - k)
-                zigzag(-25, 1, {.05,.03,.07}, .5 * (1 - k))
-            end
-            g.pop()
-        end
-        if o.stage == "charge" then
-            local tip = o.charge < .05 and "Mantén pulsado el sobre para cargarlo" or "Sigue… las runas se encienden"
-            T.shadowText(tip, 0, 640, "ui", 22, T.paper, T.W, "center", .7 + .3 * math.sin(app.t * 3))
-            T.bar(T.W / 2 - 160, 676, 320, 10, o.charge, 1, {1,.8,.4})
-            T.hit(app, CENTER_X - 160, CENTER_Y - 220, 320, 440, function()
-                o.charge = math.min(1, o.charge + .12)
-            end)
-        end
+    if not o then return end
+    if key == "escape" and o.stage ~= "summary" then
+        skipAll(app, o)
+    elseif o.stage == "hold" then
+        if key == "space" then flipPack(app, o, 1)
+        elseif key == "return" then autoTear(app, o, 1)
+        elseif key == "left" then o.wzRest = o.wzRest - 1.6
+        elseif key == "right" then o.wzRest = o.wzRest + 1.6 end
+    elseif o.stage == "cards" and (key == "space" or key == "return") then
+        tapTop(app, o)
+    elseif key == "escape" then
+        S.open = nil
     end
-    -- cartas: salen del sobre, forman un mazo delante de ti y las vas pasando una a una
-    if o.stage == "tear" or o.stage == "reveal" then
-        S.drawStack(app, o, t)
-        return
-    end
-    if o.stage == "summary" then
-        local allFlipped = true
-        local hovered
-        local emerge = 1
-        for i, c in ipairs(o.cards) do
-            local tx, ty, w = slotPos(o, i)
-            -- al terminar, las cartas vuelan desde la derecha (o desde el mazo) y se alinean en el centro
-            local k = smooth((app.t - o.t0 - (i - 1) * .07) / .55)
-            local sx, sy, sw
-            if c.vt then sx, sy, sw = viewedPos(i) else sx, sy, sw = STACK_X, STACK_Y, STACK_W end
-            local cx = sx + (tx - sx) * k
-            local cy = sy + (ty - sy) * k - math.sin(k * math.pi) * 50
-            w = sw + (w - sw) * k
-            local card = C.byId[c.id]
-            local rc = C.rarities[card.rarity].color
-            local flip = 1
-            local over = k >= 1 and T.inside(cx - w/2, cy - w * .7, w, w * 1.4, app.mx, app.my)
-            V.card(c.id, false, cx, cy - (over and 6 or 0), w * (over and 1.04 or 1),
-                {flip=flip, rot=(1 - k) * .15, foil=c.foil or nil, full=c.full or nil, glow=over and rc or nil, glowPulse=.6})
-            if k >= 1 then
-                if c.new then
-                    T.newTag(cx, cy - (over and 6 or 0) - w * (over and 1.04 or 1) * .7 - 22)
-                else
-                    T.text("Repetida · +" .. c.gold .. " oro", cx - w/2, cy + w * .7 + 12, "ui", 15, T.muted, w, "center")
-                end
-                T.text(C.rarities[card.rarity].name, cx - w/2, cy + w * .7 + (c.new and 12 or 32), "display", 16, rc, w, "center")
-            end
-            if over then hovered = c end
-        end
-        if hovered then V.keywordHelp(hovered.id, 1040, 560, 220) end
-        if false then
-        elseif o.stage == "summary" then
-            local nNew, gold = 0, 0
-            for _, c in ipairs(o.cards) do if c.new then nNew = nNew + 1 else gold = gold + c.gold end end
-            T.shadowText(pack.name, 0, 76, "display", 34, T.gold, T.W, "center")
-            T.text(nNew .. " nuevas" .. (gold > 0 and (" · repetidas convertidas en " .. gold .. " oro") or ""), 0, 120, "ui", 18, T.paper, T.W, "center")
-            local can = app.data.oro >= pack.price
-            T.button(app, "op_again", "Abrir otro · " .. pack.price, T.W/2 - 390, 630, 250, 54, can and function()
-                buyPack(app, pack, CENTER_X, CENTER_Y + 400)
-            end or nil, {style="gold", icon="coin", size=18})
-            T.button(app, "op_album", "Ver álbum", T.W/2 - 125, 630, 250, 54, function() S.open = nil; app:go("album") end, {size=18, icon="book"})
-            T.button(app, "op_back", "Volver", T.W/2 + 140, 630, 250, 54, function() S.open = nil end, {size=18, style="ghost"})
-        end
-    end
+    return true
 end
 
 function S.draw(app)
@@ -1315,18 +1954,8 @@ function S.draw(app)
         drawOpening(app)
     end
     local ox, oy = X.offset(S.fx)
-    g.push(); g.translate(ox, oy); drawWaves(); X.draw(S.fx); g.pop()
+    g.push(); g.translate(ox, oy); X.draw(S.fx); g.pop()
     X.drawBanners(S.fx)
-end
-
-function S.keypressed(app, key)
-    local o = S.open
-    if o then
-        if (key == "return") and o.stage == "charge" then startTear(app, o) end
-        if (key == "space" or key == "return") and o.stage == "reveal" then advanceStack(app, o) end
-        if key == "escape" and o.stage == "summary" then S.open = nil end
-        return true
-    end
 end
 
 return S
