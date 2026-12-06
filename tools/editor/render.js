@@ -509,7 +509,7 @@
   function drawRival(canvas, boss, opts, VM, k) {
     opts = opts || {};
     k = k || 1;
-    var RW = 240, RH = 330;
+    var RW = 240, RH = 362;
     canvas.width = Math.round(RW * k); canvas.height = Math.round(RH * k);
     var ctx = canvas.getContext('2d');
     ctx.setTransform(k, 0, 0, k, 0, 0); ctx.clearRect(0, 0, RW, RH);
@@ -553,13 +553,13 @@
     text(ctx, name, 20, 198 + (30 - lineH(size)) / 2 + 1, size, PAPER, RW - 40, 'center', 1, true);
     if (title) text(ctx, title, 20, 232, 14, MUTED, RW - 40, 'center');
     // pasiva en pergamino
-    textBox(ctx, 18, 256, RW - 36, 54);
-    var psz = 14; while (passive && lines(passive, psz, RW - 60) * lineH(psz) > 44 && psz > 10) psz--;
-    if (passive) text(ctx, passive, 30, 256 + Math.max(2, (54 - lines(passive, psz, RW - 60) * lineH(psz)) / 2), psz, [.17, .10, .07], RW - 60, 'center');
+    textBox(ctx, 18, 258, RW - 36, 58);
+    var psz = 14; while (passive && lines(passive, psz, RW - 60) * lineH(psz) > 48 && psz > 10) psz--;
+    if (passive) text(ctx, passive, 30, 258 + Math.max(2, (58 - lines(passive, psz, RW - 60) * lineH(psz)) / 2), psz, [.17, .10, .07], RW - 60, 'center');
     // vida y acto
     var kindName = { duel: lang === 'en' ? 'Duel' : 'Duelo', elite: lang === 'en' ? 'Elite' : 'Élite', boss: lang === 'en' ? 'Boss' : 'Jefe' }[boss.kind] || boss.kind;
-    statBadge(ctx, 'oro', 'hp', 36, RH - 28, 17, boss.hp, null);
-    text(ctx, kindName + ' · ' + (lang === 'en' ? 'Act ' : 'Acto ') + boss.act, 60, RH - 38, 14, kindCol, RW - 70, 'right');
+    statBadge(ctx, "oro", "hp", 38, RH - 28, 17, boss.hp, null);
+    text(ctx, kindName + " · " + (lang === "en" ? "Act " : "Acto ") + boss.act, 66, RH - 36, 14, kindCol, RW - 84, "right");
     return canvas;
   }
 
