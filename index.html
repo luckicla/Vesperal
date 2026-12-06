@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vesperal · Roguelike de cartas en pixel art</title>
-<meta name="description" content="Vesperal: un roguelike de cartas de fantasía en pixel art con una baraja de póker de apoyo. Descárgalo gratis para Windows y Android.">
+<meta name="description" content="Vesperal: un roguelike de cartas de fantasía en pixel art con una baraja de póker de apoyo. Gratis para Windows, Android, Mac y Linux.">
 <meta property="og:title" content="Vesperal">
 <meta property="og:description" content="Roguelike de cartas de fantasía en pixel art, con póker de apoyo. Gratis para Windows y Android.">
 <meta property="og:image" content="https://luckicla.github.io/Vesperal/img/carta-hurto.png">
@@ -206,7 +206,7 @@ footer .brand { font-family: "PixT"; color: var(--gold); font-size: 22px; margin
 <header class="hero"><div class="wrap">
   <img class="logo" src="img/logo.webp" alt="Vesperal">
   <p class="tag" data-i="tag">Un roguelike de cartas de fantasía en pixel art, con una baraja de póker que lo cambia todo.</p>
-  <p class="sub" data-i="sub">Gratis · Windows y Android · Se actualiza solo</p>
+  <p class="sub" data-i="sub">Gratis · Windows, Android, Mac y Linux · Se actualiza solo</p>
   <div class="dl">
     <a class="btn gold" id="mainDl" href="https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Instalar.exe">
       <span class="lbl"><span data-i="dlwin">Descargar para Windows</span><small data-i="dlwin2">Instalador .exe</small></span></a>
@@ -273,13 +273,16 @@ footer .brand { font-family: "PixT"; color: var(--gold); font-size: 22px; margin
     <div class="dlgrid">
       <a class="btn gold" href="https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Instalar.exe"><span class="lbl"><span>Windows</span><small data-i="d1">Instalador · recomendado</small></span></a>
       <a class="btn blue" href="https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Android.apk"><span class="lbl"><span>Android</span><small data-i="d2">APK · instalar desde el móvil</small></span></a>
+      <a class="btn" href="https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Mac.zip"><span class="lbl"><span>macOS</span><small data-i="d4">App · clic derecho y «Abrir» la primera vez</small></span></a>
+      <a class="btn" href="https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Linux.AppImage"><span class="lbl"><span>Linux</span><small data-i="d5">AppImage · dale permiso de ejecución</small></span></a>
       <a class="btn" href="https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Windows.zip"><span class="lbl"><span data-i="d3t">Windows portátil</span><small data-i="d3">ZIP · sin instalar</small></span></a>
-      <a class="btn" href="https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal.love"><span class="lbl"><span>Mac · Linux</span><small data-i="d4">Archivo .love · necesita LÖVE 11.5</small></span></a>
+      <a class="btn" href="https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal.love"><span class="lbl"><span data-i="d6t">Archivo .love</span><small data-i="d6">Para quien ya tiene LÖVE 11.5</small></span></a>
     </div>
-    <div class="upd pframe"><span class="pip"></span><span data-i="upd">El juego busca versiones nuevas al abrirse, las descarga solo y se aplican al reiniciar. No tienes que volver a descargar nada.</span></div>
+    <div class="upd pframe"><span class="pip"></span><span data-i="upd">En Windows, Mac y Linux el juego busca versiones nuevas al abrirse, las descarga solo y se aplican al reiniciar. No tienes que volver a descargar nada.</span></div>
     <div class="req">
       <span data-i="r1">Windows 10 u 11 · 64 bits · cualquier gráfica de los últimos 10 años</span>
       <span data-i="r2">Android 7 o superior · al instalar el APK, permite «orígenes desconocidos»</span>
+      <span data-i="r4">macOS 10.15 o superior (Intel y Apple Silicon) · Linux de 64 bits</span>
       <span><a href="https://github.com/luckicla/Vesperal/releases" data-i="r3">Todas las versiones</a></span>
     </div>
   </div>
@@ -441,7 +444,7 @@ const REPO = "luckicla/Vesperal";
 const EN = {
   nav1: "The game", nav2: "Cards", nav3: "Packs", nav4: "Decks", nav5: "Download",
   tag: "A pixel-art fantasy card roguelike, with a poker deck that changes everything.",
-  sub: "Free · Windows and Android · Updates itself", dlwin: "Download for Windows", dlwin2: ".exe installer",
+  sub: "Free · Windows, Android, Mac and Linux · Updates itself", dlwin: "Download for Windows", dlwin2: ".exe installer",
   dland: "Download for Android", dland2: ".apk file", latest: "Latest version:", scroll: "scroll down",
   t1: "Cards, tables and an expedition", l1: "Travel a map of encounters, build your deck card by card and defeat the guardians of each act. Every run is different.",
   f1t: "Card duels", f1: "Creatures, spells, equipment and reinforcements across three lanes. Choose carefully where each card goes: leave gaps and you lose.",
@@ -455,12 +458,13 @@ const EN = {
   s2t: "Cross the map", s2: "Duels, shops, campfires and events. Choose your route and improve your deck along the way.",
   s3t: "Beat the boss", s3: "Three acts and a final boss. Then retire with your gold or keep going in endless mode.",
   t6: "Download Vesperal", l6: "Free, no accounts. Pick your version.", d1: "Installer · recommended", d2: "APK · install from your phone",
-  d3t: "Portable Windows", d3: "ZIP · no install", d4: ".love file · needs LÖVE 11.5",
-  upd: "The game checks for new versions when it opens, downloads them by itself and applies them on restart. You never have to download it again.",
+  d3t: "Portable Windows", d3: "ZIP · no install", d4: "App · right-click and “Open” the first time", d5: "AppImage · make it executable", d6t: ".love file", d6: "For those who already have LÖVE 11.5",
+  upd: "On Windows, Mac and Linux the game checks for new versions when it opens, downloads them by itself and applies them on restart. You never have to download it again.",
   r1: "Windows 10 or 11 · 64-bit · any graphics card from the last 10 years", r2: "Android 7 or newer · allow “unknown sources” to install the APK",
-  r3: "All versions", foot: "A game by luckicla · Made with LÖVE", close: "Close", open: "Open"
+  r3: "All versions", r4: "macOS 10.15 or newer (Intel and Apple Silicon) · 64-bit Linux", foot: "A game by luckicla · Made with LÖVE", close: "Close", open: "Open"
 };
-const ES = {};
+const ES = { dlmac: "Descargar para Mac", dlmac2: "App para macOS", dllin: "Descargar para Linux", dllin2: "AppImage" };
+Object.assign(EN, { dlmac: "Download for Mac", dlmac2: "macOS app", dllin: "Download for Linux", dllin2: "AppImage" });
 document.querySelectorAll("[data-i]").forEach(e => ES[e.dataset.i] = e.textContent);
 ES.open = "Abrir";
 let LANG = (localStorage.getItem("vlang") || (navigator.language || "es")).slice(0, 2) === "es" ? "es" : "en";
@@ -617,8 +621,16 @@ fetch(`https://api.github.com/repos/${REPO}/releases/latest`).then(r => r.ok ? r
   const d = new Date(j.published_at);
   $("#date").textContent = "· " + d.toLocaleDateString(LANG === "en" ? "en-GB" : "es-ES", { day: "numeric", month: "long", year: "numeric" });
 }).catch(() => {});
-if (/android/i.test(navigator.userAgent)) {
-  const dl = $(".hero .dl"); dl.insertBefore(dl.children[1], dl.children[0]);
+{
+  const ua = navigator.userAgent, main = $("#mainDl");
+  if (/android/i.test(ua)) { const dl = $(".hero .dl"); dl.insertBefore(dl.children[1], dl.children[0]); }
+  else if (/Mac OS X|Macintosh/.test(ua) && !/iPhone|iPad/.test(ua)) {
+    main.href = "https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Mac.zip";
+    main.querySelector("[data-i=dlwin]").dataset.i = "dlmac"; main.querySelector("[data-i=dlwin2]").dataset.i = "dlmac2";
+  } else if (/Linux/.test(ua)) {
+    main.href = "https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Linux.AppImage";
+    main.querySelector("[data-i=dlwin]").dataset.i = "dllin"; main.querySelector("[data-i=dlwin2]").dataset.i = "dllin2";
+  }
 }
 
 /* ---------- fondo: el mismo shader del juego ---------- */
