@@ -45,7 +45,16 @@ end
 local function openPlay(app)
     if not Auth.loggedIn() then app:go("login", {back = "online_menu"}); return end
     local d = Modes.get(S.sel)
-    if d and Modes.available(d) then MP.open(app, d.id) end
+    if not (d and Modes.available(d)) then return end
+    -- torneos: su escena trae la lista, la creación, la inscripción y el cuadro
+    if d.hub and Modes.hasScene(d.hub) then app:go(d.hub, {back = "online_menu"}); return end
+    -- modos solo de cola (ranked): directo a la pantalla de búsqueda de rival
+    local only = d.entries and #d.entries == 1 and d.entries[1] == "quick"
+    if only and d.queueScene and Modes.hasScene(d.queueScene) then
+        app:go(d.queueScene, {mode = d.queue or d.id, back = "online_menu"})
+        return
+    end
+    MP.open(app, d.id)
 end
 
 local function drawCard(app, d, i, n, x, y, w, h, vp)
@@ -139,8 +148,9 @@ local function drawBase(app, k)
             "body", 17, T.paper, 1120, "center")
     end
     -- accesos
+    local shopAcc = Modes.accesos and Modes.accesos.shop
     local items = {
-        {"Tienda", "bag", "shop"},
+        {shopAcc and shopAcc.label or "Tienda", shopAcc and shopAcc.icon or "bag", shopAcc and shopAcc.scene or "online_shop"},
         {"Amigos", "amigos", "friends"},
         {"Perfil", "star", "profile"},
         {"Clasificación", "crown", "leaderboard"},

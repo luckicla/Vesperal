@@ -101,7 +101,7 @@ function S.enter(app, args)
     args = args or {}
     st = {app = app, args = args, matchId = args.match_id, result = args.result, context = args.context,
         mode = args.mode, me = args.user_id or Auth.userId(), wins = args.wins, bestOf = args.best_of,
-        back = args.back or "online_menu", t0 = app.t, ticks = 0, soundDone = {}}
+        back = args.back or "online_menu", backArgs = args.back_args, t0 = app.t, ticks = 0, soundDone = {}}
     Presence.clear()
     if st.result and st.context then
         st.data = compute()
@@ -237,7 +237,7 @@ function S.draw(app)
         T.panel(x0, y0, w, h, {gold = true})
         if st.error then
             T.text("No se pudo leer el resultado", x0, y0 + 30, "display", 28, T.gold, w, "center")
-            T.button(st.app, "mr_back0", "Volver", x0 + 130, y0 + 84, w - 260, 40, function() st.app:go(st.back) end, {style = "gold", size = 17})
+            T.button(st.app, "mr_back0", "Volver", x0 + 130, y0 + 84, w - 260, 40, function() st.app:go(st.back, st.backArgs) end, {style = "gold", size = 17})
         else
             local dots = string.rep(".", math.floor(app.t * 2.5) % 4)
             T.text("Leyendo el resultado" .. dots, x0, y0 + 50, "display", 28, T.gold, w, "center")
@@ -299,14 +299,16 @@ function S.draw(app)
     T.gAlpha = old * ba
     local ranked = st.mode == "ranked"
     local enabled = ba > .85
+    -- partidas de torneo: se vuelve al cuadro (la escena de torneos reanuda con back_args)
+    local backLabel = st.back == "tournament" and "Volver al torneo" or "Volver al menú online"
     if ranked then
         T.button(app, "mr_again", "Buscar otra partida", lx, by, 300, 54, enabled and function()
             app:go("ranked_queue", {mode = "ranked", back = st.back})
         end or nil, {style = "gold", size = 19})
-        T.button(app, "mr_back", "Volver al menú online", lx + 316, by, W - 316, 54, enabled and function() app:go(st.back) end or nil,
+        T.button(app, "mr_back", backLabel, lx + 316, by, W - 316, 54, enabled and function() app:go(st.back, st.backArgs) end or nil,
             {style = "ghost", size = 18})
     else
-        T.button(app, "mr_back", "Volver al menú online", 640 - 170, by, 340, 54, enabled and function() app:go(st.back) end or nil,
+        T.button(app, "mr_back", backLabel, 640 - 170, by, 340, 54, enabled and function() app:go(st.back, st.backArgs) end or nil,
             {style = "gold", size = 19})
     end
     T.gAlpha = old
@@ -314,7 +316,7 @@ end
 
 function S.keypressed(app, key)
     if key == "escape" or key == "return" then
-        app:go(st and st.back or "online_menu")
+        app:go(st and st.back or "online_menu", st and st.backArgs)
         return true
     end
     return false

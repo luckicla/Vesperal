@@ -50,6 +50,18 @@ M.FIELDS = {
     format       = {label = "Formato", options = {{"single_elim", "Eliminación directa"}, {"double_elim", "Doble eliminación"},
                     {"round_robin", "Todos contra todos"}, {"swiss", "Suizo"}, {"groups_then_elim", "Grupos y eliminatoria"}}, default = "single_elim"},
     seeding      = {label = "Sembrado", options = {{"random", "Al azar"}, {"rating", "Por puntuación"}}, default = "random"},
+    -- relevos (servidor: 0020_relay.sql)
+    round_turns  = {label = "Turnos por ronda", options = {{1, "1 turno"}, {2, "2 turnos"}, {3, "3 turnos"}, {4, "4 turnos"}}, default = 2},
+    rotation     = {label = "Rotación", options = {{"auto", "Automática"}, {"fixed", "Giro fijo"}, {"random", "Al azar"}}, default = "auto"},
+    -- todos contra todos (servidor: 0021_ffa.sql; reglas en logic/ffa.lua)
+    guard_pct    = {label = "Guardia", options = range(20, 100, 10, "%d %%"), default = 40},
+    bounty       = {label = "Botín al eliminar", kind = "switch", default = true},
+    target       = {label = "Objetivo", options = {{"free", "Libre"}, {"ring", "Siguiente jugador"}}, default = "free"},
+    sudden_round = {label = "Muerte súbita desde la ronda", options = (function()
+                        local t = {{false, "Automática"}}
+                        for v = 4, 30 do t[#t + 1] = {v, tostring(v)} end
+                        return t
+                    end)(), default = false},
 }
 
 -- Añade o cambia una norma editable (para modos nuevos).
@@ -74,7 +86,7 @@ local DEFAULTS = {
         label = "Duelo", icon = "swords", min = 2, max = 2,
         desc = "Un contra uno con tu mazo. Crea una sala con tus normas, entra con un código o busca rival al instante.",
         players = {min = 2, max = 2, default = 2},
-        entries = {"create", "join", "quick"}, queue = "duel", scene = {"duel", "online_duel"},
+        entries = {"create", "join", "quick"}, queue = "duel", queueScene = "ranked_queue", scene = {"duel", "online_duel"},
         rules = {best_of = 1, turn_seconds = 90, deck_rule = "own", poker_deck = "own", max_rarity = 4, allow_mods = true},
         fields = with({"best_of"}),
     },
@@ -82,7 +94,7 @@ local DEFAULTS = {
         label = "Ranked", icon = "star", min = 2, max = 2, fixed = true,
         desc = "Duelo clasificatorio con puntuación Elo y ligas de Bronce a Eclipse. Normas fijas, sin apuesta ni mods.",
         players = {min = 2, max = 2, default = 2},
-        entries = {"quick"}, queue = "ranked", scene = {"duel", "online_duel"},
+        entries = {"quick"}, queue = "ranked", queueScene = "ranked_queue", scene = {"duel", "online_duel"},
         rules = {},
         fields = {"best_of", "turn_seconds", "deck_rule", "poker_deck", "max_rarity", "allow_mods", "bet"},
     },
@@ -96,25 +108,26 @@ local DEFAULTS = {
     },
     relay = {
         label = "Relevos", icon = "swap", min = 4, max = 12,
-        desc = "Dos equipos, varias mesas. Tras cada ronda giras a la mesa de tu compañero y sigues su partida.",
+        desc = "Dos equipos, varias mesas de duelo. Tras cada ronda giras a la mesa de tu compañero y sigues su partida.",
         players = {min = 4, max = 12, default = 4, step = 2, perTeam = true},
         entries = {"create", "join"}, scene = {"relay", "online_relay"},
-        rules = {win = "team_hp", rounds = 5, team_hp = 80},
-        fields = with({"win", "rounds", "team_hp"}),
+        rules = {win = "team_hp", rounds = 5, team_hp = 80, round_turns = 2, rotation = "auto", turn_seconds = 90},
+        fields = with({"win", "rounds", "team_hp", "round_turns", "rotation"}),
     },
     ffa = {
         label = "Todos contra todos", icon = "skull", min = 3, max = 8,
-        desc = "De 3 a 8 jugadores en carriles compartidos. Solo uno se queda en pie.",
+        desc = "De 3 a 8 jugadores, cada uno con su mesa. Cada turno eliges a quién atacas. Gana el último en pie.",
         players = {min = 3, max = 8, default = 4},
         entries = {"create", "join"}, scene = {"ffa", "online_ffa"},
-        rules = {},
-        fields = with(),
+        rules = {guard_pct = 40, bounty = true, target = "free"},
+        fields = with({"guard_pct", "bounty", "target", "sudden_round"}),
     },
     tournament = {
         label = "Torneos", icon = "crown", min = 4, max = 32,
         desc = "De 4 a 32 jugadores con cuadro animado. Eliminación, liguilla, suizo o grupos; sembrado al azar o por puntuación.",
         players = {min = 4, max = 32, default = 8},
         entries = {"create", "join"}, scene = {"tournament", "online_tournament"},
+        hub = "tournament",          -- la escena trae su propia lista, creación, inscripción y cuadro: el menú la abre directa
         rules = {format = "single_elim", seeding = "random", best_of = 1},
         fields = with({"format", "seeding", "best_of"}),
     },
@@ -202,4 +215,18 @@ function M.maxPlayers(id, n)
 end
 
 M.copy = copy
+
+-- Accesos del menú online que no son modos de juego (tarjetas o botones propios). scene = escena que abren.
+-- Ojo: la Tienda online se registra como «online_shop»; «shop» es la tienda de las expediciones del juego normal.
+M.accesos = {}
+M.orderAccesos = {}
+
+function M.acceso(id, def)
+    if not M.accesos[id] then M.orderAccesos[#M.orderAccesos + 1] = id end
+    M.accesos[id] = def
+    return def
+end
+
+M.acceso("shop", {label = "Tienda", icon = "bag", scene = "online_shop"})
+
 return M

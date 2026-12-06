@@ -103,6 +103,13 @@ end
 local function startQueue(app)
     local d = Modes.get(st.mode)
     if st.busy or st.queue or not d or not d.queue then return end
+    -- pantalla de búsqueda de rival (parte «duelo»): la cola, la espera animada y la entrada a la partida
+    if d.queueScene and Modes.hasScene(d.queueScene) then
+        st.open = false
+        setFocus(app, false)
+        app:go(d.queueScene, {mode = d.queue, back = "online_menu"})
+        return
+    end
     st.busy = "queue"; st.msg = nil
     Api.queue_join(d.queue, nil, function(ok, data, err)
         st.busy = nil

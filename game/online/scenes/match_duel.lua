@@ -446,12 +446,13 @@ local function finish()
     local sr = seriesInfo()
     if not res then
         st.app:notify("La partida se anuló. No se ha tocado tu puntuación ni tu oro.", T.gold)
-        leave(st.args.back or "online_menu")
+        leave(st.args.back or "online_menu", st.args.back_args)
         return
     end
     pcall(function() require("online.sync").pullSoon(.6) end)
     leave("match_result", {match_id = mc.id, room_id = st.roomId, mode = st.mode, result = res, you = mc.you,
         context = mc.context, wins = {me = sr.wins.p, foe = sr.wins.e}, best_of = sr.best_of, back = st.args.back,
+        back_args = st.args.back_args,
         user_id = mc.userId})
 end
 
@@ -466,7 +467,7 @@ local function fatalModal(code)
             T.panel(x0, y0, w, h, {gold = true})
             T.text("No se puede abrir la partida", x0 + 20, y0 + 24, "display", 28, T.gold, w - 40, "center")
             T.text(text, x0 + 30, y0 + 84, "ui", 17, T.paper, w - 60, "center")
-            T.button(app, "md_fatal", "Volver", x0 + 130, y0 + h - 70, w - 260, 48, function() leave(st.args.back or "online_menu") end,
+            T.button(app, "md_fatal", "Volver", x0 + 130, y0 + h - 70, w - 260, 48, function() leave(st.args.back or "online_menu", st.args.back_args) end,
                 {style = "gold", size = 19})
         end,
     }

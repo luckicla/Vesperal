@@ -10,20 +10,18 @@ Online.build = Build
 Online.SCENES = {"login", "online_menu"}
 -- Menú online, sala previa, amigos, perfil y clasificación (parte «menú»).
 for _, n in ipairs({"lobby", "friends", "profile", "leaderboard"}) do Online.SCENES[#Online.SCENES + 1] = n end
-Online.SCENES = {"login", "online_menu", "coop_game", "coop"}
-Online.SCENES = {"login", "online_menu", "relay"}
-Online.SCENES = {"login", "online_menu", "ffa"}
-Online.SCENES = {"login", "online_menu", "tournament"}   -- tournament: torneos (parte «torneos»)
-Online.SCENES = {"login", "online_menu", "shop"}
+-- Duelo y clasificatoria 1 contra 1 («duel» es el nombre que busca el registro de modos).
+for _, n in ipairs({"match_duel", "duel", "match_result", "ranked_queue"}) do Online.SCENES[#Online.SCENES + 1] = n end
+-- Cooperativo (coop es alias de coop_game), relevos, todos contra todos y torneos.
+for _, n in ipairs({"coop_game", "coop", "relay", "ffa", "tournament"}) do Online.SCENES[#Online.SCENES + 1] = n end
+-- Tienda online.
+Online.SCENES[#Online.SCENES + 1] = "shop"
 -- Archivos de escena que se registran con otro nombre (scenes/shop.lua es la Tienda online; la escena «shop» del juego es la
 -- tienda de las expediciones y no se puede pisar).
 Online.SCENE_NAMES = {shop = "online_shop"}
 
 Online.active = false
 Online.errors = {}          -- errores al cargar escenas (para depurar; nunca contienen tokens)
-
--- Duelo y clasificatoria 1 contra 1 («duel» es el nombre que busca el registro de modos).
-for _, name in ipairs({"match_duel", "duel", "match_result", "ranked_queue"}) do Online.SCENES[#Online.SCENES + 1] = name end
 
 -- Añade las escenas online a la tabla de escenas de main.lua.
 function Online.registerScenes(scenes)
@@ -36,11 +34,6 @@ function Online.registerScenes(scenes)
     -- entrada del modo relevos en el registro de modos (normas editables de la sala)
     local ok, err = pcall(require, "online.modes_relay")
     if not ok then Online.errors[#Online.errors + 1] = "modes_relay: " .. tostring(err) end
-end
-
--- ¿Hay una escena registrada con ese nombre? (online/modes.lua lo usa para saber qué modos se pueden jugar.)
-function Online.hasScene(name)
-    return Online.sceneTable ~= nil and Online.sceneTable[name] ~= nil
 end
 
 -- ¿Hay una escena registrada con ese nombre? (online/modes.lua lo usa para saber qué modos se pueden jugar.)
