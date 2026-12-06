@@ -203,15 +203,6 @@ function S.draw(app)
                 T.rrect(gx + gw/2 - 30, gy - gw * .7 - 8, 36, 20, 10, {.05,.03,.07}, .95)
                 T.text("×" .. n, gx + gw/2 - 30, gy - gw * .7 - 6, "bold", 13, T.gold, 36, "center")
             end
-            -- versiones especiales: conseguidas o por conseguir
-            local tags = {}
-            if C.isFoil[c.id] then tags[#tags+1] = {"FOIL", (app.data.foils or {})[c.id]} end
-            if C.isFull[c.id] then tags[#tags+1] = {"FULL ART", (app.data.fullarts or {})[c.id]} end
-            for k, tg in ipairs(tags) do
-                local ty = gy + gw * .7 - 4 + (k - 1) * 16
-                T.rrect(gx - 40, ty, 80, 16, 8, tg[2] and {.35,.22,.5} or {.05,.03,.07}, .95)
-                T.text(tg[1], gx - 40, ty + 1, "ui", 11, tg[2] and T.gold or T.faint, 80, "center")
-            end
         else
             V.back(gx, gy, gw, copt(cell.rot, .55, false, nil, 1, s > .02 and T.gold or nil, .5 * s))
             T.rrect(gx - 50, gy - 14, 100, 28, 14, {.04,.03,.06}, .9)
