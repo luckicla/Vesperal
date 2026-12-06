@@ -147,7 +147,7 @@ end
 
 -- Semilla de la expedición en una esquina: rótulo, texto y botón para copiarla al portapapeles.
 -- (x, y) es la esquina superior derecha; id distingue el botón si hay varios en pantalla.
-function U.seedChip(app, x, y, run, id)
+function U.seedChip(app, x, y, run, id, align)
     local Sd = require("logic.seed")
     local seed = require("logic.run").ensureSeed(run)
     local label = run.seedFixed and "Semilla fijada" or "Semilla"
@@ -156,7 +156,8 @@ function U.seedChip(app, x, y, run, id)
     local bw = 70
     local w = 12 + lw + 8 + sw + 10 + bw + 6
     local h = 36
-    x = x - w
+    -- x es el borde derecho; con align "center", x es el centro
+    if align == "center" then x = math.floor(x - w / 2) else x = x - w end
     T.rrect(x, y, w, h, 8, {.04,.03,.06}, .82)
     T.rrect(x + .5, y + .5, w - 1, h - 1, 8, T.goldDk, .5, "line")
     T.text(label, x + 12, y + 11, "ui", 13, run.seedFixed and T.gold or T.muted)
