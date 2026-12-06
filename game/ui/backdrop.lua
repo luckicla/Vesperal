@@ -43,7 +43,7 @@ function B.draw(app, mode, dim)
     local key = mode or app.sceneName
     local pal = TB[sceneMap[key] or "hub"]
     local motion = app.data.options.motion
-    local img = app.data.options.bg == "Ilustrado" and bgImage(key)
+    local img = false -- el fondo ilustrado se retiró: siempre el animado
     if img then
         local t = motion and app.t or 0
         local iw, ih = img:getDimensions()

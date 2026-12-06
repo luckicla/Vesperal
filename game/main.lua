@@ -1,4 +1,39 @@
 -- Vesperal: roguelike de cartas de fantasía con póker de apoyo.
+-- Autoactualización: si en la carpeta de guardado hay una versión más nueva
+-- descargada de GitHub (update/Vesperal.love), se monta por delante del juego
+-- instalado y se ejecuta su main.lua en lugar de este.
+if not _VESPERAL_BOOT then
+    _VESPERAL_BOOT = true
+    local fs = love.filesystem
+    local UPD = "update/Vesperal.love"
+    local function ver(txt) return txt and txt:match('"([%d%.]+)"') end
+    local function newerV(a, b)
+        local pa, pb = {}, {}
+        for n in tostring(a):gmatch("%d+") do pa[#pa + 1] = tonumber(n) end
+        for n in tostring(b):gmatch("%d+") do pb[#pb + 1] = tonumber(n) end
+        for i = 1, math.max(#pa, #pb) do
+            local x, y = pa[i] or 0, pb[i] or 0
+            if x ~= y then return x > y end
+        end
+        return false
+    end
+    if fs.getInfo(UPD) then
+        local base = ver(fs.read("version.lua"))
+        if pcall(fs.mount, UPD, "", false) and fs.getInfo("main.lua") then
+            local upd = ver(fs.read("version.lua"))
+            if base and upd and newerV(upd, base) then
+                local chunk = fs.load("main.lua")
+                if chunk then
+                    _G.VESPERAL_UPDATED = upd
+                    return chunk()
+                end
+            end
+            pcall(fs.unmount, UPD)
+        end
+        -- la descarga es igual o más vieja que lo instalado: ya no sirve
+        if base then pcall(fs.remove, UPD) end
+    end
+end
 -- En la versión .exe, permite poner imágenes y fuentes en carpetas junto al ejecutable.
 if love.filesystem.isFused and love.filesystem.isFused() then
     pcall(love.filesystem.mount, love.filesystem.getSourceBaseDirectory(), "")
@@ -20,6 +55,34 @@ function app:save()
     local ok = S.write(self.data)
     if not ok then self:notify("No se pudo guardar la partida.") end
     return ok
+end
+
+-- Confirmación de compra: «¿Comprar X por N oro?». Al aceptar ejecuta fn y
+-- vuelve a la ventana que hubiera abierta antes (si la había).
+function app:confirmBuy(what, cost, fn)
+    local prev = self.modal
+    local function close() self.modal = prev end
+    self:play("tap")
+    self.modal = {
+        outside = close,
+        draw = function()
+            T.fill({.02,.01,.03}, .7)
+            local w = 460
+            local q = "¿Comprar " .. what .. "?"
+            local nb, lb = T.lines(q, "display", 24, w - 60)
+            local h = 32 + nb * lb + 14 + 26 + 30 + 48 + 26
+            local x0, y0 = T.W / 2 - w / 2, math.floor(T.H / 2 - h / 2)
+            T.panel(x0, y0, w, h, {gold=true})
+            T.text(q, x0 + 30, y0 + 28, "display", 24, T.gold, w - 60, "center")
+            local cy = y0 + 28 + nb * lb + 14
+            local cw = T.width(cost, "bold", 20) + 30
+            T.icon(cost:find("fichas") and "chip" or "coin", T.W / 2 - cw / 2 + 9, cy + 13, 10, T.gold)
+            T.text(cost, T.W / 2 - cw / 2 + 26, cy, "bold", 20, T.gold)
+            local by = cy + 26 + 30
+            T.button(self, "cb_no", "Cancelar", T.W / 2 - 200, by, 190, 48, close, {style="ghost", size=16})
+            T.button(self, "cb_yes", "Comprar", T.W / 2 + 10, by, 190, 48, function() close(); fn() end, {style="gold", size=17})
+        end,
+    }
 end
 
 function app:notify(text, color)
@@ -67,8 +130,18 @@ local function toVirtual(x, y)
 end
 app.toVirtual = toVirtual
 
+-- Móvil (Android/iOS): pantalla completa apaisada, toques más generosos,
+-- mantener pulsado = clic derecho (cancelar), botón Atrás = Escape.
+app.mobile = love.system.getOS() == "Android" or love.system.getOS() == "iOS"
+
 function app:applyWindow()
     local o = self.data.options
+    if self.mobile then
+        love.window.setMode(0, 0, {fullscreen=true, resizable=false, vsync=1, highdpi=true})
+        pcall(love.window.setDisplaySleepEnabled, false)
+        o.fullscreen = true
+        return
+    end
     -- compatibilidad con partidas guardadas antiguas
     if not o.display then o.display = o.fullscreen and "Pantalla completa" or "Ventana" end
     local vs = o.vsync and 1 or 0
@@ -132,7 +205,9 @@ function love.load()
 end
 
 function love.update(dt)
+    if app.mobile then updateHold() end
     if app.updThread then app:pollUpdates() end
+    if app.dlThread then app:pollDownload() end
     -- respuesta del selector de imagen de perfil (hilo aparte)
     if app.pickThread and love.thread then
         local r = love.thread.getChannel("vesperal_pick"):pop()
@@ -156,7 +231,7 @@ function love.update(dt)
     if sn == "menu" or sn == "help" then music = "menu"
     elseif sn == "album" or sn == "options" then music = "menu2"
     elseif sn == "bazaar" then music = "bazar"
-    elseif sn == "newrun" then music = OUT                  -- equiparte: ya empieza la canción de la expedición
+    elseif sn == "newrun" then music = "run_intro"          -- preparar la expedición: la de la tienda
     elseif sn == "map" or sn == "reward" then music = OUT
     elseif sn == "shop" then music = "run_intro"
     elseif sn == "rest" then music = "run_breakdown"          -- descanso: la versión más tranquila
@@ -259,7 +334,8 @@ end
 local function clickHits(x, y)
     for i = #app.hits, 1, -1 do
         local h = app.hits[i]
-        if T.inside(h.x, h.y, h.w, h.h, x, y) then
+        local m = app.mobile and 8 or 0
+        if T.inside(h.x - m, h.y - m, h.w + 2 * m, h.h + 2 * m, x, y) then
             app:play("tap")
             h.fn()
             return true
@@ -269,7 +345,29 @@ local function clickHits(x, y)
 end
 
 app.clickHits = function(x, y) return clickHits(x, y) end
-function love.mousepressed(x, y, b)
+-- Mantener el dedo quieto ~0,55 s sobre la pantalla equivale a un clic derecho.
+app.hold = nil
+function love.touchpressed(id, x, y)
+    app.hold = {id=id, x=x, y=y, t=love.timer.getTime(), fired=false}
+end
+function love.touchmoved(id, x, y)
+    local h = app.hold
+    if h and h.id == id and ((x - h.x) ^ 2 + (y - h.y) ^ 2) > 400 then app.hold = nil end
+end
+function love.touchreleased(id)
+    if app.hold and app.hold.id == id then app.hold = nil end
+end
+local function updateHold()
+    local h = app.hold
+    if h and not h.fired and love.timer.getTime() - h.t > .55 then
+        h.fired = true
+        app.longPressed = true
+        love.mousepressed(h.x, h.y, 2)
+        pcall(love.system.vibrate, .02)
+    end
+end
+
+function love.mousepressed(x, y, b, istouch)
     if app.trans then return end
     x, y = toVirtual(x, y)
     app.mx, app.my = x, y
@@ -285,6 +383,8 @@ function love.mousepressed(x, y, b)
 end
 
 function love.mousereleased(x, y, b)
+    -- tras una pulsación larga, el levantar el dedo no cuenta como clic
+    if app.longPressed and b == 1 then app.longPressed = false; return end
     x, y = toVirtual(x, y)
     if app.modal or app.guide then return end
     if app.scene and app.scene.mousereleased then app.scene.mousereleased(app, x, y, b) end
@@ -296,7 +396,8 @@ function love.wheelmoved(dx, dy)
 end
 
 function love.keypressed(key)
-    if key == "f11" then
+    if key == "acback" then key = "escape" end
+    if key == "f11" and not app.mobile then
         local o = app.data.options
         o.display = (o.display == "Ventana" or not o.display) and "Sin bordes" or "Ventana"
         app:applyWindow(); app:save()
@@ -362,7 +463,7 @@ function app:pickProfileImage()
         cmd = [[zenity --file-selection --file-filter='*.png *.jpg *.jpeg' 2>/dev/null]]
     end
     if not cmd then
-        self:notify("Arrastra una imagen PNG o JPG a la ventana del juego.", T.muted)
+        self:notify(self.mobile and "En el móvil todavía no se puede elegir imagen: ponla desde el PC." or "Arrastra una imagen PNG o JPG a la ventana del juego.", T.muted)
         return
     end
     -- el selector se abre en un hilo aparte: el juego no se congela mientras eliges
@@ -418,8 +519,17 @@ local function newer(a, b)   -- ¿a es más nueva que b? (formato 1.2.3)
     end
     return false
 end
-function app:checkUpdates()
-    if not love.thread or self.updThread then return end
+function app:checkUpdates(manual)
+    if manual then
+        if self.mobile then self:notify("En el móvil, las versiones nuevas se descargan desde la web del juego.", T.muted); love.system.openURL("https://luckicla.github.io/Vesperal/"); return end
+        if self.update and self.update.ready then self:notify("La versión " .. self.update.version .. " ya está descargada: reinicia el juego.", T.gold); return end
+        if self.update and self.update.downloading then self:notify("Descargando la versión " .. self.update.version .. "...", T.gold); return end
+        if self.updThread then return end
+        self.update = nil
+        self.updManual = true
+        self.updChecking = true
+    end
+    if not love.thread or self.updThread or self.mobile then return end
     local code = [[
         require("love.thread")
         local cmd = 'curl -s -m 8 -H "Accept: application/vnd.github+json" https://api.github.com/repos/luckicla/Vesperal/releases/latest'
@@ -437,9 +547,66 @@ function app:pollUpdates()
     if not self.updThread or self.update then return end
     local r = love.thread.getChannel("vesperal_upd"):pop()
     if not r then return end
+    self.updThread = nil
+    self.updChecking = false
+    local manual = self.updManual; self.updManual = false
     local tag = r:match('"tag_name"%s*:%s*"v?([^"]+)"')
     local url = r:match('"html_url"%s*:%s*"(https://github.com/[^"]-/releases/tag/[^"]+)"')
-    if tag and newer(tag, self.version) then self.update = {version=tag, url=url or "https://github.com/luckicla/Vesperal/releases/latest"} end
+    if tag and newer(tag, self.version) then
+        self.update = {version=tag, url=url or "https://github.com/luckicla/Vesperal/releases/latest"}
+        self:downloadUpdate(tag)
+        if manual then self:notify("Hay una versión nueva (" .. tag .. "). Descargando...", T.gold) end
+    elseif manual then
+        if tag then self:notify("Ya tienes la última versión (v" .. self.version .. ").", T.green)
+        else self:notify("No se pudo comprobar. Revisa tu conexión a internet.", T.red) end
+    end
+end
+-- Descarga la nueva versión (Vesperal.love de la release) a la carpeta de
+-- guardado. Al reiniciar, el arranque la monta por encima del juego instalado.
+function app:downloadUpdate(tag)
+    local os_ = love.system.getOS()
+    if os_ == "Android" or os_ == "iOS" or not love.thread then return end
+    love.filesystem.createDirectory("update")
+    local dir = love.filesystem.getSaveDirectory() .. "/update"
+    local urlL = "https://github.com/luckicla/Vesperal/releases/download/v" .. tag .. "/Vesperal.love"
+    local code = [[
+        require("love.thread")
+        local dir, url, win = ...
+        local part, final = dir .. "/Vesperal.part", dir .. "/Vesperal.love"
+        if win then part = part:gsub("/", "\\"); final = final:gsub("/", "\\") end
+        local cmd = 'curl -L -s -f -m 600 -o "' .. part .. '" "' .. url .. '"'
+        local ok = pcall(function() local h = io.popen(cmd); if h then h:read("*a"); h:close() end end)
+        local f = ok and io.open(part, "rb")
+        local good = false
+        if f then
+            local head = f:read(2); local size = f:seek("end"); f:close()
+            good = head == "PK" and size and size > 100000
+        end
+        if good then
+            os.remove(final)
+            good = os.rename(part, final) and true or false
+        else
+            os.remove(part)
+        end
+        love.thread.getChannel("vesperal_dl"):push(good and "ok" or "fail")
+    ]]
+    local ok, th = pcall(love.thread.newThread, code)
+    if ok and th then
+        self.dlThread = th
+        self.update.downloading = true
+        th:start(dir, urlL, os_ == "Windows")
+    end
+end
+function app:pollDownload()
+    if not self.dlThread then return end
+    local r = love.thread.getChannel("vesperal_dl"):pop()
+    if not r then return end
+    self.dlThread = nil
+    if self.update then
+        self.update.downloading = false
+        self.update.ready = r == "ok"
+        if r == "ok" then self:notify("Actualización " .. self.update.version .. " descargada. Se aplica al reiniciar.", T.gold) end
+    end
 end
 
 function love.filedropped(file)

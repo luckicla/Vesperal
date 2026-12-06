@@ -83,7 +83,7 @@ function S.draw(app)
         local y = PY + (i - 1) * 64
         local sel = S.tab == tb.id
         T.button(app, "otab_" .. tb.id, tb.name, 56, y, 236, 52, function() S.tab = tb.id; app:play("tap") end,
-            {style=sel and "normal" or "ghost", selected=sel, size=18, icon=tb.icon})
+            {style=sel and "normal" or "ghost", selected=sel, size=18})
     end
     T.panel(PX, PY, PW, 500, {fill={.07,.05,.10}})
     local y = PY + 22
@@ -135,7 +135,7 @@ function S.draw(app)
         end)
         y = y + 62
     end
-    local function choice(key, text, values, info, after)
+    local function choice(key, text, values, info, after, labels)
         label(text, info)
         local n = #values
         local total = 400
@@ -143,7 +143,7 @@ function S.draw(app)
         for i, v in ipairs(values) do
             local x = CX + (i - 1) * (bw + 6)
             local sel = o[key] == v
-            T.button(app, "oc_" .. key .. i, v, x, y + 6, bw, 38, function()
+            T.button(app, "oc_" .. key .. i, labels and labels[i] or v, x, y + 6, bw, 38, function()
                 if o[key] ~= v then o[key] = v; app:save(); if after then after() end end
             end, {style=sel and "normal" or "ghost", selected=sel, size=n > 3 and 13 or 15})
         end
@@ -173,10 +173,16 @@ function S.draw(app)
         y = y + 62
     end
 
-    if S.tab == "video" then
+    if S.tab == "video" and app.mobile then
+        -- en el móvil la ventana no se toca: siempre pantalla completa
+        toggle("particles", "Partículas", "Chispas, ceniza y brillos. Desactívalas si el móvil va justo.")
+        toggle("motion", "Temblor y movimiento", "Sacudidas de pantalla y movimiento del fondo.")
+        toggle("fps", "Mostrar FPS", "Muestra los fotogramas por segundo en una esquina.")
+        T.text("Controles táctiles: toca para elegir, arrastra para jugar cartas, mantén pulsado para cancelar o ver detalles. El botón Atrás pausa o vuelve.", PX + 32, y + 14, "body", 15, T.muted, PW - 64)
+    elseif S.tab == "video" then
         choice("display", "Modo de pantalla", {"Ventana", "Sin bordes", "Pantalla completa"},
             "Sin bordes: una ventana sin marco que ocupa todo el monitor (cambias de programa al instante). Pantalla completa: modo exclusivo. F11 alterna entre ventana y sin bordes.",
-            function() app:applyWindow() end)
+            function() app:applyWindow() end, {"Ventana", "Sin bordes", "Completa"})
         -- el tamaño solo tiene sentido en modo ventana
         if (o.display or "Ventana") == "Ventana" then
             choice("window", "Tamaño de ventana", {"960 × 540", "1280 × 720", "1600 × 900", "1920 × 1080"},
@@ -199,7 +205,6 @@ function S.draw(app)
         choice("difficulty", "Dificultad", (app.data.wins or 0) > 0 and {"Aprendiz", "Normal", "Experto"} or {"Aprendiz", "Normal"},
             "Aprendiz: rivales con menos vida y menos astutos. Experto (se desbloquea al ganar una expedición): rivales más duros, niebla en el mapa y +30% de oro. Se aplica al empezar una expedición.")
         choice("speed", "Velocidad de animación", {"Normal", "Rápida"}, "Rápida acorta las animaciones de combate.")
-        choice("bg", "Fondo", {"Animado", "Ilustrado"}, "Animado: remolino de colores. Ilustrado: las imágenes de fondo de cada pantalla.")
         toggle("hints", "Consejos en combate", "Muestra ayudas a la izquierda del tablero durante los duelos.")
         T.button(app, "o_tut", "Volver a ver el tutorial", PX + 32, y + 8, 300, 46, function()
             app.data.tutorialAgain = true
@@ -207,6 +212,14 @@ function S.draw(app)
             app:save()
             app:notify("El tutorial saldrá en tu próxima expedición.", T.gold)
         end, {style="ghost", size=16})
+        -- buscar versiones nuevas en GitHub desde el propio juego
+        local u = app.update
+        local lbl = app.updChecking and "Buscando..." or (u and u.ready) and "Reiniciar para actualizar"
+            or (u and u.downloading) and "Descargando..." or "Buscar actualizaciones"
+        T.button(app, "o_upd", lbl, PX + 352, y + 8, 300, 46, function()
+            if u and u.ready then app:save(); love.event.quit("restart") else app:checkUpdates(true) end
+        end, {style=(u and u.ready) and "gold" or "ghost", size=16})
+        T.text("Versión instalada: v" .. (app.version or "?"), PX + 672, y + 22, "ui", 14, T.muted, 200)
         y = y + 62
     elseif S.tab == "profile" then
         -- retrato: si no has elegido ninguna imagen, el hueco queda vacío esperando la tuya

@@ -9,4 +9,11 @@ function love.conf(t)
     t.window.resizable = true
     t.modules.physics = false
     t.modules.video = false
+    -- en el móvil: pantalla completa y apaisada
+    if love._os == "Android" or love._os == "iOS" then
+        t.window.fullscreen = true
+        t.window.resizable = false
+        t.window.highdpi = true
+        t.externalstorage = false
+    end
 end

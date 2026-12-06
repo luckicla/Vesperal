@@ -1,31 +1,31 @@
-# Vesperal
+<p align="center"><img src="https://luckicla.github.io/Vesperal/img/logo.webp" width="640" alt="Vesperal"></p>
 
-Roguelike de cartas de fantasía en pixel art, con baraja de póker de apoyo. Hecho con [LÖVE 11.5](https://love2d.org).
+<p align="center"><b>Roguelike de cartas de fantasía en pixel art, con una baraja de póker de apoyo.</b></p>
 
-Un juego de **FerenJoy**.
+<p align="center">
+  <a href="https://luckicla.github.io/Vesperal/"><b>Web del juego</b></a> ·
+  <a href="https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Instalar.exe">Descargar para Windows</a> ·
+  <a href="https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Android.apk">Descargar para Android</a>
+</p>
 
-## Jugar desde el código
+<p align="center">
+  <img src="https://luckicla.github.io/Vesperal/img/carta-juicio.png" width="160">
+  <img src="https://luckicla.github.io/Vesperal/img/carta-hurto.png" width="160">
+  <img src="https://luckicla.github.io/Vesperal/img/carta-fenix.png" width="160">
+  <img src="https://luckicla.github.io/Vesperal/img/carta-kraken.png" width="160">
+</p>
 
-1. Instala LÖVE 11.5.
-2. Arrastra la carpeta `game` encima de `love.exe` (o ejecuta `love game`).
+## Descargar
 
-## Estructura
+| Plataforma | Archivo |
+|---|---|
+| Windows (recomendado) | [Vesperal-Instalar.exe](https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Instalar.exe) |
+| Android | [Vesperal-Android.apk](https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Android.apk) |
+| Windows portátil | [Vesperal-Windows.zip](https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Windows.zip) |
+| Mac y Linux | [Vesperal.love](https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal.love) (con LÖVE 11.5) |
 
-- `game/` — el juego (Lua): escenas, lógica, cartas, arte, música y sonidos.
-- `game/art/` — imágenes (cada carpeta tiene un `LEEME.txt` con lo que va dentro).
-- `game/PROMPTS-*.txt` — encargos para generar arte nuevo.
-- `.github/workflows/release.yml` — crea las versiones descargables.
+El juego se actualiza solo: al abrirlo busca la última versión, la descarga y se aplica al reiniciar.
 
-## Publicar una versión nueva
+---
 
-1. Cambia el número en `game/version.lua` (por ejemplo `return "0.9.2"`).
-2. Sube el cambio a `main`.
-
-GitHub Actions empaqueta el juego y crea la release `v0.9.2` con `Vesperal-Windows.zip` (listo para jugar) y `Vesperal.love`.
-También se puede lanzar a mano desde la pestaña **Actions → Release → Run workflow**.
-
-## Actualizaciones
-
-Al abrir el juego, pregunta a GitHub por la última release. Si hay una más nueva que la instalada,
-el menú muestra «Nueva versión … · Descargar». (Para que funcione sin iniciar sesión, las releases
-tienen que ser visibles: repositorio público, o un repositorio público solo para las releases.)
+Un juego de **luckicla** · Hecho con [LÖVE](https://love2d.org)

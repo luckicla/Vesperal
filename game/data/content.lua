@@ -179,6 +179,8 @@ K.packs = {
         odds={0.4, 0.38, 0.16, 0.06}, guarantee=2},
 }
 for _, p in ipairs(K.packs) do p.foil = p.foil or .05; p.full = p.full or .04 end
+-- los sobres se muestran de más barato a más caro
+table.sort(K.packs, function(a, b) return a.price < b.price end)
 K.dupGold = {8, 18, 35, 50}
 
 return K

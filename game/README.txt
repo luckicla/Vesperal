@@ -20,15 +20,10 @@ Clic derecho / Esc: cancelar. Espacio: terminar turno.
 1–5: marcar cartas de póker. Intro: usar la baza. F11: pantalla completa.
 
 ARCHIVOS
-Windows: abre Vesperal.exe (no hace falta instalar nada).
+Windows: usa el instalador o abre Vesperal.exe.
+El juego se actualiza solo: al abrirlo busca versiones nuevas y se aplican al reiniciar.
 Otros sistemas: abre Vesperal.love con LÖVE 11.5.
 La partida se guarda sola en la carpeta de datos de LÖVE
 (se conserva el oro y el álbum de la versión anterior).
 
 Fuentes: Archivo Black y Fira Sans (SIL Open Font License, ver fonts/).
-
-GRÁFICOS PROPIOS
-Puedes sustituir fondos, iconos, reliquias, el reverso y la tipografía con
-imágenes tuyas. Mira PROMPTS-ChatGPT.txt: dice qué pedir y con qué nombre
-guardar cada archivo. En Windows, crea las carpetas art/... y fonts/ junto
-a Vesperal.exe (ya vienen creadas).

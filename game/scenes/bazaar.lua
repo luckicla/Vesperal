@@ -340,8 +340,12 @@ local function tiltFor(id, x, y, w, h, app)
     return t, over
 end
 
-local function buyPack(app, pack, fromX, fromY)
+local function buyPack(app, pack, fromX, fromY, confirmed)
     if app.data.oro < pack.price then app:notify("No tienes oro suficiente."); app:play("error"); return end
+    if not confirmed then
+        app:confirmBuy(pack.name, pack.price .. " oro", function() buyPack(app, pack, fromX, fromY, true) end)
+        return
+    end
     app.data.oro = app.data.oro - pack.price
     S.open = {pack=pack, stage="arrive", t0=app.t, cards=rollPack(app, pack), charge=0, fromX=fromX, fromY=fromY,
         shake=0, seed=love.math.random(1, 99999)}
@@ -687,13 +691,13 @@ function S.viewDeck(app, d, kind)
                 T.button(app, "dv_buy", "Ya es tuya · Jugar", px, 640, 280, 52, function() app.modal = nil; app:go("newrun") end, {size=19})
             else
                 local can = app.data.oro >= d.price
-                T.button(app, "dv_buy", "Comprar · " .. d.price .. " oro", px, 640, 280, 52, can and function()
+                T.button(app, "dv_buy", "Comprar · " .. d.price .. " oro", px, 640, 280, 52, can and function() app:confirmBuy(d.name, d.price .. " oro", function()
                     app.data.oro = app.data.oro - d.price
                     if poker then app.data.pokerDecks[d.id] = true else app.data.decks[d.id] = true end
                     app:save(); app:play("rare"); app:play("chord")
                     app.pulseTime = app.t
                     app:notify("Nueva baraja: " .. d.name, T.gold)
-                end or nil, {style="gold", icon="coin", size=19})
+                end) end or nil, {style="gold", icon="coin", size=19})
             end
             T.button(app, "dv_close", "Cerrar", px + 300, 640, 160, 52, function() app.modal = nil end, {style="ghost", size=18})
         end,
@@ -739,22 +743,22 @@ local function drawPokerDecks(app)
         T.text(d.style, x - half, 486, "ui", 14, d.color, half * 2, "center")
         T.text(d.perk, x - half + 4, 510, "body", 12, T.paper, half * 2 - 8, "center")
         if owned then
-            T.text(d.price == 0 and "Incluida" or "Ya es tuya", x - half, 664, "ui", 16, T.green, half * 2, "center")
+            T.text(d.price == 0 and "Incluida" or "Ya es tuya", x - half, 604, "ui", 16, T.green, half * 2, "center")
         else
             local can = app.data.oro >= d.price
             local bw = math.min(170, half * 2 - 6)
-            T.button(app, "pkb_" .. d.id, d.price .. " oro", x - bw / 2, 652, bw, 46, can and function()
+            T.button(app, "pkb_" .. d.id, d.price .. " oro", x - bw / 2, 592, bw, 46, can and function() app:confirmBuy(d.name, d.price .. " oro", function()
                 app.data.oro = app.data.oro - d.price
                 app.data.pokerDecks[d.id] = true
                 app:save(); app:play("rare"); app:play("chord")
                 X.burst(S.fx, x, 300, d.color, 60, 320, 1.1, 7)
                 app.pulseTime = app.t
                 app:notify("Nueva baraja de póker: " .. d.name, T.gold)
-            end or nil, {style="gold", icon="coin", size=17})
+            end) end or nil, {style="gold", icon="coin", size=17})
         end
         ::continue::
     end
-    U.hscrollBar(app, S.pk, 340, 626, 600)
+    U.hscrollBar(app, S.pk, 340, 678, 600)
     T.text("Pulsa una baraja para verla de cerca · desliza o usa la rueda para ver más", 0, 120, "ui", 15, T.muted, T.W, "center")
 end
 
@@ -775,7 +779,7 @@ local function drawDecks(app)
             T.button(app, "dk_" .. d.id, "Ya es tuya · Jugar", x - 125, 656, 250, 46, function() app:go("newrun") end, {size=17})
         else
             local can = app.data.oro >= d.price
-            T.button(app, "dk_" .. d.id, "Comprar · " .. d.price .. " oro", x - 125, 656, 250, 46, can and function()
+            T.button(app, "dk_" .. d.id, "Comprar · " .. d.price .. " oro", x - 125, 656, 250, 46, can and function() app:confirmBuy(d.name, d.price .. " oro", function()
                 app.data.oro = app.data.oro - d.price
                 app.data.decks[d.id] = true
                 app:save()
@@ -784,7 +788,7 @@ local function drawDecks(app)
                 X.ring(S.fx, x, 300, 160, col, .7)
                 app.pulseTime = app.t
                 app:notify("Nueva baraja: " .. d.name, T.gold)
-            end or nil, {style="gold", icon="coin", size=17})
+            end) end or nil, {style="gold", icon="coin", size=17})
         end
     end
 end
@@ -1020,7 +1024,7 @@ function S.wheelmoved(app, dx, dy)
 end
 function S.mousepressed(app, x, y, b)
     if b == 1 and not S.open and not S.view and S.tab == "poker" and S.pk and (S.pk.max or 0) > 0 then
-        return U.hscrollPress(S.pk, x, y, 150, 610)
+        return U.hscrollPress(S.pk, x, y, 150, 585)
     end
 end
 function S.mousereleased(app, x, y, b)
@@ -1299,8 +1303,10 @@ function S.draw(app)
     B.draw(app, S.open and "opening" or "bazaar", .3)
     if not S.open then
         U.header(app, "El Bazar", nil)
-        T.icon("coin", 290, 64, 14, T.gold)
-        T.text(app.data.oro .. " oro", 312, 48, "display", 24, T.gold)
+        local tw = T.font("display", 42):getWidth(require("idioma").tr("El Bazar"))
+        local gx = math.max(290, 56 + tw + 26)
+        T.icon("coin", gx, 64, 14, T.gold)
+        T.text(app.data.oro .. " oro", gx + 22, 48, "display", 24, T.gold)
         if S.tab ~= "poker" then S.tab = "packs" end
         T.button(app, "tab_packs", "Sobres", 520, 40, 140, 48, function() S.tab = "packs" end, {selected=S.tab == "packs", style=S.tab == "packs" and "normal" or "ghost", size=18})
         T.button(app, "tab_poker", "Barajas de póker", 670, 40, 210, 48, function() S.tab = "poker" end, {selected=S.tab == "poker", style=S.tab == "poker" and "normal" or "ghost", size=18})

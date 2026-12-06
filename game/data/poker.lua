@@ -48,6 +48,7 @@ P.decks = {
             return d
         end},
 }
+table.sort(P.decks, function(a, b) return a.price < b.price end)
 -- Barajas de los rivales (no se compran).
 P.enemyDecks = {
     vulgar   = {name="Baraja gastada", text="Una baraja normal y corriente.", build=function() return P.plainDeck(7) end},

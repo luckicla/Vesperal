@@ -112,9 +112,19 @@ function S.draw(app)
     -- versión y aviso de actualización
     T.text("v" .. (app.version or "?"), T.W - 90, T.H - 26, "ui", 13, T.faint, 70, "right")
     if app.update then
-        T.button(app, "m_update", "Nueva versión " .. app.update.version .. " · Descargar", T.W - 380, T.H - 76, 360, 44, function()
-            love.system.openURL(app.update.url)
-        end, {style="gold", size=15, pulse=true})
+        local u = app.update
+        if u.ready then
+            T.button(app, "m_update", "Versión " .. u.version .. " lista · Reiniciar", T.W - 380, T.H - 76, 360, 44, function()
+                app:save(); love.event.quit("restart")
+            end, {style="gold", size=15, pulse=true})
+        elseif u.downloading then
+            local dots = string.rep(".", math.floor(app.t * 2) % 4)
+            T.text("Descargando la versión " .. u.version .. dots, T.W - 380, T.H - 62, "ui", 15, T.gold, 360, "right")
+        else
+            T.button(app, "m_update", "Nueva versión " .. u.version .. " · Descargar", T.W - 380, T.H - 76, 360, 44, function()
+                love.system.openURL(u.url)
+            end, {style="gold", size=15, pulse=true})
+        end
     end
     -- estado del perfil
     local d = app.data
@@ -171,8 +181,8 @@ end
 
 -- Créditos. Para añadir o cambiar nombres, edita esta lista.
 S.CREDITS = {
-    {"Creado por", {"FerenJoy"}},
-    {"Diseño, dirección y arte", {"FerenJoy"}},
+    {"Creado por", {"luckicla"}},
+    {"Diseño, dirección y arte", {"luckicla"}},
     {"Música", {"Sketchbook · Unknown Lands · Workshop", "Forbidden Luxuries · Reverence"}},
     {"Tipografías (SIL Open Font License)", {"Pixelify Sans · Cardo · Fira Sans · Archivo Black"}},
     {"Motor", {"LÖVE 11.5"}},
@@ -186,7 +196,7 @@ function S.creditsModal(app)
             local x, y = T.W / 2 - w / 2, 120
             T.panel(x, y, w, h, {gold=true})
             T.text("Vesperal", x, y + 22, "display", 40, T.gold, w, "center")
-            T.text("Un juego de FerenJoy", x, y + 74, "ui", 17, T.paper, w, "center")
+            T.text("Un juego de luckicla", x, y + 74, "ui", 17, T.paper, w, "center")
             T.color(T.gold, .5); g.rectangle("fill", T.W / 2 - 60, y + 106, 120, 2)
             local cy = y + 124
             for i = 2, #S.CREDITS do

@@ -63,6 +63,7 @@ function S.draw(app)
             if over then hovered = it end
             T.hit(app, x - w/2, y - w * .7, w, w * 1.4, function()
                 if run.fichas < it.price then app:notify("No tienes fichas suficientes."); app:play("error"); return end
+                app:confirmBuy(C.byId[it.id].name, it.price .. " fichas", function()
                 run.fichas = run.fichas - it.price
                 it.sold = true
                 local isNew = R.addCard(run, app.data, it)
@@ -70,6 +71,7 @@ function S.draw(app)
                 app:play("buy")
                 if isNew then app:notify("Nueva carta en tu álbum: " .. C.byId[it.id].name, T.gold) end
                 app:save()
+                end)
             end)
         end
     end
@@ -94,11 +96,13 @@ function S.draw(app)
             price(app, x + 240, y + 58, it.price)
             T.hit(app, x, y, 284, 90, function()
                 if run.fichas < it.price then app:notify("No tienes fichas suficientes."); app:play("error"); return end
+                app:confirmBuy(r.name, it.price .. " fichas", function()
                 run.fichas = run.fichas - it.price
                 it.sold = true
                 R.addRelic(run, it.id)
                 X.burst(S.fx, x + 40, y + 45, T.gold, 30, 200, .8, 6)
                 app:play("buy"); app:save()
+                end)
             end)
         end
     end
@@ -136,10 +140,12 @@ function S.draw(app)
     if canHeal then
         T.hit(app, 966, 500, 270, 90, function()
             if run.fichas < healCost then app:notify("No tienes fichas suficientes."); app:play("error"); return end
+            app:confirmBuy("Vendas y té", healCost .. " fichas", function()
             run.fichas = run.fichas - healCost
             st.healed = true
             run.hp = math.min(run.max, run.hp + 15)
             app:play("heal"); app:save()
+            end)
         end)
     end
     -- cartas de póker especiales
@@ -157,11 +163,13 @@ function S.draw(app)
                 if over then T.tooltip(app, "Carta " .. P.mods[it.mod].name, P.mods[it.mod].text) end
                 T.hit(app, x - 30, y - 42, 200, 84, function()
                     if run.fichas < it.price then app:notify("No tienes fichas suficientes."); app:play("error"); return end
+                    app:confirmBuy("Carta " .. P.mods[it.mod].name, it.price .. " fichas", function()
                     run.fichas = run.fichas - it.price
                     it.sold = true
                     R.addPoker(run, it)
                     X.burst(S.fx, x, y, P.mods[it.mod].color, 30, 200, .8, 5)
                     app:play("buy"); app:play("chips"); app:save()
+                    end)
                 end)
             end
         end
