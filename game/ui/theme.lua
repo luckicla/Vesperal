@@ -50,7 +50,10 @@ local function rawFont(kind, px)
     local key = kind .. px
     local f = cache[key]
     if not f then
-        local ok, res = pcall(g.newFont, files[kind], px)
+        -- se rasteriza a escala de píxel 1: así, en pantallas de alta densidad (móvil), cada píxel
+        -- de la letra cae exactamente en un píxel de la pantalla y no se reescala (5, s... nítidas)
+        local ok, res = pcall(g.newFont, files[kind], px, "normal", 1)
+        if not ok then ok, res = pcall(g.newFont, files[kind], px) end
         f = ok and res or g.newFont(px)
         f:setFilter("linear", "linear")
         cache[key] = f
@@ -140,7 +143,8 @@ local function quantScale(ls)
 end
 function T.text(s, x, y, kind, size, c, w, align, a)
     s = Lang.tr(s)
-    local k = T.screenScale * quantScale(T.localScale)
+    local dpi = (g.getDPIScale and g.getDPIScale()) or 1
+    local k = T.screenScale * quantScale(T.localScale) * dpi
     local f = rawFont(kind, size * k)
     local kk = f:getHeight() / rawFont(kind, size):getHeight() -- escala real conseguida
     if kk <= 0 then kk = k end
