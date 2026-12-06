@@ -545,7 +545,7 @@ local DEF = {
         desc=function() return "Elige una carta de tu mazo y mejórala: las criaturas ganan +1/+1; los hechizos, más efecto o menos coste." end},
     meditar = {title="Meditar", tag="Aligerar el mazo", color={.62,.70,1}, sound="confirm", icon=picon("book"),
         desc=function() return "Cierras los ojos y dejas ir una carta. Elige una de tu mazo: se desvanece para siempre." end},
-    sonar = {title="Soñar", tag="Carta nueva", color={.78,.62,1}, sound="confirm", icon=picon("star"),
+    sonar = {title="Soñar", tag="Carta nueva", color={.78,.62,1}, sound="confirm", icon=picon("luna", "star"),
         desc=function() return "Duermes bajo las estrellas y sueñas con tres cartas. Al despertar te llevas la que elijas." end},
     entrenar = {title="Entrenar", tag="Vida máxima", color={.55,.92,.55}, sound="confirm", icon=picon("sword"),
         desc=function() return "Practicas junto a las brasas hasta el amanecer: +4 de vida máxima y recuperas 4 de vida." end},
