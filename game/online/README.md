@@ -9,7 +9,7 @@ Las pantallas de cada modo las harán otros agentes sobre esta base.
 | Archivo | Para qué |
 |---|---|
 | `build.lua` | `ONLINE_BUILD` (false = juego normal; true = arranca en la escena `online_menu`). |
-| `config.lua` | `URL` y `ANON_KEY` (públicas) y lectura de `VESPERAL_SUPABASE_URL` / `VESPERAL_SUPABASE_KEY`. Vacías = todo lo online queda apagado. |
+| `config.lua` | `URL` y `ANON_KEY` (clave **publishable** `sb_publishable_...`, pública y no JWT; ya rellenas con el proyecto de Vesperal Online) y lectura de `VESPERAL_SUPABASE_URL` / `VESPERAL_SUPABASE_KEY`. La clave va solo en la cabecera `apikey`; `Authorization: Bearer` lleva únicamente el `access_token` del usuario. La secreta (`sb_secret_...`) jamás va en el juego (se rechaza). Solo hay inicio de sesión con correo y contraseña: sin OAuth. Vacías = todo lo online queda apagado. |
 | `json.lua` | `decode` (usa el de `mods.lua`), `encode`, `null`, `array({})`, `try(texto)`. |
 | `net.lua` | HTTPS asíncrono con cola, reintentos y tiempos máximos. |
 | `auth.lua` | Sesión: archivo del launcher, renovación, login por correo, cierre. |

@@ -1,14 +1,16 @@
 -- Configuración pública del servidor (ONLINE.md, sección 2).
--- URL y ANON_KEY se rellenan al desplegar Supabase. La clave anon es PÚBLICA (no es
--- un secreto) y el launcher usa los mismos valores. Mientras estén vacías, todo lo
--- online queda desactivado y el juego funciona exactamente igual que siempre.
+-- URL y ANON_KEY: proyecto de Supabase de Vesperal Online. ANON_KEY es la clave PUBLISHABLE
+-- (sb_publishable_..., equivale a la antigua anon): es PÚBLICA, no es un JWT y va solo en la
+-- cabecera `apikey`. NUNCA pongas aquí la clave secreta (sb_secret_...) ni ningún otro secreto.
+-- El launcher usa los mismos valores. Mientras estén vacías, todo lo online queda desactivado
+-- y el juego funciona exactamente igual que siempre.
 --
 -- Orden de prioridad (de más a menos): variables de entorno VESPERAL_SUPABASE_URL y
 -- VESPERAL_SUPABASE_KEY (pruebas), los valores de este archivo y, por último, los que
 -- trae el archivo de sesión del launcher (url, anon_key).
 local C = {
-    URL = "",        -- p. ej. "https://xxxxxxxx.supabase.co"
-    ANON_KEY = "",   -- clave pública «anon»
+    URL = "https://lrexctfwxiuebrnzwyha.supabase.co",
+    ANON_KEY = "sb_publishable_WsjYtfhs6kliZKObQztY1g_gPXZbiY7",   -- clave pública (publishable)
 }
 
 local fromSession = {url = nil, key = nil}
@@ -36,7 +38,7 @@ end
 
 function C.anonKey()
     local k = env("VESPERAL_SUPABASE_KEY") or (C.ANON_KEY ~= "" and C.ANON_KEY) or fromSession.key or ""
-    if type(k) ~= "string" or k:find("[%c%s]") then return "" end
+    if type(k) ~= "string" or k:find("[%c%s]") or k:find("^sb_secret_") then return "" end   -- la secreta jamás se usa en el cliente
     return k
 end
 

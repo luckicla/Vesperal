@@ -224,7 +224,7 @@ end
 
 -- Peticiones -----------------------------------------------------------
 -- opts: method, path (relativa al servidor) o url (completa), json (tabla) o body (texto),
---       headers (tabla), token (access_token; false = sin Authorization de usuario),
+--       headers (tabla), token (access_token del usuario; sin él no se envía Authorization),
 --       timeout, retries (intentos extra si falla la red o hay 5xx/429; 0 por defecto),
 --       raw (no decodificar JSON), priority ("high"), cb(res).
 -- res: {ok, status, body, json, err, code, attempts, id}. Devuelve el id (Net.cancel).
@@ -244,10 +244,11 @@ function Net.request(opts)
         local base = Config.url()
         if base == "" then return Net.failNow(r, "unconfigured") end
         url = base .. opts.path
+        -- Claves nuevas de Supabase (sb_publishable_...): no son JWT y van SOLO en `apikey`. En `Authorization: Bearer` va
+        -- únicamente el access_token del usuario; sin sesión (login, refresh) la petición lleva solo `apikey`.
         headers["apikey"] = Config.anonKey()
         local tok = opts.token
-        if tok == nil or tok == false then tok = Config.anonKey() end
-        headers["Authorization"] = "Bearer " .. tok
+        if type(tok) == "string" and tok ~= "" and not tok:find("^sb_") then headers["Authorization"] = "Bearer " .. tok end
     end
     if type(url) ~= "string" or url == "" or url:find('[%c"\\%s]') then return Net.failNow(r, "bad_url") end
     if not (url:match("^https://") or url:match("^http://localhost") or url:match("^http://127%.0%.0%.1")) then
