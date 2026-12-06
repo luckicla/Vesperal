@@ -1822,20 +1822,24 @@ local function drawSummary(app, o)
             sx, sy, sw = STACK_X, STACK_Y, STACK_W
         end
         local sel = (i == o.sel and k >= 1)
-        local lift = sel and 34 or 0
+        -- la carta elegida sube y crece con suavidad (y la anterior baja igual), sin saltos
+        c.selK = c.selK or 0
+        c.selK = c.selK + ((sel and 1 or 0) - c.selK) * math.min(1, (app.dt or .016) * 11)
+        local sk = smooth(c.selK)
+        local lift = 34 * sk
         -- movimiento en reposo: cada carta flota arriba y abajo y se ladea un poco, con desfase
         local idle = app.data.options.motion and smooth((t - (i - 1) * .07 - .55) / .4) or 0
         local bob = idle * math.sin(app.t * 1.25 + i * .9) * 5
         local sway = idle * math.sin(app.t * .85 + i * 1.7) * .02
         local x = lerp(sx, tx, k) + math.sin(a) * lift
         local y = lerp(sy, ty, k) - math.sin(k * math.pi) * 50 - math.cos(a) * lift + bob
-        local w = lerp(sw, cw, k) * (sel and 1.08 or 1)
+        local w = lerp(sw, cw, k) * (1 + .08 * sk)
         local rot = a * k + (1 - k) * .12 + sway
         local alpha = o.skipped and not c.vt and clamp(k * 3, 0, 1) or 1
         -- aureola suave de las especiales (más viva en la seleccionada)
         local aura = false
         if level(c) >= 2 and k >= .5 then
-            aura = cardAura(app, c, x, y, w, w, rot, AURA_POWER[level(c)] * (sel and .8 or .45) * alpha * smooth((k - .5) * 2), nil)
+            aura = cardAura(app, c, x, y, w, w, rot, AURA_POWER[level(c)] * (.45 + .35 * sk) * alpha * smooth((k - .5) * 2), nil)
         end
         V.card(c.id, false, x, y, w, {rot=rot, foil=c.foil or nil, full=c.full or nil,
             glow=(sel and not aura) and rc or nil, glowPulse=.6, alpha=alpha})
