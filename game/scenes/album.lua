@@ -17,6 +17,7 @@ function S.enter(app, args)
     S.suit = S.suit or 1
     S.sel = nil
     S.vs = {y=0, target=0}
+    S.hv, S.cells, S.tip = {}, {}, {}    -- reacción de las cartas al ratón, celdas reutilizadas y tooltip
     S.mode = (args and args.mode) or S.mode or "mazo"
     S.mf = S.mf or 0          -- filtro del constructor de mazo (0 = todas)
     Mz.ensure(app.data)
@@ -24,6 +25,20 @@ end
 
 -- desplazamiento vertical de la rejilla: rueda o arrastrar
 local GRID_Y0, GRID_Y1 = 196, 716
+
+-- hay scroll en marcha (arrastre o rueda aún moviéndose): sin hover ni flotación en las cartas
+function S.scrolling()
+    local v = S.vs
+    return (v.drag and v.drag.moved) or math.abs(v.target - v.y) > 1.5
+end
+
+-- tabla de opciones reutilizada para V.card (sin crear una por carta y fotograma)
+local OPT = {}
+local function copt(rot, alpha, dim, glow, pulse, outline, oa)
+    OPT.rot, OPT.alpha, OPT.dim, OPT.glow, OPT.glowPulse, OPT.outline, OPT.outlineAlpha = rot, alpha, dim, glow, pulse, outline, oa
+    OPT.back = nil
+    return OPT
+end
 function S.wheelmoved(app, dx, dy)
     S.vs.target = S.vs.target - dy * 90
     return true
@@ -41,6 +56,7 @@ function S.mousereleased(app, x, y, b)
 end
 
 function S.draw(app)
+    S.hv, S.cells, S.tip = S.hv or {}, S.cells or {}, S.tip or {}
     B.draw(app, "album", .3)
     -- el progreso del álbum cuenta solo las cartas del juego base (las de mods van en su pestaña)
     local owned, total = 0, 0
@@ -127,42 +143,56 @@ function S.draw(app)
     local scrollY = S.vs.y
     U.scissorVirtual(40, GRID_Y0, 850, GRID_Y1 - GRID_Y0)
     local hovered
+    local cells, nc = S.cells, 0
+    local still = S.scrolling()
     for i, c in ipairs(list) do
         local col = (i - 1) % 7
         local row = math.floor((i - 1) / 7)
         local w = 104
         local x = 56 + col * 118 + w/2
         local y = 202 + row * 160 + w * .7 - scrollY
-        local have = R.owned(app.data, c.id)
-        local over = T.inside(x - w/2, y - w * .7, w, w * 1.4, app.mx, app.my)
-        if have then
-            V.card(c.id, false, x, y - (over and 6 or 0), w, {glow=(over or S.sel == c.id) and C.rarities[c.rarity].color or nil})
+        if y + w * .7 > GRID_Y0 - 16 and y - w * .7 < GRID_Y1 + 16 then   -- solo lo visible
+            local over = app.my > GRID_Y0 and app.my < GRID_Y1 and T.inside(x - w/2, y - w * .7, w, w * 1.4, app.mx, app.my)
+            local s, dy, rot = U.cardAnim(app, S.hv, c.id, over and not still, still)
+            nc = nc + 1
+            local cell = cells[nc]
+            if not cell then cell = {}; cells[nc] = cell end
+            cell.c, cell.s, cell.rot = c, s, rot
+            cell.gx, cell.gy, cell.gw = U.cardRaise(x, y + dy, w, s, .14, 8, 44, GRID_Y0 + 2, 870, GRID_Y1 - 2)
+            if over then hovered = c end
+            if y + w * .7 > GRID_Y0 and y - w * .7 < GRID_Y1 then
+                T.hit(app, x - w/2, math.max(GRID_Y0, y - w * .7), w, math.min(GRID_Y1, y + w * .7) - math.max(GRID_Y0, y - w * .7), function() S.sel = c.id end)
+            end
+        end
+    end
+    -- la carta bajo el ratón se dibuja la última: queda por encima de sus vecinas
+    U.drawRaisedLast(cells, nc, function(cell)
+        local c, gx, gy, gw, s = cell.c, cell.gx, cell.gy, cell.gw, cell.s
+        local glowOn = s > .02 or S.sel == c.id
+        if R.owned(app.data, c.id) then
+            V.card(c.id, false, gx, gy, gw, copt(cell.rot, nil, false,
+                glowOn and C.rarities[c.rarity].color or nil, math.max(s, S.sel == c.id and .8 or 0),
+                s > .02 and T.gold or nil, .5 * s))
             local n = app.data.collection[c.id] or 0
             if n > 1 then
-                T.rrect(x + w/2 - 30, y - w * .7 - 8, 36, 20, 10, {.05,.03,.07}, .95)
-                T.text("×" .. n, x + w/2 - 30, y - w * .7 - 6, "bold", 13, T.gold, 36, "center")
+                T.rrect(gx + gw/2 - 30, gy - gw * .7 - 8, 36, 20, 10, {.05,.03,.07}, .95)
+                T.text("×" .. n, gx + gw/2 - 30, gy - gw * .7 - 6, "bold", 13, T.gold, 36, "center")
             end
             -- versiones especiales: conseguidas o por conseguir
             local tags = {}
             if C.isFoil[c.id] then tags[#tags+1] = {"FOIL", (app.data.foils or {})[c.id]} end
             if C.isFull[c.id] then tags[#tags+1] = {"FULL ART", (app.data.fullarts or {})[c.id]} end
             for k, tg in ipairs(tags) do
-                local ty = y + w * .7 - 4 + (k - 1) * 16
-                T.rrect(x - 40, ty, 80, 16, 8, tg[2] and {.35,.22,.5} or {.05,.03,.07}, .95)
-                T.text(tg[1], x - 40, ty + 1, "ui", 11, tg[2] and T.gold or T.faint, 80, "center")
+                local ty = gy + gw * .7 - 4 + (k - 1) * 16
+                T.rrect(gx - 40, ty, 80, 16, 8, tg[2] and {.35,.22,.5} or {.05,.03,.07}, .95)
+                T.text(tg[1], gx - 40, ty + 1, "ui", 11, tg[2] and T.gold or T.faint, 80, "center")
             end
         else
-            V.back(x, y, w, {alpha=.55})
-            T.rrect(x - 50, y - 14, 100, 28, 14, {.04,.03,.06}, .9)
-            T.text(C.rarities[c.rarity].name, x - 50, y - 10, "ui", 14, C.rarities[c.rarity].color, 100, "center")
+            V.back(gx, gy, gw, copt(cell.rot, .55, false, nil, 1, s > .02 and T.gold or nil, .5 * s))
+            T.rrect(gx - 50, gy - 14, 100, 28, 14, {.04,.03,.06}, .9)
+            T.text(C.rarities[c.rarity].name, gx - 50, gy - 10, "ui", 14, C.rarities[c.rarity].color, 100, "center")
         end
-        local visible = y + w * .7 > GRID_Y0 and y - w * .7 < GRID_Y1
-        over = over and visible and app.my > GRID_Y0 and app.my < GRID_Y1
-        if over then hovered = c end
-        if visible and y - w * .7 < GRID_Y1 then
-            T.hit(app, x - w/2, math.max(GRID_Y0, y - w * .7), w, math.min(GRID_Y1, y + w * .7) - math.max(GRID_Y0, y - w * .7), function() S.sel = c.id end)
-        end
-    end
+    end)
     g.setScissor()
     -- barra de desplazamiento pixel
     if maxS > 0 then
@@ -248,7 +278,9 @@ function S.drawMazo(app)
     local rows = math.ceil(#list / 7)
     local scrollY, maxS = scrollUpdate(app, rows * 166 + 20)
     U.scissorVirtual(40, GRID_Y0, 850, GRID_Y1 - GRID_Y0)
-    local hovered
+    local hovered, hx, hy, hw
+    local cells, nc = S.cells, 0
+    local still = S.scrolling()
     for i, c in ipairs(list) do
         local col = (i - 1) % 7
         local row = math.floor((i - 1) / 7)
@@ -257,20 +289,15 @@ function S.drawMazo(app)
         local y = 202 + row * 166 + w * .7 - scrollY
         local visible = y + w * .7 > GRID_Y0 and y - w * .7 < GRID_Y1
         if visible then
-            local avail, used = Mz.available(d, c.id), Mz.count(d, c.id)
-            local full = used >= avail
-            local over = T.inside(x - w/2, y - w * .7, w, w * 1.4, app.mx, app.my) and app.my > GRID_Y0 and app.my < GRID_Y1
-            S.ma = S.ma or {}
-            local h = S.ma[c.id] or 0
-            h = h + ((over and 1 or 0) - h) * math.min(1, app.dt * 14)
-            S.ma[c.id] = h
-            V.card(c.id, false, x, y - h * 7, w * (1 + h * .05),
-                {dim=full, glow=over and C.rarities[c.rarity].color or nil, glowPulse=h})
-            -- copias en el mazo / copias que tienes
-            local tx, ty = x - 26, y + w * .7 - 4
-            T.color({.03,.02,.05}, .95); V.chamfer(tx, ty, 52, 18, 1, 3)
-            T.text(used .. "/" .. avail, tx, ty + 1, "bold", 13, used > 0 and T.gold or T.muted, 52, "center")
-            if over then hovered = c.id end
+            local over = not still and app.my > GRID_Y0 and app.my < GRID_Y1 and T.inside(x - w/2, y - w * .7, w, w * 1.4, app.mx, app.my)
+            local s, dy, rot = U.cardAnim(app, S.hv, c.id, over, still)
+            nc = nc + 1
+            local cell = cells[nc]
+            if not cell then cell = {}; cells[nc] = cell end
+            cell.c, cell.s, cell.rot = c, s, rot
+            -- aquí la carta crece un poco más (~20%): es la forma de leerla, sin vista previa aparte
+            cell.gx, cell.gy, cell.gw = U.cardRaise(x, y + dy, w, s, .20, 8, 44, GRID_Y0 + 2, 870, GRID_Y1 - 2)
+            if over then hovered, hx, hy, hw = c.id, cell.gx, cell.gy, cell.gw end
             T.hit(app, x - w/2, math.max(GRID_Y0, y - w * .7), w, math.min(GRID_Y1, y + w * .7) - math.max(GRID_Y0, y - w * .7), function()
                 if #d.mazo >= Mz.SIZE then app:notify("Tu mazo ya tiene 17 cartas. Saca una antes de meter otra."); app:play("error")
                 elseif not Mz.add(d, c.id) then app:notify("No tienes más copias de esta carta."); app:play("error")
@@ -278,6 +305,16 @@ function S.drawMazo(app)
             end)
         end
     end
+    U.drawRaisedLast(cells, nc, function(cell)
+        local c, gx, gy, gw, s = cell.c, cell.gx, cell.gy, cell.gw, cell.s
+        -- copias en el mazo / copias que tienes
+        local avail, used = Mz.available(d, c.id), Mz.count(d, c.id)
+        V.card(c.id, false, gx, gy, gw, copt(cell.rot, nil, used >= avail,
+            s > .02 and C.rarities[c.rarity].color or nil, s, s > .02 and T.gold or nil, .5 * s))
+        local tx, ty = gx - 26, gy + gw * .7 - 4
+        T.color({.03,.02,.05}, .95); V.chamfer(tx, ty, 52, 18, 1, 3)
+        T.text(used .. "/" .. avail, tx, ty + 1, "bold", 13, used > 0 and T.gold or T.muted, 52, "center")
+    end)
     g.setScissor()
     pixelScrollbar(scrollY, maxS)
     if #list == 0 then T.text("No tienes cartas de este palo todavía.", 56, 300, "ui", 18, T.muted, 820, "center") end
@@ -313,7 +350,7 @@ function S.drawMazo(app)
     end)
     local ly = py + 128
     local rowH = math.min(26, math.floor(360 / math.max(1, #order)))
-    local listHover
+    local listHover, listY
     for _, id in ipairs(order) do
         local c = C.byId[id]
         local over = T.inside(px + 16, ly, pw - 32, rowH - 3, app.mx, app.my)
@@ -325,7 +362,7 @@ function S.drawMazo(app)
         local fs = rowH >= 24 and 15 or 13
         T.text(c.name, px + 50, ly + (rowH - 3 - T.font("ui", fs):getHeight()) / 2, "ui", fs, over and T.red or T.paper, pw - 120)
         T.text("×" .. counts[id], px + pw - 70, ly + (rowH - 3 - T.font("bold", fs):getHeight()) / 2, "bold", fs, T.gold, 40, "right")
-        if over then listHover = id end
+        if over then listHover = id; listY = ly + (rowH - 3) / 2 end
         T.hit(app, px + 16, ly, pw - 32, rowH - 3, function()
             Mz.remove(d, id); app:play("tap"); app:save()
         end)
@@ -345,11 +382,22 @@ function S.drawMazo(app)
     elseif n < Mz.SIZE then
         T.text("Caben hasta 17 cartas.", px + 16, py + ph - 86, "ui", 13, T.muted, pw - 32, "center")
     end
-    -- vista grande de la carta bajo el ratón
-    local show = listHover or hovered
-    if show then
-        local cx = listHover and 760 or (app.mx < 450 and 760 or 200)
-        V.card(show, false, cx, 430, 230, {})
+    -- carta bajo el ratón en la rejilla: ya se ha ampliado en su sitio; aquí solo su tooltip de
+    -- palabras clave, al lado y con fundido. Al pasar por la lista, una carta pequeña junto al panel.
+    local tip = S.tip
+    if listHover then
+        local rw = 168
+        local rx = px - 12 - rw / 2
+        local ry = math.max(py + rw * .7, math.min(py + ph - rw * .7, listY))
+        U.cardTip(app, tip, listHover, rx, ry, rw, rw * 1.4, 890)
+        if tip.id == listHover and (tip.a or 0) > .01 then
+            local e = tip.a * tip.a * (3 - 2 * tip.a)
+            V.card(listHover, false, rx, ry + (1 - e) * 6, rw, copt(0, e, false, nil, 1, nil, 0))
+        end
+    elseif hovered then
+        U.cardTip(app, tip, hovered, hx, hy, hw, hw * 1.4, 890)
+    else
+        U.cardTip(app, tip, nil)
     end
 end
 
