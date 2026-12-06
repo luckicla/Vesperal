@@ -259,6 +259,8 @@ function love.update(dt)
     elseif sn == "event" then music, muffle = OUT, true
     elseif sn == "cashout" then music, muffle = OUT, true
     elseif sn == "summary" then music = (run and run.result == "lose") and "derrota" or OUT
+    elseif sn == "match_duel" or sn == "duel" then music = FIGHT                       -- duelo online
+    elseif sn == "match_result" or sn == "ranked_queue" then music = "menu2"
     elseif sn == "combat" then
         local kind = run and run.fightKind
         music = kind == "boss" and "run_neuro" or kind == "elite" and "run_intro" or FIGHT

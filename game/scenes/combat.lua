@@ -24,6 +24,16 @@ local PANEL = {x=912, y=318, w=356, h=394}
 local suitCol = function(s) return C.suits[s].color end
 
 local app, run, f, view
+-- Conductor online (game/online/scenes/match_duel.lua). En el juego normal es nil y todo funciona como siempre.
+-- Con conductor, el estado `f` lo manda el servidor y las acciones se envían en vez de ejecutarse aquí:
+--   D.foe                       ficha del rival (nombre, título, retrato) en lugar de K.enemyById[f.enemyId]
+--   D.play(hi, target), D.swap(idx), D.revert(), D.pokerPlay(), D.endTurn(), D.pass()   acciones del jugador
+--   D.busy()                    hay una acción en vuelo o eventos por reproducir
+--   D.pause()                   menú de la partida (rendirse, opciones)
+--   D.pre(kind, d)              adapta un evento antes de animarlo (true = ya está tratado)
+--   D.kindName()                texto de la cabecera (Duelo, Clasificatoria...)
+local D
+local function foeOf() return D and D.foe or K.enemyById[f.enemyId] end
 
 -- Posiciones ---------------------------------------------------------------
 local function slotRect(side, lane)
@@ -126,9 +136,10 @@ local function speed() return app.data.options.speed == "Rápida" and .55 or 1 e
 
 local function onEvent(kind, d)
     local fx = view.fx
+    if D and D.pre and D.pre(kind, d) then return end
     if kind == "turn" then
         view.turnSide = d.side
-        X.banner(fx, d.side == "p" and "Tu turno" or "Turno rival", d.side == "p" and ("Ronda " .. f.round) or K.enemyById[f.enemyId].name,
+        X.banner(fx, d.side == "p" and "Tu turno" or "Turno rival", d.side == "p" and ("Ronda " .. f.round) or foeOf().name,
             d.side == "p" and T.gold or T.red, .95 * speed() + .2)
         app:play("turn")
         if d.side == "p" then view.swapSel = {} end
@@ -429,13 +440,41 @@ local env = {
     end,
 }
 
-local function busy() return view.co ~= nil end
+local function busy() return view.co ~= nil or (D ~= nil and D.busy()) end
 
 local function runAction(fn)
     if busy() or f.outcome then return end
     view.sel = nil
     view.co = coroutine.create(fn)
     view.wait = 0
+end
+
+-- Acciones del jugador. En el juego normal se ejecutan aquí con las reglas locales (una corrutina que espera entre
+-- efectos); en línea las envía el conductor al servidor, que manda el estado y los eventos que se animan después.
+local function doPlay(hi, target)
+    if D then view.sel = nil; D.play(hi, target); return end
+    runAction(function() F.play(f, f.p, hi, target) end)
+end
+local function doSwap(idx)
+    if D then D.swap(idx); return end
+    runAction(function() F.pokerSwap(f, f.p, idx) end)
+end
+local function doRevert()
+    if D then D.revert(); return end
+    runAction(function() F.pokerRevert(f, f.p) end)
+end
+local function doPokerPlay()
+    view.swapSel = {}
+    if D then D.pokerPlay(); return end
+    runAction(function() F.pokerPlay(f, f.p) end)
+end
+local function doEndTurn()
+    view.sel = nil
+    if D then D.endTurn(); return end
+    runAction(function() F.endTurn(f) end)
+end
+local function openMenu()
+    if D then D.pause() else S.pause() end
 end
 
 -- Diálogo de un rival de mod: ventana sencilla con su retrato, su nombre y lo que dice.
@@ -463,14 +502,44 @@ function S.dialogueModal(enemy, line)
 end
 
 -- Escena ------------------------------------------------------------------
+local function newView()
+    return {vis={}, fx=X.new(app), ghosts={}, swapSel={}, pokerFlip={}, pokerDeal=app.t, heroFlash={p=0, e=0},
+        lag={p=f.p.hp, e=f.e.hp}, sel=nil, drag=nil, press=nil, msg=nil, wait=0, extra=0,
+        colL={{key="col", kind="col", p=1}}, hintL={}, lastL={}}
+end
+
+-- Partida en línea: el conductor (match_duel.lua) trae `run` (mazo y héroe), `f` (estado que manda el servidor) y las
+-- acciones. Se dibuja y se juega con exactamente el mismo código del combate. Devuelve el `view` interno.
+function S.enterOnline(a, driver)
+    app = a
+    D = driver
+    run = driver.run
+    f = driver.f
+    view = newView()
+    Burn.release()
+    F.setEnv(env)
+    return view
+end
+function S.leaveOnline()
+    D = nil
+    if view then view.co = nil end
+end
+-- Reproducción de eventos recibidos: corre como cualquier acción local (view.co) con las pausas de `env.wait`.
+function S._replay(fn)
+    if not view then return end
+    view.co = coroutine.create(fn)
+    view.wait = 0
+end
+S._env = env
+S._onEvent = onEvent
+
 function S.enter(a)
     app = a
+    D = nil
     run = app.data.run
     require("logic.run").restoreEnemy(run)
     f = run.fight
-    view = {vis={}, fx=X.new(app), ghosts={}, swapSel={}, pokerFlip={}, pokerDeal=app.t, heroFlash={p=0, e=0},
-        lag={p=f.p.hp, e=f.e.hp}, sel=nil, drag=nil, press=nil, msg=nil, wait=0, extra=0,
-        colL={{key="col", kind="col", p=1}}, hintL={}, lastL={}}
+    view = newView()
     Burn.release()
     F.setEnv(env)
     -- rivales de mods: diálogo de entrada (una sola vez por combate)
@@ -505,10 +574,11 @@ local function playCard(hi, target)
     if view.reacting then
         if not F.isInstant(f.p.hand[hi]) then message("En el turno rival solo puedes lanzar instantáneos."); return false end
         view.sel = nil
+        if D then D.play(hi, target); return true end
         view.reactQueue = {hi=hi, target=target}
         return true
     end
-    runAction(function() F.play(f, f.p, hi, target) end)
+    doPlay(hi, target)
     return true
 end
 -- ¿Se puede tocar la mano ahora? (tu turno, o la ventana de instantáneos del rival)
@@ -581,7 +651,7 @@ function S.update(a, dt)
             end
             if coroutine.status(view.co) == "dead" then
                 view.co = nil
-                if not f.outcome and f.active == "p" then app:save() end
+                if not D and not f.outcome and f.active == "p" then app:save() end
             end
         end
     end
@@ -817,7 +887,7 @@ end
 local function drawPiles()
     local s = f.p
     T.panel(PILE.x, PILE.y, PILE.w, PILE.h, {r=10, fill={.06,.045,.09}, alpha=.92})
-    local nd, nu = #s.deck, #s.discard
+    local nd, nu = s.deckN or #s.deck, s.discN or #s.discard   -- en línea los contadores llegan del servidor
     drawPile("deck", PILE.x + 26, nd, {label="Mazo", dim=false,
         title="Tu mazo: " .. nd .. (nd == 1 and " carta" or " cartas") .. " · pulsa para verlas",
         body="Robas una al empezar cada turno. El orden es secreto.",
@@ -837,7 +907,7 @@ end
 local function drawHero(side)
     local h = HERO[side]
     local s = f[side]
-    local enemy = K.enemyById[f.enemyId]
+    local enemy = foeOf()
     local art = side == "e" and enemy.art or K.deckById[run.deck].art
     local fl = view.heroFlash[side]
     local ox, oy = 0, 0
@@ -887,11 +957,11 @@ local function drawHero(side)
         T.icon("mana", 646, 50, 9, {.5,.6,1})
         T.text(s.mana .. "/" .. s.cap, 660, 40, "num", 15, T.paper)
         T.icon("deck", 646, 78, 9, T.muted)
-        T.text(tostring(#s.deck), 660, 68, "num", 15, T.muted)
+        T.text(tostring(s.deckN or #s.deck), 660, 68, "num", 15, T.muted)
         if T.inside(h.x - h.r, h.y - h.r, h.r * 2, h.r * 2, app.mx, app.my) or T.inside(300, 10, 220, 90, app.mx, app.my) then
             T.tooltip(app, enemy.name, (enemy.passive and ("Habilidad: " .. enemy.passive .. "\n\n") or "") ..
                 "Vida " .. math.max(0, s.hp) .. "/" .. s.max .. " · Escudo " .. s.shield .. " · Maná " .. s.mana .. "/" .. s.cap ..
-                "\nCartas en mano: " .. #s.hand .. " · En el mazo: " .. #s.deck)
+                "\nCartas en mano: " .. #s.hand .. " · En el mazo: " .. (s.deckN or #s.deck))
         end
     else
         local IX = 142
@@ -1047,11 +1117,11 @@ local function drawPokerPanel()
         (myTurn and not p.used and p.swapsLeft > 0 and nsel > 0) and function()
             local idx = {}
             for i = 1, 5 do if view.swapSel[i] then idx[#idx+1] = i end end
-            runAction(function() F.pokerSwap(f, f.p, idx) end)
+            doSwap(idx)
         end or nil, {size=15})
     if p.canRevert and not p.used then
         T.button(app, "pk_revert", "Volver", px + 126, by, 92, 42, myTurn and function()
-            runAction(function() F.pokerRevert(f, f.p) end)
+            doRevert()
         end or nil, {style="danger", size=15})
         if T.inside(px + 126, by, 92, 42, app.mx, app.my) then
             T.tooltip(app, "Volver a la mano anterior", "Recuperas la mano de antes del cambio, pero tú y el rival recuperáis " ..
@@ -1068,8 +1138,7 @@ local function drawPokerPanel()
     end
     T.button(app, "pk_play", "Usar baza", px + 224, by, 120, 42,
         (myTurn and not p.used and #p.hand > 0) and function()
-            view.swapSel = {}
-            runAction(function() F.pokerPlay(f, f.p) end)
+            doPokerPlay()
         end or nil, {style="gold", size=16})
     -- leyenda
     local ly = py + ph - 50
@@ -1103,7 +1172,7 @@ local function drawPokerShow()
         local jump = scoring[i] and math.max(0, math.sin(math.min(1, (app.t - ps.t0 - .35) / .3) * math.pi)) * 14 or 0
         V.poker(c, x, cy - 30 - jump, 62, {alpha=a * appear, dim=not scoring[i], glow=scoring[i] and T.gold or nil})
     end
-    T.shadowText((ps.side == "p" and "" or (K.enemyById[f.enemyId].name .. ": ")) .. ps.res.name, 250, cy + 24, "display", 28,
+    T.shadowText((ps.side == "p" and "" or (foeOf().name .. ": ")) .. ps.res.name, 250, cy + 24, "display", 28,
         ps.side == "p" and T.gold or T.red, 655, "center", a)
     local items = 0
     if a > .3 then chips(ps.res.split, 250, cy + 60, 15, true, 655) end
@@ -1329,8 +1398,8 @@ local function fadeDraw(a, dx, fn)
 end
 
 local function drawLeftColumn()
-    local enemy = K.enemyById[f.enemyId]
-    local kindName = run.fightKind == "boss" and "Guardián" or run.fightKind == "elite" and "Élite" or "Duelo"
+    local enemy = foeOf()
+    local kindName = D and D.kindName() or (run.fightKind == "boss" and "Guardián" or run.fightKind == "elite" and "Élite" or "Duelo")
     -- a la altura del nombre del rival, para que la vista previa de una carta no lo tape
     T.rrect(14, 16, 246, 30, 8, {.04,.03,.06}, .8)
     T.text(kindName .. " · Ronda " .. f.round, 24, 22, "ui", 15, T.paper)
@@ -1342,7 +1411,7 @@ local function drawLeftColumn()
         T.text(enemy.passive, 30, y + 27, "body", 14, T.paper, 214)
         y = y + 82
     end
-    local ed = P.enemyDecks[f.e.pokerDeckId or "vulgar"]
+    local ed = (not D) and P.enemyDecks[f.e.pokerDeckId or "vulgar"] or nil
     if ed then
         local danger = f.e.pokerDeckId ~= "vulgar"
         T.panel(18, y, 238, 30, {r=8, fill={.08,.05,.10}, border=danger and {.55,.25,.35} or T.line})
@@ -1482,16 +1551,16 @@ function S.draw(a)
     local label = myTurn and "Terminar turno" or (f.active == "p" and not f.outcome and "Espera…" or (f.outcome and "Duelo terminado" or "Turno rival"))
     if view.reacting then
         -- ventana de instantáneos: el botón sirve para dejar que ataquen
-        T.button(app, "end_turn", "No responder", 950, 226, 272, 64, (not view.reactQueue) and function()
-            view.sel = nil; view.reacting = false
+        T.button(app, "end_turn", "No responder", 950, 226, 272, 64, (not view.reactQueue and not busy()) and function()
+            view.sel = nil
+            if D then D.pass() else view.reacting = false end
         end or nil, {style="danger", size=22, font="display", pulse=true})
         local pul = .6 + .4 * math.sin(app.t * 5)
         T.text("¡Instantáneo! Lanza uno antes de que ataquen", 950, 294, "ui", 12, T.gold, 272, "center", pul)
     else
     T.button(app, "end_turn", label, 950, 226, 272, 64,
         myTurn and function()
-            view.sel = nil
-            runAction(function() F.endTurn(f) end)
+            doEndTurn()
         end or nil, {style="gold", size=22, font="display", pulse=myTurn and not F.hasMoves(f)})
     if myTurn and not f.p.poker.used and #f.p.poker.hand > 0 then
         local pul = .6 + .4 * math.sin(app.t * 5)
@@ -1501,7 +1570,7 @@ function S.draw(a)
     end
     end
     -- reliquias y menú
-    T.button(app, "cb_menu", "", 1222, 12, 44, 40, (not busy()) and function() S.pause() end or nil, {style="ghost", content=function(bx, by, bw, bh, txt)
+    T.button(app, "cb_menu", "", 1222, 12, 44, 40, (D or not busy()) and function() openMenu() end or nil, {style="ghost", content=function(bx, by, bw, bh, txt)
         -- icono de ajustes del juego (ruedecita)
         T.icon("gear", bx + bw / 2, by + bh / 2 - 2, 15)
     end})
@@ -1561,7 +1630,7 @@ function S.draw(a)
     end
     X.drawBanners(view.fx)
     -- resultado
-    if f.outcome and not busy() and view.outcomeAt and app.t - view.outcomeAt > .6 then
+    if not D and f.outcome and not busy() and view.outcomeAt and app.t - view.outcomeAt > .6 then
         local k = math.min(1, (app.t - view.outcomeAt - .6) / .4)
         T.fill({.02,.01,.03}, .6 * k)
         local win = f.outcome == "win"
@@ -1570,7 +1639,7 @@ function S.draw(a)
         T.text(win and "El rival cae. Elige tu recompensa." or "Tu expedición termina aquí. Conservas el oro ganado.",
             0, 330, "ui", 20, T.paper, T.W, "center", k)
         -- rivales de mods: su frase de victoria o derrota (si la tienen)
-        local foe = K.enemyById[f.enemyId]
+        local foe = foeOf()
         local line = foe and foe.dialogue and (win and foe.dialogue.lose or foe.dialogue.win)
         local by = 400
         if line then
@@ -1682,16 +1751,15 @@ S._view = function() return view end
 function S.keypressed(a, key)
     if key == "escape" then
         if view.sel or view.drag then view.sel = nil; view.drag = nil
-        elseif not busy() then S.pause() end
+        elseif D or not busy() then openMenu() end
         return true
     end
     if f.outcome then
-        if (key == "return" or key == "space") and not busy() and view.outcomeAt then finishFight() end
+        if not D and (key == "return" or key == "space") and not busy() and view.outcomeAt then finishFight() end
         return true
     end
     if key == "space" and f.active == "p" and not busy() then
-        view.sel = nil
-        runAction(function() F.endTurn(f) end)
+        doEndTurn()
         return true
     end
     local n = tonumber(key)
@@ -1700,7 +1768,7 @@ function S.keypressed(a, key)
         return true
     end
     if key == "return" and f.active == "p" and not busy() and not f.p.poker.used then
-        runAction(function() F.pokerPlay(f, f.p) end)
+        doPokerPlay()
         return true
     end
     return false

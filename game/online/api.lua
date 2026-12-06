@@ -115,6 +115,9 @@ local SPEC = {
     queue_join         = {"mode", "rating"},
     queue_leave        = {retries = 1},
     queue_poll         = {retries = 1, timeout = 8},
+    -- partidas (duelo y clasificatoria; las usan match_duel y match_result)
+    my_active_match    = {retries = 2, timeout = 8},
+    match_result       = {"match_id", retries = 2, timeout = 8},
 }
 Api.SPEC = SPEC
 

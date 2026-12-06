@@ -1,0 +1,838 @@
+-- Partida online 1 contra 1 (duelo y clasificatoria; mejor de 1, 3 o 5).
+--
+-- Reutiliza el combate del juego (scenes/combat.lua) tal cual: el mismo dibujado, las mismas animaciones y la misma
+-- interacción. La diferencia es de dónde sale el estado: el SERVIDOR manda (online/match_client.lua), esta escena
+-- reconstruye el tablero con lo que el servidor cuenta y le envía las acciones del jugador.
+--
+--   * Los eventos del servidor traen una foto del tablero público (`s`) y pausas (`wait`): se reproducen en orden
+--     dentro de la corrutina del combate, con el mismo ritmo y los mismos efectos que en una expedición.
+--   * Lo privado (tu mano y tu mano de póker) llega solo a ti como eventos `priv`. La mano del rival son cartas boca abajo.
+--   * Siempre eres el lado «p» (abajo): si en el servidor eres «e», se da la vuelta a todo al recibirlo y al enviarlo.
+--   * Tras reproducir todo se compara con la vista autoritativa del servidor (reconcilia): el cliente nunca decide nada.
+--
+-- Abrir:  app:go("match_duel", {match_id = ..., room_id = ..., mode = "duel" | "ranked", back = "online_menu"})
+--   (también como escena «duel», el nombre que busca el registro de modos). Sin match_id se busca la partida activa.
+local T = require("ui.theme")
+local B = require("ui.backdrop")
+local K = require("data.content")
+local F = require("logic.fight")
+local Combat = require("scenes.combat")
+local MC = require("online.match_client")
+local MU = require("online.match_ui")
+local UI = require("online.ui")
+local Api = require("online.api")
+local Auth = require("online.auth")
+local Presence = require("online.presence")
+local Lang = require("idioma")
+
+local S = {}
+
+local f = {}            -- estado del duelo para el combate: la tabla es siempre la misma (el combate la guarda)
+local st = nil          -- estado de la escena (se rehace en cada enter)
+
+local SPEED_FAST = .55
+
+-- ---------------------------------------------------------------------------------------------
+-- Utilidades
+-- ---------------------------------------------------------------------------------------------
+local function sp(app) return app.data.options.speed == "Rápida" and SPEED_FAST or 1 end
+
+-- Lado local <-> lado del servidor (es el mismo cambio en los dos sentidos).
+local function fl(k)
+    if st and st.you == "e" then return k == "p" and "e" or (k == "e" and "p" or k) end
+    return k
+end
+
+local function blankSide(key)
+    return {key = key, hp = 0, max = 1, shield = 0, mana = 0, cap = 0, turns = 0,
+        deck = {}, hand = {}, discard = {}, lanes = {}, artifacts = {}, deckN = 0, discN = 0,
+        poker = {deck = {}, hand = {}, discard = {}, swapsLeft = 0, used = false, bonus = 0, played = 0, streak = 0},
+        mods = F.playerMods({deck = "none", relics = {}}), rule = {}, spellsThisTurn = 0, rs = {}}
+end
+
+local function applyPriv(d)
+    st.priv = d
+    local p = f.p
+    p.hand = d.hand or {}
+    p.poker.hand = d.phand or {}
+    p.poker.canRevert = d.revert and true or false
+    p.poker.prevHand = d.revert and {} or nil
+    p.poker.nextMult = d.nmult
+end
+
+local function resetFight()
+    for k in pairs(f) do f[k] = nil end
+    f.uid, f.round, f.active, f.enemyId, f.outcome, f.first, f.difficulty = 0, 1, "p", "pvp", nil, "p", "Normal"
+    f.p, f.e = blankSide("p"), blankSide("e")
+    if st.priv then applyPriv(st.priv) end
+    local cv = st.cv
+    if cv then
+        cv.vis, cv.ghosts, cv.burns = {}, {}, nil
+        cv.pokerShow, cv.showcase, cv.combo, cv.outcomeAt = nil, nil, nil, nil
+        cv.swapSel, cv.sel, cv.drag, cv.press = {}, nil, nil, nil
+        cv.lag = {p = 0, e = 0}
+    end
+end
+
+local function setFoeHand(n)
+    local h = f.e.hand
+    n = math.max(0, math.min(F.HAND, n or 0))
+    while #h > n do h[#h] = nil end
+    while #h < n do h[#h + 1] = {uid = -(#h + 1), id = "back", up = false, hidden = true} end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Fotos del tablero (eventos) y vista autoritativa
+-- ---------------------------------------------------------------------------------------------
+local function applySideSnap(key, d)
+    local side = f[key]
+    for _, k in ipairs({"hp", "max", "shield", "mana", "cap", "turns"}) do
+        if d[k] ~= nil then side[k] = d[k] end
+    end
+    if d.deck ~= nil then side.deckN = d.deck end
+    if d.disc ~= nil then side.discN = d.disc end
+    local p = side.poker
+    if d.pused ~= nil then p.used = d.pused end
+    if d.swaps ~= nil then p.swapsLeft = d.swaps end
+    if d.pbonus ~= nil then p.bonus = d.pbonus end
+    if d.pplayed ~= nil then p.played = d.pplayed end
+    if d.streak ~= nil then p.streak = d.streak end
+    if d.hand ~= nil and key == "e" then setFoeHand(d.hand) end
+    if d.lanes then
+        for k, u in pairs(d.lanes) do
+            local l = tonumber(k)
+            if l then side.lanes[l] = (type(u) == "table") and u or nil end
+        end
+    end
+    if d.arts then side.artifacts = d.arts end
+end
+
+-- s: foto YA orientada (orientSnap): {g = {round, active}, p = {...tu lado...}, e = {...el rival...}}
+local function applySnap(s)
+    if type(s) ~= "table" then return end
+    if s.g then
+        if s.g.round ~= nil then f.round = s.g.round end
+        if s.g.active ~= nil then f.active = s.g.active end
+    end
+    if s.p then applySideSnap("p", s.p) end
+    if s.e then applySideSnap("e", s.e) end
+end
+
+local function applyView(v)
+    if type(v) ~= "table" or type(v.sides) ~= "table" then return end
+    st.you = v.you or st.you
+    for _, k in ipairs({"p", "e"}) do
+        local sv = v.sides[fl(k)]
+        if sv then
+            local side = f[k]
+            side.hp, side.max, side.shield = sv.hp or 0, math.max(1, sv.max or 1), sv.shield or 0
+            side.mana, side.cap, side.turns = sv.mana or 0, sv.cap or 0, sv.turns or 0
+            side.lanes = MC.lanes(sv.lanes)
+            side.artifacts = sv.artifacts or {}
+            side.rule = sv.rule or {}
+            if type(sv.mods) == "table" then
+                local m = F.playerMods({deck = "none", relics = {}})
+                for mk, mv in pairs(sv.mods) do m[mk] = mv end
+                side.mods = m
+            end
+            side.deckN, side.discN = sv.deckCount or 0, sv.discardCount or 0
+            local pk = sv.poker or {}
+            side.poker.used = pk.used and true or false
+            side.poker.swapsLeft, side.poker.bonus = pk.swapsLeft or 0, pk.bonus or 0
+            side.poker.played, side.poker.streak = pk.played or 0, pk.streak or 0
+            if k == "p" then
+                side.hand, side.deck, side.discard = sv.hand or {}, sv.deck or {}, sv.discard or {}
+                side.poker.hand = pk.hand or {}
+                side.poker.canRevert = pk.canRevert and true or false
+                side.poker.prevHand = pk.canRevert and {} or nil
+                side.poker.nextMult = pk.nextMult
+                st.priv = {hand = side.hand, phand = side.poker.hand, revert = pk.canRevert, nmult = pk.nextMult}
+            else
+                setFoeHand(sv.handCount or 0)
+            end
+        end
+    end
+    f.round = v.round or f.round
+    f.active = fl(v.active or "p")
+    f.first = fl(v.first or "p")
+    local oc = v.outcome
+    if oc and st.you == "e" then oc = oc == "win" and "lose" or "win" end
+    f.outcome = oc
+    local sr = v.series
+    if sr then
+        st.series = {best_of = sr.best_of or 1, game = sr.game or 1,
+            wins = {p = (sr.wins or {})[fl("p")] or 0, e = (sr.wins or {})[fl("e")] or 0}}
+    end
+    -- ventana de instantáneos
+    local cv = st.cv
+    local reacting = st.mc:reacting()
+    if v.react then
+        st.react = {side = fl(v.react.side)}
+    else
+        st.react = nil
+    end
+    if cv then
+        if reacting and not cv.reacting then
+            cv.msg = {text = "Turno rival: puedes lanzar un instantáneo antes de que ataquen.", t = st.app.t}
+        end
+        cv.reacting = reacting
+        cv.reactQueue = nil
+        if reacting == false and cv.sel and f.active ~= "p" then cv.sel = nil end
+        if cv.lag.p > f.p.max then cv.lag.p = f.p.hp end
+        if cv.lag.e > f.e.max then cv.lag.e = f.e.hp end
+    end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Eventos del servidor: orientación
+-- ---------------------------------------------------------------------------------------------
+local SIDE_KEYS = {side = true, hero = true, hand = true, poker = true, winner = true, first = true, second = true, ender = true}
+local function flipVal(v) return v == "p" and "e" or (v == "e" and "p" or v) end
+
+local function flipRef(t)
+    if type(t) ~= "table" then return end
+    for k, v in pairs(t) do
+        if SIDE_KEYS[k] and type(v) == "string" then t[k] = flipVal(v) end
+    end
+end
+
+-- Da la vuelta (si eres «e») a los lados de un evento, en el sitio.
+local function orientEvent(kind, d)
+    if st.you ~= "e" then return end
+    for k, v in pairs(d) do
+        if SIDE_KEYS[k] and type(v) == "string" then d[k] = flipVal(v)
+        elseif k == "to" or k == "from" then flipRef(v)
+        elseif k == "wins" and type(v) == "table" then d[k] = {p = v.e or 0, e = v.p or 0}
+        elseif k == "result" and kind == "outcome" and type(v) == "string" then d[k] = v == "win" and "lose" or "win" end
+    end
+end
+
+local function orientSnap(s)
+    if not s or st.you ~= "e" then return s end
+    local o = {p = s.e, e = s.p}
+    if s.g then o.g = {round = s.g.round, active = s.g.active and flipVal(s.g.active)} end
+    return o
+end
+
+-- Acción local -> acción del servidor (los lados de los objetivos se dan la vuelta si eres «e»).
+local function orientTarget(t)
+    if not t then return nil end
+    local o = {}
+    for k, v in pairs(t) do o[k] = v end
+    if st.you == "e" then flipRef(o) end
+    return o
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Superposiciones (inicio de duelo, fin de duelo, fin de serie)
+-- ---------------------------------------------------------------------------------------------
+local function setOverlay(kind, dur, data)
+    local ov = data or {}
+    ov.kind, ov.t0, ov.dur = kind, st.app.t, dur
+    st.overlay = ov
+end
+
+local function wait(t) if not st.fast then Combat._env.wait(t) end end
+
+local function banner(title, sub, col, secs)
+    local X = require("ui.fx")
+    local cv = st.cv
+    X.banner(cv.fx, title, sub, col, secs)
+end
+
+local function scoreLine()
+    local sr = st.series or {best_of = 1, game = 1, wins = {p = 0, e = 0}}
+    return sr.wins.p, sr.wins.e
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Reproducción de eventos
+-- ---------------------------------------------------------------------------------------------
+-- Eventos que el combate no conoce (los pone el servidor para la serie y la ventana de instantáneos).
+local function serverEvent(kind, d)
+    local app, cv = st.app, st.cv
+    local k = sp(app)
+    if kind == "match_start" then
+        st.series = st.series or {best_of = d.best_of or 1, game = 1, wins = {p = 0, e = 0}}
+        st.series.best_of = d.best_of or st.series.best_of
+        return true
+    elseif kind == "game_start" then
+        st.series = st.series or {best_of = 1, game = 1, wins = {p = 0, e = 0}}
+        st.series.game = d.game or st.series.game
+        st.ready = true
+        st.meFirst = d.first == "p"
+        setOverlay("start", 1.9 * k + .3, {game = st.series.game, meFirst = st.meFirst})
+        app:play("chord")
+        wait(1.9)
+        return true
+    elseif kind == "game_end" then
+        if d.wins then st.series.wins = {p = d.wins.p or 0, e = d.wins.e or 0} end
+        local win = d.winner == "p"
+        local last = st.series and (st.series.wins.p >= ((st.series.best_of + 1) // 2) or st.series.wins.e >= ((st.series.best_of + 1) // 2))
+        if d.reason == "surrender" then last = true end
+        setOverlay("end", (last and 1.5 or 2.4) * k + .3, {win = win, reason = d.reason, last = last})
+        app:play(win and "win" or "lose")
+        wait(last and 1.5 or 2.4)
+        return true
+    elseif kind == "match_end" then
+        st.matchEnded = true
+        return true
+    elseif kind == "react_start" then
+        if d.side == "p" then
+            cv.reacting = true
+            cv.reactQueue = nil
+            cv.msg = {text = "Turno rival: puedes lanzar un instantáneo antes de que ataquen.", t = app.t}
+            st.react = {side = "p"}
+            app:play("chord")
+        else
+            st.react = {side = "e"}
+        end
+        return true
+    elseif kind == "react_end" then
+        cv.reacting = false
+        cv.reactQueue = nil
+        cv.sel = nil
+        st.react = nil
+        return true
+    elseif kind == "timeout" then
+        local mine = d.side == "p"
+        if mine then
+            banner("Tiempo agotado", "Pierdes el turno", {.95, .35, .30}, 1.1 * k + .2)
+        else
+            banner("Tiempo agotado", "El rival pierde su turno", T.gold, 1.1 * k + .2)
+        end
+        app:play("error")
+        wait(1.1)
+        return true
+    end
+    return false
+end
+
+-- Adapta eventos del combate para el rival (la mano del rival no se ve) y los que dependen del jugador.
+local function pre(kind, d)
+    local app, cv = st.app, st.cv
+    if kind == "draw" and d.side == "e" then
+        local n = #f.e.hand
+        cv.vis[-n] = nil
+        local v = cv.vis[-n] or {x = 900, y = -40, s = .2, r = 0, a = 1, flash = 0}
+        cv.vis[-n] = v
+        app:play("draw")
+        return true
+    elseif kind == "hand_swap" and d.hidden then
+        app:play("flip")
+        return true
+    elseif kind == "poker_play" and d.side == "e" then
+        f.e.poker.hand = d.cards or {}
+        return false
+    elseif kind == "outcome" then
+        f.outcome = d.result
+        return false
+    elseif kind == "idle_baza" and d.side == "e" then
+        banner("Baza sin usar del rival", "Tu próxima baza gana +" .. tostring(d.n or 2) .. " de potencia", T.green, 1.0)
+        app:play("ding")
+        return true
+    end
+    return false
+end
+
+local function playItem(ev)
+    local kind, d = ev.kind, ev.data or {}
+    if kind == "priv" then
+        applyPriv(d)
+        return
+    end
+    orientEvent(kind, d)
+    if kind == "game_start" then resetFight() end
+    applySnap(orientSnap(ev.s))
+    st.ready = true
+    if kind == "wait" then
+        if not st.fast and d.t then Combat._env.wait(d.t) end
+        return
+    end
+    if st.fast then
+        -- retraso grande (reconexión): solo se actualiza el estado, sin animar
+        if kind == "outcome" then f.outcome = d.result end
+        if kind == "game_start" or kind == "game_end" or kind == "match_end" then serverEvent(kind, d) end
+        return
+    end
+    if serverEvent(kind, d) then return end
+    local ok, err = pcall(Combat._onEvent, kind, d)
+    if not ok then st.errors[#st.errors + 1] = tostring(kind) .. ": " .. tostring(err) end
+end
+
+local function pump()
+    while true do
+        local ev = table.remove(st.queue, 1)
+        if not ev then return end
+        local ok, err = pcall(playItem, ev)
+        if not ok then st.errors[#st.errors + 1] = tostring(ev.kind) .. ": " .. tostring(err) end
+    end
+end
+
+local function replayIdle() return st.cv == nil or (st.cv.co == nil and #st.queue == 0) end
+
+local function startReplay()
+    if #st.queue > 0 and st.cv and st.cv.co == nil then
+        st.fast = #st.queue > 500
+        Combat._replay(pump)
+    end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Cliente de partida
+-- ---------------------------------------------------------------------------------------------
+local function playerById(uid)
+    local ctx = st.mc and st.mc.context
+    for _, p in ipairs(ctx and ctx.players or {}) do
+        if p.user_id == uid then return p end
+    end
+    return nil
+end
+
+local function refreshFoe()
+    local ctx = st.mc.context
+    if not ctx then return end
+    local me = Auth.userId()
+    local foeP, meP
+    for _, p in ipairs(ctx.players or {}) do
+        if p.user_id == me then meP = p else foeP = p end
+    end
+    st.meP, st.foeP = meP, foeP
+    if not foeP then return end
+    local name = MU.nameOf(foeP)
+    local deckId = nil
+    local v = st.mc.view
+    if v and v.players then
+        local fk = fl("e")
+        deckId = v.players[fk] and v.players[fk].deck
+    end
+    local deck = deckId and K.deckById[deckId] or K.deckById.starter
+    local league = foeP.league or MU.leagueOf(foeP.rating).name
+    local title = league .. " · " .. tostring(foeP.rating or 1000)
+    local portrait = MU.avatarPath(foeP.user_id, foeP.avatar_path)
+    if st.foeName ~= name then
+        st.foeName = name
+        -- el nombre de un jugador nunca se traduce: se registra como «ya traducido»
+        pcall(Lang.add, "en", {[name] = name})
+    end
+    st.foe = st.foe or {id = "pvp", kind = "duel", mod = true}
+    st.foe.name, st.foe.title, st.foe.portrait = name, title, portrait or nil
+    st.foe.art = deck and deck.art or nil
+    if v and v.players and v.players[fl("p")] and K.deckById[v.players[fl("p")].deck] then
+        st.run.deck = v.players[fl("p")].deck
+    end
+    if st.mc.watch and #st.mc.watch == 0 then st.mc.watch = {foeP.user_id} end
+end
+
+local function seriesInfo()
+    local sr = st.series or {best_of = 1, game = 1, wins = {p = 0, e = 0}}
+    return sr
+end
+
+local function leave(to, args)
+    if st.leaving then return end
+    st.leaving = true
+    if st.mc then st.mc:stop() end
+    Presence.clear()
+    -- (el combate sigue dibujándose durante el fundido: el conductor se suelta en el próximo Combat.enter)
+    st.app.modal = nil
+    st.app:go(to, args)
+end
+
+local function finish()
+    local mc = st.mc
+    local res = st.result
+    st.done = true
+    local sr = seriesInfo()
+    if not res then
+        st.app:notify("La partida se anuló. No se ha tocado tu puntuación ni tu oro.", T.gold)
+        leave(st.args.back or "online_menu")
+        return
+    end
+    pcall(function() require("online.sync").pullSoon(.6) end)
+    leave("match_result", {match_id = mc.id, room_id = st.roomId, mode = st.mode, result = res, you = mc.you,
+        context = mc.context, wins = {me = sr.wins.p, foe = sr.wins.e}, best_of = sr.best_of, back = st.args.back,
+        user_id = mc.userId})
+end
+
+local function fatalModal(code)
+    local app = st.app
+    local text = MU.errorText(code)
+    app.modal = {
+        draw = function()
+            T.fill({.02, .01, .03}, .8)
+            local w, h = 460, 230
+            local x0, y0 = (T.W - w) / 2, (T.H - h) / 2
+            T.panel(x0, y0, w, h, {gold = true})
+            T.text("No se puede abrir la partida", x0 + 20, y0 + 24, "display", 28, T.gold, w - 40, "center")
+            T.text(text, x0 + 30, y0 + 84, "ui", 17, T.paper, w - 60, "center")
+            T.button(app, "md_fatal", "Volver", x0 + 130, y0 + h - 70, w - 260, 48, function() leave(st.args.back or "online_menu") end,
+                {style = "gold", size = 19})
+        end,
+    }
+end
+
+local function onItems(items, mc)
+    st.you = mc.you or st.you
+    for _, ev in ipairs(items) do st.queue[#st.queue + 1] = ev end
+    refreshFoe()
+end
+
+local function onView(view, meta, mc)
+    st.you = mc.you or st.you
+    st.pendingView = view
+    st.pendingVersion = meta and meta.version
+    refreshFoe()
+end
+
+local function onFinished(result, mc)
+    st.finished = true
+    st.result = result
+    st.finishedAt = nil
+end
+
+local function onError(code, mc)
+    if code == "not_member" or code == "match_not_found" or code == "invalid_match_id" or code == "mode_not_implemented"
+        or code == "not_authenticated" then
+        st.fatal = code
+        fatalModal(code)
+    end
+end
+
+local function startClient(app)
+    local args = st.args
+    st.mc = MC.new{match_id = st.matchId, mode = st.mode, fresh = args.fresh ~= false, watch = {},
+        on_items = onItems, on_view = onView, on_finished = onFinished, on_error = onError,
+        on_status = function(status) st.status = status end}
+    st.mc:start()
+end
+
+-- Reconcilia con la vista del servidor cuando ya no queda nada por animar.
+local function reconcile()
+    if st.pendingView and replayIdle() and not st.acting then
+        local v = st.pendingView
+        st.pendingView = nil
+        applyView(v)
+        st.ready = true
+    end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Acciones del jugador
+-- ---------------------------------------------------------------------------------------------
+local function send(action)
+    local cv = st.cv
+    if st.acting or st.finished or st.leaving then return end
+    st.acting = true
+    local ok = st.mc:act(action, function(good, code)
+        st.acting = false
+        if not good then
+            cv.msg = {text = MU.errorText(code), t = st.app.t}
+            st.app:play("error")
+            cv.sel = nil
+        end
+    end)
+    if ok == false then st.acting = false end
+end
+
+local function openPause()
+    local app = st.app
+    if st.finished or st.leaving then return end
+    local confirm = false
+    local function close() app.modal = nil end
+    local bet = st.bet or 0
+    app.modal = {
+        outside = function() if confirm then confirm = false else close() end end,
+        draw = function()
+            T.fill({.02, .01, .03}, .78)
+            if not confirm then
+                local w, h = 440, 290
+                local x0, y0 = (T.W - w) / 2, (T.H - h) / 2
+                T.panel(x0, y0, w, h, {gold = true})
+                T.text("Pausa", x0, y0 + 22, "display", 36, T.gold, w, "center")
+                T.text("El duelo sigue en marcha: el tiempo del turno no se detiene.", x0 + 36, y0 + 76, "ui", 15, T.muted, w - 72, "center")
+                T.button(app, "mdp_go", "Continuar", x0 + 70, y0 + 134, w - 140, 52, close, {style = "gold", size = 20})
+                T.button(app, "mdp_surr", "Rendirse", x0 + 70, y0 + 202, w - 140, 48, function() confirm = true end, {style = "danger", size = 17})
+            else
+                local w, h = 520, 330
+                local x0, y0 = (T.W - w) / 2, (T.H - h) / 2
+                T.panel(x0, y0, w, h, {gold = true})
+                T.text("¿Rendirte?", x0, y0 + 22, "display", 36, T.red, w, "center")
+                local series = (st.series and st.series.best_of or 1) > 1
+                T.text(series and "Perderás toda la serie, no solo este duelo." or "Perderás el duelo.", x0 + 40, y0 + 80, "ui", 17, T.paper, w - 80, "center")
+                local ranked = st.mode == "ranked"
+                local ly = y0 + 130
+                if ranked then
+                    T.text("Tu puntuación bajará como en una derrota.", x0 + 40, ly, "ui", 15, T.muted, w - 80, "center")
+                    ly = ly + 30
+                end
+                if bet > 0 then
+                    T.text("Oro apostado que perderás", x0 + 40, ly, "ui", 15, T.muted, w - 160, "left")
+                    T.icon("coin", x0 + w - 110, ly + 9, 10, T.gold)
+                    T.text(tostring(bet), x0 + w - 94, ly - 2, "num", 20, T.gold, 60, "left")
+                end
+                T.button(app, "mdp_keep", "Seguir jugando", x0 + 40, y0 + h - 90, (w - 100) / 2, 52, function() confirm = false end, {style = "gold", size = 18})
+                T.button(app, "mdp_yes", "Rendirme", x0 + 60 + (w - 100) / 2, y0 + h - 90, (w - 100) / 2, 52, function()
+                    close()
+                    st.surrendering = true
+                    st.mc:surrender(function(ok, code)
+                        if not ok and code ~= "match_finished" then
+                            st.surrendering = false
+                            st.cv.msg = {text = MU.errorText(code), t = app.t}
+                        end
+                    end)
+                end, {style = "danger", size = 18})
+            end
+        end,
+    }
+end
+
+local driver = {}
+function driver.play(hi, target)
+    local inst = f.p.hand[hi]
+    if not inst then return end
+    send({type = "play", index = hi, uid = inst.uid, target = orientTarget(target)})
+end
+function driver.swap(idx) send({type = "poker_swap", idx = idx}) end
+function driver.revert() send({type = "poker_revert"}) end
+function driver.pokerPlay() send({type = "poker_play"}) end
+function driver.endTurn() send({type = "end_turn"}) end
+function driver.pass() send({type = "react_pass"}) end
+function driver.busy()
+    if not st then return true end
+    return st.acting or #st.queue > 0 or st.finished or st.leaving or st.surrendering
+        or (st.react ~= nil and st.react.side == "e") or false
+end
+function driver.pause() openPause() end
+driver.pre = function(kind, d) return pre(kind, d) end
+function driver.kindName() return st.mode == "ranked" and "Clasificatoria" or "Duelo" end
+driver.f = f
+
+-- ---------------------------------------------------------------------------------------------
+-- Escena
+-- ---------------------------------------------------------------------------------------------
+function S.enter(app, args)
+    args = args or {}
+    st = {app = app, args = args, queue = {}, errors = {}, mode = args.mode or (args.room and args.room.mode) or "duel",
+        matchId = args.match_id, roomId = args.room_id or (args.room and args.room.id), t0 = app.t,
+        series = {best_of = 1, game = 1, wins = {p = 0, e = 0}}, you = nil,
+        run = {deck = "starter", pokerDeck = "clasica", cards = {}, relics = {}, poker = {}, hp = 1, max = 1, mode = "pvp",
+            fightKind = "duel", act = 1}}
+    driver.run = st.run
+    resetFight()
+    st.foe = {id = "pvp", kind = "duel", mod = true, name = "...", title = "", art = nil}
+    driver.foe = st.foe
+    st.cv = Combat.enterOnline(app, driver)
+    st.cv.lag = {p = 0, e = 0}
+    pcall(MU.forgetAvatars)
+    local ranked = st.mode == "ranked"
+    Presence.set("match", ranked and "En una clasificatoria" or "En un duelo", st.roomId)
+    local function begin()
+        if not st.matchId then
+            st.error = "match_not_found"
+            fatalModal("match_not_found")
+            return
+        end
+        startClient(app)
+    end
+    if st.matchId then
+        begin()
+    else
+        -- sin identificador: se busca la partida activa del jugador (reconexión)
+        st.finding = true
+        Api.my_active_match(function(ok, data)
+            st.finding = false
+            if st.leaving then return end
+            if ok and type(data) == "table" then
+                if data.match_id == nil and type(data[1]) == "table" then data = data[1] end
+                if data.match_id then
+                    st.matchId, st.roomId, st.mode = data.match_id, data.room_id or st.roomId, data.mode or st.mode
+                    args.fresh = false
+                end
+            end
+            begin()
+        end)
+    end
+end
+
+local function captureContext()
+    local mc = st.mc
+    if not mc or not mc.context or st.ctxDone then return end
+    st.ctxDone = true
+    local ctx = mc.context
+    st.bet = tonumber(ctx.room and ctx.room.bet) or 0
+    st.mode = (ctx.room and ctx.room.mode) or st.mode
+    st.roomId = (ctx.room and ctx.room.id) or st.roomId
+    st.turnSeconds = tonumber(ctx.room and ctx.room.rules and ctx.room.rules.turn_seconds) or 90
+    refreshFoe()
+end
+
+function S.update(app, dt)
+    if not st or not st.cv then return end
+    if st.mc then
+        st.mc:update(dt)
+        captureContext()
+    end
+    startReplay()
+    Combat.update(app, dt)
+    reconcile()
+    -- fin: cuando ya no queda nada por animar
+    if st.finished and not st.leaving and replayIdle() and not st.pendingView then
+        st.finishedAt = st.finishedAt or app.t
+        if app.t - st.finishedAt > (st.result and 1.0 or .2) then finish() end
+    end
+    -- aviso de poco tiempo (una vez por plazo)
+    local mc = st.mc
+    if mc and mc:myTurn() and not st.finished then
+        local rem = mc:remaining()
+        if rem and rem <= 10 and st.warnedFor ~= mc.deadline then
+            st.warnedFor = mc.deadline
+            app:play("error")
+        end
+    end
+end
+
+function S.mousepressed(app, x, y, b) return Combat.mousepressed(app, x, y, b) end
+function S.mousereleased(app, x, y, b) return Combat.mousereleased(app, x, y, b) end
+function S.mousemoved(app, x, y) return Combat.mousemoved and Combat.mousemoved(app, x, y) end
+function S.keypressed(app, key) return Combat.keypressed(app, key) end
+
+-- ---------------------------------------------------------------------------------------------
+-- Dibujado
+-- ---------------------------------------------------------------------------------------------
+local function ease(t) return MU.ease(t) end
+
+local function statusLine()
+    local mc = st.mc
+    if mc.status == "reconnecting" then
+        return "Sin conexión. Reintentando...", {.95, .45, .40}
+    end
+    if st.foeP and mc:isAway(st.foeP.user_id) then return "El rival parece desconectado", {.95, .45, .40} end
+    if st.react and st.react.side == "p" then return "Lanza un instantáneo o pasa", T.gold end
+    if st.react and st.react.side == "e" then return "El rival puede responder", T.muted end
+    return nil
+end
+
+local function drawTimer(app)
+    local mc = st.mc
+    local x, y, w, h = 950, 70, 272, 140
+    T.panel(x, y, w, h, {r = 10, fill = {.06, .045, .09}, alpha = .94})
+    local over = f.outcome ~= nil or st.finished
+    local mine, label, lcol
+    if over then label, lcol = "Duelo terminado", T.muted
+    elseif st.react then
+        mine = st.react.side == "p"
+        label, lcol = mine and "Tu respuesta" or "Responde el rival", mine and T.gold or T.muted
+    elseif f.active == "p" then mine, label, lcol = true, "Tu turno", T.gold
+    else mine, label, lcol = false, "Turno rival", T.red end
+    T.text(label, x + 16, y + 12, "ui", 15, lcol, w - 120, "left")
+    T.text("Ronda " .. tostring(f.round), x + 16, y + 13, "ui", 13, T.faint, w - 32, "right")
+    -- reloj
+    local rem = (not over) and mc:remaining() or nil
+    local total = st.react and 12 or (st.turnSeconds or 90)
+    local ccol = T.muted
+    if rem then
+        ccol = (rem <= 10 and mine) and T.red or (mine and T.paper or T.muted)
+        if rem <= 10 and mine and app.data.options.motion then
+            local pul = .65 + .35 * math.sin(app.t * 7)
+            T.text(MU.clock(rem), x + 16, y + 30, "display", 40, ccol, w - 32, "left", pul)
+        else
+            T.text(MU.clock(rem), x + 16, y + 30, "display", 40, ccol, w - 32, "left")
+        end
+        T.bar(x + 16, y + 82, w - 32, 8, rem, math.max(total, rem, 1), (rem <= 10 and mine) and T.red or (mine and T.gold or {.45, .45, .55}))
+    else
+        T.text("--:--", x + 16, y + 30, "display", 40, T.faint, w - 32, "left")
+        T.bar(x + 16, y + 82, w - 32, 8, 0, 1, {.45, .45, .55})
+    end
+    -- marcador de la serie
+    local sr = seriesInfo()
+    if sr.best_of > 1 then
+        local a, b = scoreLine()
+        T.text("Tú", x + 16, y + 100, "ui", 15, T.paper, 60, "left")
+        T.text(tostring(a) .. "  -  " .. tostring(b), x, y + 96, "num", 24, T.gold, w, "center")
+        UI.userText(UI.fit(st.foe.name or "...", "ui", 15, 80), x + w - 16 - 80, y + 100, "ui", 15, T.paper, 80, "right")
+    else
+        T.text("Duelo único", x, y + 99, "ui", 15, T.muted, w, "center")
+    end
+    local sl, scol = statusLine()
+    if sl then
+        T.text(sl, x + 12, y + 122, "ui", 12, scol, w - 24, "center")
+    elseif sr.best_of > 1 then
+        local k = (sr.best_of + 1) // 2
+        T.text(sr.best_of == 3 and "Mejor de 3" or "Mejor de 5", x + 12, y + 122, "ui", 12, T.faint, w - 24, "center")
+    end
+end
+
+local function drawOverlay(app)
+    local ov = st.overlay
+    if not ov then return end
+    local t = app.t - ov.t0
+    if t > ov.dur then st.overlay = nil; return end
+    local a = math.min(1, t / .25) * math.min(1, (ov.dur - t) / .3)
+    local k = ease(t / .35)
+    local motion = app.data.options.motion
+    local old = T.gAlpha
+    T.gAlpha = old * a
+    -- centrado en el tablero (columnas de la izquierda y panel de póker quedan fuera)
+    local w, h = 540, 150
+    local x0 = 577 - w / 2
+    local y0 = 268 - (motion and (1 - k) * 22 or 0)
+    T.panel(x0, y0, w, h, {gold = true, fill = {.05, .035, .08}})
+    local sr = seriesInfo()
+    if ov.kind == "start" then
+        if sr.best_of > 1 then
+            T.text("Duelo " .. tostring(ov.game) .. "/" .. tostring(sr.best_of), x0, y0 + 22, "display", 42, T.gold, w, "center")
+        else
+            T.text(st.mode == "ranked" and "Clasificatoria" or "Duelo", x0, y0 + 22, "display", 42, T.gold, w, "center")
+        end
+        T.text(ov.meFirst and "Empiezas tú" or "Empieza el rival", x0, y0 + 80, "ui", 20, ov.meFirst and T.paper or T.muted, w, "center")
+        if ov.meFirst then
+            T.text("Quien empieza segundo roba una carta extra", x0 + 20, y0 + 112, "ui", 13, T.faint, w - 40, "center")
+        else
+            T.text("Tú, al ir segundo, empiezas con una carta extra", x0 + 20, y0 + 112, "ui", 13, T.faint, w - 40, "center")
+        end
+    else
+        local col = ov.win and T.gold or T.red
+        local title
+        if ov.last then title = ov.win and "Serie ganada" or "Serie perdida"
+        else title = ov.win and "Duelo ganado" or "Duelo perdido" end
+        if sr.best_of == 1 then title = ov.win and "Victoria" or "Derrota" end
+        T.text(title, x0, y0 + 20, "display", 44, col, w, "center")
+        local sub = MU.reasonText(ov.reason)
+        T.text(sub, x0, y0 + 80, "ui", 17, T.muted, w, "center")
+        if sr.best_of > 1 then
+            local a1, b1 = scoreLine()
+            T.text(tostring(a1) .. "  -  " .. tostring(b1), x0, y0 + 104, "num", 30, T.paper, w, "center")
+        end
+    end
+    T.gAlpha = old
+end
+
+local function drawLoading(app)
+    B.draw(app, "combat", .3)
+    local w, h = 440, 150
+    local x0, y0 = (T.W - w) / 2, (T.H - h) / 2
+    T.panel(x0, y0, w, h, {gold = true})
+    local dots = string.rep(".", math.floor(app.t * 2.5) % 4)
+    T.text("Preparando el duelo", x0, y0 + 36, "display", 32, T.gold, w, "center")
+    T.text("Conectando con el servidor" .. dots, x0, y0 + 90, "ui", 16, T.muted, w, "center")
+end
+
+function S.draw(app)
+    if not st or not st.cv then return end
+    if not st.ready then
+        drawLoading(app)
+        return
+    end
+    Combat.draw(app)
+    drawTimer(app)
+    drawOverlay(app)
+end
+
+-- Para las pruebas y para otros modos que quieran inspeccionar la escena.
+S._state = function() return st end
+S._fight = f
+S._applyView = function(v) applyView(v) end
+S._driver = driver
+
+return S
