@@ -433,4 +433,33 @@ function U.header(app, title, sub)
     T.button(app, "hdr_back", "Volver", 1110, 38, 130, 42, function() app:go("menu") end, {style="ghost", size=17})
 end
 
+
+-- Interruptor redondo en pixel art de Ajustes (52x24). a: 0 apagado .. 1 encendido. disabled: apagado y gris.
+function U.pixelSwitch(app, x, by, a, disabled)
+    local Q = 2
+    local h = 12 * Q
+    local w = 26 * Q
+    local r = h / 2
+    local function pill(px, py, pw, ph, col)
+        local rr = ph / 2
+        T.color(col)
+        V.pixelDisc(px + rr, py + rr, rr, Q)
+        V.pixelDisc(px + pw - rr, py + rr, rr, Q)
+        g.rectangle("fill", px + rr, py, pw - 2 * rr, ph)
+    end
+    pill(x - Q, by - Q, w + 2 * Q, h + 2 * Q, {.04,.02,.06})
+    local onCol = disabled and {.20,.16,.26} or {.30,.64,.38}
+    pill(x, by, w, h, T.mix({.20,.16,.26}, onCol, a))
+    -- brillo de arriba
+    T.color({1,1,1}, .16); g.rectangle("fill", x + r, by + Q, w - 2 * r, Q)
+    -- botón redondo que se desliza
+    local kx = math.floor((x + r + a * (w - 2 * r)) / Q) * Q
+    local kr = r - Q
+    local over = T.inside(x, by, w, h, app.mx, app.my)
+    T.color({.04,.02,.06}); V.pixelDisc(kx, by + r, kr + Q, Q)
+    T.color(over and {.86,.66,.36} or {.76,.58,.36}); V.pixelDisc(kx, by + r + Q, kr, Q)
+    T.color(over and {1,.92,.66} or {.98,.88,.64}); V.pixelDisc(kx, by + r, kr - Q, Q)
+    T.color({1,1,.96}); g.rectangle("fill", kx - kr + 2 * Q, by + r - kr + Q, 2 * Q, Q)
+end
+
 return U

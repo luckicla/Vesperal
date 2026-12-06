@@ -212,15 +212,9 @@ local function bullet(x, y, w, text, col, size)
 end
 
 -- Interruptor pixelado (anim = 0..1).
-local function drawSwitch(x, y, a, disabled)
-    local w, h = 52, 26
-    T.rrect(x - 2, y - 2, w + 4, h + 4, 14, {.03,.02,.05})
-    T.rrect(x, y, w, h, 13, disabled and {.14,.12,.17} or T.mix({.17,.12,.24}, {.20,.62,.34}, a))
-    T.vgrad(x + 3, y + 2, w - 6, h * .5, {1,1,1}, .12)
-    local kx = x + 13 + (w - 26) * a
-    T.color({0,0,0}, .4); g.circle("fill", kx + 1, y + h / 2 + 2, 10, 16)
-    T.color(disabled and {.45,.42,.5} or T.mix({.8,.76,.84}, {1,.96,.88}, a)); g.circle("fill", kx, y + h / 2, 10, 16)
-    T.color({1,1,1}, .35); g.circle("fill", kx - 3, y + h / 2 - 3, 3, 8)
+local function drawSwitch(app, x, y, a, disabled)
+    -- el mismo interruptor que en Ajustes
+    U.pixelSwitch(app, math.floor(x / 2) * 2, math.floor((y + 1) / 2) * 2, a, disabled)
 end
 
 -- Barra de desplazamiento fina a la derecha de una zona.
@@ -289,7 +283,7 @@ local function drawRow(app, e, x, y, w, h, isSel, hover)
     if err then
         T.icon("x", x + w - 40, y + h / 2, 11, T.red)
     else
-        drawSwitch(x + w - 66, y + h / 2 - 13, S.sw[key], false)
+        drawSwitch(app, x + w - 66, y + h / 2 - 12, S.sw[key], false)
     end
     -- zonas: la fila selecciona; el interruptor activa o desactiva (va después, con prioridad)
     T.hit(app, x, y, w, h, function() S.selFile = e.file end)

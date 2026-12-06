@@ -113,33 +113,8 @@ function S.draw(app)
         local a = S.anim[key] or (on and 1 or 0)
         a = a + ((on and 1 or 0) - a) * math.min(1, app.dt * 14)
         S.anim[key] = a
-        -- interruptor pequeño y redondo en pixel art (píxeles de 2)
-        local Q = 2
-        local h = 12 * Q
-        local w = 26 * Q
-        local x = math.floor((CX + 330) / Q) * Q
-        local by = math.floor((y + 13) / Q) * Q
-        local r = h / 2
-        local function pill(px, py, pw, ph, col)
-            local rr = ph / 2
-            T.color(col)
-            V.pixelDisc(px + rr, py + rr, rr, Q)
-            V.pixelDisc(px + pw - rr, py + rr, rr, Q)
-            g.rectangle("fill", px + rr, py, pw - 2 * rr, ph)
-        end
-        pill(x - Q, by - Q, w + 2 * Q, h + 2 * Q, {.04,.02,.06})
-        local onCol = {.30,.64,.38}
-        pill(x, by, w, h, T.mix({.20,.16,.26}, onCol, a))
-        -- brillo de arriba
-        T.color({1,1,1}, .16); g.rectangle("fill", x + r, by + Q, w - 2 * r, Q)
-        -- botón redondo que se desliza
-        local kx = math.floor((x + r + a * (w - 2 * r)) / Q) * Q
-        local kr = r - Q
-        local over = T.inside(x, by, w, h, app.mx, app.my)
-        T.color({.04,.02,.06}); V.pixelDisc(kx, by + r, kr + Q, Q)
-        T.color(over and {.86,.66,.36} or {.76,.58,.36}); V.pixelDisc(kx, by + r + Q, kr, Q)
-        T.color(over and {1,.92,.66} or {.98,.88,.64}); V.pixelDisc(kx, by + r, kr - Q, Q)
-        T.color({1,1,.96}); g.rectangle("fill", kx - kr + 2 * Q, by + r - kr + Q, 2 * Q, Q)
+        -- interruptor pequeño y redondo en pixel art (el mismo en todo el juego: U.pixelSwitch)
+        U.pixelSwitch(app, math.floor((CX + 330) / 2) * 2, math.floor((y + 13) / 2) * 2, a)
         T.text(on and "Sí" or "No", CX + 230, y + 15, "ui", 16, on and T.green or T.muted, 90, "right")
         T.hit(app, PX + 20, y, PW - 40, 50, function()
             o[key] = not o[key]; app:play("tap"); app:save()
