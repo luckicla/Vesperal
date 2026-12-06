@@ -53,8 +53,7 @@ local function rollPack(app, pack)
     for i = 1, pack.count do
         local rar = pickRarity()
         -- las últimas cartas suelen ser especiales (pero no siempre)
-        if i == pack.count and love.math.random() < .5 then rar = math.min(4, rar + 1) end
-        if i == pack.count - 1 and love.math.random() < .25 then rar = math.min(4, rar + 1) end
+        if i == pack.count and love.math.random() < .2 then rar = math.min(4, rar + 1) end
         if i == pack.count and pack.guarantee then
             local best = 0
             for _, c in ipairs(cards) do best = math.max(best, C.byId[c.id].rarity) end

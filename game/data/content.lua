@@ -138,22 +138,22 @@ for _, e in ipairs(K.events) do K.eventById[e.id] = e end
 K.packs = {
     {id="vela", name="Sobre de vela", price=60, count=4, art="s1_7", suit=1,
         text="4 cartas Raras o mejores",
-        odds={0, 0.72, 0.21, 0.07}, guarantee=2},
+        odds={0, 0.9, 0.08, 0.02}, guarantee=2},
     {id="eclipse", name="Sobre de eclipse", price=120, count=5, art="s4_6", suit=4,
         text="5 cartas · al menos 1 Mítica o Arcano",
-        odds={0, 0.45, 0.35, 0.20}, guarantee=3},
+        odds={0, 0.72, 0.2, 0.08}, guarantee=3},
     {id="arcano", name="Sobre de arcanos", price=200, count=3, art="s4_8", suit=2,
         text="3 cartas · todas Arcano",
         odds={0, 0, 0, 1}, guarantee=4},
     {id="forja", name="Sobre de la forja", price=100, count=4, art="s1_4", suit=3,
         text="4 artefactos y equipos",
-        odds={0.35, 0.45, 0.15, 0.05}, types={artifact=true, equip=true}},
+        odds={0.5, 0.39, 0.09, 0.02}, types={artifact=true, equip=true}},
     {id="prisma", name="Sobre prismático", price=160, count=4, art="s4_10", suit=4,
         text="4 cartas · foils y full art mucho más fáciles",
-        odds={0, 0.5, 0.35, 0.15}, special=.6, foil=.5, full=.45, guarantee=3},
+        odds={0, 0.7, 0.22, 0.08}, special=.6, foil=.5, full=.45, guarantee=3},
     {id="abismo", name="Sobre del Abismo", price=150, count=4, art="s4_10", suit=2, set="abismo",
         text="4 cartas de la colección Ecos del Abismo (solo aquí)",
-        odds={0.4, 0.38, 0.16, 0.06}, guarantee=2},
+        odds={0.5, 0.37, 0.1, 0.03}, guarantee=2},
 }
 for _, p in ipairs(K.packs) do p.foil = p.foil or .05; p.full = p.full or .04 end
 -- los sobres se muestran de más barato a más caro
