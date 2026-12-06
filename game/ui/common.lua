@@ -7,8 +7,8 @@ local g = love.graphics
 local U = {}
 
 -- Vista previa grande con ayudas de palabras clave.
-function U.preview(app, id, up, x, y, w, extra, maxY)
-    V.card(id, up, x + w/2, y + w * 1.4 / 2, w, {})
+function U.preview(app, id, up, x, y, w, extra, maxY, vopt)
+    V.card(id, up, x + w/2, y + w * 1.4 / 2, w, vopt or {})
     local ky = y + w * 1.4 + 12
     if ky < (maxY or 640) then V.keywordHelp(id, x, ky, w, extra, maxY or 700) end
 end
@@ -43,10 +43,11 @@ function U.cardAnim(app, st, key, over, still)
         sin(t * .8 + ph * 1.3) * .01 * calm
 end
 
--- Carta realzada: sube (lift px) y crece (grow = fracción) según s, y si está en un borde crece
--- hacia dentro. bx0..by1 es la zona visible; solo se compensa lo que añade la ampliación, así que
--- una carta ya recortada por el scroll no se tira hacia dentro: si está cortada arriba su canto
--- superior no sube (crece hacia abajo) y si está cortada abajo no baja. Devuelve x, y, w.
+-- Carta realzada: sube (lift px) y crece (grow = fracción) según s. bx0..by1 es la zona visible
+-- (la carta que se amplía debe poder leerse entera): conforme s sube, la carta se desliza hacia
+-- dentro de la zona hasta quedar completa, también si el scroll la tenía cortada por arriba o por
+-- abajo. Con s = 0 no se mueve (sin saltos al entrar el ratón). Si la zona es más pequeña que la
+-- carta se centra en ella. Devuelve x, y, w.
 function U.cardRaise(x, y, w, s, grow, lift, bx0, by0, bx1, by1)
     if s <= 0 then return x, y, w end
     local r = V.CH / V.CW
@@ -55,13 +56,43 @@ function U.cardRaise(x, y, w, s, grow, lift, bx0, by0, bx1, by1)
     local hw, hh, bh = ww / 2, ww * r / 2, w * r / 2
     -- sin nada visible dentro de la zona: no se realza (nunca entra en ella al crecer)
     if y + bh <= by0 or y - bh >= by1 or x + w / 2 <= bx0 or x - w / 2 >= bx1 then return x, y, w end
-    bx0, bx1 = math.min(bx0, x - w / 2), math.max(bx1, x + w / 2)
-    by0, by1 = math.min(by0, y - bh), math.max(by1, y + bh)
-    if gx - hw < bx0 then gx = bx0 + hw end
-    if gx + hw > bx1 then gx = bx1 - hw end
-    if gy - hh < by0 then gy = by0 + hh end
-    if gy + hh > by1 then gy = by1 - hh end
-    return gx, gy, ww
+    local function fit(c, half, lo, hi)
+        if hi - lo < 2 * half then return (lo + hi) / 2 end
+        return c < lo + half and lo + half or (c > hi - half and hi - half or c)
+    end
+    local tx, ty = fit(gx, hw, bx0, bx1), fit(gy, hh, by0, by1)
+    return gx + (tx - gx) * s, gy + (ty - gy) * s, ww
+end
+
+-- Margen visible de una carta (centro gy, ancho gw) respecto a los bordes y0..y1 de su zona de
+-- recorte, de 0 a 1 (1 = todo el resplandor cabe). Sirve para apagar el resplandor y el contorno de
+-- una carta que toca el borde en vez de dejarlos cortados en seco.
+function U.edgeRoom(gy, gw, y0, y1, reach)
+    local hh = gw * V.CH / V.CW / 2
+    local k = math.min(gy - hh - y0, y1 - (gy + hh)) / (reach or gw * .35)
+    return k < 0 and 0 or (k > 1 and 1 or k)
+end
+
+-- Borde suave de una lista con scroll: la parte de una carta que cae en los h px junto al borde
+-- del recorte (y0 arriba, y1 abajo) se oscurece en cinco escalones, a pasos de píxel como el resto
+-- del juego, en vez de cortarse en seco. Solo toca el rectángulo de la carta (el fondo no se
+-- oscurece) y no hace nada si la carta no llega a esa franja. Llámalo con el recorte activo.
+local FADE_A = {.85, .65, .45, .25, .08}
+function U.fadeCard(gx, gy, gw, y0, y1, h, col)
+    local hh = gw * V.CH / V.CW / 2
+    local top, bot = gy - hh, gy + hh
+    h = h or 10
+    if top >= y0 + h and bot <= y1 - h then return end
+    local st = h / #FADE_A
+    local x0 = gx - gw / 2
+    for i = 1, #FADE_A do
+        local a0, a1 = y0 + (i - 1) * st, y0 + i * st          -- franja superior (la más opaca pegada al borde)
+        local t0, t1 = math.max(a0, top), math.min(a1, bot)
+        if t1 > t0 then T.color(col, FADE_A[i]); g.rectangle("fill", x0, t0, gw, t1 - t0) end
+        local b0, b1 = y1 - i * st, y1 - (i - 1) * st          -- franja inferior
+        t0, t1 = math.max(b0, top), math.min(b1, bot)
+        if t1 > t0 then T.color(col, FADE_A[i]); g.rectangle("fill", x0, t0, gw, t1 - t0) end
+    end
 end
 
 -- Dibuja las celdas con s <= .004 en su orden y, encima, las realzadas (la más alta, la última),
@@ -296,6 +327,8 @@ function U.openDeck(app, opts)
     local showTabs = not picking and not opts.cards and run ~= nil
     local GX, GY, GW = 40, 150, 840
     local cols, cw, gap = 5, 148, 20
+    local ROW_PAD = 10   -- la primera fila arranca 10 px más abajo: sitio para la elevación, el resplandor y la pila de copias
+    local CLIP_Y0 = GY - 14
     local ch = cw * 1.4
     local function refresh()
         st.groups = groupCards(cards, st.sort, st.suit, st.type)
@@ -308,7 +341,7 @@ function U.openDeck(app, opts)
             return math.max(0, math.ceil(n / 3) * 118 + 110 - (T.H - 10))
         end
         local rows = math.ceil(#st.groups / cols)
-        return math.max(0, rows * (ch + gap) + 20 - (T.H - GY - 10))
+        return math.max(0, rows * (ch + gap) + 20 + ROW_PAD - (T.H - GY - 10))
     end
     app.modal = {
         music = (not picking) and "inventario" or nil,   -- el inventario tiene su propia canción
@@ -377,15 +410,15 @@ function U.openDeck(app, opts)
             end
             -- rejilla
             local hovered
-            scissorVirtual(T.X0 - 10, GY - 14, 880 - T.X0 + 10, T.H - GY + 20)
+            scissorVirtual(T.X0 - 10, CLIP_Y0, 880 - T.X0 + 10, T.H - GY + 20)
             local cells, nc = st.cells, 0
             local still = math.abs(st.target - st.scroll) > 1.5
-            local zone = {T.X0 - 10, GY - 14, 880, T.H + 6}
+            local zone = {T.X0 - 10, CLIP_Y0, 880, T.H + 6}
             for n, gr in ipairs(st.groups) do
                 local col = (n - 1) % cols
                 local row = math.floor((n - 1) / cols)
                 local x = GX + col * (cw + gap) + cw / 2
-                local y = GY + row * (ch + gap) + ch / 2 - st.scroll + 6
+                local y = GY + row * (ch + gap) + ch / 2 - st.scroll + 6 + ROW_PAD
                 if y > GY - ch and y < T.H + ch / 2 then
                     local first
                     for _, i in ipairs(gr.idx) do if not opts.filter or opts.filter(cards[i]) then first = i; break end end
@@ -400,7 +433,9 @@ function U.openDeck(app, opts)
                     local cell = cells[nc]
                     if not cell then cell = {}; cells[nc] = cell end
                     cell.gr, cell.s, cell.rot, cell.e, cell.ok = gr, a, rot, e, ok
-                    cell.gx, cell.gy, cell.gw = U.cardRaise(x, y + (1 - e) * 40 + dy, cw, a, .14, 10, T.X0 + 20, GY - 10, 876, T.H - 4)
+                    -- la carta ampliada se desliza hasta verse entera: su pila de copias y la insignia caben bajo el borde
+                    local pile = math.min(#gr.idx - 1, 3) * 6
+                    cell.gx, cell.gy, cell.gw = U.cardRaise(x, y + (1 - e) * 40 + dy, cw, a, .14, 10, T.X0 + 20, CLIP_Y0 + 12 + pile, 876, T.H - 4)
                     if over and not still then hovered = gr end
                     if over and ok and opts.onPick then
                         app.hits[#app.hits+1] = {x=x - cw / 2, y=y - ch / 2, w=cw, h=ch, fn=function()
@@ -412,14 +447,17 @@ function U.openDeck(app, opts)
             end
             U.drawRaisedLast(cells, nc, function(cell)
                 local gr, a, e, w, x, yy = cell.gr, cell.s, cell.e, cell.gw, cell.gx, cell.gy
+                -- el resplandor se apaga si la carta toca el borde del recorte (nunca queda cortado en seco)
+                local room = U.edgeRoom(yy, w, CLIP_Y0, T.H + 6)
                 -- copias apiladas detrás
                 local extra = math.min(#gr.idx - 1, 3)
                 for k = extra, 1, -1 do
                     V.card(gr.id, gr.up, x + k * 5, yy - k * 6, w, {alpha=e * .9, dim=true, shadow=false, back=false, rot=cell.rot})
                 end
                 V.card(gr.id, gr.up, x, yy, w, {alpha=e, dim=not cell.ok, rot=cell.rot,
-                    glow=(a > .02 and cell.ok and opts.onPick) and T.gold or nil, glowPulse=a,
-                    outline=a > .02 and T.gold or nil, outlineAlpha=.6 * a})
+                    glow=(a > .02 and cell.ok and opts.onPick) and T.gold or nil, glowPulse=a * room,
+                    outline=a > .02 and T.gold or nil, outlineAlpha=.6 * a, prio=a > .02})
+                U.fadeCard(x, yy, w, CLIP_Y0, T.H + 6, 10, {.025,.015,.04})
                 if #gr.idx > 1 then
                     local bx, by = x + w / 2 - 6, yy - w * .7 + 6
                     T.color({.08,.05,.1}, e); g.circle("fill", bx, by, 17, 24)

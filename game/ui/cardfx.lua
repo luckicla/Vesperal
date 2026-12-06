@@ -429,7 +429,7 @@ function FX.seedOf(id)
     return n / 997
 end
 
--- o: {kind, W, H, fn, foil, foilStyle (nombre o 0..3), sweep, aura (color), seed, x, y, w (ancho en pantalla), motion, particles, mx, my, tilt}
+-- o: {kind, W, H, fn, prio (ignora el tope FX.MAX), foil, foilStyle (nombre o 0..3), sweep, aura (color), seed, x, y, w (ancho en pantalla), motion, particles, mx, my, tilt}
 -- Devuelve true si ha pintado la carta con efecto (si no, quien llama la pinta normal).
 function FX.card(o)
     if not FX.enabled then return false end
@@ -440,7 +440,8 @@ function FX.card(o)
     if oa < .03 then return false end
     local W, H = o.W, o.H
     if not visible(o.x, o.y, o.w, o.w * H / W) then return false end
-    if hooked and used >= FX.MAX then return false end
+    -- pasado el tope por fotograma el resto se pinta sin efecto, salvo la carta con prioridad (la que tiene el ratón encima)
+    if hooked and used >= FX.MAX and not o.prio then return false end
 
     local styleIdx = FX.styleIndex(o.id, o.foilStyle)
     local pad = (o.aura or (o.foil and styleIdx == 3)) and K.pad or 0

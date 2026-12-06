@@ -90,13 +90,13 @@ local function rollPack(app, pack, preset)
         if pack.special and love.math.random() < pack.special then
             local sp = {}
             for _, c in ipairs(C.list) do
-                if (C.isFoil[c.id] or C.isFull[c.id]) and not seen[c.id] and packOk(pack, c) then sp[#sp+1] = c.id end
+                if (C.isFeaturedFoil[c.id] or C.isFull[c.id]) and not seen[c.id] and packOk(pack, c) then sp[#sp+1] = c.id end
             end
             if #sp > 0 then pool = sp end
         end
         local id = pool[love.math.random(#pool)]
         seen[id] = true
-        local foil = C.isFoil[id] and love.math.random() < (pack.foil or .05)
+        local foil = (pack.allFoil or C.isFoil[id]) and love.math.random() < (pack.foil or .03)
         local full = C.isFull[id] and love.math.random() < (pack.full or .04)
         app.data.foils = app.data.foils or {}
         app.data.fullarts = app.data.fullarts or {}
@@ -131,6 +131,15 @@ local function getMods()
     return modsMod
 end
 local packImgCache = {}
+-- Ruta del arte de un sobre (sufijo "", "_dorso" o "_tira"). Si el sobre trae artFallback y su PNG aún
+-- no existe, usa el de ese otro sobre (p. ej. el de foils usa el prismático hasta tener el suyo).
+local function packArt(pack, suffix)
+    local path = "art/sobres/" .. tostring(pack.id) .. suffix .. ".png"
+    if pack.artFallback and not love.filesystem.getInfo(path) then
+        return "art/sobres/" .. pack.artFallback .. suffix .. ".png"
+    end
+    return path
+end
 local function packImage(pack, side)
     side = side or "front"
     local key = tostring(pack.id) .. ":" .. side
@@ -144,7 +153,7 @@ local function packImage(pack, side)
             return img, packImgCache[key].path
         end
     end
-    local path = "art/sobres/" .. pack.id .. (side == "back" and "_dorso" or "") .. ".png"
+    local path = packArt(pack, side == "back" and "_dorso" or "")
     local img = T.image(path)
     if img then return img, path end
 end
@@ -1045,7 +1054,7 @@ local function getFaces(app, pack)
         local mirrored = fallbackBack(pack, f.front)
         f.back = mirrored and {img=mirrored} or {img=img, uv=uv}
     end
-    local strip = T.image("art/sobres/" .. tostring(pack.id) .. "_tira.png")
+    local strip = T.image(packArt(pack, "_tira"))
     f.strip = strip or nil
     local u = uv or {0, 0, 1, 1}
     local iw, ih = img:getDimensions()
@@ -1256,7 +1265,7 @@ local stripProf = {}
 local function stripProfile(pack, x0, x1)
     local key = tostring(pack.id)
     if stripProf[key] ~= nil then return stripProf[key] or nil end
-    local ok, data = pcall(love.image.newImageData, "art/sobres/" .. key .. "_tira.png")
+    local ok, data = pcall(love.image.newImageData, packArt(pack, "_tira"))
     if not ok or not data then stripProf[key] = false; return nil end
     local w, h = data:getDimensions()
     local prof = {}
