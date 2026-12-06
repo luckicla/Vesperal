@@ -399,11 +399,12 @@
       if (c.type === 'spell') {
         o.effect = c.effect;
         if (hasValue(c)) { o.v = num(c.v, 1); o.uv = num(c.uv != null ? c.uv : c.v, o.v); }
-        if (c.effect === 'summon' && c.summon) o.summon = c.summon;
+        
       }
       if (c.instant && c.type === 'spell') o.instant = true;
       if (c.once) o.once = true;
-      if (c.token) o.token = true;
+      if (c.type === 'spell' && c.effect === 'summon') { if (c.summon) o.token = c.summon; }
+      else if (c.token) o.token = true;
       if (c.text) o.text = c.text;
       if (c.flavor) o.flavor = c.flavor;
       var ap = c.art ? artPath('card', c, 'art') : ''; if (ap) o.art = ap;
@@ -477,7 +478,7 @@
   // ------------------------------------------------------------------ importación desde mod.json
   var KNOWN = {
     mod: ['format', 'id', 'name', 'author', 'version', 'description', 'icon', 'cards', 'packs', 'bosses', 'runs'],
-    card: ['id', 'name', 'type', 'suit', 'rarity', 'cost', 'atk', 'hp', 'kw', 'enter', 'death', 'aura', 'equip', 'target', 'effect', 'v', 'uv', 'summon', 'instant', 'once', 'token', 'text', 'flavor', 'art', 'fullart', 'foil', 'inRuns', 'i18n'],
+    card: ['id', 'name', 'type', 'suit', 'rarity', 'cost', 'atk', 'hp', 'kw', 'enter', 'death', 'aura', 'equip', 'target', 'effect', 'v', 'uv', 'instant', 'once', 'token', 'text', 'flavor', 'art', 'fullart', 'foil', 'inRuns', 'i18n'],
     pack: ['id', 'name', 'text', 'price', 'count', 'odds', 'guarantee', 'foil', 'full', 'cards', 'art', 'back'],
     boss: ['id', 'name', 'title', 'kind', 'act', 'hp', 'suit', 'art', 'portraitCard', 'deck', 'passive', 'rule', 'poker', 'dialogue', 'inRuns', 'i18n'],
     run: ['id', 'name', 'description', 'hp', 'fichas', 'poker', 'deck', 'relics', 'acts', 'rewards', 'rules']
@@ -520,8 +521,8 @@
       o.target = TARGETS.indexOf(c.target) >= 0 ? c.target : (c.type === 'equip' ? 'ally_unit' : 'none');
       o.effect = SPELL_FX[c.effect] ? c.effect : (c.type === 'spell' ? str(c.effect) : 'damage');
       o.v = c.v != null ? num(c.v, 1) : null; o.uv = c.uv != null ? num(c.uv, o.v) : null;
-      o.summon = str(c.summon);
-      o.instant = !!c.instant; o.once = !!c.once; o.token = !!c.token; o.foil = !!c.foil; o.inRuns = c.inRuns !== false;
+      o.summon = c.type === 'spell' && typeof c.token === 'string' ? c.token : '';
+      o.instant = !!c.instant; o.once = !!c.once; o.token = c.token === true; o.foil = !!c.foil; o.inRuns = c.inRuns !== false;
       o.text = str(c.text); o.flavor = str(c.flavor);
       var en = (c.i18n && c.i18n.en) || {};
       o.en = { name: str(en.name), text: str(en.text), flavor: str(en.flavor) };
@@ -658,7 +659,7 @@
           } else if ((c.text || '').indexOf('$') >= 0) add('warn', 'card', c.uid, 'text', T('«' + nm + '»: el texto lleva «$» pero este efecto no tiene valor.', '"' + nm + '": the text has "$" but this effect has no value.'));
           if (c.effect === 'summon') {
             if (c.summon) checkCardRef(c.summon, 'card', c.uid, 'summon', '«' + nm + '»');
-            else add('warn', 'card', c.uid, 'summon', T('«' + nm + '»: hechizo de invocar sin carta. MODS.md no define dónde indicarla.', '"' + nm + '": summon spell with no card. MODS.md does not define where to set it.'));
+            else add('warn', 'card', c.uid, 'summon', T('«' + nm + '»: hechizo de invocar sin carta (campo token).', '"' + nm + '": summon spell with no card (token field).'));
           }
         }
         if (TARGETS.indexOf(c.target) < 0) add('error', 'card', c.uid, 'target', T('«' + nm + '»: objetivo no válido.', '"' + nm + '": invalid target.'));

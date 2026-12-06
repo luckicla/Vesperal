@@ -339,7 +339,7 @@
         if (c.instant) box.appendChild(h('p', { class: 'hint' }, t('Los instantáneos nunca se mejoran: uv no se usa.')));
       } else box.appendChild(h('p', { class: 'hint' }, t('Este efecto no tiene valor. Al mejorarse, el hechizo cuesta 1 menos.')));
       if (c.effect === 'summon') box.appendChild(U.fieldDiv(t('Carta invocada'), V.singleRef(c, 'summon', { title: t('Carta que se invoca'), onChange: function () { A.touch(); } }),
-        t('MODS.md no define dónde indicar la carta de un hechizo de invocar; se guarda como «summon».')));
+        t('Se guarda en el campo «token» del hechizo (como en el juego base).')));
       return box;
     }
 
