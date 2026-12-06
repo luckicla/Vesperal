@@ -10,6 +10,7 @@ Online.build = Build
 Online.SCENES = {"login", "online_menu"}
 -- Menú online, sala previa, amigos, perfil y clasificación (parte «menú»).
 for _, n in ipairs({"lobby", "friends", "profile", "leaderboard"}) do Online.SCENES[#Online.SCENES + 1] = n end
+Online.SCENES = {"login", "online_menu", "coop_game", "coop"}
 
 Online.active = false
 Online.errors = {}          -- errores al cargar escenas (para depurar; nunca contienen tokens)
