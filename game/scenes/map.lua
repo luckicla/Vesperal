@@ -112,7 +112,7 @@ function S.draw(app)
             local P = 3
             local rr = math.floor(r * scale / P) * P
             local qx, qy = math.floor(x / P + .5) * P, math.floor(y / P + .5) * P
-            local fogNode = fog
+            local fogNode = hidden(n) and not can and not visited
             local frameImg = T.image(n.type == "boss" and "art/mapa/marco_jefe.png" or (can and "art/mapa/marco_activo.png") or "art/mapa/marco.png")
             T.color({0,0,0}, .5); V.pixelDisc(qx + P, qy + 2 * P, rr + 2 * P, P)
             if fogNode then
