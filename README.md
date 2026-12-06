@@ -29,7 +29,7 @@ En ordenador, Vesperal se instala y se actualiza con **[Vesperal Launcher](https
 | Linux | [Vesperal-Launcher-Linux-x86_64.AppImage](https://github.com/luckicla/Vesperal-Launcher/releases/latest/download/Vesperal-Launcher-Linux-x86_64.AppImage) |
 | Android | [Vesperal-Android.apk](https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Android.apk) |
 
-Los mods siguen el formato de [MODS.md](MODS.md). Taller de mods en el navegador: https://luckicla.github.io/Vesperal-Launcher/
+Los mods siguen el formato de [MODS.md](MODS.md). El taller para diseñar mods va dentro del launcher.
 
 ---|---|
 | Windows (recomendado) | [Vesperal-Instalar.exe](https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Instalar.exe) |
