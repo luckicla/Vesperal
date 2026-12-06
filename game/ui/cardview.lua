@@ -976,13 +976,17 @@ local function drawFull(id, up)
         if not fullQuads[key] then fullQuads[key] = g.newQuad((iw - aw / sc) / 2, (ih - ah / sc) / 2, aw / sc, ah / sc, iw, ih) end
         local par = FX.par
         if par then
-            -- ligero parallax: la ilustración se acerca un 6 % y se desliza dentro de su marco
-            local z = 1.06
+            -- profundidad sutil: la ilustración se acerca un 4 % y se desliza poco, a saltos de píxel
+            -- de la propia imagen para que no tiemble ni rompa el pixel art
+            local z = 1.04
             local ww, wh = aw / sc / z, ah / sc / z
             local pq = parQuads[key]
             if not pq then pq = g.newQuad(0, 0, ww, wh, iw, ih); parQuads[key] = pq end
             local mx, my = (iw - ww) / 2, (ih - wh) / 2
-            pq:setViewport(mx - par.x * mx * .9, my - par.y * my * .9, ww, wh)
+            local step = math.max(1, math.floor(3 / (sc * z) + .5))
+            local ox = math.floor((mx - par.x * mx * .55) / step + .5) * step
+            local oy = math.floor((my - par.y * my * .55) / step + .5) * step
+            pq:setViewport(ox, oy, ww, wh)
             T.color({1,1,1}); g.draw(img, pq, 5, 5, 0, sc * z, sc * z)
         else
             T.color({1,1,1}); g.draw(img, fullQuads[key], 5, 5, 0, sc, sc)

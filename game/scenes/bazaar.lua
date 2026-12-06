@@ -1273,7 +1273,7 @@ local function splitPack(app, o, gs)
     local ext = math.abs(nx) * CARD_W1 + math.abs(ny) * CARD_W1 * 1.4
     o.out = {nx=nx, ny=ny, cx=o.px, cy=o.py, rot=wrapPi(o.rz), travel=Lopen + .2 * ext}
     o.pcB, o.pcS = pcB, pcS
-    o.faceUp = math.cos(o.ry + o.fl) < 0       -- sobre volteado: las cartas salen de cara
+    o.faceUp = math.cos(o.ry + o.fl) >= 0      -- sobre de cara: las cartas salen de cara; volteado: por el dorso
     o.stage, o.t0, o.gst, o.cd = "tear", app.t, nil, nil
     o.slid, o.thudN = false, 0
     app:play("rip")

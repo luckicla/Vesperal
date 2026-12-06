@@ -12,6 +12,7 @@ local FX = {}
 FX.enabled = true
 FX.MAX = 24          -- máximo de cartas con efecto por fotograma (el resto se pinta sin efecto)
 FX.par = nil         -- {x, y} desplazamiento de la ilustración del full art mientras se pinta con efecto
+FX.parState = {}     -- estado suavizado por carta
 
 -- Zonas "tranquilas" (caja de texto, placa del nombre) donde el brillo se atenúa para poder leer,
 -- y tamaño de la rejilla de cada tipo de carta.
@@ -277,8 +278,20 @@ function FX.card(o)
             local kk = clamp(1.6 - math.sqrt(dx * dx + dy * dy) * 1.1, 0, 1)
             tx, ty = clamp(dx, -1, 1) * kk, clamp(dy, -1, 1) * kk
         end
-        FX.par = o.sweep and {x = clamp(tx * .8 + .35 * math.sin(t * .5 + seed * 6), -1, 1),
-                              y = clamp(ty * .8 + .25 * math.sin(t * .37 + seed * 9), -1, 1)} or nil
+        -- profundidad del full art: sigue al ratón con suavidad (sin saltos ni vaivén propio)
+        if o.sweep then
+            local key = o.id or seed
+            local pv = FX.parState[key] or {x = 0, y = 0, t = t}
+            local dt = math.min(.1, math.max(0, t - (pv.t or t)))
+            local kk = 1 - math.exp(-dt * 6)
+            pv.x = pv.x + (tx - pv.x) * kk
+            pv.y = pv.y + (ty - pv.y) * kk
+            pv.t = t
+            FX.parState[key] = pv
+            FX.par = {x = clamp(pv.x, -1, 1), y = clamp(pv.y, -1, 1)}
+        else
+            FX.par = nil
+        end
     else
         FX.par = nil
     end
