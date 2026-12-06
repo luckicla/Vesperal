@@ -5,6 +5,7 @@ local B = require("ui.backdrop")
 local U = require("ui.common")
 local X = require("ui.fx")
 local Au = require("ui.aura")
+local Pf = require("ui.packfx")
 local D = require("ui.three")
 local Gd = require("ui.guide")
 local K = require("data.content")
@@ -482,17 +483,40 @@ end
 
 
 -- Caja plana en 2D. flip: 0 = frente, 1 = dorso (se voltea como una carta).
-local function flatBox(x, y, w, h, rot, flip, front, back, alpha)
+-- dn (opcional): baile en reposo {dy, yaw, pitch, rz}: la caja flota y se ladea en 3D falso (sombra fija en el suelo)
+local function flatBox(x, y, w, h, rot, flip, front, back, alpha, dn)
     local c = math.cos((flip or 0) * math.pi)
     local sx = math.max(.02, math.abs(c))
-    T.color({0,0,0}, .4 * (alpha or 1)); g.ellipse("fill", x, y + h * .53, w * .55 * sx + 10, 12, 32)
+    local dy = dn and dn.dy or 0
+    if dn then sx = sx * math.cos(dn.yaw); rot = (rot or 0) + dn.rz end
+    T.color({0,0,0}, (.4 + dy * .006) * (alpha or 1)); g.ellipse("fill", x, y + h * .53, w * .55 * sx + 10 + dy * .6, 12, 32)
     local oa, ol = T.gAlpha, T.localScale
     T.gAlpha = oa * (alpha or 1)
-    g.push(); g.translate(x, y); g.rotate(rot or 0); g.scale(sx, 1); g.translate(-w / 2, -h / 2)
+    g.push(); g.translate(x, y + dy); g.rotate(rot or 0); g.scale(sx, 1)
+    if dn then g.shear(dn.pitch * .1, dn.yaw * .16) end
+    g.translate(-w / 2, -h / 2)
     T.rrect(4, 6, w, h, 8, {0,0,0}, .35)
     if c >= 0 then front(w, h) else back(w, h) end
     g.pop()
     T.gAlpha, T.localScale = oa, ol
+end
+
+-- Baile de las cajas de barajas en reposo: flotan suave, se balancean en 3D falso y de vez en cuando pasa
+-- un brillo por la tapa. Cada caja tiene su desfase; con el ratón encima se calma sin saltos; sin «movimiento» no baila.
+local function boxDance(app, id, hover)
+    if not app.data.options.motion then return nil end
+    local hs = 0
+    for i = 1, #id do hs = (hs * 31 + id:byte(i)) % 997 end
+    local ph, t, k = hs * .37, app.t, 1 - math.max(0, math.min(1, hover or 0))
+    local cyc = (t + ph) % (6 + hs % 4)
+    return {dy=-math.sin(t * 1.35 + ph) * 5 * k, yaw=math.sin(t * .8 + ph * 1.3) * .24 * k,
+        pitch=math.sin(t * .6 + ph * .7) * .6 * k, rz=math.sin(t * .95 + ph) * .025 * k,
+        glint=cyc < .9 and cyc / .9 or nil}
+end
+local function boxGlint(x, y, w, h, dn)
+    if dn and dn.glint then
+        Pf.sheen(x, y + dn.dy, w * math.cos(dn.yaw), h, dn.rz, dn.glint, {color={1, .93, .75}, power=.5, rad=8, wdt=.13})
+    end
 end
 
 local function drawDeck(app, d, x, y, w, h)
@@ -503,13 +527,16 @@ local function drawDeck(app, d, x, y, w, h)
     local sample = {d.cards[#d.cards], d.cards[#d.cards - 2], d.cards[#d.cards - 1]}
     local fan = {{a=-.28, z=0}, {a=.28, z=10}, {a=0, z=22}}
     local lift = t.hover * 24
+    local dn = boxDance(app, "deck_" .. d.id, t.hover)
+    local bob = dn and dn.dy * 1.25 or 0
     for i, f in ipairs(fan) do
         local px = x + math.sin(f.a) * 48 + t.ry * f.z * 1.6
-        local py = y - h * .42 - lift - math.cos(f.a) * 14 - t.rx * f.z
+        local py = y - h * .42 - lift - math.cos(f.a) * 14 - t.rx * f.z + bob
         V.card(sample[i], false, px, py, 108, {rot=f.a + t.ry * .1, dim=not owned})
     end
     flatBox(x, y - t.hover * 10, w, h, t.ry * .06, 0, function(fw, fh) deckFront(app, d, fw, fh) end,
-        function(fw, fh) deckBack(app, d, fw, fh) end, owned and 1 or .9)
+        function(fw, fh) deckBack(app, d, fw, fh) end, owned and 1 or .9, dn)
+    boxGlint(x, y - t.hover * 10, w, h, dn)
     T.hit(app, x - w/2 - 20, y - h/2 - 20, w + 40, h + 40, function() S.viewDeck(app, d) end)
 
     return over
@@ -731,13 +758,16 @@ local function drawPokerDeck(app, d, x, y, w, h)
     local sample = pokerSample(d)
     local fan = {{a=-.3, z=0}, {a=.3, z=10}, {a=0, z=22}}
     local lift = t.hover * 26
+    local dn = boxDance(app, "pk_" .. d.id, t.hover)
+    local bob = dn and dn.dy * 1.25 or 0
     for i, f in ipairs(fan) do
         local px = x + math.sin(f.a) * 46 + t.ry * f.z * 1.6
-        local py = y - h * .44 - lift - math.cos(f.a) * 12 - t.rx * f.z
+        local py = y - h * .44 - lift - math.cos(f.a) * 12 - t.rx * f.z + bob
         V.poker(sample[i], px, py, 74, {rot=f.a + t.ry * .1, dim=not owned})
     end
     flatBox(x, y - t.hover * 10, w, h, t.ry * .06, 0, function(fw, fh) pokerFront(app, d, fw, fh) end,
-        function(fw, fh) pokerBack(app, d, fw, fh) end, owned and 1 or .9)
+        function(fw, fh) pokerBack(app, d, fw, fh) end, owned and 1 or .9, dn)
+    boxGlint(x, y - t.hover * 10, w, h, dn)
     T.hit(app, x - w/2 - 20, y - h/2 - 20, w + 40, h + 40, function() S.viewDeck(app, d, "poker") end)
 end
 
@@ -858,8 +888,59 @@ local function cardAura(app, c, x, y, w, ww, rot, power, burst)
     local lvl = level(c)
     if lvl < 2 then return true end
     local rc = C.rarities[C.byId[c.id].rarity].color
+    local sp = c.foil or c.full
     return Au.draw(x, y, math.max(ww, 10), w * 1.4, rot, rc, {power=power, t=app.t, still=not app.data.options.motion,
-        foil=(c.foil or c.full) and true or nil, burst=burst, reach=w * (lvl >= 4 and 1.25 or .95)})
+        foil=sp and 1 or (lvl >= 4 and .55 or nil), burst=burst, reach=w * (lvl >= 4 and 1.25 or .95),
+        punch=lvl >= 4 and 1.7 or (sp and 1.4 or 1)})
+end
+
+-- Luz de la apertura (shaders de ui/packfx.lua) ------------------------------------------
+-- Todo se apoya en el nivel de la carta (1..4) y respeta las opciones de movimiento y partículas.
+local RAY_POWER = {0, .42, .6, .85}        -- rayos tras la carta a la vista
+local RAY_FAN = {0, .26, .36, .46}         -- rayos suaves tras las especiales del abanico
+local ZOOM_AMP = {0, .016, .03, .05}       -- zoom de cámara al revelar (escala extra)
+local FLASH_AMP = {0, .5, .75, 1}          -- destello de color en pantalla (aditivo, muy breve)
+local BEAM_UP = {110, 170, 230, 300}       -- alcance de los haces del corte
+local BEAM_POW = {.75, .95, 1.15, 1.4}
+local WARM = {1, .86, .55}
+
+-- Lo mejor que trae el sobre: nivel, color de su rareza y cuánto irisa (sin decir qué carta es).
+local function packBest(o)
+    if o.bestLvl then return o.bestLvl, o.bestCol, o.bestIrid end
+    local lvl, col, ir, score = 1, WARM, 0, -1
+    for _, c in ipairs(o.cards) do
+        local l = level(c)
+        local sc = l * 10 + C.byId[c.id].rarity + ((c.foil or c.full) and .5 or 0)
+        if sc > score then
+            score, lvl = sc, l
+            col = l >= 2 and C.rarities[C.byId[c.id].rarity].color or WARM
+            ir = (c.foil or c.full) and 1 or (l >= 4 and .5 or 0)
+        end
+    end
+    o.bestLvl, o.bestCol, o.bestIrid = lvl, col, ir
+    return lvl, col, ir
+end
+
+-- Sacudida de píxeles enteros (para que vibre sin desenfocar)
+local function jolt(app, amp, seed)
+    if amp <= .05 or not app.data.options.motion then return 0, 0 end
+    local ph = math.floor(app.t * 40)
+    return math.floor(math.sin(ph * 12.9898 + seed) * amp + .5), math.floor(math.sin(ph * 78.233 + seed * 1.7) * amp + .5)
+end
+
+-- Zoom de cámara breve al quedar a la vista una carta especial: sube rápido y se asienta.
+local function zoomOf(app, o)
+    if not o or not app.data.options.motion then return 0 end
+    local d = app.t - (o.zoomT0 or -9)
+    if d < 0 or d > .6 then return 0 end
+    local a = o.zoomAmp or 0
+    if d < .07 then return a * d / .07 end
+    return a * math.exp(-(d - .07) * 8)
+end
+
+local function backOut(x, s)
+    x = clamp(x, 0, 1) - 1
+    return 1 + (s + 1) * x * x * x + s * x * x
 end
 
 -- Caras del sobre ---------------------------------------------------------------
@@ -1273,11 +1354,19 @@ local function splitPack(app, o, gs)
     o.out = {nx=nx, ny=ny, cx=o.px, cy=o.py, rot=wrapPi(o.rz), travel=Lopen + .2 * ext}
     o.pcB, o.pcS = pcB, pcS
     o.faceUp = math.cos(o.ry + o.fl) >= 0      -- sobre de cara: las cartas salen de cara; volteado: por el dorso
+    -- luz por la línea de corte: su color y su fuerza anticipan lo mejor que hay dentro (sin decir qué carta)
+    local best = packBest(o)
+    local sax, say = localToScreen(o, toLocalCanon(e, W, H, 0, tearOffset(o, gs, 0, Ls, Lp)))
+    local sbx, sby = localToScreen(o, toLocalCanon(e, W, H, Ls, tearOffset(o, gs, Ls, Ls, Lp)))
+    o.cut = {ax=sax, ay=say, bx=sbx, by=sby, nx=nx, ny=ny, dur=.62 + .07 * best, seed=o.seed % 97}
     o.stage, o.t0, o.gst, o.cd = "tear", app.t, nil, nil
     o.slid, o.thudN = false, 0
     app:play("rip")
     app:play("whoosh", .8)
     X.shake(S.fx, 3)
+    if best >= 2 then X.shake(S.fx, 2.5 + best) end
+    if best >= 3 then app:play("chord", .72) end
+    if app.data.options.motion then app.pulseTime = app.t end      -- onda de luz en el fondo animado
 end
 
 -- Abrir directamente por un borde (teclado)
@@ -1489,6 +1578,14 @@ local function onShown(app, o, c)
     if c.foil or c.full then app:play("chord", 1.12) end
     if c.new then app:play("ding", 1.5) end
     if lvl >= 2 then c.burstT0 = app.t end     -- explosión de luz (shader) al quedar a la vista
+    -- las normales pasan rápido con un brillo mínimo; las especiales sueltan destello, onda de fondo y zoom
+    c.glintT0 = app.t + (lvl >= 2 and .08 or 0)
+    if lvl >= 2 then
+        o.flashT0, o.flashCol, o.flashAmp = app.t, C.rarities[C.byId[c.id].rarity].color, FLASH_AMP[lvl]
+        o.zoomT0, o.zoomAmp = app.t, ZOOM_AMP[lvl]
+        if app.data.options.motion then app.pulseTime = app.t end
+        if lvl == 2 then app:play("ding", .8) else app:play("whoosh", .5) end
+    end
 end
 
 local function dismissTop(app, o)
@@ -1608,6 +1705,7 @@ local function updateTear(app, o, dt, t)
         local c = o.cards[i]
         if not c.landed and t > T_FLY0 + (n - i) * .05 + .7 then
             c.landed = true
+            c.landT = app.t
             app:play("thud", .9 + i * .05)
             X.shake(S.fx, 2)
         end
@@ -1619,7 +1717,8 @@ end
 local function cardTearPos(o, i, t)
     local n = #o.cards
     local out = o.out
-    local e1 = ease((t - T_OUT0) / (T_OUT1 - T_OUT0))
+    local x0 = clamp((t - T_OUT0) / (T_OUT1 - T_OUT0), 0, 1)
+    local e1 = 1 - (1 - x0) ^ 4            -- salen disparadas y frenan (misma duración que antes)
     -- salen apiladas, una encima de otra (solo 1-2 px de desfase)
     local trav = out.travel - (i - 1) * 1.5
     local x1, y1 = out.cx + out.nx * trav * e1, out.cy + out.ny * trav * e1
@@ -1627,7 +1726,14 @@ local function cardTearPos(o, i, t)
     if t <= T_FLY0 then return x1, y1, CARD_W1, rot1 end
     local tx, ty = stackPos(o, i)
     local k = smooth((t - T_FLY0 - (n - i) * .05) / .7)
-    return lerp(x1, tx, k), lerp(y1, ty, k) - math.sin(k * math.pi) * 60, lerp(CARD_W1, STACK_W, k), lerp(rot1, 0, k)
+    -- vuelo en arco hasta la pila: cada carta se abre hacia un lado distinto, sube y se ladea
+    local arc = math.sin(k * math.pi)
+    local dx, dy = tx - x1, ty - y1
+    local dl = math.max(1, hypot(dx, dy))
+    local side = (i % 2 == 0 and 1 or -1) * (.55 + .45 * ((i * 37) % 5) / 4)
+    local lat = arc * 70 * side
+    return lerp(x1, tx, k) - dy / dl * lat, lerp(y1, ty, k) + dx / dl * lat - arc * 90,
+        lerp(CARD_W1, STACK_W, k) * (1 + .06 * arc), lerp(rot1, 0, k) + arc * side * .2
 end
 
 local function drawPackHold(app, o)
@@ -1637,9 +1743,18 @@ local function drawPackHold(app, o)
     T.glow(o.px, o.py, o.W * sc * 1.35, col, .13)
     T.color({0, 0, 0}, .38)
     g.ellipse("fill", o.px, o.py + o.H * sc * .5 + 16, o.W * sc * .4 * (.45 + .55 * math.abs(math.cos(yaw))), 14, 32)
-    local p = mainSheet(o)
-    drawSheet(p)
     local gs = o.gst
+    -- al rasgar, si el sobre trae algo especial vibra un poco (más cuanto más rasgado y mejor es lo de dentro)
+    local best, bcol, birid = packBest(o)
+    local cov = 0
+    if gs and gs.mode == "tear" then
+        local Lsg = tearDims(o, gs.edge)
+        cov = clamp((gs.smax - gs.smin) / Lsg, 0, 1)
+    end
+    local jx, jy = jolt(app, (best >= 2 and cov > .05) and (best - 1) * .45 * (.4 + cov) or 0, 3)
+    local p = mainSheet(o)
+    p.x, p.y = p.x + jx, p.y + jy
+    drawSheet(p)
     if gs and gs.mode == "tear" then
         -- tramo ya rasgado
         local e = gs.edge
@@ -1655,6 +1770,21 @@ local function drawPackHold(app, o)
         local lx, ly = toLocalCanon(e, o.W, o.H, b, tearOffset(o, gs, b, Ls, Lp))
         pts[#pts+1] = {lx, ly}
         sheetLine(p, pts, 1, 3)
+        -- luz que se cuela por el rasgón: crece con lo rasgado y toma el color de lo mejor que hay dentro
+        if cov > .03 then
+            local function scr(q)
+                local sx, sy = sheetPoint(p, q[1], q[2])
+                local cr, sr = math.cos(p.rz), math.sin(p.rz)
+                return p.x + sx * cr - sy * sr, p.y + sx * sr + sy * cr
+            end
+            local ax, ay = scr(pts[1])
+            local bx, by = scr(pts[#pts])
+            local cr, sr = math.cos(p.rz), math.sin(p.rz)
+            local ox, oy = unpack(({{0, -1}, {1, 0}, {0, 1}, {-1, 0}})[e])
+            Pf.beam(ax, ay, bx, by, ox * cr - oy * sr, ox * sr + oy * cr, {prog=-1, color=bcol, irid=birid,
+                power=BEAM_POW[best] * (.3 + .55 * cov), up=26 + 50 * cov + (best - 1) * 22, seed=o.seed % 97,
+                t=app.t, still=not app.data.options.motion, shafts=app.data.options.particles and 1 or 0})
+        end
     elseif not gs and o.stage == "hold" and not app.mobile then
         -- al acercar el puntero a un borde se insinúa por dónde rasgar
         local u, v = toLocal(o, app.mx, app.my)
@@ -1677,21 +1807,70 @@ local function drawPackHold(app, o)
     end
 end
 
-local function drawCardsInPack(app, o, t)
+local function drawCardsInPack(app, o, t, jx, jy)
     for i = #o.cards, 1, -1 do
         local c = o.cards[i]
         local x, y, w, rot = cardTearPos(o, i, t)
-        V.card(c.id, false, x, y, w, {flip=o.faceUp and 1 or -1, rot=rot, foil=c.foil or nil, full=c.full or nil})
+        V.card(c.id, false, x + (jx or 0), y + (jy or 0), w, {flip=o.faceUp and 1 or -1, rot=rot, foil=c.foil or nil, full=c.full or nil})
     end
+end
+
+-- Estelas de luz de las cartas al salir y volar a la pila (el mismo color para todas: no delata cuál es la buena)
+local function drawTrails(app, o, t, bcol, best)
+    if not app.data.options.particles then return end
+    local n = #o.cards
+    if t < T_OUT0 + .02 or t > T_FLY1 + n * .05 + .1 then return end
+    for i = 1, n do
+        local x, y, w = cardTearPos(o, i, t)
+        local x0, y0 = cardTearPos(o, i, t - .06)
+        local len = hypot(x - x0, y - y0)
+        if len > 14 then
+            Pf.streak(x0, y0, x, y, {wid=w * .5, color=bcol, power=(.4 + .12 * best) * clamp((len - 14) / 50, 0, 1),
+                seed=i * 3.1 + o.seed % 97})
+        end
+    end
+end
+
+-- Destello breve en la pila cuando cada carta aterriza
+local function drawLandings(app, o, bcol, best)
+    for i, c in ipairs(o.cards) do
+        local k = c.landT and (app.t - c.landT) / .4
+        if k and k < 1 then
+            local x, y = stackPos(o, i)
+            Pf.rays(x, y, STACK_W * 1.05, {prog=k, power=best >= 2 and .45 or .2, color=bcol, cnt=10, seed=i * 5.3,
+                t=app.t, still=not app.data.options.motion})
+        end
+    end
+end
+
+-- Haz de luz por la línea de corte (sale hacia donde salen las cartas y se apaga en menos de un segundo)
+local function drawCut(app, o, t, bcol, best, birid, jx, jy)
+    local cut = o.cut
+    if not cut then return end
+    local k = t / cut.dur
+    if k >= 1 then return end
+    local pcB = o.pcB
+    local dx, dy = (pcB.x - (pcB.x0 or pcB.x)) + jx, (pcB.y - (pcB.y0 or pcB.y)) + jy
+    Pf.beam(cut.ax + dx, cut.ay + dy, cut.bx + dx, cut.by + dy, cut.nx, cut.ny, {prog=k, color=bcol, irid=birid,
+        power=BEAM_POW[best], up=BEAM_UP[best], seed=cut.seed, t=app.t, still=not app.data.options.motion,
+        shafts=app.data.options.particles and 1 or 0})
 end
 
 local function drawTear(app, o, t)
     local behind = t < T_OUT1 + .05
-    if behind then drawCardsInPack(app, o, t) end
     local pcB, pcS = o.pcB, o.pcS
+    local best, bcol, birid = packBest(o)
+    -- al abrirse vibra más si trae algo especial; se calma en menos de un segundo
+    local jx, jy = jolt(app, (best >= 2 and (1.2 + best * .8) or .6) * math.max(0, 1 - t / .8), o.seed % 97)
+    drawTrails(app, o, t, bcol, best)
+    drawLandings(app, o, bcol, best)
+    if behind then drawCardsInPack(app, o, t, jx, jy) end
+    pcB.x, pcB.y = pcB.x + jx, pcB.y + jy
     drawSheet(pcB)
     if pcB.edgeLine and pcB.alpha > .05 then sheetLine(pcB, pcB.edgeLine, .8, 2.5) end
+    pcB.x, pcB.y = pcB.x - jx, pcB.y - jy
     if not behind then drawCardsInPack(app, o, t) end
+    drawCut(app, o, t, bcol, best, birid, jx, jy)
     drawSheet(pcS)
     if pcS.edgeLine and pcS.alpha > .05 then sheetLine(pcS, pcS.edgeLine, .8, 2.5) end
 end
@@ -1702,6 +1881,21 @@ local function drawCards(app, o)
     local cur = o.cur
     local faceUp = o.faceUp
     local hovered
+    local motion = app.data.options.motion
+    -- cámara: zoom breve al revelar una especial (el fondo se mueve menos, con paralaje)
+    local z = zoomOf(app, o)
+    g.push()
+    if z ~= 0 then
+        g.translate(STACK_X, STACK_Y); g.scale(1 + z); g.translate(-STACK_X, -STACK_Y)
+    end
+    -- destello del color de la rareza: aditivo, un instante, siempre bajo las cartas y los textos
+    local fk = (app.t - (o.flashT0 or -9)) / .34
+    if motion and o.flashCol and fk >= 0 and fk < 1 then
+        local mode = g.getBlendMode()
+        g.setBlendMode("add")
+        T.fill(o.flashCol, .2 * (o.flashAmp or 0) * (1 - fk) ^ 2)
+        g.setBlendMode(mode)
+    end
     for i = n, cur + 1, -1 do
         local c = o.cards[i]
         local x, y = stackPos(o, i)
@@ -1733,13 +1927,25 @@ local function drawCards(app, o)
         c.drawX, c.drawY, c.drawW = x, y, w
         -- aureola de las especiales: crece mientras gira y respira al quedar a la vista
         local aura = false
+        local special = c.foil or c.full
         if lvl >= 2 then
             local k = c.shown and smooth((app.t - c.shownAt) / .35) or smooth(c.fp) * .85
             local bk = Au.burstAt(app.t, c.burstT0, lvl >= 4 and 1.1 or Au.BURST_DUR)
+            -- rayos de luz tras la carta (se abren con la explosión y quedan de fondo, quietos si no hay movimiento)
+            Pf.rays(x, y, w * (lvl >= 4 and 2.2 or 1.9), {prog=bk, power=RAY_POWER[lvl] * k * (app.data.options.particles and 1 or .6),
+                color=rc, irid=special and 1 or (lvl >= 4 and .5 or 0), cnt=lvl >= 4 and 16 or 12, seed=o.cur * 7.3,
+                t=app.t, still=not motion})
             aura = cardAura(app, c, x, y, w, w * math.abs(fparam), rot, AURA_POWER[lvl] * k, bk)
         end
         V.card(c.id, false, x, y, w, {flip=fparam, rot=rot, foil=c.foil or nil, full=c.full or nil,
             glow=(c.shown and lvl >= 2 and not aura) and rc or nil, glowPulse=.35 + .25 * math.sin(app.t * 3)})
+        -- brillo que recorre la carta al verse: mínimo en las normales, más largo y de color en las especiales
+        if c.shown and c.glintT0 and motion then
+            local gk = (app.t - c.glintT0) / (lvl >= 2 and .55 or .26)
+            if gk > 0 and gk < 1 then
+                Pf.sheen(x, y, w, w * 1.4, rot, gk, {color=lvl >= 2 and rc or {1, 1, 1}, power=lvl >= 2 and .8 or .3})
+            end
+        end
         if c.shown then
             hovered = c
             if c.new then T.newTag(x, y - w * .7 - 24)
@@ -1761,6 +1967,7 @@ local function drawCards(app, o)
             glow=over and C.rarities[C.byId[c.id].rarity].color or nil})
         if over then hovered = c end
     end
+    g.pop()
     if hovered then V.keywordHelp(hovered.id, 40, 160, 220, nil, 620) end
     T.text((math.min(cur, n)) .. " / " .. n, STACK_X - 60, STACK_Y + STACK_W * .7 + 50, "ui", 15, T.muted, 120, "center")
     if c and not c.shown and not faceUp and level(c) >= 2 then
@@ -1809,12 +2016,22 @@ local function drawSummary(app, o)
     local order = {}
     for i = 1, n do if i ~= o.sel then order[#order+1] = i end end
     order[#order+1] = o.sel
+    local motion = app.data.options.motion
+    -- onda de luz en el fondo cuando la cascada llega al abanico (una vez, solo si hay algo especial)
+    if not o.fanPulsed and t > .35 then
+        o.fanPulsed = true
+        if motion and packBest(o) >= 2 then app.pulseTime = app.t end
+    end
+    local pose = {}
     for _, i in ipairs(order) do
         local c = o.cards[i]
         local card = C.byId[c.id]
         local rc = C.rarities[card.rarity].color
         local tx, ty, a, cw = fanSlot(o, i)
-        local k = smooth((t - (i - 1) * .07) / .55)
+        local raw = (t - (i - 1) * .07) / .55
+        local k = smooth(raw)
+        -- entrada en cascada con un pequeño rebote (pasa un pelín del sitio y se asienta, misma duración)
+        local kb = motion and backOut(raw, 1.5) or k
         local sx, sy, sw
         if c.vt then
             sx, sy, sw = viewedPos(i)
@@ -1831,18 +2048,33 @@ local function drawSummary(app, o)
         local idle = app.data.options.motion and smooth((t - (i - 1) * .07 - .55) / .4) or 0
         local bob = idle * math.sin(app.t * 1.25 + i * .9) * 5
         local sway = idle * math.sin(app.t * .85 + i * 1.7) * .02
-        local x = lerp(sx, tx, k) + math.sin(a) * lift
-        local y = lerp(sy, ty, k) - math.sin(k * math.pi) * 50 - math.cos(a) * lift + bob
-        local w = lerp(sw, cw, k) * (1 + .08 * sk)
-        local rot = a * k + (1 - k) * .12 + sway
+        local x = lerp(sx, tx, kb) + math.sin(a) * lift
+        local y = lerp(sy, ty, kb) - math.sin(k * math.pi) * 50 - math.cos(a) * lift + bob
+        local w = lerp(sw, cw, kb) * (1 + .08 * sk)
+        local rot = a * kb + (1 - k) * .12 + sway
         local alpha = o.skipped and not c.vt and clamp(k * 3, 0, 1) or 1
+        pose[#pose+1] = {i=i, c=c, rc=rc, x=x, y=y, w=w, rot=rot, a=a, k=k, sk=sk, sel=sel, alpha=alpha, raw=raw}
+    end
+    -- primero los rayos de todas las especiales (así nunca pintan encima de otra carta)
+    for _, q in ipairs(pose) do
+        local lvl = level(q.c)
+        if lvl >= 2 and q.k >= .5 then
+            local lk = (t - (q.i - 1) * .07 - .4) / .6          -- destello al aterrizar en el abanico
+            Pf.rays(q.x, q.y, q.w * 1.25, {prog=(lk >= 0 and lk < 1) and lk or nil,
+                power=RAY_FAN[lvl] * (.6 + .4 * q.sk) * q.alpha * smooth((q.k - .5) * 2) * (app.data.options.particles and 1 or .6),
+                color=q.rc, irid=(q.c.foil or q.c.full) and 1 or (lvl >= 4 and .5 or 0), cnt=lvl >= 4 and 14 or 10,
+                seed=q.i * 4.7, t=app.t, still=not motion})
+        end
+    end
+    for _, q in ipairs(pose) do
+        local c, x, y, w, rot, a, k, sk = q.c, q.x, q.y, q.w, q.rot, q.a, q.k, q.sk
         -- aureola suave de las especiales (más viva en la seleccionada)
         local aura = false
         if level(c) >= 2 and k >= .5 then
-            aura = cardAura(app, c, x, y, w, w, rot, AURA_POWER[level(c)] * (.45 + .35 * sk) * alpha * smooth((k - .5) * 2), nil)
+            aura = cardAura(app, c, x, y, w, w, rot, AURA_POWER[level(c)] * (.45 + .35 * sk) * q.alpha * smooth((k - .5) * 2), nil)
         end
         V.card(c.id, false, x, y, w, {rot=rot, foil=c.foil or nil, full=c.full or nil,
-            glow=(sel and not aura) and rc or nil, glowPulse=.6, alpha=alpha})
+            glow=(q.sel and not aura) and q.rc or nil, glowPulse=.6, alpha=q.alpha})
         if k >= 1 and c.new then
             T.newTag(x + math.sin(a) * w * .7, y - math.cos(a) * w * .7 - 26)
         end
@@ -2002,7 +2234,13 @@ function S.keypressed(app, key)
 end
 
 function S.draw(app)
+    -- el fondo acompaña el zoom de cámara de las cartas especiales, con menos amplitud (paralaje)
+    local bz = (S.open and S.open.stage == "cards") and zoomOf(app, S.open) * .6 or 0
+    if bz ~= 0 then
+        g.push(); g.translate(640, 360); g.scale(1 + bz); g.translate(-640, -360)
+    end
     B.draw(app, S.open and "opening" or "bazaar", .3)
+    if bz ~= 0 then g.pop() end
     if not S.open then
         U.header(app, "El Bazar", nil)
         local tw = T.font("display", 42):getWidth(require("idioma").tr("El Bazar"))
