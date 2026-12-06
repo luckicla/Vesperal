@@ -1,0 +1,560 @@
+-- Sincronización del juego normal con el servidor (ONLINE.md, sección 7).
+--
+--   * Con sesión, al abrir el juego: get_my_state() sustituye oro, colección, inventario,
+--     ajustes y foto del perfil local. Las estadísticas offline NO se tocan.
+--   * Al terminar una expedición del normal: submit_offline_run (el servidor decide cuánto
+--     se acepta) y después se vuelve a leer el estado.
+--   * Bazar con sesión: buy_pack / buy_item en el servidor.
+--   * Sin conexión todo lo pendiente va a una cola guardada en disco (online_queue.dat) y se
+--     envía cuando vuelve la red. Mientras haya pendientes no se sustituye el perfil local.
+--   * Sin sesión, este módulo no hace nada.
+local Auth = require("online.auth")
+local Api = require("online.api")
+
+local Sync = {}
+local Json_array = require("online.json").array
+local needsImport, importCollection
+
+Sync.state = "idle"        -- idle | loading | ok | pending | error
+Sync.synced = false        -- ¿se leyó el estado del servidor en esta sesión?
+Sync.cosmetics = nil       -- inventory.cosmetics del servidor (solo en memoria)
+Sync.lastError = nil
+
+local app
+local queue = {}
+local QFILE = "online_queue.dat"
+local sigSettings, sigInventory
+local dirtyAt = nil
+local pulling, flushing = false, false
+local pullWaiters = {}
+local retryIn = 0
+local pullSoonIn = nil
+local flushTimer = 0
+local busyBuy = false
+local avatarFor = nil
+
+-- Opciones propias de cada dispositivo: nunca se sustituyen ni se suben.
+local LOCAL_OPTIONS = {display = true, window = true, fullscreen = true, vsync = true, fps = true}
+
+local function num(v) v = tonumber(v); if v and v == v then return v end end
+local function truthy(v) return v == true or v == 1 or v == "true" end
+
+-- Primer elemento si el servidor devolvió una lista de una fila.
+local function unwrap(v)
+    if type(v) == "table" and v[1] ~= nil and type(v[1]) == "table" and next(v, 1) == nil then return v[1] end
+    return v
+end
+
+-- Cola de pendientes ----------------------------------------------------------
+local function saveQueue()
+    local Sv = require("save")
+    pcall(function() love.filesystem.write(QFILE, Sv.encode({v = 1, items = queue})) end)
+end
+
+local function loadQueue()
+    local Sv = require("save")
+    local raw = love.filesystem.read(QFILE)
+    if not raw then return end
+    local ok, t = pcall(Sv.decode, raw)
+    if not ok or type(t.items) ~= "table" then return end
+    local n = 0
+    for _ in pairs(t.items) do n = n + 1 end
+    for i = 1, n do
+        local it = t.items[i]
+        if type(it) == "table" and type(it.kind) == "string" and type(it.uid) == "string" then queue[#queue + 1] = it end
+    end
+end
+
+local function mine()
+    local uid = Auth.userId()
+    local out = {}
+    for _, it in ipairs(queue) do if it.uid == uid then out[#out + 1] = it end end
+    return out
+end
+function Sync.pending() return #mine() end
+
+local function enqueue(kind, fields)
+    local uid = Auth.userId()
+    if not uid then return end
+    -- ajustes e inventario: solo importa lo último
+    if kind == "settings" or kind == "inventory" then
+        for i = #queue, 1, -1 do
+            if queue[i].kind == kind and queue[i].uid == uid then table.remove(queue, i) end
+        end
+    end
+    local it = {kind = kind, uid = uid}
+    for k, v in pairs(fields) do it[k] = v end
+    queue[#queue + 1] = it
+    saveQueue()
+end
+
+-- Datos que se suben ---------------------------------------------------------
+local function settingsPayload(data)
+    local out = {}
+    for k, v in pairs(data.options or {}) do
+        local t = type(v)
+        if not LOCAL_OPTIONS[k] and (t == "string" or t == "number" or t == "boolean") then out[k] = v end
+    end
+    return out
+end
+
+local function setOf(map)
+    local out = {}
+    for k, v in pairs(map or {}) do if v then out[k] = true end end
+    return out
+end
+
+local function inventoryPayload(data)
+    local mazo = {}
+    for _, id in ipairs(data.mazo or {}) do mazo[#mazo + 1] = id end
+    return {decks = setOf(data.decks), pokerDecks = setOf(data.pokerDecks), mazo = mazo}
+end
+
+local function sortedPairsString(t)
+    local keys = {}
+    for k in pairs(t) do keys[#keys + 1] = tostring(k) end
+    table.sort(keys)
+    local parts = {}
+    for _, k in ipairs(keys) do parts[#parts + 1] = k .. "=" .. tostring(t[k] == nil and t[tonumber(k)] or t[k]) end
+    return table.concat(parts, ";")
+end
+
+local function signatures(data)
+    local inv = inventoryPayload(data)
+    return sortedPairsString(settingsPayload(data)),
+        sortedPairsString(inv.decks) .. "|" .. sortedPairsString(inv.pokerDecks) .. "|" .. table.concat(inv.mazo, ",")
+end
+
+-- Envío de la cola ----------------------------------------------------------------
+-- Errores 4xx del servidor (salvo sesión, tiempo y límite de uso) no se arreglan reintentando.
+local function definitive(err)
+    local s = err and err.status or 0
+    return s >= 400 and s < 500 and s ~= 401 and s ~= 408 and s ~= 429
+end
+
+local function sendNext(done)
+    local list = mine()
+    local it = list[1]
+    if not it then return done(true) end
+    local function remove()
+        for i, q in ipairs(queue) do if q == it then table.remove(queue, i); break end end
+        saveQueue()
+    end
+    local function handle(ok, data, err)
+        if ok then
+            remove()
+            if it.kind == "run" then Sync.needPull = true end
+            return sendNext(done)
+        end
+        if definitive(err) then remove(); return sendNext(done) end
+        done(false, err)
+    end
+    if it.kind == "run" then Api.submit_offline_run(it.run_id, it.rewards, handle)
+    elseif it.kind == "settings" then Api.save_settings(it.data, handle)
+    elseif it.kind == "inventory" then Api.save_inventory(it.decks, handle)
+    else remove(); sendNext(done) end
+end
+
+function Sync.flush(cb)
+    if flushing then if cb then cb(false, {code = "busy"}) end; return end
+    if #mine() == 0 then if cb then cb(true) end; return end
+    if not Api.available() then if cb then cb(false, {code = "unavailable"}) end; return end
+    flushing = true
+    sendNext(function(ok, err)
+        flushing = false
+        if cb then pcall(cb, ok, err) end
+    end)
+end
+
+-- Aplicar el estado del servidor ----------------------------------------------------
+local function backupOnce()
+    local uid = Auth.userId()
+    if not uid then return end
+    local name = "online_backup_" .. uid:sub(1, 8) .. ".dat"
+    if love.filesystem.getInfo(name) then return end
+    local raw = love.filesystem.read("perfil.dat")
+    if raw then pcall(love.filesystem.write, name, raw) end   -- copia del perfil local antes de la primera sustitución
+end
+
+local function replaceMap(dst, src)
+    -- las entradas de mods (id con «:») no existen en el servidor: se conservan
+    for k in pairs(dst) do if not tostring(k):find(":", 1, true) then dst[k] = nil end end
+    for k, v in pairs(src) do dst[k] = v end
+end
+
+local function applyCollection(d, rows)
+    local C = require("data.cards")
+    local col, foils, fulls = {}, {}, {}
+    local function put(id, count, f, fa)
+        if type(id) ~= "string" or not C.byId[id] then return end
+        count, f, fa = num(count) or 0, num(f) or 0, num(fa) or 0
+        if count > 0 then col[id] = math.floor(count) end
+        if f > 0 then foils[id] = math.floor(f) end
+        if fa > 0 then fulls[id] = math.floor(fa) end
+    end
+    if rows[1] ~= nil then
+        for _, r in ipairs(rows) do if type(r) == "table" then put(r.card_id or r.id, r.count, r.foils, r.fullarts) end end
+    else
+        for id, v in pairs(rows) do
+            if type(v) == "table" then put(id, v.count, v.foils, v.fullarts) else put(id, v) end
+        end
+    end
+    d.collection = d.collection or {}; d.foils = d.foils or {}; d.fullarts = d.fullarts or {}
+    replaceMap(d.collection, col); replaceMap(d.foils, foils); replaceMap(d.fullarts, fulls)
+end
+
+local function applyInventory(d, inv)
+    local dk = inv.decks
+    if type(dk) ~= "table" then return end
+    d.decks = d.decks or {}; d.pokerDecks = d.pokerDecks or {}
+    if type(dk.decks) == "table" then replaceMap(d.decks, setOf(dk.decks)) end
+    if type(dk.pokerDecks) == "table" then replaceMap(d.pokerDecks, setOf(dk.pokerDecks)) end
+    d.pokerDecks.clasica = true
+    if type(dk.mazo) == "table" and #dk.mazo > 0 then
+        local mz = {}
+        for _, id in ipairs(dk.mazo) do if type(id) == "string" then mz[#mz + 1] = id end end
+        d.mazo = mz
+    end
+end
+
+local function applySettings(d, st)
+    local s = type(st) == "table" and st or nil
+    if not s then return end
+    if type(s.data) == "table" then s = s.data end
+    d.options = d.options or {}
+    for k, v in pairs(s) do
+        local old = d.options[k]
+        local t = type(v)
+        if not LOCAL_OPTIONS[k] and (t == "string" or t == "number" or t == "boolean") and (old == nil or type(old) == t) then
+            d.options[k] = v
+        end
+    end
+    pcall(function() require("idioma").set(d.options.language or "en") end)
+end
+
+local function downloadAvatar(p)
+    if type(p) ~= "table" or type(p.avatar_path) ~= "string" or p.avatar_path == "" then return end
+    if avatarFor == p.avatar_path then return end
+    avatarFor = p.avatar_path
+    Api.avatar_download(p.avatar_path, function(ok, bytes)
+        if not ok then avatarFor = nil; return end
+        local V = require("ui.cardview")
+        if pcall(love.filesystem.write, V.PROFILE, bytes) then V.forgetProfile() end
+    end)
+end
+
+function Sync.apply(st)
+    st = unwrap(st)
+    if type(st) ~= "table" or not app or not app.data then return false end
+    local d = app.data
+    backupOnce()
+    local gold = num(st.gold) or (type(st.wallet) == "table" and num(st.wallet.gold))
+    if gold then d.oro = math.max(0, math.floor(gold)) end
+    if type(st.collection) == "table" then
+        applyCollection(d, st.collection)
+        -- regla del juego: todo jugador tiene al menos las 26 cartas del regalo inicial (así, una cuenta
+        -- recién creada con la colección vacía no se queda sin mazo para jugar)
+        pcall(function()
+            local need = {}
+            for _, id in ipairs(require("logic.mazo").GIFT) do need[id] = (need[id] or 0) + 1 end
+            for id, n in pairs(need) do d.collection[id] = math.max(d.collection[id] or 0, n) end
+        end)
+    end
+    if type(st.inventory) == "table" then
+        applyInventory(d, st.inventory)
+        if type(st.inventory.cosmetics) == "table" then Sync.cosmetics = st.inventory.cosmetics end
+    end
+    applySettings(d, st.settings)
+    if type(st.profile) == "table" then Auth.setProfile(st.profile); downloadAvatar(st.profile)
+    elseif type(st.username) == "string" then Auth.setUsername(st.username) end
+    -- como al arrancar: mazos de fantasía abiertos y mazo limpio según la nueva colección
+    pcall(function()
+        for _, dk in ipairs(require("data.content").decks) do d.decks[dk.id] = true end
+        require("logic.mazo").ensure(d)
+    end)
+    sigSettings, sigInventory = signatures(d)
+    dirtyAt = nil
+    pcall(function() app:save() end)
+    return true
+end
+
+-- Importación del perfil local (la RPC import_local_profile solo funciona una vez por cuenta) ---
+local function importMarker()
+    return "online_import_" .. (Auth.userId() or "x"):sub(1, 8) .. ".dat"
+end
+local function markImported() pcall(love.filesystem.write, importMarker(), "1") end
+
+-- ¿Cuenta nueva (colección vacía en el servidor) que aún no ha recibido nuestro perfil local?
+function needsImport(st)
+    st = unwrap(st)
+    if type(st) ~= "table" or type(st.collection) ~= "table" or next(st.collection) ~= nil then return false end
+    if love.filesystem.getInfo(importMarker()) then return false end
+    return app and app.data and type(app.data.collection) == "table" and next(app.data.collection) ~= nil
+end
+
+-- Colección local como filas {card_id, count, foils, fullarts} (sin cartas de mods).
+function importCollection()
+    local C = require("data.cards")
+    local d = app.data
+    local ids = {}
+    for id, n in pairs(d.collection or {}) do
+        if C.byId[id] and (num(n) or 0) > 0 then ids[#ids + 1] = id end
+    end
+    table.sort(ids)
+    local rows = {}
+    for _, id in ipairs(ids) do
+        rows[#rows + 1] = {card_id = id, count = math.floor(num(d.collection[id])),
+            foils = math.floor(num((d.foils or {})[id]) or 0), fullarts = math.floor(num((d.fullarts or {})[id]) or 0)}
+    end
+    return Json_array(rows)
+end
+
+-- Lectura del estado --------------------------------------------------------------------
+function Sync.pull(cb)
+    if cb then pullWaiters[#pullWaiters + 1] = cb end
+    if pulling then return end
+    local function finish(ok, err)
+        pulling = false
+        local ws = pullWaiters
+        pullWaiters = {}
+        for _, f in ipairs(ws) do pcall(f, ok, err) end
+    end
+    if not Auth.loggedIn() then return finish(false, {code = "no_session"}) end
+    pulling = true
+    Sync.state = "loading"
+    -- primero lo pendiente: no se sustituye el perfil local mientras haya algo sin enviar
+    Sync.flush(function(okFlush)
+        if not okFlush or Sync.pending() > 0 then
+            Sync.state = Api.available() and "pending" or "error"
+            retryIn = 20
+            return finish(false, {code = "pending"})
+        end
+        local function failed(err)
+            Sync.state = "error"
+            Sync.lastError = err or {code = "bad_state"}
+            retryIn = 30
+            finish(false, Sync.lastError)
+        end
+        local function applied(data)
+            if Sync.apply(data) then
+                Sync.state, Sync.synced, Sync.lastError, Sync.needPull = "ok", true, nil, false
+                return finish(true)
+            end
+            failed({code = "bad_state"})
+        end
+        Api.get_my_state(function(ok, data, err)
+            if not ok then return failed(err) end
+            -- primera vez con la cuenta vacía en el servidor: el servidor toma lo local (una sola vez)
+            -- ANTES de sustituir nada; si no, la sustitución borraría el perfil local
+            if needsImport(data) then
+                backupOnce()
+                return Api.import_local_profile(importCollection(), math.max(0, math.floor(app.data.oro or 0)),
+                    inventoryPayload(app.data), function(okI, _, errI)
+                    -- «ya importado» (4xx) también cuenta: la RPC solo funciona una vez por cuenta
+                    if not (okI or definitive(errI)) then return failed(errI) end
+                    markImported()
+                    Api.get_my_state(function(ok2, data2, err2)
+                        if ok2 then applied(data2) else failed(err2) end
+                    end)
+                end)
+            end
+            applied(data)
+        end)
+    end)
+end
+
+-- Pide una lectura dentro de un momento (varias peticiones seguidas se juntan en una).
+function Sync.pullSoon(seconds) pullSoonIn = math.min(pullSoonIn or 99, seconds or 1.5) end
+
+-- Compras (Bazar) ---------------------------------------------------------------------------
+local function buyError(a, err)
+    local code = ((err and (err.code or "")) .. " " .. (err and err.message or "")):lower()
+    local msg
+    if code:find("gold") or code:find("oro") or code:find("insufficient") or code:find("funds") then msg = "No tienes oro suficiente."
+    elseif err and err.status == 0 then msg = "Sin conexión con el servidor."
+    else msg = "No se pudo comprar ahora. Inténtalo de nuevo." end
+    a:notify(msg, require("ui.theme").red)
+    a:play("error")
+end
+
+-- Convierte las cartas del servidor al formato del sobre del Bazar y las aplica en local.
+function Sync.cardsFromServer(pack, data)
+    data = unwrap(data)
+    local list = type(data) == "table" and (data.cards or (data[1] ~= nil and data)) or nil
+    if type(list) ~= "table" then return nil end
+    local C, K = require("data.cards"), require("data.content")
+    local d = app.data
+    d.foils, d.fullarts = d.foils or {}, d.fullarts or {}
+    local goldAbs = type(data) == "table" and num(data.gold) or nil
+    if not goldAbs then d.oro = d.oro - (pack.price or 0) end
+    local cards = {}
+    for _, c in ipairs(list) do
+        local id = type(c) == "table" and (c.id or c.card_id) or nil
+        local card = id and C.byId[id]
+        if card then
+            local foil, full = truthy(c.foil), truthy(c.full or c.fullart)
+            local isNew = (d.collection[id] or 0) == 0
+            local newVariant = (foil and not d.foils[id]) or (full and not d.fullarts[id])
+            if foil then d.foils[id] = (d.foils[id] or 0) + 1 end
+            if full then d.fullarts[id] = (d.fullarts[id] or 0) + 1 end
+            d.collection[id] = (d.collection[id] or 0) + 1
+            local gold = (isNew or newVariant) and 0 or (num(c.gold) or K.dupGold[card.rarity])
+            if not goldAbs then d.oro = d.oro + gold end
+            cards[#cards + 1] = {id = id, new = isNew or newVariant, gold = gold, flipped = false, foil = foil, full = full}
+        end
+    end
+    if goldAbs then d.oro = math.max(0, math.floor(goldAbs)) end
+    local function weight(c) return C.byId[c.id].rarity * 10 + (c.full and 2 or 0) + (c.foil and 1 or 0) end
+    table.sort(cards, function(a, b) return weight(a) < weight(b) end)
+    return cards
+end
+
+-- Compra un sobre en el servidor. Devuelve true si la gestiona (hay sesión), false si el
+-- Bazar debe comprar en local como siempre. onCards(cards) recibe las cartas ya aplicadas.
+function Sync.buyPack(a, pack, onCards)
+    if not Auth.loggedIn() then return false end
+    if busyBuy then return true end
+    if not Api.available() or Sync.state == "loading" then
+        a:notify(Sync.state == "loading" and "Sincronizando tu cuenta... espera un momento." or "Sin conexión: con tu cuenta, el Bazar necesita internet.")
+        a:play("error")
+        return true
+    end
+    busyBuy = true
+    a:notify("Abriendo el sobre...", require("ui.theme").gold)
+    Api.buy_pack(pack.id, function(ok, data, err)
+        busyBuy = false
+        if not ok then return buyError(a, err) end
+        local cards = Sync.cardsFromServer(pack, data)
+        if not cards or #cards == 0 then
+            a:notify("El servidor no devolvió cartas. Se vuelve a leer tu cuenta.", require("ui.theme").red)
+            return Sync.pull()
+        end
+        a:save()
+        onCards(cards)
+        Sync.pullSoon(2)
+    end)
+    return true
+end
+
+-- Compra una baraja (kind "deck" o "poker_deck") en el servidor. fn() aplica el efecto local
+-- (restar oro y marcarla como tuya) una vez confirmado. true si la gestiona.
+function Sync.buyItem(a, kind, item, fn)
+    if not Auth.loggedIn() then return false end
+    if busyBuy then return true end
+    if not Api.available() or Sync.state == "loading" then
+        a:notify(Sync.state == "loading" and "Sincronizando tu cuenta... espera un momento." or "Sin conexión: con tu cuenta, el Bazar necesita internet.")
+        a:play("error")
+        return true
+    end
+    busyBuy = true
+    Api.buy_item(Api.itemId(kind, item.id), function(ok, _, err)
+        busyBuy = false
+        if not ok then return buyError(a, err) end
+        pcall(fn)
+        Sync.pullSoon(1.5)
+    end)
+    return true
+end
+
+-- Fin de una expedición del normal -----------------------------------------------------------
+local function newRunId()
+    local r = (love and love.math and love.math.random) or math.random
+    return string.format("%s-%08x%08x", (Auth.userId() or "x"):sub(1, 8), r(0, 0x7fffffff), r(0, 0x7fffffff))
+end
+
+function Sync.onRunPaid(a, run)
+    if not Auth.loggedIn() or type(run) ~= "table" or run.onlineSent then return end
+    run.onlineSent = true
+    local s = run.stats or {}
+    local cards = {}
+    for i, id in ipairs(s.found or {}) do if type(id) == "string" and i <= 80 then cards[#cards + 1] = id end end
+    local rewards = {
+        gold = math.max(0, math.floor(run.gold or 0)),
+        won = (run.result == "win" or run.won) and true or false,
+        act = run.act, mode = run.mode, deck = run.deck, difficulty = run.difficulty,
+        duels = s.duels, elites = s.elites, bosses = s.bosses, cards = cards,
+        seed_fixed = run.seedFixed and true or false, game_version = a.version,
+    }
+    enqueue("run", {run_id = newRunId(), rewards = rewards, at = os.time()})
+    Sync.flush(function(ok)
+        if ok and Sync.needPull then Sync.pullSoon(1) end
+    end)
+end
+
+-- Cambios locales (ajustes e inventario) → cola ---------------------------------------------------
+-- La llama save.lua tras cada guardado correcto (solo si este módulo ya está cargado).
+function Sync.onSave(data)
+    if not Auth.loggedIn() or not data then return end
+    if sigSettings == nil then sigSettings, sigInventory = signatures(data); return end
+    local s1, s2 = signatures(data)
+    if s1 ~= sigSettings or s2 ~= sigInventory then dirtyAt = 0 end
+end
+
+local function pushLocalChanges()
+    local d = app and app.data
+    if not d then return end
+    local s1, s2 = signatures(d)
+    if s1 ~= sigSettings then
+        sigSettings = s1
+        enqueue("settings", {data = settingsPayload(d)})
+    end
+    if s2 ~= sigInventory then
+        sigInventory = s2
+        enqueue("inventory", {decks = inventoryPayload(d)})
+    end
+    dirtyAt = nil
+    Sync.flush()
+end
+
+-- Ciclo ----------------------------------------------------------------------------------------
+function Sync.init(appRef)
+    app = appRef
+    loadQueue()
+    sigSettings, sigInventory = signatures(app.data)
+    Auth.on(function(ev)
+        if ev == "login" then
+            avatarFor = nil
+            Sync.synced = false
+            Sync.pull()
+        elseif ev == "logout" or ev == "expired" then
+            Sync.state, Sync.synced, Sync.cosmetics, Sync.lastError = "idle", false, nil, nil
+            pulling, flushing, busyBuy = false, false, false
+            if ev == "expired" and app then app:notify("Tu sesión ha caducado. Inicia sesión de nuevo.", require("ui.theme").red) end
+        end
+    end)
+end
+
+function Sync.update(dt)
+    if not Auth.loggedIn() then return end
+    if dirtyAt then
+        dirtyAt = dirtyAt + dt
+        if dirtyAt >= 4 then pushLocalChanges() end
+    end
+    -- pendientes sin enviar (se quedaron sin red): se reintenta cada 20 s
+    flushTimer = flushTimer + dt
+    if flushTimer >= 20 then
+        flushTimer = 0
+        if not flushing and not pulling and Sync.pending() > 0 then
+            Sync.flush(function(ok) if ok and Sync.needPull then Sync.pullSoon(1) end end)
+        end
+    end
+    if pullSoonIn then
+        pullSoonIn = pullSoonIn - dt
+        if pullSoonIn <= 0 then pullSoonIn = nil; Sync.pull() end
+    end
+    if retryIn > 0 then
+        retryIn = retryIn - dt
+        -- reintento automático (solo en el menú, para no sustituir el perfil en mitad de una expedición)
+        if retryIn <= 0 then
+            retryIn = 0
+            if app and app.sceneName == "menu" and (Sync.state == "error" or Sync.state == "pending") then Sync.pull() end
+        end
+    end
+end
+
+function Sync.reset()
+    queue = {}
+    Sync.state, Sync.synced, Sync.cosmetics = "idle", false, nil
+end
+
+return Sync

@@ -4,6 +4,7 @@ local B = require("ui.backdrop")
 local K = require("data.content")
 local C = require("data.cards")
 local Lang = require("idioma")
+local okOnline, OnlineUI = pcall(require, "online.ui")   -- estado de conexión (Vesperal Online)
 local g = love.graphics
 local S = {}
 
@@ -179,6 +180,8 @@ function S.draw(app)
     T.text(owned .. "/" .. total .. " cartas", 302 + L, 661, "ui", 18, T.paper)
     T.icon("crown", 470 + L, 672, 12, T.gold)
     T.text(d.wins .. " victorias", 490 + L, 661, "ui", 18, T.paper)
+    -- estado de conexión online: avatar + nombre + punto, arriba a la izquierda (solo con servidor configurado)
+    if okOnline and OnlineUI.menuChip then OnlineUI.menuChip(app) end
     -- cartas flotantes
     local motion = app.data.options.motion
     local t = motion and app.t or 0

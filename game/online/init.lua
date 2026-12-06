@@ -1,0 +1,59 @@
+-- Punto de entrada de la capa online: require("online").
+-- main.lua solo llama a registerScenes, boot, firstScene y update (todo con pcall).
+local Build = require("online.build")
+local Config = require("online.config")
+
+local Online = {}
+Online.build = Build
+
+-- Escenas online (game/online/scenes/<nombre>.lua). Cada agente de pantalla añade la suya aquí.
+Online.SCENES = {"login", "online_menu"}
+
+Online.active = false
+Online.errors = {}          -- errores al cargar escenas (para depurar; nunca contienen tokens)
+
+-- Añade las escenas online a la tabla de escenas de main.lua.
+function Online.registerScenes(scenes)
+    for _, name in ipairs(Online.SCENES) do
+        local ok, sc = pcall(require, "online.scenes." .. name)
+        if ok and type(sc) == "table" then scenes[name] = sc
+        else Online.errors[#Online.errors + 1] = name .. ": " .. tostring(sc) end
+    end
+end
+
+-- Escena con la que arranca el juego.
+function Online.firstScene(scenes)
+    if Build.ONLINE_BUILD and scenes and scenes.online_menu then return "online_menu" end
+    return "menu"
+end
+
+-- Arranque (después de cargar el perfil). Sin servidor configurado ni sesión del launcher,
+-- no se inicia nada y el juego normal queda exactamente como siempre.
+function Online.boot(app)
+    if Build.ONLINE_BUILD then pcall(love.window.setTitle, "Vesperal Online") end
+    local hasSessionFile = (os.getenv("VESPERAL_SESSION_FILE") or "") ~= ""
+    if not Config.ok() and not hasSessionFile then return end
+    Online.active = true
+    app.online = Online
+    local Net = require("online.net")
+    local Auth = require("online.auth")
+    local Sync = require("online.sync")
+    local Presence = require("online.presence")
+    Net.init()
+    Sync.init(app)          -- se suscribe a los eventos de sesión ANTES de leerla
+    Presence.registerScene("online_menu", "online", "En el menú online")
+    Auth.init()
+    app.onlineUpdate = Online.update
+    Online.app = app
+end
+
+function Online.update(dt)
+    if not Online.active then return end
+    local app = Online.app
+    pcall(require("online.net").update, dt)
+    pcall(require("online.auth").update, dt)
+    pcall(require("online.sync").update, dt)
+    pcall(require("online.presence").update, app, dt)
+end
+
+return Online

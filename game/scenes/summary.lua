@@ -35,6 +35,9 @@ function S.enter(app)
             app.data.bestEndless = math.max(app.data.bestEndless or 0, run.act - 3)
         end
         app:save()
+        -- Vesperal Online: con sesión, el servidor decide cuánto se acepta de esta expedición
+        local okS, Sync = pcall(require, "online.sync")
+        if okS and Sync.onRunPaid then pcall(Sync.onRunPaid, app, run) end
     end
 end
 

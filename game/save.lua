@@ -96,7 +96,11 @@ function S.write(data)
     if old and pcall(decode, old) then love.filesystem.write("perfil.bak", old) end
     local ok, raw = pcall(encode, data)
     if not ok then return false end
-    return love.filesystem.write("perfil.dat", raw)
+    local written = love.filesystem.write("perfil.dat", raw)
+    -- Vesperal Online: avisa a la sincronización (solo si ya está cargada; sin sesión no hace nada)
+    local sync = package.loaded["online.sync"]
+    if written and sync and sync.onSave then pcall(sync.onSave, data) end
+    return written
 end
 
 -- Estadísticas del perfil: se crean al vuelo (los perfiles viejos no las tienen).
