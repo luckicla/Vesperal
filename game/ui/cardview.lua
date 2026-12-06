@@ -975,7 +975,25 @@ local function drawFull(id, up)
         local key = id
         if not fullQuads[key] then fullQuads[key] = g.newQuad((iw - aw / sc) / 2, (ih - ah / sc) / 2, aw / sc, ah / sc, iw, ih) end
         local par = FX.par
-        if par then
+        -- capas de profundidad (fondo + figura) si existen: la figura se mueve más que el fondo
+        local lf = par and not card.mod and T.image("art/fullart/capas/" .. id .. "_fondo.png")
+        local lg = lf and T.image("art/fullart/capas/" .. id .. "_figura.png")
+        if lf and lg then
+            local z = 1.04
+            local ww, wh = aw / sc / z, ah / sc / z
+            local mx, my = (iw - ww) / 2, (ih - wh) / 2
+            local step = math.max(1, math.floor(3 / (sc * z) + .5))
+            local function layer(img2, amt)
+                local q = parQuads[key .. amt]
+                if not q then q = g.newQuad(0, 0, ww, wh, iw, ih); parQuads[key .. amt] = q end
+                local ox = math.floor((mx - par.x * mx * amt) / step + .5) * step
+                local oy = math.floor((my - par.y * my * amt) / step + .5) * step
+                q:setViewport(ox, oy, ww, wh)
+                T.color({1,1,1}); g.draw(img2, q, 5, 5, 0, sc * z, sc * z)
+            end
+            layer(lf, .2)
+            layer(lg, .75)
+        elseif par then
             -- profundidad sutil: la ilustración se acerca un 4 % y se desliza poco, a saltos de píxel
             -- de la propia imagen para que no tiemble ni rompa el pixel art
             local z = 1.04
