@@ -528,8 +528,7 @@ local function picon(name, fallback)
 end
 
 local function healAmount(run)
-    local heal = math.floor(run.max * .35 + .5)
-    return math.min(heal, run.max - run.hp)
+    return R.restAmount(run)
 end
 
 -- id -> aspecto y textos de cada opción
@@ -538,7 +537,9 @@ local DEF = {
         desc=function(run)
             local v = healAmount(run)
             if v <= 0 then return "Tu vida ya está llena (" .. run.hp .. " / " .. run.max .. "). Puedes dormir igual, pero no te curará nada." end
-            return "Recuperas " .. v .. " de vida y quedas en " .. (run.hp + v) .. " / " .. run.max .. "."
+            local txt = "Recuperas " .. v .. " de vida y quedas en " .. (run.hp + v) .. " / " .. run.max .. "."
+            if R.hasRelic(run, "tizon") then txt = txt .. " Tizón de vigilia: +10 fichas." end
+            return txt
         end},
     templar = {title="Templar", tag="Mejora", color={1,.66,.28}, sound="rare", icon=picon("yunque", "star"),
         desc=function() return "Elige una carta de tu mazo y mejórala: las criaturas ganan +1/+1; los hechizos, más efecto o menos coste." end},
@@ -707,9 +708,11 @@ local function drawResult(app)
             end
         elseif gift.relic then
             local r = K.relicById[gift.relic]
+            local rar = K.relicRar(r)
             T.relicIcon(r.icon, x + w - 330, y + 70, 36, nil, r.id)
-            T.text(r.name, x + w - 280, y + 38, "ui", 18, T.gold, 250)
-            T.text(r.text, x + w - 280, y + 66, "body", 14, T.paper, 250)
+            T.text(r.name, x + w - 280, y + 30, "ui", 18, rar.key == "common" and T.gold or rar.color, 250)
+            T.text(rar.name, x + w - 280, y + 50, "ui", 12, rar.color, 250)
+            T.text(r.text, x + w - 280, y + 70, "body", 14, T.paper, 250)
         elseif gift.poker then
             local m = P.mods[gift.poker.mod]
             V.poker(gift.poker, x + w - 330, y + 86, 76, {glow=m.color})

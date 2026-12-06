@@ -48,7 +48,10 @@ local function newUid(f) f.uid = f.uid + 1; return f.uid end
 -- Modificadores del jugador a partir de la baraja y las reliquias.
 function F.playerMods(run)
     local m = {suit={0,0,0,0}, pokerBonus=0, swaps=1, startShield=0, startCap=0, unitAtk=0, unitHp=0,
-        thorns=false, firstPoker=0, spellDiscount=false, extraDraw=0, lowBonus=false, phoenix=false}
+        thorns=false, firstPoker=0, spellDiscount=false, extraDraw=0, lowBonus=false, phoenix=false,
+        -- reliquias nuevas
+        relay=0, prism=false, cup=false, jester=false, bloodSeal=false, manaCarry=false, sentinel=false,
+        faceDown=false, twoHands=0, fourChairs=false, charge=false}
     local deck = run.deck
     if deck == "ember" then m.suit[1] = m.suit[1] + 1
     elseif deck == "tide" then m.startShield = m.startShield + 8
@@ -70,7 +73,33 @@ function F.playerMods(run)
     if has.grimorio then m.extraDraw = 1 end
     if has.comodin then m.lowBonus = true end
     if has.pluma and not run.phoenixUsed then m.phoenix = true end
+    -- reliquias nuevas
+    if has.hucha then m.startShield = m.startShield + math.min(8, math.floor((run.fichas or 0) / 25)) end
+    if has.testigo then m.relay = 2 end
+    if has.vidriera then m.prism = true end
+    if has.cubilete then m.cup = true end
+    if has.cascabel then m.jester = true end
+    if has.sello then m.bloodSeal = true end
+    if has.frasco then m.manaCarry = true end
+    if has.centinela then m.sentinel = true end
+    if has.boca_abajo then m.faceDown = true end
+    if has.venda then m.twoHands = 3 end
+    if has.cuatro_sillas then m.fourChairs = true end
+    if has.cuerno then m.charge = true end
     return m
+end
+
+-- Aviso visual de una reliquia (la interfaz lo pinta como banner o texto flotante). Solo para el jugador.
+-- d: {msg=texto, sub=subtítulo (banner), lane=carril, hero=true, poker=true}
+local function relicFx(side, id, d)
+    if side.key ~= "p" then return end
+    d.id = id
+    d.side = side.key
+    E.emit("relic", d)
+end
+local function rsOf(side)
+    side.rs = side.rs or {}
+    return side.rs
 end
 
 local function newSide(f, key, hp, max, cards, pokerDeck, mods, rule)
@@ -85,7 +114,7 @@ local function newSide(f, key, hp, max, cards, pokerDeck, mods, rule)
     return {key=key, hp=hp, max=max, shield=0, mana=0, cap=0, turns=0,
         deck=deck, hand={}, discard={}, lanes={}, artifacts={},
         poker={deck=pd, hand={}, discard={}, swapsLeft=0, used=false, bonus=0, played=0},
-        mods=mods, rule=rule or {}, spellsThisTurn=0}
+        mods=mods, rule=rule or {}, spellsThisTurn=0, rs={}}
 end
 
 -- run: estado de la expedición; enemy: definición del rival.
@@ -102,6 +131,11 @@ function F.new(run, enemy, difficulty, rngState)
     local ehp = math.floor(enemy.hp * scale + .5)
     local emods = F.playerMods({deck="none", relics={}})
     f.p = newSide(f, "p", run.hp, run.max, pcards, run.poker, F.playerMods(run), {})
+    -- Cascabel de bufón: un Comodín extra (solo en este duelo) mezclado en la baraja de póker
+    if f.p.mods.jester then
+        local pd = f.p.poker.deck
+        table.insert(pd, F.random(1, #pd + 1), {r=14, s=4, mod="wild", st=run.pokerDeck})
+    end
     -- cada rival tiene su propia baraja de póker
     local act = enemy.act or 1
     local epd = enemy.poker or (enemy.kind == "boss" and (act == 1 and "embrujada" or "maldita"))
@@ -171,6 +205,23 @@ local function pokerDeal(side)
         p.hand = {}
         for i = 1, 5 do p.hand[i] = pokerTake(side) end
     end
+    -- Venda del croupier: se reparten manos de más (mods.twoHands = cuántas en total) y te quedas con la mejor
+    if side.mods.twoHands and side.mods.twoHands > 1 then
+        local r1 = P.evaluate(p.hand)
+        local improved = false
+        for _ = 2, side.mods.twoHands do
+            local alt = {}
+            for i = 1, 5 do alt[i] = pokerTake(side) end
+            local r2 = P.evaluate(alt)
+            if r1 and r2 and (r2.power > r1.power or (r2.power == r1.power and #r2.scoring > #r1.scoring)) then
+                for _, c in ipairs(p.hand) do p.discard[#p.discard+1] = c end
+                p.hand, r1, improved = alt, r2, true
+            else
+                for _, c in ipairs(alt) do p.discard[#p.discard+1] = c end
+            end
+        end
+        if improved then relicFx(side, "venda", {msg="Otra mano es mejor", poker=true}) end
+    end
     p.prevHand = nil
     p.canRevert = false
     p.nextMult = nil
@@ -239,6 +290,16 @@ local function addShield(f, side, n)
     E.emit("shield", {side=side.key, n=n})
 end
 
+-- La carta boca abajo: la primera vez por duelo que tu vida baja a un tercio (o menos), la carta se gira.
+local function checkFaceDown(f, side)
+    if side.key ~= "p" or not side.mods.faceDown or f.outcome then return end
+    local r = rsOf(side)
+    if r.flipped or side.hp <= 0 or side.hp > side.max / 3 then return end
+    r.flipped = true
+    r.flipMult = 3
+    relicFx(side, "boca_abajo", {msg="La carta se gira", sub="Tu próxima baza se multiplica x3", banner=true})
+end
+
 local function hitHero(f, side, n, from)
     if n <= 0 or f.outcome then return 0 end
     local soak = math.min(side.shield, n)
@@ -251,10 +312,12 @@ local function hitHero(f, side, n, from)
         side.hp = 12
         E.emit("hero_damage", {side=side.key, n=rest, soak=soak})
         E.emit("phoenix", {side=side.key})
+        checkFaceDown(f, side)
         return rest
     end
     E.emit("hero_damage", {side=side.key, n=rest, soak=soak})
     F.check(f)
+    checkFaceDown(f, side)
     return rest
 end
 F.hitHero = hitHero
@@ -286,6 +349,13 @@ local function kill(f, side, lane, reason)
         E.wait(.15)
         local nb = makeUnit(f, side, {id=b.id, up=b.up}, lane, true)
         nb.sick = false
+        -- Testigo del relevo: el Refuerzo entra más fuerte
+        if side.mods.relay and side.mods.relay > 0 then
+            nb.atk = nb.atk + side.mods.relay
+            nb.hp = nb.hp + side.mods.relay
+            nb.max = nb.max + side.mods.relay
+            relicFx(side, "testigo", {msg="Relevo +" .. side.mods.relay .. "/+" .. side.mods.relay, lane=lane})
+        end
         E.emit("reinforce_in", {side=side.key, lane=lane, unit=nb})
         E.wait(.25)
         local ctx = attackCtx
@@ -484,6 +554,7 @@ function F.costOf(f, side, inst, target)
         return best or C.cost(inst.id, inst.up)
     end
     local cost = C.cost(inst.id, inst.up)
+    if c.type == "spell" and c.instant and side.mods.sentinel then cost = math.max(0, cost - 1) end
     if c.type == "spell" and side.mods.spellDiscount and side.spellsThisTurn == 0 then
         cost = math.max(0, cost - 1)
     end
@@ -760,6 +831,10 @@ function F.play(f, side, hi, target)
             side.discard[#side.discard+1] = inst
         end
         E.emit("spell_done", {side=side.key, inst=inst})
+        -- Pedernal centinela: un instantáneo lanzado en el turno rival roba una carta
+        if side.mods.sentinel and c.instant and f.active ~= side.key and not f.outcome then
+            if F.draw(f, side) then relicFx(side, "centinela", {msg="Robas 1 carta", hero=true}) end
+        end
     end
     F.check(f)
     return true
@@ -779,6 +854,7 @@ function F.pokerResult(f, side)
     local bonus = auraSum(side, "poker") + (side.rule.pokerBonus or 0) + p.bonus
     if p.played == 0 and side.mods.firstPoker > 0 then bonus = bonus + side.mods.firstPoker end
     if side.mods.lowBonus and res.order <= 2 then bonus = bonus + 1 end
+    if side.mods.bloodSeal then bonus = bonus + 3 end
     -- cartas especiales que puntúan
     local scoringSet = {}
     for _, i in ipairs(res.scoring) do
@@ -796,6 +872,20 @@ function F.pokerResult(f, side)
     local split = P.split(res.cards or p.hand, res.scoring, total)
     for s = 1, 4 do if split[s] > 0 then split[s] = split[s] + side.mods.suit[s] end end
     if side.rule.pokerDamage then split[1] = split[1] + side.rule.pokerDamage end
+    -- Vidriera de las Casas: si puntúan los cuatro palos, +1 a cada efecto
+    res.prism = false
+    if side.mods.prism then
+        local seen, n = {}, 0
+        local sc = res.cards or p.hand
+        for _, i in ipairs(res.scoring) do
+            local suit = sc[i] and sc[i].s
+            if suit and suit >= 1 and suit <= 4 and not seen[suit] then seen[suit] = true; n = n + 1 end
+        end
+        if n >= 4 then
+            for s = 1, 4 do split[s] = split[s] + 1 end
+            res.prism = true
+        end
+    end
     -- multiplicador: racha de bazas buenas, rubíes y resonancia con tus criaturas
     local mult, parts = 1, {}
     local streak = p.streak or 0
@@ -819,6 +909,7 @@ function F.pokerResult(f, side)
         if n > 0 then local x = 1 + .25 * n; mult = mult * x; parts[#parts+1] = {"Resonancia", x} end
     end
     if (p.nextMult or 1) > 1 then mult = mult * p.nextMult; parts[#parts+1] = {"Furia", p.nextMult} end
+    if side.rs and side.rs.flipMult then mult = mult * side.rs.flipMult; parts[#parts+1] = {"Carta girada", side.rs.flipMult} end
     if side.rule.pokerMult then mult = mult * side.rule.pokerMult; parts[#parts+1] = {side.rule.pokerMult < 1 and "Novato" or "Jefe", side.rule.pokerMult} end
     if mult > 1.001 then
         for s = 1, 4 do if split[s] > 0 then split[s] = math.floor(split[s] * mult + .5) end end
@@ -850,6 +941,12 @@ function F.pokerSwap(f, side, idx)
     end
     p.swapsLeft = p.swapsLeft - 1
     local after = P.evaluate(p.hand)
+    -- Cubilete de hueso: el primer cambio de cada turno que mejora la mano es gratis
+    if side.mods.cup and not p.cupUsed and after and before and after.power > before.power then
+        p.cupUsed = true
+        p.swapsLeft = p.swapsLeft + 1
+        relicFx(side, "cubilete", {msg="Cambio gratis", poker=true})
+    end
     if after and before and (after.power < before.power) then
         -- mala suerte: compensa con un cambio extra el próximo turno, o puedes volver atrás
         p.luckNext = (p.luckNext or 0) + 1
@@ -911,6 +1008,17 @@ function F.pokerPlay(f, side)
         E.emit("bolt", {from={poker=side.key}, to={hero=foe.key}, suit=1, big=s[1] >= 5}); E.wait(.32)
         hitHero(f, foe, s[1])
     end
+    -- Sello de sangre: cada baza cuesta 2 de vida (nunca mata)
+    if side.mods.bloodSeal and not f.outcome then
+        local lost = math.min(2, math.max(0, side.hp - 1))
+        if lost > 0 then
+            side.hp = side.hp - lost
+            E.emit("hero_damage", {side=side.key, n=lost, soak=0})
+            relicFx(side, "sello", {msg="Sello de sangre", hero=true})
+            E.wait(.2)
+            checkFaceDown(f, side)
+        end
+    end
     -- mala baza: el rival lo aprovecha y tu racha se corta
     if res.order <= 1 then
         p.streak = 0
@@ -945,9 +1053,16 @@ function F.pokerPlay(f, side)
     p.bonus = 0
     p.nextMult = nil
     p.canRevert = false
+    if side.rs then side.rs.flipMult = nil end
     E.emit("poker_done", {side=side.key})
     E.wait(.2)
     F.check(f)
+    -- Cuerno de la Vigilia: con Trío o mejor, tus criaturas atacan ya (y otra vez al acabar el turno)
+    if side.mods.charge and res.order >= 4 and not f.outcome then
+        relicFx(side, "cuerno", {msg="¡A la carga!", sub="Tus criaturas atacan al instante", banner=true})
+        E.wait(.5)
+        F.attackPhase(f, side)
+    end
     return true
 end
 
@@ -959,8 +1074,16 @@ function F.startTurn(f, side)
     side.spellsThisTurn = 0
     side.cap = math.min(8, side.turns + 1) + side.mods.startCap
     side.mana = side.cap
+    -- Frasco de Vesper: el maná guardado del turno anterior
+    local carry = side.rs and side.rs.carry or 0
+    if carry > 0 then side.mana = side.mana + carry; side.rs.carry = 0 end
     E.emit("turn", {side=side.key})
     E.wait(.75)
+    -- el escudo inicial del duelo (mazo Cámara de sal, Farol de bronce, Hucha del Fiador): antes se perdía
+    -- al poner el escudo a 0 en el primer turno
+    if side.turns == 1 and (side.mods.startShield or 0) > 0 then addShield(f, side, side.mods.startShield) end
+    if carry > 0 then relicFx(side, "frasco", {msg="Maná guardado +" .. carry, hero=true}) end
+    checkFaceDown(f, side)
     if side.rule.turnShield then addShield(f, side, side.rule.turnShield) end
     if side.rule.turnHeal then heal(f, side, side.rule.turnHeal) end
     if f.round >= 12 then
@@ -975,6 +1098,19 @@ function F.startTurn(f, side)
         if u then
             u.sick = false
             if u.kw.grow then buff(f, side, l, 1, 1); E.wait(.1) end
+        end
+    end
+    -- Las cuatro sillas: mesa completa
+    if side.mods.fourChairs then
+        local full = true
+        for l = 1, F.LANES do if not side.lanes[l] then full = false end end
+        if full then
+            relicFx(side, "cuatro_sillas", {msg="Mesa completa", sub="+1/+1 a tus criaturas y +1 de maná", banner=true})
+            E.wait(.3)
+            for l = 1, F.LANES do buff(f, side, l, 1, 1) end
+            side.mana = side.mana + 1
+            E.emit("mana", {side=side.key, n=1})
+            E.wait(.2)
         end
     end
     for l = 1, F.LANES do
@@ -992,6 +1128,7 @@ function F.startTurn(f, side)
     local p = side.poker
     pokerDeal(side)
     p.used = false
+    p.cupUsed = false
     p.swapsLeft = side.mods.swaps + auraSum(side, "swap") + (p.luckNext or 0)
     if (p.luckNext or 0) > 0 then E.emit("luck_bonus", {side=side.key, n=p.luckNext}) end
     p.luckNext = 0
@@ -1064,6 +1201,11 @@ function F.endTurn(f)
         f.e.poker.bonus = f.e.poker.bonus + 2
         pp.streak = 0
         E.emit("idle_baza", {n=2}); E.wait(.4)
+    end
+    -- Frasco de Vesper: guarda hasta 3 de maná sin gastar
+    if f.p.mods.manaCarry then
+        f.p.rs = f.p.rs or {}
+        f.p.rs.carry = math.min(3, math.max(0, f.p.mana))
     end
     F.attackPhase(f, f.p)
     if f.outcome then return true end

@@ -93,24 +93,84 @@ K.enemyById = {}
 K.baseEnemy = {}
 for _, e in ipairs(K.enemies) do K.enemyById[e.id] = e; K.baseEnemy[e.id] = true end
 
-K.relics = {
-    {id="brasa",   name="Brasa perpetua",  icon=1, text="Tus bazas de póker hacen +1 de daño si llevan Ascuas."},
-    {id="sal",     name="Vidrio de sal",   icon=2, text="Tus bazas dan +1 de escudo si llevan Marea."},
-    {id="semilla", name="Semilla dorada",  icon=3, text="Tus bazas curan +1 si llevan Zarza."},
-    {id="aguja",   name="Aguja lunar",     icon=4, text="Tus bazas dan +1 de maná si llevan Eclipse."},
-    {id="dado",    name="Dado trucado",    icon=5, text="Puedes cambiar cartas de póker una vez más por turno."},
-    {id="marcada", name="Baraja marcada",  icon=6, text="Tu primera baza de cada duelo tiene +3 de potencia."},
-    {id="reloj",   name="Reloj de arena",  icon=7, text="Empiezas cada duelo con 1 de maná máximo extra."},
-    {id="corona",  name="Corona de espinas", icon=8, text="Tus criaturas tienen Espinas."},
-    {id="farol",   name="Farol de bronce", icon=9, text="Empiezas cada duelo con 6 de escudo."},
-    {id="caliz",   name="Cáliz de rocío",  icon=10, text="Al ganar un duelo, recuperas 6 de vida."},
-    {id="moneda",  name="Moneda de dos caras", icon=11, text="Ganas un 40% más de fichas."},
-    {id="pluma",   name="Pluma de fénix",  icon=12, text="La primera vez que fueras a caer, te quedas con 12 de vida."},
-    {id="lente",   name="Lente de amatista", icon=13, text="Tu primer hechizo de cada turno cuesta 1 menos."},
-    {id="estandarte", name="Estandarte",   icon=14, text="Tus criaturas entran con +1 de ataque."},
-    {id="grimorio", name="Grimorio",       icon=15, text="Robas 1 carta más al empezar cada duelo."},
-    {id="comodin", name="Comodín de ónice", icon=16, text="Carta alta y Pareja tienen +1 de potencia."},
+-- Rarezas de las reliquias: común, rara y legendaria (las legendarias solo salen de guardianes y de sucesos concretos).
+K.relicRarities = {
+    common    = {name="Común",      color={.78,.76,.82}, order=1},
+    rare      = {name="Rara",       color={.45,.75,1.00}, order=2},
+    legendary = {name="Legendaria", color={1.00,.62,.28}, order=3},
 }
+-- Pesos de cada rareza según de dónde viene la reliquia (R.relicChoices). Peso 0 (o ausente) = no sale de ahí.
+-- Duelo: reservado (los duelos normales no dan reliquias). Élite, Guardián (jefe), Mercader (tienda), Tesoro,
+-- Suceso (sucesos al azar) y Hoguera («Ofrenda a la llama»). Las legendarias solo se reparten entre guardianes.
+K.relicOrigins = {
+    duel     = {common=.85, rare=.15},
+    elite    = {common=.62, rare=.38},
+    boss     = {common=.27, rare=.65, legendary=.08},
+    shop     = {common=.62, rare=.38},
+    treasure = {common=.50, rare=.50},
+    event    = {common=.50, rare=.50},
+    rest     = {common=.55, rare=.45},
+}
+
+-- icon: número del icono de reserva (1-16) que se pinta mientras no exista art/reliquias/<id>.png.
+K.relics = {
+    {id="brasa",   name="Brasa perpetua",  icon=1, rarity="common", text="Tus bazas de póker hacen +1 de daño si llevan Ascuas."},
+    {id="sal",     name="Vidrio de sal",   icon=2, rarity="common", text="Tus bazas dan +1 de escudo si llevan Marea."},
+    {id="semilla", name="Semilla dorada",  icon=3, rarity="common", text="Tus bazas curan +1 si llevan Zarza."},
+    {id="aguja",   name="Aguja lunar",     icon=4, rarity="common", text="Tus bazas dan +1 de maná si llevan Eclipse."},
+    {id="dado",    name="Dado trucado",    icon=5, rarity="rare", text="Puedes cambiar cartas de póker una vez más por turno."},
+    {id="marcada", name="Baraja marcada",  icon=6, rarity="common", text="Tu primera baza de cada duelo tiene +3 de potencia."},
+    {id="reloj",   name="Reloj de arena",  icon=7, rarity="rare", text="Empiezas cada duelo con 1 de maná máximo extra."},
+    {id="corona",  name="Corona de espinas", icon=8, rarity="rare", text="Tus criaturas tienen Espinas."},
+    {id="farol",   name="Farol de bronce", icon=9, rarity="common", text="Empiezas cada duelo con 6 de escudo."},
+    {id="caliz",   name="Cáliz de rocío",  icon=10, rarity="common", text="Al ganar un duelo, recuperas 6 de vida."},
+    {id="moneda",  name="Moneda de dos caras", icon=11, rarity="common", text="Ganas un 40% más de fichas."},
+    {id="pluma",   name="Pluma de fénix",  icon=12, rarity="rare", text="La primera vez que fueras a caer, te quedas con 12 de vida."},
+    {id="lente",   name="Lente de amatista", icon=13, rarity="rare", text="Tu primer hechizo de cada turno cuesta 1 menos."},
+    {id="estandarte", name="Estandarte",   icon=14, rarity="common", text="Tus criaturas entran con +1 de ataque."},
+    {id="grimorio", name="Grimorio",       icon=15, rarity="rare", text="Robas 1 carta más al empezar cada duelo."},
+    {id="comodin", name="Comodín de ónice", icon=16, rarity="common", text="Carta alta y Pareja tienen +1 de potencia."},
+
+    -- COMUNES nuevas
+    {id="hucha",   name="Hucha del Fiador", icon=11, rarity="common",
+        text="Empiezas cada duelo con 1 de escudo por cada 25 fichas que lleves (máx. 8)."},
+    {id="balanza", name="Balanza de latón", icon=15, rarity="common",
+        text="Todo en el Mercader cuesta un 20% menos."},
+    {id="tizon",   name="Tizón de vigilia", icon=1, rarity="common",
+        text="Descansar en la hoguera cura un 15% más de tu vida máxima y te da 10 fichas."},
+    {id="testigo", name="Testigo del relevo", icon=14, rarity="common",
+        text="Tus Refuerzos entran con +2/+2 cuando relevan a una criatura caída."},
+    -- RARAS nuevas
+    {id="vidriera", name="Vidriera de las Casas", icon=13, rarity="rare",
+        text="Si tu baza puntúa con los cuatro palos, gana +1 de daño, escudo, vida y maná."},
+    {id="cubilete", name="Cubilete de hueso", icon=5, rarity="rare",
+        text="Una vez por turno, un cambio de póker que mejora tu mano no gasta cambio."},
+    {id="cascabel", name="Cascabel de bufón", icon=16, rarity="rare",
+        text="Empiezas cada duelo con un Comodín extra mezclado en tu baraja de póker."},
+    {id="sello",   name="Sello de sangre",  icon=10, rarity="rare",
+        text="Tus bazas tienen +3 de potencia, pero cada una te cuesta 2 de vida (sin matarte)."},
+    {id="frasco",  name="Frasco de Vesper", icon=4, rarity="rare",
+        text="El maná que no gastes al acabar tu turno (hasta 3) se guarda para el siguiente."},
+    {id="centinela", name="Pedernal centinela", icon=9, rarity="rare",
+        text="Tus instantáneos cuestan 1 menos. Si lanzas uno en el turno rival, robas 1 carta."},
+    -- LEGENDARIAS (solo de guardianes y de sucesos concretos)
+    {id="boca_abajo", name="La carta boca abajo", icon=6, rarity="legendary",
+        text="Al bajar a un tercio de vida (una vez por duelo), tu próxima baza se multiplica x3."},
+    {id="venda",   name="Venda del croupier", icon=13, rarity="legendary",
+        text="Cada turno se reparten tres manos de póker y te quedas con la mejor."},
+    {id="cuatro_sillas", name="Las cuatro sillas", icon=8, rarity="legendary",
+        text="Si empiezas tu turno con los cuatro carriles ocupados: +1/+1 a todas y +1 de maná."},
+    {id="cuerno",  name="Cuerno de la Vigilia", icon=1, rarity="legendary",
+        text="Si tu baza es Trío o mejor, tus criaturas atacan al instante (y otra vez al final)."},
+    {id="pagina",  name="Página en blanco", icon=15, rarity="legendary",
+        text="En cada Mercader, la primera reliquia en venta es gratis."},
+}
+-- Rareza de una reliquia: {key, name, color, order}
+function K.relicRar(r)
+    local key = r and r.rarity or "common"
+    local d = K.relicRarities[key] or K.relicRarities.common
+    return {key=key, name=d.name, color=d.color, order=d.order}
+end
 K.relicById = {}
 for _, r in ipairs(K.relics) do K.relicById[r.id] = r end
 

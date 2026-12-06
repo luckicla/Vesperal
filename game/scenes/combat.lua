@@ -365,6 +365,23 @@ local function onEvent(kind, d)
         if d.side == "e" then view.enemyLast = view.pokerShow and view.pokerShow.res end
     elseif kind == "fatigue" then
         X.banner(fx, "La vela se consume", "Cada jugador pierde " .. d.n .. " de vida al empezar su turno", T.red, 1.1)
+    elseif kind == "relic" then
+        -- aviso de una reliquia (d.id, d.msg, d.sub; con d.banner un banner, si no un texto flotante)
+        local r = K.relicById[d.id]
+        local col = r and K.relicRar(r).color or T.gold
+        local hp = d.hero and HERO[d.side or "p"]
+        if d.banner then
+            X.banner(fx, d.msg, d.sub or (r and r.name) or "", col, 1.2)
+            X.burst(fx, HERO.p.x, HERO.p.y, col, 40, 260, .9, 6)
+        elseif d.lane then
+            X.float(fx, LANE_X[d.lane], ROW_Y[d.side or "p"] - 56, d.msg, col, 22, {font="display", life=1.2})
+            X.burst(fx, LANE_X[d.lane], ROW_Y[d.side or "p"], col, 24, 200, .6, 4)
+        elseif hp then
+            X.float(fx, hp.x + 70, hp.y - 50, d.msg, col, 22, {font="display", life=1.2})
+        else
+            X.float(fx, PANEL.x + PANEL.w / 2, PANEL.y + 40, d.msg, col, 20, {font="display", life=1.2})
+        end
+        app:play("ding", 1.1)
     elseif kind == "phoenix" then
         X.banner(fx, "Pluma de fénix", "Te salvas con 12 de vida", T.gold, 1.3)
         X.burst(fx, HERO.p.x, HERO.p.y, {1,.6,.3}, 60, 320, 1.2, 7)
@@ -1494,7 +1511,7 @@ function S.draw(a)
         rx = rx - 36
         if rx > 920 then
             T.relicIcon(r.icon, rx, 32, 14, nil, r.id)
-            if T.inside(rx - 15, 17, 30, 30, app.mx, app.my) then T.tooltip(app, r.name, r.text) end
+            if T.inside(rx - 15, 17, 30, 30, app.mx, app.my) then T.relicTip(app, r) end
         end
     end
     drawPokerPanel()
