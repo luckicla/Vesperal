@@ -1,0 +1,205 @@
+-- Registro de modos online: UNA tabla modo -> definición. El menú online, la sala previa y la cola leen de aquí.
+--
+-- Para enganchar un modo (ver README.md, «Modos»):
+--   1. Crea tu escena de partida en scenes/<nombre>.lua y añade <nombre> a Online.SCENES (init.lua).
+--   2. Si el nombre es el de la lista de abajo (duel, coop, relay, ffa, tournament) no hay que hacer nada más:
+--      el modo pasa solo de «En preparación» a jugable en cuanto la escena existe. Si usas otro nombre:
+--          require("online.modes").define("coop", {scene = "mi_escena_coop"})      -- una línea
+--   3. Para añadir normas propias del modo a la sala previa:
+--          local M = require("online.modes")
+--          M.field("mi_norma", {label = "Mi norma", options = {{1, "Uno"}, {2, "Dos"}}, default = 1})
+--          M.define("relay", {fields = {"win", "rounds", "mi_norma"}})   -- (la lista sustituye a la anterior)
+--   La sala previa abre tu escena con app:go(scene, args); args = {mode, room, members, state, match_id,
+--   tournament_id, my_match_id, back = "online_menu"} (state = lo que devuelve room_state).
+require("online.i18n")
+local M = {}
+
+M.MAX_BET = 1000        -- tope de apuesta del servidor por defecto (server_config.max_bet); el servidor manda
+M.order = {"duel", "ranked", "coop", "relay", "ffa", "tournament"}
+M.defs = {}
+
+-- Normas editables --------------------------------------------------------------------------------
+-- options = {{valor, "texto"}, ...}; valor false = «sin definir» (la norma no se envía). kind = "switch" para sí/no.
+-- when(rules) decide si la fila se muestra. Los textos se traducen en lang_en_online_menu.lua.
+local function range(lo, hi, step, fmt)
+    local t = {}
+    for v = lo, hi, step or 1 do t[#t + 1] = {v, fmt and string.format(fmt, v) or tostring(v)} end
+    return t
+end
+
+M.FIELDS = {
+    best_of      = {label = "Mejor de", options = {{1, "1 duelo"}, {3, "3 duelos"}, {5, "5 duelos"}}, default = 1},
+    hp           = {label = "Vida inicial", options = {{false, "Normal"}, {20, "20"}, {30, "30"}, {40, "40"}, {60, "60"},
+                    {80, "80"}, {100, "100"}, {150, "150"}}, default = false},
+    turn_seconds = {label = "Tiempo por turno", options = {{30, "30 s"}, {45, "45 s"}, {60, "60 s"}, {90, "90 s"},
+                    {120, "120 s"}, {180, "180 s"}, {300, "300 s"}}, default = 90},
+    -- «draft» existe en el contrato pero el servidor aún lo rechaza (deck_rule_not_supported): no se ofrece
+    deck_rule    = {label = "Mazo", options = {{"own", "El mío"}, {"random", "Aleatorio"}}, default = "own"},
+    poker_deck   = {label = "Baraja de póker", options = {{"own", "La mía"}, {"clasica", "Clásica"}}, default = "own"},
+    max_rarity   = {label = "Rareza máxima", options = {{1, "Común"}, {2, "Rara"}, {3, "Mítica"}, {4, "Arcano"}}, default = 4},
+    allow_mods   = {label = "Permitir mods", kind = "switch", default = true},
+    bet          = {label = "Apuesta de oro", kind = "bet", default = 0},
+    -- cooperativo
+    difficulty   = {label = "Dificultad", options = {{"Aprendiz", "Aprendiz"}, {"Normal", "Normal"}, {"Experto", "Experto"}}, default = "Normal"},
+    acts         = {label = "Actos", options = {{1, "1 acto"}, {2, "2 actos"}, {3, "3 actos"}}, default = 1},
+    -- relevos
+    win          = {label = "Victoria", options = {{"team_hp", "Vida de equipo"}, {"rounds", "Por rondas"}, {"last_table", "Última mesa"}}, default = "team_hp"},
+    rounds       = {label = "Rondas", options = range(1, 20, 1), default = 5, when = function(r) return r.win == "rounds" end},
+    team_hp      = {label = "Vida del equipo", options = range(20, 400, 20), default = 80, when = function(r) return (r.win or "team_hp") == "team_hp" end},
+    -- torneos
+    format       = {label = "Formato", options = {{"single_elim", "Eliminación directa"}, {"double_elim", "Doble eliminación"},
+                    {"round_robin", "Todos contra todos"}, {"swiss", "Suizo"}, {"groups_then_elim", "Grupos y eliminatoria"}}, default = "single_elim"},
+    seeding      = {label = "Sembrado", options = {{"random", "Al azar"}, {"rating", "Por puntuación"}}, default = "random"},
+}
+
+-- Añade o cambia una norma editable (para modos nuevos).
+function M.field(key, def) M.FIELDS[key] = def end
+
+-- Definiciones ------------------------------------------------------------------------------------
+-- label/desc: textos del menú. icon: nombre de un icono que YA existe en art/iconos. players: límites del servidor
+-- (step: de cuánto en cuánto sube; perTeam: se muestra también el tamaño de cada equipo). entries: qué abre el modo.
+-- queue: modo de cola para la partida rápida. rules: normas que se envían al crear. fields: normas de la sala previa.
+-- scene: nombre de la escena de partida (o lista de candidatas; vale la primera que exista).
+local BASE = {"hp", "turn_seconds", "deck_rule", "poker_deck", "max_rarity", "allow_mods", "bet"}
+local function with(first, extra)
+    local t = {}
+    for _, k in ipairs(first or {}) do t[#t + 1] = k end
+    for _, k in ipairs(BASE) do t[#t + 1] = k end
+    for _, k in ipairs(extra or {}) do t[#t + 1] = k end
+    return t
+end
+
+local DEFAULTS = {
+    duel = {
+        label = "Duelo", icon = "swords", min = 2, max = 2,
+        desc = "Un contra uno con tu mazo. Crea una sala con tus normas, entra con un código o busca rival al instante.",
+        players = {min = 2, max = 2, default = 2},
+        entries = {"create", "join", "quick"}, queue = "duel", scene = {"duel", "online_duel"},
+        rules = {best_of = 1, turn_seconds = 90, deck_rule = "own", poker_deck = "own", max_rarity = 4, allow_mods = true},
+        fields = with({"best_of"}),
+    },
+    ranked = {
+        label = "Ranked", icon = "star", min = 2, max = 2, fixed = true,
+        desc = "Duelo clasificatorio con puntuación Elo y ligas de Bronce a Eclipse. Normas fijas, sin apuesta ni mods.",
+        players = {min = 2, max = 2, default = 2},
+        entries = {"quick"}, queue = "ranked", scene = {"duel", "online_duel"},
+        rules = {},
+        fields = {"best_of", "turn_seconds", "deck_rule", "poker_deck", "max_rarity", "allow_mods", "bet"},
+    },
+    coop = {
+        label = "Cooperativo", icon = "shield", min = 2, max = 4,
+        desc = "De 2 a 4 jugadores contra una expedición con jefes más duros: doble línea de carriles, más maná y varias fases.",
+        players = {min = 2, max = 4, default = 4},
+        entries = {"create", "join"}, scene = {"coop", "online_coop"},
+        rules = {difficulty = "Normal", acts = 1, deck_rule = "own", turn_seconds = 90},
+        fields = with({"difficulty", "acts"}),
+    },
+    relay = {
+        label = "Relevos", icon = "swap", min = 4, max = 12,
+        desc = "Dos equipos, varias mesas. Tras cada ronda giras a la mesa de tu compañero y sigues su partida.",
+        players = {min = 4, max = 12, default = 4, step = 2, perTeam = true},
+        entries = {"create", "join"}, scene = {"relay", "online_relay"},
+        rules = {win = "team_hp", rounds = 5, team_hp = 80},
+        fields = with({"win", "rounds", "team_hp"}),
+    },
+    ffa = {
+        label = "Todos contra todos", icon = "skull", min = 3, max = 8,
+        desc = "De 3 a 8 jugadores en carriles compartidos. Solo uno se queda en pie.",
+        players = {min = 3, max = 8, default = 4},
+        entries = {"create", "join"}, scene = {"ffa", "online_ffa"},
+        rules = {},
+        fields = with(),
+    },
+    tournament = {
+        label = "Torneos", icon = "crown", min = 4, max = 32,
+        desc = "De 4 a 32 jugadores con cuadro animado. Eliminación, liguilla, suizo o grupos; sembrado al azar o por puntuación.",
+        players = {min = 4, max = 32, default = 8},
+        entries = {"create", "join"}, scene = {"tournament", "online_tournament"},
+        rules = {format = "single_elim", seeding = "random", best_of = 1},
+        fields = with({"format", "seeding", "best_of"}),
+    },
+}
+
+local function copy(t)
+    local r = {}
+    for k, v in pairs(t) do r[k] = type(v) == "table" and copy(v) or v end
+    return r
+end
+
+for id, d in pairs(DEFAULTS) do M.defs[id] = d; d.id = id end
+
+-- Crea o actualiza un modo. Los campos que pases sustituyen a los actuales (las listas se reemplazan enteras).
+function M.define(id, patch)
+    local d = M.defs[id]
+    if not d then
+        d = {id = id, label = id, icon = "question", min = 2, max = 2, entries = {"create", "join"}, rules = {}, fields = BASE,
+            players = {min = 2, max = 2, default = 2}, desc = ""}
+        M.defs[id] = d
+        local known = false
+        for _, k in ipairs(M.order) do if k == id then known = true end end
+        if not known then M.order[#M.order + 1] = id end
+    end
+    for k, v in pairs(patch or {}) do d[k] = v end
+    d.id = id
+    return d
+end
+
+function M.get(id) return M.defs[id] end
+
+function M.list()
+    local out = {}
+    for _, id in ipairs(M.order) do if M.defs[id] then out[#out + 1] = M.defs[id] end end
+    return out
+end
+
+-- Escenas ------------------------------------------------------------------------------------------
+local function hasScene(name)
+    local ok, On = pcall(require, "online")
+    if not ok or type(On) ~= "table" then return false end
+    return On.hasScene and On.hasScene(name) or false
+end
+M.hasScene = hasScene
+
+-- Nombre de la escena de partida registrada para el modo (o nil).
+function M.sceneName(def)
+    if type(def) == "string" then def = M.defs[def] end
+    if not def or def.soon then return nil end
+    local s = def.scene
+    if type(s) == "string" then return hasScene(s) and s or nil end
+    if type(s) == "table" then for _, n in ipairs(s) do if hasScene(n) then return n end end end
+    return nil
+end
+
+-- ¿Se puede jugar (hay escena registrada y el modo no está marcado «en preparación»)?
+function M.available(def)
+    return M.sceneName(def) ~= nil
+end
+
+-- Abre la escena del modo con el estado de la sala (lo que devuelve room_state / room_start).
+function M.open(app, state, back)
+    state = state or {}
+    local room = state.room or {}
+    local mode = room.mode
+    local name = M.sceneName(mode)
+    if not name then return false end
+    app:go(name, {mode = mode, room = room, members = state.members, state = state, match_id = state.match_id,
+        tournament_id = state.tournament_id, my_match_id = state.my_match_id, room_id = room.id, back = back or "online_menu"})
+    return true
+end
+
+-- Normas por defecto de un modo para crear sala (copia).
+function M.defaultRules(id)
+    local d = M.defs[id]
+    return d and copy(d.rules or {}) or {}
+end
+
+-- Jugadores máximos al crear la sala (limitados a lo que admite el modo).
+function M.maxPlayers(id, n)
+    local d = M.defs[id]
+    local p = d and d.players or {min = 2, max = 2, default = 2}
+    n = n or p.default or p.max
+    return math.max(p.min, math.min(p.max, n))
+end
+
+M.copy = copy
+return M

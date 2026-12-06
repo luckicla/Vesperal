@@ -1,8 +1,8 @@
 # game/online: capa online de Vesperal
 
 Implementa el cliente de `ONLINE.md` (el contrato manda sobre todo lo demás). Fase 1: red, sesión,
-API, presencia, sincronización con el juego normal, pantalla de login y menú online provisional.
-Las pantallas de cada modo las harán otros agentes sobre esta base.
+API, presencia, sincronización con el juego normal, pantalla de login y menú online.
+Fase 2 (menú): menú online, sala previa, amigos, perfil y clasificación dentro del juego. Las pantallas de cada modo las hacen otros agentes y se enganchan en el registro de modos (ver «Modos»).
 
 ## Archivos
 
@@ -17,7 +17,18 @@ Las pantallas de cada modo las harán otros agentes sobre esta base.
 | `presence.lua` | Heartbeat cada 15 s. |
 | `sync.lua` | Sincronización con el juego normal (estado, cola de pendientes, compras del Bazar, expediciones). |
 | `ui.lua` | Avatar, punto de estado, ficha de conexión y texto de usuario sin traducir. |
-| `scenes/login.lua`, `scenes/online_menu.lua` | Escenas actuales. |
+| `scenes/login.lua` | Pantalla de login. |
+| `scenes/online_menu.lua` | Menú online: JUGAR grande, selector de modo, Tienda / Amigos / Perfil / Clasificación. |
+| `scenes/lobby.lua` | Sala previa común a todos los modos (jugadores, normas, código, invitar, expulsar, cuenta atrás). |
+| `scenes/friends.lua`, `scenes/profile.lua`, `scenes/leaderboard.lua` | Amigos, perfil (propio o ajeno) y clasificación. |
+| `modes.lua` | Registro de modos (una tabla modo -> definición) y de normas editables. Ver «Modos». |
+| `modepanel.lua` | Panel de JUGAR: crear sala, unirse con código y partida rápida (cola). |
+| `social.lua` | Estado social compartido: amigos, solicitudes, invitaciones, búsqueda, sala actual. |
+| `friendspanel.lua` | Panel de amigos reutilizable (búsqueda, lista, solicitudes, invitar). |
+| `notices.lua` | Avisos de invitación (con Aceptar / Rechazar) sobre cualquier pantalla. |
+| `avatars.lua` | Fotos de otros jugadores (descarga con caché; inicial si no hay foto). |
+| `errors.lua`, `i18n.lua` | Textos de error del servidor en español; `I.tr` / `I.f` para frases compuestas. |
+| `../lang_en_online_menu.lua` | Inglés de todo lo anterior (se carga con `Lang.add`). |
 | `init.lua` | `require("online")`: registro de escenas y arranque. |
 | `../lang_en_online.lua` | Inglés de todos los textos de esta carpeta (ya está en la lista de `idioma.lua`). |
 
@@ -144,7 +155,52 @@ a `lang_en_online.lua`).
 7. Los nombres de usuario y correos se pintan con `UI.userText(...)` (sin traducir) y `UI.fit(...)` para recortarlos.
 8. Para la ficha de conexión en otra pantalla: `require("online.ui").chip(app)`.
 
+## Modos: cómo engancharse
+
+El menú online, la sala previa y la cola leen todo de `online/modes.lua`. Cada modo (`duel`, `ranked`, `coop`,
+`relay`, `ffa`, `tournament`) tiene ya su definición (nombre, descripción, icono existente, límites de jugadores,
+qué abre: crear sala / código / cola, normas por defecto y qué normas edita el anfitrión). Un modo sin escena
+registrada sale como «En preparación» y JUGAR queda desactivado: no hay que tocar nada para ocultarlo.
+
+**Para activar un modo** (tu escena de partida):
+
+1. Crea `game/online/scenes/<nombre>.lua` y añade `<nombre>` a `Online.SCENES` en `init.lua`.
+2. Si `<nombre>` es uno de estos, el modo se activa solo: `duel` (también lo usa `ranked`), `coop`, `relay`, `ffa`,
+   `tournament` (también valen los alias `online_<modo>`). Con otro nombre:
+   `require("online.modes").define("coop", {scene = "mi_escena"})`.
+3. La sala previa te abre con `app:go(nombre, args)`, `args = {mode, room, members, state, match_id, tournament_id,
+   my_match_id, room_id, back = "online_menu"}`; `state` es lo que devuelve `room_state` (ya en `playing`;
+   el servidor ha cobrado el escrow en `room_start`). La cola de Ranked y Duelo llega igual (sala ya en `playing`).
+4. Presencia: la sala previa deja `Presence.set("match", ...)` puesto al empezar. Al salir de tu escena (final,
+   abandono, error) llama a `require("online.presence").clear()` y vuelve con `app:go(args.back)`; no hay gancho
+   de salida de escena, así que hay que limpiarlo en cada camino. Si tu escena es de torneo y quieres presencia
+   propia, usa `Presence.set(where, detail, room_id)`.
+5. Textos en español en el código y su inglés en tu propio `lang_en_*.lua`; se carga con
+   `require("idioma").add("en", {...})` (ver `online/i18n.lua`). Para frases con números o nombres usa
+   `I.f(fmt, ...)` (las palabras cortas solo se traducen si son el texto entero).
+
+**Normas propias del modo** (aparecen en la sala previa, solo editables por el anfitrión):
+
+```lua
+local M = require("online.modes")
+M.field("mi_norma", {label = "Mi norma", options = {{1, "Uno"}, {2, "Dos"}}, default = 1})  -- kind = "switch" para sí/no
+M.define("relay", {fields = {"win", "rounds", "mi_norma"}, rules = {win = "team_hp", mi_norma = 1}})
+```
+
+`M.define(id, patch)` también crea modos nuevos (`label`, `desc`, `icon`, `players = {min, max, default, step, perTeam}`,
+`entries = {"create","join","quick"}`, `queue = "<modo de cola>"`, `rules`, `fields`, `scene`). `icon` debe ser un
+icono que ya exista en `art/iconos/`. El servidor es quien valida las normas (`room_update_rules`); la sala previa
+solo muestra el error. `deck_rule = "draft"` no se ofrece porque el servidor aún lo rechaza.
+
+**Amigos en tu escena**: `local FP = require("online.friendspanel"); local p = FP.new("miid")`; en `enter` llama a
+`p:enter(app)`, en `draw` a `p:draw(app, x, y, w, h, ctx)` (`ctx = {room_id, members, inviteOnly, onJoin, onProfile}`)
+y reenvía `mousepressed`, `mousereleased`, `textinput`, `keypressed`, `wheelmoved`. Los avisos de invitación
+(`notices.lua`) salen solos sobre cualquier escena menos `combat`, `friends` y mientras `Presence.where == "match"`.
+Para abrir un perfil: `app:go("profile", {user_id = id, back = "<tu escena>"})`.
+
+No hay chat de frases fijas: el servidor no tiene RPC para ello. Si hiciera falta, iría en una migración
+`server_patch/0009_menu.sql`; hoy esta parte no necesita ninguna.
+
 ## Compilación Vesperal Online
 
-Poner `ONLINE_BUILD = true` en `build.lua`: el juego arranca en `online_menu` (hoy un panel provisional con JUGAR
-desactivado y «Próximamente»; el agente del menú online lo rehace) y la ventana se titula «Vesperal Online».
+Poner `ONLINE_BUILD = true` en `build.lua`: el juego arranca en `online_menu` (menú online con JUGAR y los modos) y la ventana se titula «Vesperal Online».

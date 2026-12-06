@@ -14,6 +14,7 @@ local P = {}
 
 P.INTERVAL = 15
 P.where, P.detail, P.room_id = "offline", nil, nil   -- último valor enviado (informativo)
+P.invites = nil              -- invitaciones pendientes según el último latido (nil = aún no se sabe)
 
 local override = nil          -- {where, detail, room_id}
 local scenes = {}             -- nombre de escena -> {where=, detail=}  (texto o función(app))
@@ -56,9 +57,13 @@ local function send(app)
     local w, d, r = P.current(app)
     local key = tostring(w) .. "|" .. tostring(d) .. "|" .. tostring(r)
     sending = true
-    Api.heartbeat(w, d, r, function(ok)
+    Api.heartbeat(w, d, r, function(ok, data)
         sending = false
-        if ok then P.where, P.detail, P.room_id = w, d, r end
+        if ok then
+            P.where, P.detail, P.room_id = w, d, r
+            -- el latido devuelve cuántas invitaciones a salas tienes pendientes (online/social.lua las pide al cambiar)
+            if type(data) == "table" and tonumber(data.invites) then P.invites = tonumber(data.invites) end
+        end
     end)
     lastKey = key
     acc = 0
@@ -76,6 +81,6 @@ function P.update(app, dt)
     if acc >= P.INTERVAL or (key ~= lastKey and sinceChange >= 1) then send(app) end
 end
 
-function P.reset() acc, lastKey, sending, override = 0, nil, false, nil end
+function P.reset() acc, lastKey, sending, override, P.invites = 0, nil, false, nil, nil end
 
 return P
