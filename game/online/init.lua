@@ -13,6 +13,7 @@ for _, n in ipairs({"lobby", "friends", "profile", "leaderboard"}) do Online.SCE
 Online.SCENES = {"login", "online_menu", "coop_game", "coop"}
 Online.SCENES = {"login", "online_menu", "relay"}
 Online.SCENES = {"login", "online_menu", "ffa"}
+Online.SCENES = {"login", "online_menu", "tournament"}   -- tournament: torneos (parte «torneos»)
 
 Online.active = false
 Online.errors = {}          -- errores al cargar escenas (para depurar; nunca contienen tokens)
@@ -31,6 +32,11 @@ function Online.registerScenes(scenes)
     -- entrada del modo relevos en el registro de modos (normas editables de la sala)
     local ok, err = pcall(require, "online.modes_relay")
     if not ok then Online.errors[#Online.errors + 1] = "modes_relay: " .. tostring(err) end
+end
+
+-- ¿Hay una escena registrada con ese nombre? (online/modes.lua lo usa para saber qué modos se pueden jugar.)
+function Online.hasScene(name)
+    return Online.sceneTable ~= nil and Online.sceneTable[name] ~= nil
 end
 
 -- ¿Hay una escena registrada con ese nombre? (online/modes.lua lo usa para saber qué modos se pueden jugar.)
