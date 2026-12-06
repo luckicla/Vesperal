@@ -12,6 +12,7 @@ Online.SCENES = {"login", "online_menu"}
 for _, n in ipairs({"lobby", "friends", "profile", "leaderboard"}) do Online.SCENES[#Online.SCENES + 1] = n end
 Online.SCENES = {"login", "online_menu", "coop_game", "coop"}
 Online.SCENES = {"login", "online_menu", "relay"}
+Online.SCENES = {"login", "online_menu", "ffa"}
 
 Online.active = false
 Online.errors = {}          -- errores al cargar escenas (para depurar; nunca contienen tokens)
