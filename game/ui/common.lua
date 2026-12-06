@@ -427,10 +427,10 @@ function U.drawRelicInventory(app, run, age)
 end
 
 -- Fondo con el logotipo pequeño y título de pantalla.
-function U.header(app, title, sub)
+function U.header(app, title, sub, back)
     T.text(title, 56, 36, "display", 42, T.gold)
     if sub then T.text(sub, 58, 90, "ui", 17, T.muted) end
-    T.button(app, "hdr_back", "Volver", 1110, 38, 130, 42, function() app:go("menu") end, {style="ghost", size=17})
+    T.button(app, "hdr_back", "Volver", 1110, 38, 130, 42, function() app:go(back or "menu") end, {style="ghost", size=17})
 end
 
 

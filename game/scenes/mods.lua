@@ -67,7 +67,7 @@ local function leave(app)
         if not ok then app:notify("No se pudieron recargar los mods.", T.red) end
         app:save()
     end
-    app:go(S.back or "menu")
+    if S.back == "options" then app:go("options", {keep=true}) else app:go(S.back or "menu") end
 end
 
 -- Activa o desactiva un mod y recarga al momento (así se ven sus cartas en la ficha).

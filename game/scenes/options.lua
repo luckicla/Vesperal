@@ -22,7 +22,8 @@ local DEFAULTS = {display="Ventana", window="1280 × 720", vsync=true, particles
     pfShape="Cuadrado", pfTop="Ojo", pfColor=1, eyeFollow=true, battleMusic="Tranquila"}
 
 function S.enter(app, args)
-    S.back = args and args.back
+    -- al volver de Cómo se juega o de Mods se conserva desde dónde se abrieron los Ajustes
+    if not (args and args.keep) then S.back = args and args.back end
     S.tab = S.tab or "video"
     S.anim = S.anim or {}
     S.drag = nil
@@ -78,7 +79,8 @@ local PX, PY, PW = 320, 140, 904
 
 function S.draw(app)
     B.draw(app, "options", .3)
-    U.header(app, "Opciones", "Los cambios se guardan al momento.")
+    local backTo = (S.back == "combat" and app.data.run and app.data.run.fight) and "combat" or S.back or "menu"
+    U.header(app, "Opciones", "Los cambios se guardan al momento.", backTo)
     local o = app.data.options
     -- pestañas
     local shown = 0

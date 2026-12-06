@@ -19,7 +19,8 @@ function S.draw(app)
     T.text("Cómo se juega", 56, 34, "display", 42, T.gold)
     T.text("Baja al rival a 0 de vida antes de que él te lo haga a ti.", 58, 88, "ui", 18, T.muted)
     T.button(app, "hp_back", "Volver", 1110, 38, 130, 42, function()
-        app:go(S.back == "combat" and "combat" or S.back == "options" and "options" or "menu")
+        if S.back == "options" then app:go("options", {keep=true})
+        else app:go(S.back == "combat" and "combat" or "menu") end
     end, {style="ghost", size=17})
     for i, b in ipairs(blocks) do
         local x = 56 + ((i - 1) % 2) * 410
