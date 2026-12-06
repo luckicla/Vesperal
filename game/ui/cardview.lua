@@ -214,6 +214,7 @@ local function pixelPortrait(path, n)
         local iw, ih = img:getDimensions()
         g.draw(img, 0, 0, 0, n / iw, n / ih)
         g.pop()
+        T.refreshScissor()
         local data = cv:newImageData()
         local L = 9 -- niveles por canal
         data:mapPixel(function(_, _, r, gg, b, al)

@@ -79,16 +79,24 @@ end
 function U.drawRaisedLast(cells, n, drawFn, zone)
     local r = cells.raised
     if not r then r = {}; cells.raised = r end
+    -- el recorte de la rejilla se vuelve a fijar antes de cada carta: lo que pinte una carta
+    -- (lienzos de efectos, retratos...) nunca puede dejar otro recorte a las siguientes
+    local sx, sy, sw, sh = g.getScissor()
+    local function draw(c)
+        if sx then g.setScissor(sx, sy, sw, sh) end
+        drawFn(c)
+    end
     local m = 0
     for i = 1, n do
         local c = cells[i]
         if not zone or inZone(c, zone) then
-            if c.s <= .004 then drawFn(c) else m = m + 1; r[m] = c end
+            if c.s <= .004 then draw(c) else m = m + 1; r[m] = c end
         end
     end
     for i = #r, m + 1, -1 do r[i] = nil end
     if m > 1 then table.sort(r, bySmooth) end
-    for i = 1, m do drawFn(r[i]) end
+    for i = 1, m do draw(r[i]) end
+    if sx then g.setScissor(sx, sy, sw, sh) end
 end
 
 -- Palabras clave de la carta ampliada, como tooltip junto a ella con fundido suave (nunca en el

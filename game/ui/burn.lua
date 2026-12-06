@@ -314,6 +314,7 @@ function B.draw(st, o)
         V.card(o.id, o.up, CW / 2, CH / 2, CW, {shadow = false})
     end)
     g.pop()
+    T.refreshScissor()   -- de vuelta del lienzo: el recorte de quien llama, bien orientado (ver ui/theme.lua)
     T.gAlpha, T.gDim, T.localScale = oa, od, ol
     if not ok then error(err, 0) end
 

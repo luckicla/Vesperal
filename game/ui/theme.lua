@@ -4,6 +4,29 @@ local Lang = require("idioma")
 local g = love.graphics
 local T = {}
 
+-- Recorte (scissor) y lienzos en LÖVE 11.5: al cambiar de lienzo, setCanvas vuelve a aplicar el
+-- recorte activo ANTES de apuntar el nuevo destino (Graphics::setCanvasInternal mira aún el destino
+-- anterior), así que al volver de un lienzo a la pantalla el recorte queda volteado en vertical:
+-- deja de limitar por arriba y corta abajo donde no toca. Lo mismo pasa en el pop() de un
+-- push("all") que cambió de lienzo. Fijarlo otra vez con el destino ya cambiado lo deja bien.
+function T.refreshScissor()
+    local x, y, w, h = g.getScissor()
+    if x then g.setScissor(x, y, w, h) end
+end
+if not g.__vesperalScissorFix then
+    g.__vesperalScissorFix = true
+    local setCanvas, pop, getCanvas = g.setCanvas, g.pop, g.getCanvas
+    g.setCanvas = function(...)
+        setCanvas(...)
+        T.refreshScissor()
+    end
+    g.pop = function()
+        local before = getCanvas()
+        pop()
+        if getCanvas() ~= before then T.refreshScissor() end
+    end
+end
+
 T.W, T.H = 1280, 720
 T.ink    = {.055,.040,.080}
 T.paper  = {.96,.92,.84}
