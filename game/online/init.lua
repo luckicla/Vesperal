@@ -48,6 +48,22 @@ function Online.firstScene(scenes)
     return "menu"
 end
 
+-- Escena con la que se abre el juego cuando el launcher lo lanza desde la ficha de Vesperal Online
+-- (VESPERAL_START=online). Devuelve nombre y argumentos, o nil si la variable no está (entonces no cambia nada).
+-- Se llama después de boot: ya están cargados el perfil y la sesión del launcher (VESPERAL_SESSION_FILE).
+-- Con sesión va al menú online; sin ella, a la pantalla de inicio de sesión online y, al entrar, al menú online.
+-- «Volver» y «Ir al juego normal» llevan siempre al menú principal normal.
+function Online.requestedStart(scenes)
+    if (os.getenv and os.getenv("VESPERAL_START") or "") ~= "online" then return nil end
+    if not scenes then return nil end
+    local ok, Auth = pcall(require, "online.auth")
+    local logged = ok and Online.active and Auth.loggedIn()
+    if logged and scenes.online_menu then return "online_menu" end
+    if scenes.login then return "login", {back = "menu", next = "online_menu"} end
+    if scenes.online_menu then return "online_menu" end
+    return nil
+end
+
 -- Arranque (después de cargar el perfil). Sin servidor configurado ni sesión del launcher,
 -- no se inicia nada y el juego normal queda exactamente como siempre.
 function Online.boot(app)

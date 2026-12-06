@@ -51,16 +51,18 @@ local function setMode(app, mode)
     setFocus(app, FIRST[mode])
 end
 
-local function leave(app)
+local function leave(app, ok)
     setFocus(app, nil)
     S.f.password, S.f.password2 = "", ""
-    app:go(S.back or "menu")
+    -- tras iniciar sesión (ok) se va a S.next si la pantalla se abrió con next (p. ej. desde la ficha de Vesperal Online); si no, a S.back
+    app:go((ok and S.next) or S.back or "menu")
 end
 
 function S.enter(app, args)
     args = args or {}
     S.back = args.back or "menu"
     if S.back == "login" then S.back = "menu" end
+    S.next = args.next
     S.t0, S.modeT0 = app.t, app.t
     S.busy, S.msg, S.show, S.focus = false, nil, false, nil
     S.f.password, S.f.password2 = "", ""
@@ -113,12 +115,12 @@ local function afterSession(app)
         if Auth.username() then
             app:notify("Sesión iniciada: " .. Auth.username(), T.gold)
             app:play("confirm")
-            leave(app)
+            leave(app, true)
         elseif ok then
             setMode(app, "username")
         else
             app:notify("Sesión iniciada. Se sincronizará en cuanto haya conexión.", T.gold)
-            leave(app)
+            leave(app, true)
         end
     end)
 end
@@ -217,7 +219,7 @@ local function submit(app)
             Sync.pullSoon(1)
             app:notify("Nombre reservado: " .. n, T.gold)
             app:play("confirm")
-            leave(app)
+            leave(app, true)
         end)
     end
 end

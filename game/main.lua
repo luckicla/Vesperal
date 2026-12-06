@@ -216,7 +216,13 @@ function love.load()
     end
     local okFirst, first = false, nil
     if okOn then okFirst, first = pcall(On.firstScene, scenes) end
-    app:switch(okFirst and first or "menu")
+    -- el launcher abre la ficha de Vesperal Online con VESPERAL_START=online: menú online (o inicio de sesión online)
+    local startName, startArgs
+    if okOn then
+        local okS, n, a = pcall(On.requestedStart, scenes)
+        if okS and n and scenes[n] then startName, startArgs = n, a end
+    end
+    if startName then app:switch(startName, startArgs) else app:switch(okFirst and first or "menu") end
     -- las actualizaciones ya no se buscan desde el juego: las hace el launcher
 end
 
