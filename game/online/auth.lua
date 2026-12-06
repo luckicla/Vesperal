@@ -4,8 +4,11 @@
 --     {access_token, refresh_token, expires_at, user:{id, username}, url, anon_key}.
 --     Se lee al arrancar, se BORRA y la sesión vive solo en memoria. El juego renueva
 --     el token él mismo con el refresh_token (solo cuando le queda poco).
---   * Sin launcher (Android o el juego abierto suelto): inicio de sesión por correo y
---     contraseña. La sesión se guarda en un archivo propio de la carpeta de guardado
+--   * Sin launcher (Android o el juego abierto suelto): inicio de sesión con nombre de
+--     usuario y contraseña (o correo y contraseña). Supabase Auth exige un correo, así que
+--     la cuenta con nombre usa un correo interno <nombre en minúsculas>@u.vesperal.invalid
+--     (dominio que nunca recibe nada; sin confirmación por correo; ver ONLINE.md §2).
+--     La sesión se guarda en un archivo propio de la carpeta de guardado
 --     (online_session.dat), NUNCA dentro del perfil (perfil.dat), así que no viaja con
 --     copias ni exportaciones del perfil. Está ofuscada (no es cifrado fuerte: evita
 --     que el token se lea a simple vista).
@@ -29,6 +32,19 @@ local KEYFILE = "online_key.dat"
 local REFRESH_MARGIN = 90    -- segundos antes de caducar en los que se renueva
 
 local function now() return os.time() end
+
+-- Cuentas con nombre de usuario (ONLINE.md §2) ----------------------------------------------
+local INTERNAL_DOMAIN = "u.vesperal.invalid"
+local function trim(s) return (tostring(s or ""):match("^%s*(.-)%s*$")) end
+local function validName(n)
+    return type(n) == "string" and #n >= 3 and #n <= 16 and n:match("^[a-z0-9_%-]+$") ~= nil and n:match("[a-z0-9]") ~= nil
+end
+local function internalEmail(n) return n:lower() .. "@" .. INTERNAL_DOMAIN end
+local function isInternalEmail(e) return type(e) == "string" and e:lower():sub(-(#INTERNAL_DOMAIN + 1)) == "@" .. INTERNAL_DOMAIN end
+local function validEmail(e) return type(e) == "string" and e:match("^[^@%s]+@[^@%s]+%.[^@%s]+$") ~= nil and not isInternalEmail(e) end
+Auth.validName, Auth.internalEmail, Auth.isInternalEmail, Auth.validEmail = validName, internalEmail, isInternalEmail, validEmail
+-- ¿La cuenta no tiene correo real? (nil = aún no se sabe: sesión del launcher recién llegada)
+function Auth.noEmail() local e = session and session.user and session.user.email; return e ~= nil and (e == "" or isInternalEmail(e)) end
 
 -- Eventos: "login" (hay sesión utilizable), "refresh", "logout", "expired", "profile".
 function Auth.on(fn) listeners[#listeners + 1] = fn end
@@ -301,6 +317,8 @@ end
 local function mapError(res)
     local s = (tostring(res.code or "") .. " " .. tostring(res.err or "")):lower()
     if res.status == 0 then return "network" end
+    if s:find("email_taken") then return "email_taken" end
+    if s:find("invalid_email") then return "invalid_email" end
     if s:find("invalid") and (s:find("credential") or s:find("grant")) then return "invalid_credentials" end
     if s:find("not_confirmed") or s:find("not confirmed") then return "email_not_confirmed" end
     if s:find("already") or s:find("exists") or s:find("registered") then return "user_exists" end
@@ -320,7 +338,7 @@ local function adopt(res, cb)
     if type(em) == "string" then s.user.email = em end
     s.source = "local"
     local un = res.json.user and res.json.user.user_metadata and res.json.user.user_metadata.username
-    if type(un) == "string" then s.user.username = un end
+    if type(un) == "string" and validName(un:lower()) then s.user.username = un:lower() end
     session = s
     verifying = false
     persist()
@@ -328,31 +346,115 @@ local function adopt(res, cb)
     return true
 end
 
--- cb(ok, err): err es un código («network», «invalid_credentials», «email_not_confirmed»…).
-function Auth.signIn(email, password, cb)
-    if not Config.ok() then return cb(false, "unconfigured") end
+local function passwordGrant(email, password, cb)
     Net.request({
         method = "POST", path = "/auth/v1/token?grant_type=password", json = {email = email, password = password},
-        token = false, timeout = 15,
+        token = false, timeout = 15, cb = cb,
+    })
+end
+
+-- `who` = nombre de usuario o correo. Un nombre se convierte al correo interno; si no entra (la cuenta ya tiene un
+-- correo real o cambió de nombre) se pregunta a login_email, que da el correo SOLO si la contraseña es correcta.
+-- cb(ok, err): err es un código («network», «invalid_credentials», «locked»…).
+function Auth.signIn(who, password, cb)
+    if not Config.ok() then return cb(false, "unconfigured") end
+    who = trim(who)
+    if who == "" or type(password) ~= "string" or password == "" then return cb(false, "invalid_credentials") end
+    local function finish(res)
+        if res.ok and adopt(res) then return cb(true) end
+        cb(false, res.ok and "unknown" or mapError(res))
+    end
+    if who:find("@", 1, true) then
+        if not validEmail(who) then return cb(false, "invalid_email") end
+        return passwordGrant(who, password, finish)
+    end
+    local name = who:lower()
+    if not validName(name) then return cb(false, "invalid_credentials") end
+    local mail = internalEmail(name)
+    passwordGrant(mail, password, function(res)
+        if res.ok then return finish(res) end
+        local code = mapError(res)
+        if code ~= "invalid_credentials" then return cb(false, code) end
+        Net.request({
+            method = "POST", path = "/rest/v1/rpc/login_email", json = {name = name, password = password}, token = false, timeout = 15,
+            cb = function(r2)
+                local j = r2.ok and type(r2.json) == "table" and r2.json or nil
+                if j and j.ok == true and type(j.email) == "string" and j.email:lower() ~= mail then
+                    return passwordGrant(j.email, password, finish)
+                end
+                cb(false, (j and j.reason == "locked") and "locked" or "invalid_credentials")
+            end,
+        })
+    end)
+end
+
+-- Comprobación en vivo del nombre antes de crear la cuenta (sin sesión). cb(ok, status): «free», «taken» o «invalid».
+function Auth.nameAvailable(name, cb)
+    if not Config.ok() then return cb(false, "unconfigured") end
+    name = trim(name):lower()
+    if not validName(name) then return cb(true, "invalid") end
+    Net.request({
+        method = "POST", path = "/rest/v1/rpc/username_available", json = {name = name}, token = false, timeout = 8,
         cb = function(res)
-            if res.ok and adopt(res) then return cb(true) end
-            cb(false, res.ok and "unknown" or mapError(res))
+            if not res.ok then return cb(false, mapError(res)) end
+            local j = type(res.json) == "table" and res.json or {}
+            cb(true, j.available == true and "free" or (j.reason == "invalid" and "invalid" or "taken"))
         end,
     })
 end
 
--- cb(ok, info): info = "confirm_email" si el servidor pide confirmar el correo antes de entrar.
-function Auth.signUp(email, password, cb)
+-- Añade o cambia el correo (solo sirve para recuperar la contraseña). Pide la contraseña: RPC set_account_email
+-- (Auth no deja cambiar el correo interno con PUT /auth/v1/user). cb(ok, err).
+function Auth.setEmail(email, password, cb)
+    email = trim(email)
+    if not validEmail(email) then return cb(false, "invalid_email") end
+    if type(password) ~= "string" or password == "" then return cb(false, "invalid_credentials") end
+    Auth.fresh(function(token, err)
+        if not token then return cb(false, err or "no_session") end
+        Net.request({
+            method = "POST", path = "/rest/v1/rpc/set_account_email", json = {email = email, password = password}, token = token, timeout = 15,
+            cb = function(res)
+                if not res.ok then return cb(false, mapError(res)) end
+                local j = type(res.json) == "table" and res.json or {}
+                if j.ok == true and type(j.email) == "string" then
+                    if session then session.user.email = j.email; persist() end
+                    return cb(true)
+                end
+                cb(false, j.reason == "locked" and "locked" or "invalid_credentials")
+            end,
+        })
+    end)
+end
+
+-- Crear cuenta: nombre + contraseña (+ correo opcional). El nombre se reclama en el propio alta (el servidor falla entero si no
+-- vale o está ocupado) y entra con sesión inmediata, sin confirmar nada.
+-- cb(ok, info): info = «email_failed» si la cuenta se creó pero no se pudo guardar el correo; si falla, el código del error.
+function Auth.signUp(name, password, email, cb)
     if not Config.ok() then return cb(false, "unconfigured") end
+    name = trim(name)
+    local low = name:lower()
+    if not validName(low) then return cb(false, "invalid_name") end
+    if type(password) ~= "string" or #password < 8 or #password > 72 then return cb(false, "weak_password") end
+    email = trim(email)
+    if email ~= "" and not validEmail(email) then return cb(false, "invalid_email") end
     Net.request({
-        method = "POST", path = "/auth/v1/signup", json = {email = email, password = password},
+        method = "POST", path = "/auth/v1/signup", json = {email = internalEmail(low), password = password, data = {username = name}},
         token = false, timeout = 15,
         cb = function(res)
-            if res.ok then
-                if adopt(res) then return cb(true) end
-                return cb(true, "confirm_email")
+            if res.ok and adopt(res) then
+                if email == "" then return cb(true) end
+                return Auth.setEmail(email, password, function(ok) cb(true, (not ok) and "email_failed" or nil) end)
             end
-            cb(false, mapError(res))
+            local code = res.ok and "unknown" or mapError(res)
+            if res.ok and type(res.json) == "table" and type(res.json.identities) == "table" and #res.json.identities == 0 then code = "name_taken" end
+            if code == "user_exists" then return cb(false, "name_taken") end
+            if code == "unknown" then
+                -- el servidor rechaza el nombre dentro del alta y Auth no dice el motivo: se vuelve a preguntar a username_available
+                return Auth.nameAvailable(low, function(ok, status)
+                    cb(false, (ok and status == "taken") and "name_taken" or (ok and status == "invalid") and "invalid_name" or "unknown")
+                end)
+            end
+            cb(false, code)
         end,
     })
 end

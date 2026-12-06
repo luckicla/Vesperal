@@ -77,10 +77,12 @@ function Api.edge(name, args, cb, opts)
 end
 
 -- RPC del contrato: nombre = {parámetros en orden, retries, timeout}.
+-- (username_available(name) y login_email(name, password) también son del contrato, pero se llaman SIN sesión: están en auth.lua.)
 -- retries > 0 solo en las que se pueden repetir sin efectos dobles (lecturas e idempotentes).
 local SPEC = {
     -- cuenta
     claim_username     = {"name"},
+    set_account_email  = {"email", "password"},   -- añade/cambia el correo (pide la contraseña); ver Auth.setEmail
     search_users       = {"prefix", "limit", retries = 1, timeout = 8},
     get_profile        = {"user_id", retries = 2},
     -- datos
