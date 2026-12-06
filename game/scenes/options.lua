@@ -14,6 +14,7 @@ local TABS = {
     {id="profile", name="Perfil", icon="heart"},
     {id="lang", name="Idioma", icon="book"},
     {id="help", name="Cómo se juega", icon="question"},   -- abre la ayuda
+    {id="mods", name="Mods", icon="mods"},                -- abre la pantalla Mods (también para instalar el primero)
 }
 
 local DEFAULTS = {display="Ventana", window="1280 × 720", vsync=true, particles=true, motion=true, hints=true,
@@ -85,7 +86,9 @@ function S.draw(app)
         local sel = S.tab == tb.id
         T.button(app, "otab_" .. tb.id, tb.name, 56, y, 236, 52, function()
             app:play("tap")
-            if tb.id == "help" then app:go("help", {back="options"}) else S.tab = tb.id end
+            if tb.id == "help" then app:go("help", {back="options"})
+            elseif tb.id == "mods" then app:go("mods", {back="options"})
+            else S.tab = tb.id end
         end,
             {style=sel and "normal" or "ghost", selected=sel, size=18})
     end

@@ -121,11 +121,28 @@ function S.draw(app)
         local by = y + math.floor((i - 1) / 2) * rowH
         T.button(app, "m_" .. it[2], it[1], bx, by, cw, btnH, function() app:go(it[2]) end, {icon=it[3], size=mob and 22 or 20})
     end
-    -- Mods: botón ancho bajo los cuatro principales
-    T.button(app, "m_mods", "Mods", BX, y + 2 * rowH, BW, btnH, function() app:go("mods") end, {icon="deck", size=mob and 22 or 20})
-    local my2 = y + 3 * rowH + (mob and 10 or 8)
+    local my2 = y + 2 * rowH + (mob and 10 or 8)
     T.button(app, "m_credits", "Créditos", BX, my2, cw, minorH, function() app.modal = S.creditsModal(app) end, {style="ghost", size=17})
     T.button(app, "m_quit", "Salir", BX + cw + gapX, my2, cw, minorH, function() app.modal = S.quitModal(app, 1) end, {style="ghost", size=17})
+    -- Mods: botón de icono arriba a la derecha del todo, solo si hay algún mod instalado (activo o no)
+    local Mods = require("mods")
+    local nMods = Mods.installedCount()
+    if nMods > 0 then
+        local act = Mods.activeCount()
+        local sz = mob and 64 or 54
+        local mx0 = math.min(T.X1, T.W + 240) - sz - (mob and 22 or 16)
+        local my0 = math.max(T.Y0, 0) + (mob and 18 or 14)
+        local over = T.button(app, "m_mods", "", mx0, my0, sz, sz, function() app:go("mods") end,
+            {icon="mods", size=mob and 30 or 26, style=act > 0 and "normal" or "ghost", r=12})
+        -- marca con el número de mods activos
+        local bx, by = mx0 + sz - 6, my0 + 4
+        T.color({.03,.02,.05}); g.circle("fill", bx, by, 13, 20)
+        T.color(act > 0 and T.green or T.faint); g.circle("fill", bx, by, 11, 20)
+        T.text(tostring(act), bx - 11, by - 8, "bold", 14, {.04,.12,.06}, 22, "center")
+        if over then
+            T.tooltip(app, "Mods", act .. " de " .. nMods .. " activos. Pulsa para elegir mods, ver sus capturas y qué añaden.", {x=mx0 - 260, y=my0 + sz + 8, w=290})
+        end
+    end
     -- versión y aviso de actualización
     T.text("v" .. (app.version or "?"), T.W - 90, T.H - 26, "ui", 13, T.faint, 70, "right")
     if app.update then

@@ -90,7 +90,10 @@ local function pixelImage(id, sw, sh, fy, square)
     -- algunas ilustraciones tienen el motivo arriba o abajo: artY fija el encuadre vertical
     local cd = C.byId[id]
     if cd and cd.artY and not square then fy = cd.artY end
-    local key = table.concat({id, sw, sh, fy or .5, square and "q" or ""}, "/")
+    -- encuadre propio de una carta de mod (style.artFit): solo para el recuadro rectangular
+    local fit = (not square) and cd and cd.mod and cd.style and cd.style.artFit or nil
+    if fit then fy = fit.y end
+    local key = table.concat({id, sw, sh, fy or .5, square and "q" or "", fit and (fit.x .. "," .. fit.zoom) or ""}, "/")
     local img = pixelArt[key]
     if img ~= nil then return img end
     pixelArt[key] = false
@@ -103,8 +106,9 @@ local function pixelImage(id, sw, sh, fy, square)
     else
         local scale = math.max(sw / aw, sh / ah)
         qw, qh = math.min(aw, sw / scale), math.min(ah, sh / scale)
+        if fit then qw, qh = qw / fit.zoom, qh / fit.zoom end
         -- la ventana de recorte nunca sale de la ilustración (ni por redondeos ni por un artY/artX raros)
-        local fx = math.max(0, math.min(1, cd and cd.artX or .5))
+        local fx = math.max(0, math.min(1, fit and fit.x or cd and cd.artX or .5))
         qx = ax + (aw - qw) * fx
         qy = ay + (ah - qh) * math.max(0, math.min(1, fy or .5))
     end
@@ -140,9 +144,44 @@ local function pixelImage(id, sw, sh, fy, square)
     return img
 end
 
+-- Estilo propio de una carta de mod (solo las cartas de mods lo tienen; las del juego base nunca).
+local function styleOf(card) return card and card.mod and card.style or nil end
+V.styleOf = styleOf
+
+-- Ilustración de una carta de mod sin pixelar (style.pixel = 0): la imagen original, recortada para cubrir.
+local smoothQuads = {}
+local function smoothArt(id, x, y, w, h, fy, a)
+    local card = C.byId[id]
+    local img = card and card.artPath and T.image(card.artPath)
+    if not img then return false end
+    local iw, ih = img:getDimensions()
+    local fit = styleOf(card) and styleOf(card).artFit
+    local scale = math.max(w / iw, h / ih)
+    local qw, qh = math.min(iw, w / scale), math.min(ih, h / scale)
+    if fit then qw, qh = qw / fit.zoom, qh / fit.zoom end
+    local fx = math.max(0, math.min(1, fit and fit.x or .5))
+    local fyy = math.max(0, math.min(1, fit and fit.y or fy or .5))
+    local key = table.concat({tostring(img), qw, qh, fx, fyy}, "/")
+    local q = smoothQuads[key]
+    if not q then
+        img:setFilter("linear", "linear")
+        q = g.newQuad((iw - qw) * fx, (ih - qh) * fyy, qw, qh, iw, ih)
+        smoothQuads[key] = q
+    end
+    T.color({1,1,1}, a)
+    g.draw(img, q, x, y, 0, w / qw, h / qh)
+    return true
+end
+
 -- Dibuja la ilustración recortada para cubrir (x,y,w,h), en estilo pixelado.
 function V.art(id, x, y, w, h, fy, a)
     local px = V.PIXEL
+    local st = styleOf(C.byId[id])
+    if st and st.pixel then
+        if st.pixel == 0 then
+            if smoothArt(id, x, y, w, h, fy, a) then return end
+        else px = st.pixel end
+    end
     local sw, sh = math.max(4, math.floor(w / px + .5)), math.max(4, math.floor(h / px + .5))
     local img = pixelImage(id, sw, sh, fy)
     if not img then
@@ -655,12 +694,18 @@ local function bigNumber(value, cx, cy, size, col, plain)
 end
 V.bigNumber = bigNumber
 
-local function costGem(x, y, r, cost, accent)
+local function costGem(x, y, r, cost, accent, custom, numCol)
+    if custom then
+        -- gema propia del mod (style.costGem): cuadrada, con el número centrado
+        fitPiece(custom, x - r * 1.25, y - r * 1.25, r * 2.5, r * 2.5)
+        bigNumber(cost, x, y, r * 1.15, numCol)
+        return
+    end
     local img = piece("gema_coste")
     if img then
         local fx, fy = pieceCenter("gema_coste")
         fitPiece(img, x - r * 1.25, y - r * 1.25, r * 2.5, r * 2.5)
-        bigNumber(cost, x - r * 1.25 + fx * r * 2.5, y - r * 1.25 + fy * r * 2.5, r * 1.15)
+        bigNumber(cost, x - r * 1.25 + fx * r * 2.5, y - r * 1.25 + fy * r * 2.5, r * 1.15, numCol)
         return
     else
         -- gema facetada de ocho lados
@@ -676,7 +721,7 @@ local function costGem(x, y, r, cost, accent)
         T.color({.55,.70,1}, .9); g.polygon("fill", x - r * .62, y - r * .26, x - r * .26, y - r * .62, x, y - r * .3, x - r * .3, y)
         T.color({1,1,1}, .35); g.polygon("fill", x - r * .5, y - r * .2, x - r * .2, y - r * .5, x - r * .1, y - r * .35)
     end
-    bigNumber(cost, x, y + r * .02, r * 1.3)
+    bigNumber(cost, x, y + r * .02, r * 1.3, numCol)
 end
 V.costGem = costGem
 
@@ -691,7 +736,13 @@ local function badgeShape(kind, x, y, r)
     return pts
 end
 
-local function statBadge(kind, x, y, r, value, col, txtCol)
+local function statBadge(kind, x, y, r, value, col, txtCol, custom)
+    if custom then
+        -- insignia propia del mod (style.atkBadge / style.hpBadge)
+        fitPiece(custom, x - r * 1.3, y - r * 1.3, r * 2.6, r * 2.6)
+        bigNumber(value, x, y, r * 1.15, txtCol)
+        return
+    end
     local img = piece(kind == "atk" and "ataque" or "vida")
     if img then
         local name = kind == "atk" and "ataque" or "vida"
@@ -735,8 +786,16 @@ local function parchQuad(img, key, qx, qy, qw, qh)
 end
 local function textBox(card, x, y, w, h)
     local key = C.suits[card.suit].key
-    local img = piece("pergamino_" .. key) or piece("pergamino")
     x, y, w, h = math.floor(x), math.floor(y), math.floor(w), math.floor(h)
+    -- caja de texto propia del mod: la imagen se estira a la caja (sin marco ni emblema del juego)
+    local st = styleOf(card)
+    local custom = st and st.textBox and T.image(st.textBox)
+    if custom then
+        local iw, ih = custom:getDimensions()
+        T.color({1,1,1}); g.draw(custom, x, y, 0, w / iw, h / ih)
+        return
+    end
+    local img = piece("pergamino_" .. key) or piece("pergamino")
     -- marco pixel: contorno oscuro y filete dorado con esquinas cuadradas
     T.color({.08,.05,.04}); g.rectangle("fill", x - 3, y - 3, w + 6, h + 6)
     T.color({.80,.62,.28}); g.rectangle("fill", x - 1, y - 1, w + 2, h + 2)
@@ -766,43 +825,82 @@ local function textBox(card, x, y, w, h)
     end
 end
 
+-- Imágenes de estilo de una carta de mod (false si no hay o no se pudo leer: se usa el aspecto normal).
+local function styleImages(card)
+    local st = styleOf(card)
+    if not st then return nil, {} end
+    local im = {}
+    for _, k in ipairs({"frame", "textBox", "costGem", "atkBadge", "hpBadge"}) do
+        im[k] = st[k] and T.image(st[k]) or nil
+    end
+    return st, im
+end
+
 local function drawFace(id, up)
     local card = C.byId[id]
     V.setPieceStyle(card)
     local W, H = V.CW, V.CH
     local tint, dark, rar = frameColors(card)
+    local st, im = styleImages(card)
+    st = st or {}
+    local frameImg = im.frame
     -- marco
-    T.rrect(0, 0, W, H, 20, {.03,.02,.04})
-    T.rrect(3, 3, W - 6, H - 6, 18, T.mix(dark, {.02,.01,.03}, .35))
-    T.vgrad(3, 3, W - 6, H * .5, tint, .18)
-    g.setLineWidth(3); T.rrect(4.5, 4.5, W - 9, H - 9, 17, rar, .95, "line")
-    g.setLineWidth(1); T.rrect(10.5, 10.5, W - 21, H - 21, 13, tint, .55, "line")
+    if frameImg then
+        T.rrect(0, 0, W, H, 20, {.03,.02,.04})
+    else
+        T.rrect(0, 0, W, H, 20, {.03,.02,.04})
+        T.rrect(3, 3, W - 6, H - 6, 18, T.mix(dark, {.02,.01,.03}, .35))
+        T.vgrad(3, 3, W - 6, H * .5, tint, .18)
+        g.setLineWidth(3); T.rrect(4.5, 4.5, W - 9, H - 9, 17, rar, .95, "line")
+        g.setLineWidth(1); T.rrect(10.5, 10.5, W - 21, H - 21, 13, tint, .55, "line")
+    end
     -- ilustración
     local ax, ay, aw, ah = 16, 52, W - 32, 201   -- 4:3 exacto: la ilustración no se recorta
     V.art(id, ax, ay, aw, ah, .45)
-    T.vgrad(ax, ay + ah - 50, aw, 50, {0,0,0}, .55, true)
-    g.setLineWidth(2); T.rrect(ax - 1, ay - 1, aw + 2, ah + 2, 3, tint, .8, "line"); g.setLineWidth(1)
+    if not frameImg then
+        T.vgrad(ax, ay + ah - 50, aw, 50, {0,0,0}, .55, true)
+        g.setLineWidth(2); T.rrect(ax - 1, ay - 1, aw + 2, ah + 2, 3, tint, .8, "line"); g.setLineWidth(1)
+    end
+    local ty = ay + ah + 6
+    local bx, by, bw = 16, ty + 32, W - 32
+    local bh = H - by - 14
+    -- marco propio del mod: la caja de texto va debajo y el marco encima de ella y de la ilustración
+    -- (el marco la deja al descubierto); los textos se pintan después de todo
+    if frameImg then
+        textBox(card, bx, by, bw, bh)
+        local fw, fh = frameImg:getDimensions()
+        T.color({1,1,1}); g.draw(frameImg, 0, 0, 0, W / fw, H / fh)
+    end
     -- nombre
-    T.rrect(16, 14, W - 32, 34, 8, {.05,.035,.07}, .95)
-    T.rrect(16.5, 14.5, W - 33, 33, 8, tint, .45, "line")
+    local nameCol = st.nameColor or (up and T.gold or T.paper)
+    if not frameImg then
+        T.rrect(16, 14, W - 32, 34, 8, {.05,.035,.07}, .95)
+        T.rrect(16.5, 14.5, W - 33, 33, 8, tint, .45, "line")
+    end
     local name = card.name .. (up and "+" or "")
     local size = 22
     while T.width(name, "display", size) > W - 96 and size > 14 do size = size - 1 end
-    T.text(name, 60, 14 + (34 - T.font("display", size):getHeight()) / 2 + 1, "display", size, up and T.gold or T.paper, W - 84, "center")
+    local ny = 14 + (34 - T.font("display", size):getHeight()) / 2 + 1
+    if frameImg then T.shadowText(name, 60, ny, "display", size, nameCol, W - 84, "center")
+    else T.text(name, 60, ny, "display", size, nameCol, W - 84, "center") end
     -- coste
-    costGem(36, 32, 25, C.cost(id, up), rar)
+    costGem(36, 32, 25, C.cost(id, up), rar, im.costGem, st.numberColor)
     -- línea de tipo
-    local ty = ay + ah + 6
-    T.rrect(16, ty, W - 32, 26, 6, tint, .22)
-    T.suitIcon(card.suit, 32, ty + 13, 9, tint)
-    T.text(C.typeName(id), 46, ty + 4, "ui", 15, T.paper)
+    if frameImg then
+        T.suitIcon(card.suit, 32, ty + 13, 9, tint)
+        T.shadowText(C.typeName(id), 46, ty + 4, "ui", 15, T.paper)
+    else
+        T.rrect(16, ty, W - 32, 26, 6, tint, .22)
+        T.suitIcon(card.suit, 32, ty + 13, 9, tint)
+        T.text(C.typeName(id), 46, ty + 4, "ui", 15, T.paper)
+    end
     T.color(rar); g.polygon("fill", W - 32, ty + 5, W - 25, ty + 13, W - 32, ty + 21, W - 39, ty + 13)
-    T.text(C.rarities[card.rarity].name, W - 160, ty + 4, "ui", 14, rar, 114, "right")
+    if frameImg then T.shadowText(C.rarities[card.rarity].name, W - 160, ty + 4, "ui", 14, rar, 114, "right")
+    else T.text(C.rarities[card.rarity].name, W - 160, ty + 4, "ui", 14, rar, 114, "right") end
     -- texto
-    local bx, by, bw = 16, ty + 32, W - 32
-    local bh = H - by - 14
-    textBox(card, bx, by, bw, bh)
-    local INK, KW, FL = {.17,.10,.07}, {.55,.12,.08}, {.38,.27,.18}
+    if not frameImg then textBox(card, bx, by, bw, bh) end
+    local INK, KW, FL = st.textColor or {.17,.10,.07}, {.55,.12,.08}, {.38,.27,.18}
+    if st.textColor then FL = T.mix(st.textColor, {1,1,1}, .25) end
     local unit = (card.type == "unit" or card.type == "reinforce")
     local kwLine = C.keywordLine(id)
     local text = C.describe(id, up)
@@ -851,8 +949,8 @@ local function drawFace(id, up)
     end
     if (card.type == "unit" or card.type == "reinforce") then
         local a, h = C.stats(id, up)
-        statBadge("atk", 38, H - 36, 24, a, V.atkColor)
-        statBadge("hp", W - 38, H - 36, 24, h, V.hpColor)
+        statBadge("atk", 38, H - 36, 24, a, V.atkColor, st.numberColor, im.atkBadge)
+        statBadge("hp", W - 38, H - 36, 24, h, V.hpColor, st.numberColor, im.hpBadge)
     end
     if up then T.star(W - 30, 66, 8, T.gold) end
 end
@@ -864,6 +962,8 @@ local function drawFull(id, up)
     V.setPieceStyle(card)
     local W, H = V.CW, V.CH
     local tint, dark, rar = frameColors(card)
+    local st, im = styleImages(card)
+    st = st or {}
     T.rrect(0, 0, W, H, 20, {.03,.02,.04})
     local fpath = card.mod and card.fullartPath or (not card.mod and ("art/fullart/" .. id .. ".png")) or nil
     local img = fpath and T.image(fpath)
@@ -880,29 +980,43 @@ local function drawFull(id, up)
     T.vgrad(5, 5, W - 10, 90, {0,0,0}, .55)
     T.vgrad(5, H * .45, W - 10, H * .55, {0,0,0}, .75, true)
     g.setLineWidth(3); T.rrect(4.5, 4.5, W - 9, H - 9, 17, rar, .95, "line"); g.setLineWidth(1)
+    -- marco propio del mod: encima de la ilustración
+    if im.frame then
+        local fw, fh = im.frame:getDimensions()
+        T.color({1,1,1}); g.draw(im.frame, 0, 0, 0, W / fw, H / fh)
+    end
     -- nombre
     local name = card.name .. (up and "+" or "")
     local size = 22
     while T.width(name, "display", size) > W - 96 and size > 14 do size = size - 1 end
-    T.rrect(16, 14, W - 32, 34, 8, {0,0,0}, .45)
-    T.text(name, 60, 14 + (34 - T.font("display", size):getHeight()) / 2 + 1, "display", size, up and T.gold or T.paper, W - 84, "center")
-    if card.token ~= true then costGem(36, 32, 25, C.cost(id, up), rar) end
-    -- texto sobre cristal
+    if not im.frame then T.rrect(16, 14, W - 32, 34, 8, {0,0,0}, .45) end
+    T.text(name, 60, 14 + (34 - T.font("display", size):getHeight()) / 2 + 1, "display", size, st.nameColor or (up and T.gold or T.paper), W - 84, "center")
+    if card.token ~= true then costGem(36, 32, 25, C.cost(id, up), rar, im.costGem, st.numberColor) end
+    -- texto sobre cristal (o sobre la caja de texto propia del mod)
     local by = H - 152
-    T.rrect(16, by, W - 32, 138, 10, {.02,.01,.04}, .55)
-    T.rrect(16.5, by + .5, W - 33, 137, 10, tint, .5, "line")
+    local inkCol, kwCol = T.paper, T.gold
+    if im.textBox then
+        local iw, ih = im.textBox:getDimensions()
+        T.color({1,1,1}); g.draw(im.textBox, 16, by, 0, (W - 32) / iw, 138 / ih)
+        inkCol = st.textColor or {.17,.10,.07}
+        kwCol = {.55,.12,.08}
+    else
+        T.rrect(16, by, W - 32, 138, 10, {.02,.01,.04}, .55)
+        T.rrect(16.5, by + .5, W - 33, 137, 10, tint, .5, "line")
+        inkCol = st.textColor or inkCol
+    end
     T.suitIcon(card.suit, 34, by + 16, 8, tint)
-    T.text(C.typeName(id), 48, by + 7, "ui", 14, T.paper, W - 100)
+    T.text(C.typeName(id), 48, by + 7, "ui", 14, inkCol, W - 100)
     local cy = by + 32
     local kwLine = C.keywordLine(id)
-    if kwLine ~= "" then T.text(kwLine, 26, cy, "bold", 18, T.gold, W - 52, "center"); cy = cy + 24 end
+    if kwLine ~= "" then T.text(kwLine, 26, cy, "bold", 18, kwCol, W - 52, "center"); cy = cy + 24 end
     local text = C.describe(id, up)
-    if text ~= "" then T.text(text, 28, cy, "body", 16, T.paper, W - 56, "center") end
-    if card.flavor and text == "" and kwLine ~= "" then T.text(card.flavor, 40, cy + 4, "italic", 15, T.muted, W - 80, "center") end
+    if text ~= "" then T.text(text, 28, cy, "body", 16, inkCol, W - 56, "center") end
+    if card.flavor and text == "" and kwLine ~= "" then T.text(card.flavor, 40, cy + 4, "italic", 15, im.textBox and inkCol or T.muted, W - 80, "center") end
     if (card.type == "unit" or card.type == "reinforce") then
         local a, h = C.stats(id, up)
-        statBadge("atk", 38, H - 36, 24, a, V.atkColor)
-        statBadge("hp", W - 38, H - 36, 24, h, V.hpColor)
+        statBadge("atk", 38, H - 36, 24, a, V.atkColor, st.numberColor, im.atkBadge)
+        statBadge("hp", W - 38, H - 36, 24, h, V.hpColor, st.numberColor, im.hpBadge)
     end
     if card.token == true then T.text("FICHA", 0, H - 30, "ui", 13, T.muted, W, "center") end
 end
@@ -980,10 +1094,42 @@ function V.variant(id)
     return (pr.foils and (pr.foils[id] or 0) > 0) or false, (pr.fullarts and (pr.fullarts[id] or 0) > 0) or false
 end
 
+-- Ficha con marco propio de un mod: la misma composición que la carta completa (ilustración en el
+-- hueco del marco, nombre arriba, caja de texto abajo) a tamaño de ficha.
+local function drawStyledToken(id, up, card, st, im, tint, rar)
+    local W, H = V.TW, V.TH
+    local fx, fy = W / V.CW, H / V.CH
+    T.rrect(0, 0, W, H, 16, {.03,.02,.04})
+    V.art(id, 16 * fx, 52 * fy, (V.CW - 32) * fx, 201 * fy, .42)
+    textBox(card, 16 * fx, 291 * fy, (V.CW - 32) * fx, 115 * fy)
+    local fw, fh = im.frame:getDimensions()
+    T.color({1,1,1}); g.draw(im.frame, 0, 0, 0, W / fw, H / fh)
+    local name = card.name .. (up and "+" or "")
+    local size = 17
+    while T.width(name, "display", size) > W - 60 and size > 11 do size = size - 1 end
+    T.shadowText(name, 30, 12 * fy + (34 * fy - T.font("display", size):getHeight()) / 2 + 1, "display", size,
+        st.nameColor or (up and T.gold or T.paper), W - 60, "center")
+    local kw = C.keywordLine(id)
+    local ink = st.textColor
+    local line, kind, size2, col = kw, "bold", 20, ink or T.gold
+    if kw == "" then
+        line = card.death and "Al morir" or card.turn and "Cada turno" or card.aura and "Aura" or ""
+        kind, size2, col = "ui", 19, ink or T.muted
+    end
+    if line ~= "" then
+        if ink then T.text(line, 70, 262 * fy, kind, size2, col, W - 140, "center")
+        else T.shadowText(line, 70, 262 * fy, kind, size2, col, W - 140, "center") end
+    end
+    T.suitIcon(card.suit, W / 2, 312 * fy, 12, tint, .8)
+end
+
 local function drawToken(id, up)
     local card = C.byId[id]
     local W, H = V.TW, V.TH
     local tint, dark, rar = frameColors(card)
+    local st, im = styleImages(card)
+    st = st or {}
+    if im.frame then return drawStyledToken(id, up, card, st, im, tint, rar) end
     -- marco en pixel art: esquinas en escalón con píxeles gruesos (6 unidades = ~3 px en pantalla)
     local Q = 6
     local O = {.03,.02,.04}
@@ -1008,7 +1154,7 @@ local function drawToken(id, up)
     local name = card.name .. (up and "+" or "")
     local size = 18
     while T.width(name, "display", size) > W - 40 and size > 12 do size = size - 1 end
-    T.shadowText(name, 12, 252 - T.font("display", size):getHeight() - 4, "display", size, up and T.gold or T.paper, W - 24, "center")
+    T.shadowText(name, 12, 252 - T.font("display", size):getHeight() - 4, "display", size, st.nameColor or (up and T.gold or T.paper), W - 24, "center")
     local kw = C.keywordLine(id)
     if kw ~= "" then T.text(kw, 70, 268, "bold", 20, T.gold, W - 140, "center")
     else
@@ -1246,10 +1392,12 @@ function V.unit(unit, atk, x, y, w, o)
     g.scale(sc)
     local base, bhp = C.stats(unit.id, unit.up)
     local r = 17 * (w / 136)
-    local atkCol = atk > base and {1,.9,.5} or atk < base and {1,.6,.6} or {1,1,1}
-    local hpCol = unit.hp < unit.max and {1,.7,.7} or unit.max > bhp and {.75,1,.7} or {1,1,1}
-    statBadge("atk", -w/2 + r * .9, h/2 - r * .9, r, atk, V.atkColor, atkCol)
-    statBadge("hp", w/2 - r * .9, h/2 - r * .9, r, math.max(0, unit.hp), V.hpColor, hpCol)
+    local st, im = styleImages(C.byId[unit.id])
+    local numCol = st and st.numberColor or {1,1,1}
+    local atkCol = atk > base and {1,.9,.5} or atk < base and {1,.6,.6} or numCol
+    local hpCol = unit.hp < unit.max and {1,.7,.7} or unit.max > bhp and {.75,1,.7} or numCol
+    statBadge("atk", -w/2 + r * .9, h/2 - r * .9, r, atk, V.atkColor, atkCol, im.atkBadge)
+    statBadge("hp", w/2 - r * .9, h/2 - r * .9, r, math.max(0, unit.hp), V.hpColor, hpCol, im.hpBadge)
     if unit.aegis then
         local P = math.max(2, math.floor(3 * (w / 136) + .5))
         T.color({.03,.02,.04}, .8); pixelOutline(-w/2 - 2 * P, -h/2 - 2 * P, w + 4 * P, h + 4 * P, P)
@@ -1320,6 +1468,7 @@ function V.resetArt()
     for k in pairs(pixelArt) do pixelArt[k] = nil end
     for k in pairs(circleMeshes) do circleMeshes[k] = nil end
     for k in pairs(fullQuads) do fullQuads[k] = nil end
+    for k in pairs(smoothQuads) do smoothQuads[k] = nil end
 end
 
 return V

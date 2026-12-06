@@ -692,6 +692,13 @@ function T.icon(name, x, y, r, c, a)
                 if ch ~= "." then T.color(cols[ch], a); g.rectangle("fill", x0 + (i - 1) * P, y0 + (j - 1) * P, P, P) end
             end
         end
+    elseif name == "mods" then
+        -- pieza de puzle: cuerpo con dos clavijas (arriba y a la derecha)
+        g.rectangle("fill", x - r*.72, y - r*.46, r*1.3, r*1.3, r*.12, r*.12)
+        circle("fill", x - r*.07, y - r*.66, r*.3)
+        circle("fill", x + r*.66, y + r*.19, r*.3)
+        T.color({0,0,0}, (a or 1) * .3)
+        g.rectangle("line", x - r*.5, y - r*.24, r*.86, r*.86, r*.08, r*.08)
     elseif name == "eye" then
         g.ellipse("fill", x, y, r, r*.55, 20)
         T.color({0,0,0}, (a or 1) * .7)

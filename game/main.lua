@@ -256,6 +256,10 @@ function love.update(dt)
         if kind == "boss" and run and ((run.mode ~= "infinito" and run.act >= (run.custom and #run.custom.acts or 3)) or (run.mode == "infinito" and run.act % 3 == 0)) then
             music = "jefefinal"
         end
+        -- jefes de mods con «music» (boss o final): su pista, si existe en el juego
+        local fid = run and run.fight and run.fight.enemyId
+        local en = fid and require("data.content").enemyById[fid]
+        if en and en.mod and en.music then music = en.music end
     end
     -- música oscura: al perder, en los eventos más siniestros y con poca vida (salvo jefes)
     if run then

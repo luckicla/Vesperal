@@ -448,6 +448,8 @@ end
 -- ============================================================================
 -- Escaneo de la carpeta mods/ ---------------------------------------------
 -- ============================================================================
+local function warn(e, msg) if #e.warnings < 30 then e.warnings[#e.warnings+1] = msg end end
+
 local function newEntry(name, kind)
     return {file=name, kind=kind, errors={}, warnings={}, status="error", counts={cards=0, packs=0, bosses=0, runs=0}}
 end
@@ -488,6 +490,45 @@ local function loadManifest(e)
     if #errs > 0 then for _, x in ipairs(errs) do e.errors[#e.errors+1] = x end; return end
     e.manifest = m
     e.status = "ok"
+    local okV, errV = pcall(M.readPresentation, e, m)
+    if not okV then warn(e, "Presentación del mod: " .. tostring(errV)) end
+end
+
+-- Presentación opcional del mod (banner, capturas, etiquetas y web). Todo lo que falta o está mal
+-- solo da un aviso: el mod funciona igual.
+function M.readPresentation(e, m)
+    e.shots, e.tags = {}, {}
+    if m.banner ~= nil then
+        if type(m.banner) == "string" then
+            e.banner = assetOf(e, m.banner)
+            if not e.banner then warn(e, "No se encuentra el banner «" .. m.banner .. "».") end
+        else warn(e, "«banner» tiene que ser un texto (ruta de la imagen).") end
+    end
+    if m.screenshots ~= nil then
+        if isArray(m.screenshots) then
+            for i, rel in ipairs(m.screenshots) do
+                if i > 8 then warn(e, "Solo se usan las 8 primeras capturas."); break end
+                local p = type(rel) == "string" and assetOf(e, rel) or nil
+                if p then e.shots[#e.shots+1] = p else warn(e, "No se encuentra la captura " .. i .. ".") end
+            end
+        else warn(e, "«screenshots» tiene que ser una lista de imágenes.") end
+    end
+    if m.tags ~= nil then
+        if isArray(m.tags) then
+            for _, t in ipairs(m.tags) do
+                if type(t) == "string" and t ~= "" and #e.tags < 8 then
+                    t = cleanUtf8(t)
+                    if #t > 24 then t = t:sub(1, 24) end
+                    e.tags[#e.tags+1] = t
+                end
+            end
+        else warn(e, "«tags» tiene que ser una lista de textos.") end
+    end
+    if m.website ~= nil then
+        if type(m.website) == "string" and #m.website <= 200 and (m.website:match("^https?://[%w%-%._~:/%?#%[%]@!$&'()*+,;=%%]+$")) then
+            e.website = m.website
+        else warn(e, "«website» tiene que ser un enlace http o https.") end
+    end
 end
 
 function M.scan(profile)
@@ -552,7 +593,53 @@ local function cardRef(modid, ref, localCards)
     return nil
 end
 
-local function warn(e, msg) if #e.warnings < 30 then e.warnings[#e.warnings+1] = msg end end
+-- Estilo propio de una carta (campo «style», ver MODS.md). Nunca lanza errores: lo que no vale se avisa y se ignora.
+local STYLE_IMAGES = {"frame", "textBox", "costGem", "atkBadge", "hpBadge"}
+local STYLE_COLORS = {"nameColor", "textColor", "numberColor"}
+
+local function parseColor(v)
+    if type(v) ~= "string" then return nil end
+    local r, g, b = v:match("^#(%x%x)(%x%x)(%x%x)$")
+    if not r then return nil end
+    return {tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255}
+end
+
+local function parseStyle(e, raw)
+    local label = "Carta «" .. tostring(raw.id) .. "»"
+    local s = raw.style
+    if type(s) ~= "table" or s == json.null or #s > 0 then
+        warn(e, label .. ": «style» tiene que ser un objeto.")
+        return nil
+    end
+    local out, any = {}, false
+    for _, k in ipairs(STYLE_IMAGES) do
+        if s[k] ~= nil then
+            local p = type(s[k]) == "string" and assetOf(e, s[k]) or nil
+            if p then out[k] = p; any = true
+            else warn(e, label .. ": no se encuentra la imagen de «style." .. k .. "».") end
+        end
+    end
+    if s.pixel ~= nil then
+        if isInt(s.pixel) and s.pixel >= 0 and s.pixel <= 8 then out.pixel = s.pixel; any = true
+        else warn(e, label .. ": «style.pixel» tiene que ser un entero de 0 a 8.") end
+    end
+    for _, k in ipairs(STYLE_COLORS) do
+        if s[k] ~= nil then
+            local c = parseColor(s[k])
+            if c then out[k] = c; any = true
+            else warn(e, label .. ": «style." .. k .. "» tiene que ser un color #rrggbb.") end
+        end
+    end
+    if s.artFit ~= nil then
+        local f = s.artFit
+        if type(f) == "table" and f ~= json.null and (f.x == nil or isNum(f.x)) and (f.y == nil or isNum(f.y)) and (f.zoom == nil or isNum(f.zoom)) then
+            out.artFit = {x=math.max(0, math.min(1, f.x or .5)), y=math.max(0, math.min(1, f.y or .5)),
+                zoom=math.max(1, math.min(4, f.zoom or 1))}
+            any = true
+        else warn(e, label .. ": «style.artFit» tiene que ser {\"x\": 0-1, \"y\": 0-1, \"zoom\": 1 o más}.") end
+    end
+    return any and out or nil
+end
 
 local function registerCards(e, tl)
     local C = require("data.cards")
@@ -602,6 +689,7 @@ local function registerCards(e, tl)
             c.fullartPath = assetOf(e, raw.fullart)
             if not c.fullartPath then warn(e, "Carta «" .. raw.id .. "»: no se encuentra el full art «" .. tostring(raw.fullart) .. "».") end
         end
+        if raw.style ~= nil then c.style = parseStyle(e, raw) end
         if not isToken then
             if raw.foil == true then C.isFoil[id] = true end
             if c.fullartPath then C.isFull[id] = true end
@@ -712,6 +800,16 @@ local function registerPacks(e, tl)
     end
 end
 
+local BOSS_MUSIC = {boss="run_neuro", final="jefefinal"}
+
+-- ¿Existe esa pista en el juego? (si el módulo de audio no se puede leer, se da por buena)
+function M.trackExists(track)
+    local ok, A = pcall(require, "audio")
+    if not ok or type(A) ~= "table" or type(A.TRACKS) ~= "table" then return true end
+    for _, t in ipairs(A.TRACKS) do if t == track then return true end end
+    return false
+end
+
 local function registerBosses(e, tl)
     local C, K = require("data.cards"), require("data.content")
     local P = require("data.poker")
@@ -746,6 +844,18 @@ local function registerBosses(e, tl)
             if raw.art then
                 en.portrait = assetOf(e, raw.art)
                 if not en.portrait then warn(e, "Jefe «" .. raw.id .. "»: no se encuentra el retrato «" .. tostring(raw.art) .. "».") end
+            end
+            -- «portrait»: retrato cuadrado propio para el mapa y el combate (gana a «art»)
+            if raw.portrait ~= nil then
+                local pp = type(raw.portrait) == "string" and assetOf(e, raw.portrait) or nil
+                if pp then en.portrait = pp
+                else warn(e, "Jefe «" .. raw.id .. "»: no se encuentra el retrato «" .. tostring(raw.portrait) .. "».") end
+            end
+            -- «music»: «boss» o «final» (pistas del propio juego)
+            if raw.music ~= nil then
+                local track = type(raw.music) == "string" and BOSS_MUSIC[raw.music] or nil
+                if track and M.trackExists(track) then en.music = track
+                else warn(e, "Jefe «" .. raw.id .. "»: la música «" .. tostring(raw.music) .. "» no existe (usa «boss» o «final»).") end
             end
             if type(raw.passive) == "string" and raw.passive ~= "" then en.passive = cleanUtf8(raw.passive) end
             if raw.rule then
@@ -1221,6 +1331,130 @@ function M.openFolder()
     local dir = fs.getSaveDirectory():gsub("\\", "/")
     if not dir:find("^/") then dir = "/" .. dir end
     return pcall(love.system.openURL, "file://" .. dir .. "/" .. M.DIR)
+end
+
+-- Número de mods instalados (válidos o no) y de mods con el contenido registrado ahora.
+function M.installedCount() return #M.list end
+function M.activeCount()
+    local n = 0
+    for _, e in ipairs(M.list) do if e.id and M.active[e.id] then n = n + 1 end end
+    return n
+end
+
+-- Qué añade un mod, para la ficha de la pantalla Mods. Con el mod activo se usan los objetos ya
+-- registrados (cartas con su estilo, jefes con retrato...); con el mod apagado solo lo que dice el manifiesto.
+function M.contents(e)
+    local C, K = require("data.cards"), require("data.content")
+    local out = {cards={}, packs={}, bosses={}, runs={}, loaded=(e.id ~= nil and M.active[e.id] == true)}
+    local m = e.manifest
+    if not m then return out end
+    for _, raw in ipairs(m.cards or {}) do
+        local id = e.id .. ":" .. raw.id
+        if out.loaded then
+            local c = C.byId[id]
+            if c then out.cards[#out.cards+1] = {id=id, name=c.name, type=c.type, suit=c.suit, rarity=c.rarity, cost=c.cost,
+                atk=c.atk, hp=c.hp, token=c.isToken == true, live=true} end
+        else
+            out.cards[#out.cards+1] = {id=id, name=cleanUtf8(raw.name), type=raw.type, suit=raw.suit, rarity=raw.rarity or 1,
+                cost=raw.cost or 1, atk=raw.atk, hp=raw.hp, token=raw.token == true}
+        end
+    end
+    for _, raw in ipairs(m.packs or {}) do
+        local id = e.id .. ":" .. raw.id
+        local p
+        if out.loaded then for _, x in ipairs(K.packs) do if x.id == id then p = x end end end
+        if p then out.packs[#out.packs+1] = {id=id, name=p.name, price=p.price, count=p.count, pack=p}
+        elseif not out.loaded then out.packs[#out.packs+1] = {id=id, name=cleanUtf8(raw.name), price=raw.price or 100, count=raw.count or 5} end
+    end
+    for _, raw in ipairs(m.bosses or {}) do
+        local id = e.id .. ":" .. raw.id
+        local b = out.loaded and K.enemyById[id] or nil
+        if b then out.bosses[#out.bosses+1] = {id=id, name=b.name, title=b.title, hp=b.hp, act=b.act, kind=b.kind, enemy=b}
+        elseif not out.loaded then
+            out.bosses[#out.bosses+1] = {id=id, name=cleanUtf8(raw.name), title=cleanUtf8(raw.title or ""), hp=raw.hp, act=raw.act or 1, kind=raw.kind or "duel"}
+        end
+    end
+    for _, raw in ipairs(m.runs or {}) do
+        local id = e.id .. ":" .. raw.id
+        local d = out.loaded and K.deckById[id] or nil
+        if d and d.custom then
+            out.runs[#out.runs+1] = {id=id, name=d.name, description=d.custom.description, acts=#d.custom.acts, deck=#d.cards, hp=d.hp}
+        elseif not out.loaded then
+            out.runs[#out.runs+1] = {id=id, name=cleanUtf8(raw.name), description=cleanUtf8(raw.description or ""), acts=#(raw.acts or {}), deck=#(raw.deck or {}), hp=raw.hp or 40}
+        end
+    end
+    return out
+end
+
+-- Qué necesita un mod de fuera de sí mismo: otros mods y cartas o jefes que no existen.
+-- Devuelve {mods={{id, state="ok"|"off"|"missing"}}, missing={textos}}. Solo lee el manifiesto.
+function M.requirements(e)
+    local res = {mods={}, missing={}}
+    local m = e.manifest
+    if not m then return res end
+    local C, K = require("data.cards"), require("data.content")
+    local localCards, localBosses = {}, {}
+    for _, c in ipairs(m.cards or {}) do localCards[c.id] = true end
+    for _, b in ipairs(m.bosses or {}) do localBosses[b.id] = true end
+    local seenMod, seenMiss = {}, {}
+    local function miss(msg)
+        if not seenMiss[msg] and #res.missing < 40 then seenMiss[msg] = true; res.missing[#res.missing+1] = msg end
+    end
+    local function modState(id)
+        local o = M.byId[id]
+        local st = not o and "missing" or (M.active[id] and "ok" or "off")
+        if not seenMod[id] then seenMod[id] = true; res.mods[#res.mods+1] = {id=id, name=o and o.name or id, state=st} end
+        return st
+    end
+    local function card(ref)
+        if type(ref) ~= "string" then return end
+        local idm, rest = ref:match("^([a-z0-9_]+):(.+)$")
+        if idm and idm ~= e.id then
+            if modState(idm) == "ok" and not C.byId[ref] then miss("Carta «" .. ref .. "» no existe en el mod «" .. idm .. "».") end
+        elseif idm then
+            if not localCards[rest] then miss("Carta «" .. ref .. "» no existe.") end
+        elseif localCards[ref] then
+        elseif ref:match("^s%d_%d+$") then
+            if not C.byId[ref] then miss("Carta «" .. ref .. "» no existe en esta versión del juego.") end
+        else miss("Carta «" .. ref .. "» no existe.") end
+    end
+    local function enemy(ref)
+        if type(ref) ~= "string" then return end
+        local idm, rest = ref:match("^([a-z0-9_]+):(.+)$")
+        if idm and idm ~= e.id then
+            if modState(idm) == "ok" and not K.enemyById[ref] then miss("Rival «" .. ref .. "» no existe en el mod «" .. idm .. "».") end
+        elseif idm then
+            if not localBosses[rest] then miss("Rival «" .. ref .. "» no existe.") end
+        elseif localBosses[ref] or K.baseEnemy[ref] then
+        else miss("Rival «" .. ref .. "» no existe.") end
+    end
+    for _, c in ipairs(m.cards or {}) do
+        for _, k in ipairs({"enter", "death", "turn"}) do
+            if type(c[k]) == "table" and c[k][1] == "summon" then card(c[k][3]) end
+        end
+        if type(c.summon) == "string" then card(c.summon) end
+        if type(c.token) == "string" then card(c.token) end
+    end
+    for _, p in ipairs(m.packs or {}) do for _, ref in ipairs(p.cards or {}) do card(ref) end end
+    for _, b in ipairs(m.bosses or {}) do
+        for _, ref in ipairs(b.deck or {}) do card(ref) end
+        if b.portraitCard then card(b.portraitCard) end
+    end
+    for _, r in ipairs(m.runs or {}) do
+        for _, ref in ipairs(r.deck or {}) do card(ref) end
+        for _, ref in ipairs(r.rewards or {}) do card(ref) end
+        for _, act in ipairs(r.acts or {}) do
+            if type(act) == "table" then
+                for _, ref in ipairs(act.enemies or {}) do enemy(ref) end
+                for _, ref in ipairs(act.elites or {}) do enemy(ref) end
+                if act.boss then enemy(act.boss) end
+            end
+        end
+        for _, rid in ipairs(r.relics or {}) do
+            if type(rid) == "string" and not K.relicById[rid] then miss("Reliquia «" .. rid .. "» no existe en esta versión del juego.") end
+        end
+    end
+    return res
 end
 
 -- Resumen de contenido de un mod para la pantalla Mods.
