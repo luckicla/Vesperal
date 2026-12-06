@@ -182,7 +182,7 @@ Codificación UTF-8. Los campos que no se indican toman el valor por defecto.
 
 ## Comportamiento en el juego
 
-- Pantalla **Mods** en el menú principal: lista los mods instalados, permite activarlos o desactivarlos e importar uno (en el móvil, desde un archivo).
+- Pantalla **Mods**: un botón de icono arriba a la derecha del todo en el menú principal (solo aparece si hay algún mod instalado, y marca cuántos están activos); también se abre desde Opciones → Mods, que es la vía para instalar el primero. A la izquierda, la lista (icono, nombre, autor, versión, interruptor y aviso de errores); a la derecha, la ficha del mod: banner, descripción, etiquetas, web, capturas (con ampliación a pantalla completa), qué añade (cartas con su estilo, sobres, jefes y expediciones), qué no añade y requisitos (otros mods o cartas que faltan) y avisos. Permite activar, desactivar, quitar, abrir la carpeta, instalar el mod de ejemplo e importar uno (soltando el archivo sobre la ventana; en el móvil, desde un archivo). Los cambios se aplican al momento.
 - Un mod con errores no puede romper el juego: se desactiva, se muestra el motivo y el resto sigue.
 - Las cartas de mods aparecen en el álbum (pestaña con el nombre del mod), en sus sobres del Bazar y, si `inRuns`, en las recompensas de la expedición.
 - La partida guardada solo guarda ids completos; si se desinstala un mod, sus cartas se ignoran sin borrar nada.
