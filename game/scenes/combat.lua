@@ -884,7 +884,7 @@ local function drawHero(side)
         T.text(math.max(0, s.hp) .. " / " .. s.max, IX, 594, "num", 16, T.paper)
         -- gemas de maná
         local total = math.max(s.cap, s.mana)
-        T.text("Maná " .. s.mana .. "/" .. s.cap, IX, 622, "ui", 15, {.62,.70,1})
+        T.text("Maná " .. s.mana .. "/" .. s.cap, IX, 622, "ui", 15, T.violet)
         for i = 1, total do
             local col = (i - 1) % 5
             local row = math.floor((i - 1) / 5)
@@ -1271,7 +1271,7 @@ end
 -- Capas que entran y salen con suavidad en la columna izquierda (carta, avisos, mensajes).
 -- Cada capa guarda su último contenido, así que sigue visible mientras se desvanece.
 local function fadeStep(list, key, kind, data, startFull)
-    local k = math.min(app.dt or 0, .05) / (app.data.options.motion and .2 or .12)
+    local k = math.min(app.dt or 0, .05) / (app.data.options.motion and .28 or .14)
     local found
     for i = #list, 1, -1 do
         local l = list[i]
@@ -1440,6 +1440,10 @@ function S.draw(a)
     -- al mirar una criatura, su carta ocupa la columna izquierda y los avisos se ocultan un momento;
     -- cada cambio se hace con fundido y un pequeño deslizamiento
     local hov = view.hoverAtt or (hoverUnit and hoverUnit.u)
+    -- margen de gracia: al pasar de una criatura a otra por el hueco entre ellas no se vuelve
+    -- a los avisos durante un instante, así el cambio de carta es continuo y sin parpadeos
+    if hov then view.lastHov, view.lastHovT = hov, app.t
+    elseif view.lastHov and app.t - (view.lastHovT or 0) < .22 then hov = view.lastHov end
     local colKey = hov and (tostring(hov.id) .. "|" .. tostring(hov.up)) or "col"
     local colOn
     for _, l in ipairs(view.colL) do if l.key == "col" then colOn = l end end

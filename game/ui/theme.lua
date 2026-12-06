@@ -554,8 +554,45 @@ function T.pixelImage(path, res)
     return img
 end
 
+-- El maná es morado: el icono de la gema (que es azul) se pinta girando su tono con un shader,
+-- sin imagen nueva.
+local HUE_SRC = [[
+extern number shift;
+vec3 rgb2hsv(vec3 c) {
+    vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+    vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+    vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+    float d = q.x - min(q.w, q.y);
+    float e = 1.0e-10;
+    return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
+}
+vec3 hsv2rgb(vec3 c) {
+    vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+    vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+    return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+}
+vec4 effect(vec4 col, Image tex, vec2 tc, vec2 sc) {
+    vec4 t = Texel(tex, tc);
+    vec3 h = rgb2hsv(t.rgb);
+    h.x = fract(h.x + shift);
+    return vec4(hsv2rgb(h), t.a) * col;
+}
+]]
+local hueShader
+local HUE = {mana = .2}
 function T.icon(name, x, y, r, c, a)
     local img = T.pixelImage("art/iconos/" .. name .. ".png", 24) or T.image("art/iconos/" .. name .. ".png")
+    if img and HUE[name] and not (c and c[1] == 0 and c[2] == 0 and c[3] == 0) then
+        if hueShader == nil then local ok, sh = pcall(g.newShader, HUE_SRC); hueShader = ok and sh or false end
+        if hueShader then
+            local prev = g.getShader()
+            pcall(hueShader.send, hueShader, "shift", HUE[name])
+            g.setShader(hueShader)
+            T.drawFit(img, x, y, r * 1.1, a)
+            g.setShader(prev)
+            return
+        end
+    end
     if img and not (c and c[1] == 0 and c[2] == 0 and c[3] == 0) then T.drawFit(img, x, y, r * 1.1, a); return end
     if img then return end
     c = c or T.paper
