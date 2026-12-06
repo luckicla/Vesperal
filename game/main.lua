@@ -207,7 +207,7 @@ function love.load()
 end
 
 function love.update(dt)
-    if app.mobile then updateHold() end
+    if app.mobile then app.updateHold() end
     if app.updThread then app:pollUpdates() end
     if app.dlThread then app:pollDownload() end
     -- respuesta del selector de imagen de perfil (hilo aparte)
@@ -359,7 +359,7 @@ end
 function love.touchreleased(id)
     if app.hold and app.hold.id == id then app.hold = nil end
 end
-local function updateHold()
+function app.updateHold()
     local h = app.hold
     if h and not h.fired and love.timer.getTime() - h.t > .55 then
         h.fired = true
