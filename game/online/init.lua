@@ -14,6 +14,10 @@ Online.SCENES = {"login", "online_menu", "coop_game", "coop"}
 Online.SCENES = {"login", "online_menu", "relay"}
 Online.SCENES = {"login", "online_menu", "ffa"}
 Online.SCENES = {"login", "online_menu", "tournament"}   -- tournament: torneos (parte «torneos»)
+Online.SCENES = {"login", "online_menu", "shop"}
+-- Archivos de escena que se registran con otro nombre (scenes/shop.lua es la Tienda online; la escena «shop» del juego es la
+-- tienda de las expediciones y no se puede pisar).
+Online.SCENE_NAMES = {shop = "online_shop"}
 
 Online.active = false
 Online.errors = {}          -- errores al cargar escenas (para depurar; nunca contienen tokens)
@@ -26,7 +30,7 @@ function Online.registerScenes(scenes)
     Online.sceneTable = scenes
     for _, name in ipairs(Online.SCENES) do
         local ok, sc = pcall(require, "online.scenes." .. name)
-        if ok and type(sc) == "table" then scenes[name] = sc
+        if ok and type(sc) == "table" then scenes[Online.SCENE_NAMES[name] or name] = sc
         else Online.errors[#Online.errors + 1] = name .. ": " .. tostring(sc) end
     end
     -- entrada del modo relevos en el registro de modos (normas editables de la sala)
