@@ -11,6 +11,7 @@ local C = require("data.cards")
 local P = require("data.poker")
 local R = require("logic.run")
 local g = love.graphics
+local CP = require("ui.cardpick")
 local S = {}
 
 -- Geometría -------------------------------------------------------------
@@ -39,7 +40,7 @@ local function mixc(c1, c2, t) return {lerp(c1[1], c2[1], t), lerp(c1[2], c2[2],
 local function rnd(a, b) return a + love.math.random() * (b - a) end
 
 -- Fuego en pixel art con shader: ruido fractal que sube, forma de llama, paleta de 5 tonos y
--- un punto de azul en la base. Cada llamada puede llevar su propio desfase de tiempo.
+-- un núcleo amarillo cálido. Cada llamada puede llevar su propio desfase de tiempo.
 local FIRE_SRC = [[
 extern number time;
 extern vec2 size;
@@ -66,15 +67,14 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     float d = abs(x + (n - 0.5) * 0.35 * y + sway);   // la llama se mece
     float shape = 1.0 - d * (1.9 + y * 1.2) - y * 1.25 + n * 0.9 + n2 * 0.3 - 0.45;
     float dith = (hash(cell) - 0.5) * 0.10;           // bordes con grano de píxel
-    float f = clamp(shape * 1.9 + dith, 0.0, 1.0);
+    float f = clamp(shape * 1.15 + dith, 0.0, 1.0);
     vec3 c; float a = 1.0;
-    if (f < 0.12) { a = 0.0; c = vec3(0.0); }
-    else if (f < 0.30) { c = vec3(0.42, 0.05, 0.08); }
-    else if (f < 0.50) { c = vec3(0.80, 0.16, 0.06); }
-    else if (f < 0.70) { c = vec3(0.98, 0.46, 0.08); }
-    else if (f < 0.88) { c = vec3(1.00, 0.76, 0.22); }
-    else { c = vec3(1.00, 0.95, 0.68); }
-    if (f > 0.80 && y < 0.18) { c = vec3(0.62, 0.78, 1.0); }   // base azulada
+    if (f < 0.10) { a = 0.0; c = vec3(0.0); }
+    else if (f < 0.24) { c = vec3(0.42, 0.05, 0.08); }
+    else if (f < 0.40) { c = vec3(0.80, 0.16, 0.06); }
+    else if (f < 0.58) { c = vec3(0.98, 0.46, 0.08); }
+    else if (f < 0.80) { c = vec3(1.00, 0.76, 0.22); }
+    else { c = vec3(1.00, 0.88, 0.46); }                     // núcleo cálido, nunca blanco
     return vec4(c, a) * color;
 }
 ]]
@@ -544,13 +544,7 @@ local DEF = {
         desc=function() return "Elige una carta de tu mazo y mejórala: las criaturas ganan +1/+1; los hechizos, más efecto o menos coste." end},
     meditar = {title="Meditar", tag="Aligerar el mazo", color={.62,.70,1}, sound="confirm", icon=picon("book"),
         desc=function() return "Cierras los ojos y dejas ir una carta. Elige una de tu mazo: se desvanece para siempre." end},
-    sonar = {title="Soñar", tag="Carta nueva", color={.78,.62,1}, sound="confirm",
-        icon=function(cx, cy, r, enabled)
-            local a = enabled and 1 or .4
-            T.color({.80,.74,1}, a); g.circle("fill", cx - 2, cy, r * .78, 24)
-            T.color({.04,.025,.06}, 1); g.circle("fill", cx + r * .34, cy - r * .2, r * .66, 24)
-            T.star(cx + r * .46, cy + r * .46, r * .34, {1,.9,.6}, a)
-        end,
+    sonar = {title="Soñar", tag="Carta nueva", color={.78,.62,1}, sound="confirm", icon=picon("star"),
         desc=function() return "Duermes bajo las estrellas y sueñas con tres cartas. Al despertar te llevas la que elijas." end},
     entrenar = {title="Entrenar", tag="Vida máxima", color={.55,.92,.55}, sound="confirm", icon=picon("sword"),
         desc=function() return "Practicas junto a las brasas hasta el amanecer: +4 de vida máxima y recuperas 4 de vida." end},
@@ -665,18 +659,29 @@ end
 -- Soñar: tres cartas entre las llamas
 local function drawDream(app)
     local run = app.data.run
-    T.shadowText("Entre las llamas se dibujan tres cartas. Elige la que te llevas.", 0, 408, "ui", 18, T.paper, T.W, "center")
-    for i, c in ipairs(S.dream) do
-        local cx, cy, w = 640 + (i - 2) * 230, 542, 150
-        local over = T.inside(cx - w / 2, cy - w * .7, w, w * 1.4, app.mx, app.my)
-        V.card(c.id, c.up, cx, cy - (over and 10 or 0), w * (over and 1.05 or 1), {glow=over and T.gold or nil})
-        T.hit(app, cx - w / 2, cy - w * .7, w, w * 1.4, function()
+    S.dreamPk = S.dreamPk or CP.new(app)
+    CP.draw(app, S.dreamPk, {cards=S.dream, y=402, dy=146, cw=168, gap=230, noSkip=true, fx=S.fx, taken=S.dreamTaken,
+        helpX=1066, helpY=430, pickText="Entre las llamas se dibujan tres cartas. Elige la que te llevas.",
+        takenText="Te la llevas a tu mazo",
+        take=function(i, c)
             local isNew = R.addCard(run, app.data, c)
-            finish(app, "sonar", "Te llevas " .. C.byId[c.id].name .. " a tu mazo." .. (isNew and " Es nueva en tu álbum." or ""), {cards={{id=c.id, up=c.up}}})
-        end)
+            S.dreamTaken = i
+            S.dreamDone = {t=app.t, text="Te llevas " .. C.byId[c.id].name .. " a tu mazo." .. (isNew and " Es nueva en tu álbum." or ""),
+                gift={cards={{id=c.id, up=c.up}}}}
+            -- se guarda ya, por si se cierra el juego durante la animación
+            run.stopResult, run.restDone, run.restGift, run.restDream = S.dreamDone.text, "sonar", S.dreamDone.gift, nil
+            return isNew
+        end})
+    if S.dreamDone then
+        if app.t - S.dreamDone.t > 1.1 then
+            local d = S.dreamDone
+            S.dreamDone, S.dreamTaken, S.dreamPk = nil, nil, nil
+            finish(app, "sonar", d.text, d.gift)
+        end
+        return
     end
-    T.button(app, "rs_back", "Volver", 1040, 450, 150, 48, function() S.dream = nil end, {style="ghost", size=17})
-    T.text("No gastas la visita.", 1040, 508, "ui", 14, T.muted, 150, "center")
+    T.button(app, "rs_back", "Volver", 96, 520, 150, 48, function() S.dream = nil; S.dreamPk = nil end, {style="ghost", size=17})
+    T.text("No gastas la visita.", 96, 578, "ui", 14, T.muted, 150, "center")
 end
 
 -- Resultado de lo elegido, con lo que has conseguido a la derecha
@@ -721,7 +726,7 @@ function S.enter(app)
     S.fx = X.new(app)
     S.t0 = app.t
     S.hv = {}
-    S.dream = nil
+    S.dream, S.dreamPk, S.dreamTaken, S.dreamDone = nil, nil, nil, nil
     S.pulse = nil
     S.result = run and run.stopResult
     S.done = run and run.restDone

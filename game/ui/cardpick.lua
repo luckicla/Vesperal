@@ -26,7 +26,8 @@ end
 function P.draw(app, st, o)
     local cards, y = o.cards, o.y
     local W = T.W
-    local baseY = y + 190
+    local CW, GAP = o.cw or 214, o.gap or 270            -- ancho de carta y separación (por defecto, los de la recompensa)
+    local baseY = y + (o.dy or 190)
     local dt = math.min(.05, app.dt or .016)
     if o.taken and not st.picked then
         -- al volver a la escena con la carta ya cogida: directamente en el centro
@@ -41,13 +42,13 @@ function P.draw(app, st, o)
         for i, oc in ipairs(cards) do
             if i ~= Pk.i and app.t - Pk.t < .7 then
                 local fk = math.min(1, (app.t - Pk.t) / .6)
-                local ox = W/2 + (i - 2) * 270
-                V.card(oc.id, oc.up, ox + (i < Pk.i and -1 or 1) * fk * 80, baseY + fk * fk * 260, 214 * (1 - fk * .25),
+                local ox = W/2 + (i - 2) * GAP
+                V.card(oc.id, oc.up, ox + (i < Pk.i and -1 or 1) * fk * 80, baseY + fk * fk * 260, CW * (1 - fk * .25),
                     {alpha=1 - fk, rot=(i < Pk.i and -1 or 1) * fk * .5})
             end
         end
         local cx, cy = lerp(Pk.x, W/2, e), lerp(Pk.y, baseY, e)
-        local w = lerp(214, 230, e) * (1 + .12 * math.sin(math.min(1, k) * math.pi))
+        local w = lerp(CW, CW * 1.075, e) * (1 + .12 * math.sin(math.min(1, k) * math.pi))
         local rot = (1 - k) * .25 * (Pk.x < W/2 and -1 or Pk.x > W/2 and 1 or 0)
         if k >= 1 then
             -- respira suavemente una vez colocada
@@ -59,8 +60,8 @@ function P.draw(app, st, o)
         local fk = st.skipT and math.min(1, (app.t - st.skipT) / .6) or 1
         if fk < 1 then
             for i, oc in ipairs(cards) do
-                local ox = W/2 + (i - 2) * 270
-                V.card(oc.id, oc.up, ox, baseY + fk * fk * 300, 214, {alpha=1 - fk, rot=(i - 2) * fk * .3})
+                local ox = W/2 + (i - 2) * GAP
+                V.card(oc.id, oc.up, ox, baseY + fk * fk * 300, CW, {alpha=1 - fk, rot=(i - 2) * fk * .3})
             end
         end
         T.text(o.skipText or "Has dejado pasar las cartas.", 0, y + 120, "ui", 18, T.muted, W, "center", fk)
@@ -68,14 +69,14 @@ function P.draw(app, st, o)
         T.text(o.pickText or "Elige una carta para tu mazo", 0, y + 4, "ui", 16, T.muted, W, "center")
         local hovered
         for i, c in ipairs(cards) do
-            local tx = W/2 + (i - 2) * 270
+            local tx = W/2 + (i - 2) * GAP
             local an = st.anim[i] or {h=0, rot=0, tilt=0}
             st.anim[i] = an
             -- reparto: salen del mazo del centro en abanico, giran y se dan la vuelta
             local ak = math.max(0, math.min(1, (app.t - st.t0 - .2 - i * .14) / .5))
             local e = easeOutBack(ak)
             local x = lerp(W/2, tx, e)
-            local w = 214
+            local w = CW
             local cyBase = lerp(baseY + 220, baseY, easeOut(ak))
             local over = ak >= 1 and T.inside(tx - w/2, baseY - w * .7, w, w * 1.4, app.mx, app.my)
             local isNew = not R.owned(app.data, c.id)
