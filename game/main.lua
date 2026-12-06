@@ -207,7 +207,16 @@ function love.load()
     end
     A.load()
     for _, n in ipairs(sceneNames) do scenes[n] = require("scenes." .. n) end
-    app:switch("menu")
+    -- Vesperal Online (game/online/): escenas y arranque de la capa online. Todo con pcall:
+    -- sin servidor configurado ni sesión, no hace nada y el juego queda igual que siempre.
+    local okOn, On = pcall(require, "online")
+    if okOn then
+        pcall(On.registerScenes, scenes)
+        pcall(On.boot, app)
+    end
+    local okFirst, first = false, nil
+    if okOn then okFirst, first = pcall(On.firstScene, scenes) end
+    app:switch(okFirst and first or "menu")
     -- las actualizaciones ya no se buscan desde el juego: las hace el launcher
 end
 
@@ -216,6 +225,7 @@ function love.update(dt)
     if app.audioRetry and love.timer.getTime() > app.audioRetry then app.audioRetry = nil; A.resume() end
     if app.updThread then app:pollUpdates() end
     if app.dlThread then app:pollDownload() end
+    if app.onlineUpdate then pcall(app.onlineUpdate, dt) end   -- red, sesión, sincronización y presencia
     -- respuesta del selector de imagen de perfil (hilo aparte)
     if app.pickThread and love.thread then
         local r = love.thread.getChannel("vesperal_pick"):pop()

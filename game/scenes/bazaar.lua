@@ -18,6 +18,14 @@ local PW, PH, PD = 320, 460, 34     -- sobre (unidades locales) y grosor
 local RUNES = 12
 
 local function ease(t) t = math.max(0, math.min(1, t)); return 1 - (1 - t) ^ 3 end
+
+-- Vesperal Online: con sesión, las barajas se compran en el servidor (buy_item) y fn() aplica
+-- el efecto local al confirmarse. Sin sesión (o sin la capa online) se compra en local como siempre.
+local function buyItem(app, kind, d, fn)
+    local ok, On = pcall(require, "online.sync")
+    if ok and On.buyItem and On.buyItem(app, kind, d, fn) then return end
+    fn()
+end
 local function smooth(t) t = math.max(0, math.min(1, t)); return t * t * (3 - 2 * t) end
 
 function S.enter(app, args)
@@ -40,7 +48,8 @@ local function packOk(pack, c)
 end
 
 -- Contenido del sobre ---------------------------------------------------------
-local function rollPack(app, pack)
+local function rollPack(app, pack, preset)
+    if preset then return preset end   -- Vesperal Online: cartas que ya tiró el servidor
     local cards, seen = {}, {}
     local function pickRarity()
         local x, acc = love.math.random(), 0
@@ -345,6 +354,15 @@ local function buyPack(app, pack, fromX, fromY, confirmed)
         app:confirmBuy(pack.name, pack.price .. " oro", function() buyPack(app, pack, fromX, fromY, true) end)
         return
     end
+    -- Vesperal Online: con sesión, el servidor tira el sobre (buy_pack) y devuelve las cartas
+    local okOn, On = pcall(require, "online.sync")
+    if okOn and On.buyPack and On.buyPack(app, pack, function(cards)
+        require("save").bump(app.data, "packs")   -- estadísticas offline: se quedan en local
+        S.beginOpen(app, pack, fromX, fromY, cards)
+        app:play("whoosh")
+        app:save()
+        app:play("buy")
+    end) then return end
     app.data.oro = app.data.oro - pack.price
     require("save").bump(app.data, "packs")   -- estadísticas: sobres abiertos
     S.beginOpen(app, pack, fromX, fromY)
@@ -711,13 +729,13 @@ function S.viewDeck(app, d, kind)
                 T.button(app, "dv_buy", "Ya es tuya · Jugar", px, 640, 280, 52, function() app.modal = nil; app:go("newrun") end, {size=19})
             else
                 local can = app.data.oro >= d.price
-                T.button(app, "dv_buy", "Comprar · " .. d.price .. " oro", px, 640, 280, 52, can and function() app:confirmBuy(d.name, d.price .. " oro", function()
+                T.button(app, "dv_buy", "Comprar · " .. d.price .. " oro", px, 640, 280, 52, can and function() app:confirmBuy(d.name, d.price .. " oro", function() buyItem(app, poker and "poker_deck" or "deck", d, function()
                     app.data.oro = app.data.oro - d.price
                     if poker then app.data.pokerDecks[d.id] = true else app.data.decks[d.id] = true end
                     app:save(); app:play("rare"); app:play("chord")
                     app.pulseTime = app.t
                     app:notify("Nueva baraja: " .. d.name, T.gold)
-                end) end or nil, {style="gold", icon="coin", size=19})
+                end) end) end or nil, {style="gold", icon="coin", size=19})
             end
             T.button(app, "dv_close", "Cerrar", px + 300, 640, 160, 52, function() app.modal = nil end, {style="ghost", size=18})
         end,
@@ -767,14 +785,14 @@ local function drawPokerDecks(app)
         else
             local can = app.data.oro >= d.price
             local bw = math.min(170, half * 2 - 6)
-            T.button(app, "pkb_" .. d.id, d.price .. " oro", x - bw / 2, 592, bw, 46, can and function() app:confirmBuy(d.name, d.price .. " oro", function()
+            T.button(app, "pkb_" .. d.id, d.price .. " oro", x - bw / 2, 592, bw, 46, can and function() app:confirmBuy(d.name, d.price .. " oro", function() buyItem(app, "poker_deck", d, function()
                 app.data.oro = app.data.oro - d.price
                 app.data.pokerDecks[d.id] = true
                 app:save(); app:play("rare"); app:play("chord")
                 X.burst(S.fx, x, 300, d.color, 60, 320, 1.1, 7)
                 app.pulseTime = app.t
                 app:notify("Nueva baraja de póker: " .. d.name, T.gold)
-            end) end or nil, {style="gold", icon="coin", size=17})
+            end) end) end or nil, {style="gold", icon="coin", size=17})
         end
         ::continue::
     end
@@ -799,7 +817,7 @@ local function drawDecks(app)
             T.button(app, "dk_" .. d.id, "Ya es tuya · Jugar", x - 125, 656, 250, 46, function() app:go("newrun") end, {size=17})
         else
             local can = app.data.oro >= d.price
-            T.button(app, "dk_" .. d.id, "Comprar · " .. d.price .. " oro", x - 125, 656, 250, 46, can and function() app:confirmBuy(d.name, d.price .. " oro", function()
+            T.button(app, "dk_" .. d.id, "Comprar · " .. d.price .. " oro", x - 125, 656, 250, 46, can and function() app:confirmBuy(d.name, d.price .. " oro", function() buyItem(app, "deck", d, function()
                 app.data.oro = app.data.oro - d.price
                 app.data.decks[d.id] = true
                 app:save()
@@ -808,7 +826,7 @@ local function drawDecks(app)
                 X.ring(S.fx, x, 300, 160, col, .7)
                 app.pulseTime = app.t
                 app:notify("Nueva baraja: " .. d.name, T.gold)
-            end) end or nil, {style="gold", icon="coin", size=17})
+            end) end) end or nil, {style="gold", icon="coin", size=17})
         end
     end
 end
@@ -1287,10 +1305,10 @@ local function autoTear(app, o, e)
 end
 
 -- Estado inicial de la apertura -------------------------------------------------
-function S.beginOpen(app, pack, fromX, fromY)
+function S.beginOpen(app, pack, fromX, fromY, preset)
     local F = getFaces(app, pack)
     local H = PH
-    local o = {pack=pack, stage="arrive", t0=app.t, cards=rollPack(app, pack), fromX=fromX, fromY=fromY, faces=F,
+    local o = {pack=pack, stage="arrive", t0=app.t, cards=rollPack(app, pack, preset), fromX=fromX, fromY=fromY, faces=F,
         W=H * F.ar, H=H, bulge=24, seed=love.math.random(1, 99999), jag={},
         px=fromX, py=fromY, vx=0, vy=0, sc=.62, scT=PACK_SC,
         rz=0, wz=0, rzRest=(love.math.random() - .5) * .12, wzRest=0,
