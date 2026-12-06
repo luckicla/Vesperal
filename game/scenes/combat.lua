@@ -1377,6 +1377,7 @@ function S.pause()
             T.button(app, "pz_opts", "Opciones", bx + 155, 300, 145, 48, function() app.modal = nil; app:go("options", {back="combat"}) end, {size=15, icon="gear"})
             T.button(app, "pz_map", "Ver el mapa", bx, 358, 145, 48, function() app.modal = nil; app:go("map", {peek=true, back="combat"}) end, {size=15})
             T.button(app, "pz_save", "Guardar y salir", bx + 155, 358, 145, 48, function() app.modal = nil; app:save(); app:go("menu") end, {size=15})
+            U.seedChip(app, bx + bw, 424, app.data.run, "pz_seed")
             T.button(app, "pz_quit", "Rendirse", bx, 490, bw, 46, function()
                 app.modal = nil
                 f.p.hp = 0

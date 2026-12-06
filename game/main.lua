@@ -494,6 +494,12 @@ function love.keypressed(key)
     end
 end
 
+-- Texto escrito (campos de texto de las escenas, p. ej. la semilla en Nueva expedición).
+function love.textinput(text)
+    if app.guide or app.modal or app.trans then return end
+    if app.scene and app.scene.textinput then app.scene.textinput(app, text) end
+end
+
 -- Arrastrar una imagen a la ventana: se usa como retrato del jugador.
 function app:setProfileImage(file)
     local ok, err = pcall(function()

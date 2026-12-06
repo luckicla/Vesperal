@@ -57,6 +57,34 @@ function U.hscrollBar(app, sc, x, y, w)
     end
 end
 
+-- Semilla de la expedición en una esquina: rótulo, texto y botón para copiarla al portapapeles.
+-- (x, y) es la esquina superior derecha; id distingue el botón si hay varios en pantalla.
+function U.seedChip(app, x, y, run, id)
+    local Sd = require("logic.seed")
+    local seed = require("logic.run").ensureSeed(run)
+    local label = run.seedFixed and "Semilla fijada" or "Semilla"
+    local txt = Sd.format(seed)
+    local lw, sw = T.width(label, "ui", 13), T.width(txt, "bold", 18)
+    local bw = 70
+    local w = 12 + lw + 8 + sw + 10 + bw + 6
+    local h = 36
+    x = x - w
+    T.rrect(x, y, w, h, 8, {.04,.03,.06}, .82)
+    T.rrect(x + .5, y + .5, w - 1, h - 1, 8, T.goldDk, .5, "line")
+    T.text(label, x + 12, y + 11, "ui", 13, run.seedFixed and T.gold or T.muted)
+    T.text(txt, x + 12 + lw + 8, y + 7, "bold", 18, T.gold)
+    T.button(app, id or "seed_copy", "Copiar", x + w - bw - 6, y + 3, bw, 30, function()
+        pcall(love.system.setClipboardText, txt)
+        app:notify("Semilla copiada.", T.gold)
+    end, {style="ghost", size=13})
+    if T.inside(x, y, w - bw - 6, h, app.mx, app.my) then
+        local body = "Con la misma semilla, mazo y dificultad, la expedición genera el mismo mapa, rivales, recompensas, tiendas y sucesos."
+        if run.seedFixed then body = body .. " La elegiste a mano: esta expedición no cuenta para los récords." end
+        if run.seedLegacy then body = body .. " La expedición empezó antes de las semillas: esta semilla solo controla lo que se genere a partir de ahora." end
+        T.tooltip(app, "Semilla de la expedición", body)
+    end
+end
+
 -- Barra superior durante la expedición.
 function U.runBar(app, opts)
     opts = opts or {}

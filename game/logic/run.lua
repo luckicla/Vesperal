@@ -3,11 +3,75 @@ local C = require("data.cards")
 local P = require("data.poker")
 local K = require("data.content")
 local F = require("logic.fight")
+local Sd = require("logic.seed")
 local R = {}
 
-local function rnd(...) return F.random(...) end
-local function shuffle(t) F.shuffle(t); return t end
+-- Azar de la expedición ---------------------------------------------------
+-- Todo lo que decide la expedición sale de un generador propio derivado de run.seed. Su estado se
+-- guarda en run.rngState (se actualiza tras cada tirada), así que al cerrar el juego y volver sigue igual.
+-- El generador se vuelve a sembrar con (semilla, acto) al crear cada mapa y con (semilla, acto, nodo)
+-- al entrar en cada lugar: lo que hay en un lugar no depende del camino que te llevó hasta él.
+-- Toda función pública que tira dados empieza con bind(run). El azar visual (love.math.random)
+-- y el del duelo (fight.lua, con su propio generador) quedan aparte.
+local plainRandom = (love and love.math and love.math.random) or math.random
+local cur   -- {run=, g=, state=}: generador enlazado a la expedición en curso
+
+local function reseed(run, ...)
+    R.ensureSeed(run)
+    run.rngState = Sd.state(run.seed, ...)
+    cur = nil
+end
+
+local function bind(run)
+    if cur and cur.run == run and cur.state == run.rngState then return end
+    R.ensureSeed(run)
+    if not run.rngState then run.rngState = Sd.state(run.seed, "main") end
+    local g = Sd.restore(run.rngState)
+    cur = g and {run=run, g=g, state=run.rngState} or nil
+end
+
+local function rnd(...)
+    if not cur then return plainRandom(...) end
+    local v = cur.g:random(...)
+    local st = cur.g:getState()
+    cur.run.rngState, cur.state = st, st
+    return v
+end
+local function shuffle(t)
+    for i = #t, 2, -1 do
+        local j = rnd(i)
+        t[i], t[j] = t[j], t[i]
+    end
+    return t
+end
 local function pick(t) return t[rnd(#t)] end
+
+-- Semilla de la expedición (las partidas guardadas antes de las semillas reciben una al cargar;
+-- su mapa ya estaba hecho, así que solo cubre lo que se genere a partir de ahí).
+function R.ensureSeed(run)
+    if type(run.seed) ~= "string" or run.seed == "" then
+        run.seed = Sd.random()
+        run.seedLegacy = run.map ~= nil or nil
+    end
+    return run.seed
+end
+
+-- Una tirada con el generador de la expedición (para las escenas: ambiente de la hoguera, etc.).
+function R.rand(run, ...)
+    bind(run)
+    return rnd(...)
+end
+
+-- Recorre una columna del mapa por filas, de arriba abajo (orden fijo: el mapa no depende de pairs).
+local function each(col)
+    local r = 0
+    return function()
+        while r < 3 do
+            r = r + 1
+            if col[r] then return r, col[r] end
+        end
+    end
+end
 
 R.COLS = 7 -- 6 pasos + guardián
 -- En el modo infinito cada tramo es corto: 2 combates, descanso o mercader, y un jefe.
@@ -47,6 +111,8 @@ local function rollType(col, act)
 end
 
 function R.genMap(run)
+    reseed(run, "map", run.act)
+    bind(run)
     CUR = R.cols(run)
     local COLS = CUR
     local cols = {}
@@ -68,20 +134,20 @@ function R.genMap(run)
     local hasRest = false
     for _, n in pairs(mid) do if n.type == "rest" or n.type == "shop" then hasRest = true end end
     if not hasRest then
-        for _, n in pairs(mid) do n.type = "rest"; break end
+        for _, n in each(mid) do n.type = "rest"; break end
     end
     -- Conexiones.
     for c = 1, COLS - 1 do
         local nextCol = cols[c+1]
-        for r, n in pairs(cols[c]) do
+        for r, n in each(cols[c]) do
             if c + 1 == COLS then n.next = {2}
             else
                 local cands = {}
-                for r2 in pairs(nextCol) do if math.abs(r2 - r) <= 1 then cands[#cands+1] = r2 end end
+                for r2 in each(nextCol) do if math.abs(r2 - r) <= 1 then cands[#cands+1] = r2 end end
                 table.sort(cands)
                 if #cands == 0 then
                     local best
-                    for r2 in pairs(nextCol) do
+                    for r2 in each(nextCol) do
                         if not best or math.abs(r2 - r) < math.abs(best - r) then best = r2 end
                     end
                     cands = {best}
@@ -91,14 +157,14 @@ function R.genMap(run)
             end
         end
         if c + 1 < COLS then
-            for r2 in pairs(nextCol) do
+            for r2 in each(nextCol) do
                 local fed = false
                 for _, n in pairs(cols[c]) do
                     for _, x in ipairs(n.next) do if x == r2 then fed = true end end
                 end
                 if not fed then
                     local best
-                    for r in pairs(cols[c]) do
+                    for r in each(cols[c]) do
                         if not best or math.abs(r - r2) < math.abs(best - r2) then best = r end
                     end
                     table.insert(cols[c][best].next, r2)
@@ -143,7 +209,7 @@ function R.genMap(run)
     shuffle(duels)
     local di = 0
     for c = 1, COLS - 1 do
-        for _, n in pairs(cols[c]) do
+        for _, n in each(cols[c]) do
             if n.type == "duel" then di = di % #duels + 1; n.enemy = duels[di]
             elseif n.type == "elite" then n.enemy = pick(elites)
             elseif n.type == "event" then n.event = pick(K.events).id end
@@ -179,7 +245,8 @@ function R.isReachable(run, node)
 end
 
 -- Nueva expedición -------------------------------------------------------
-function R.new(profile, deckId, difficulty, pokerDeckId, mode)
+-- seed: texto de la semilla (vacío = al azar); seedFixed: la eligió el jugador a mano.
+function R.new(profile, deckId, difficulty, pokerDeckId, mode, seed, seedFixed)
     if difficulty == "Experto" and profile and (profile.wins or 0) == 0 then difficulty = "Normal" end
     local deck = K.deckById[deckId]
     local custom = deck.custom      -- expedición de un mod: lleva su propio mazo, vida, fichas y actos
@@ -199,6 +266,9 @@ function R.new(profile, deckId, difficulty, pokerDeckId, mode)
         fichas=custom and custom.fichas or 40, relics={}, poker=poker, act=1, screen="map",
         stats={duels=0, elites=0, bosses=0, found={}, floors=0},
         tutorial=(profile.runs or 0) == 0 or profile.tutorialAgain == true}
+    run.seed = Sd.normalize(seed)
+    if run.seed == "" then run.seed = Sd.random(); seedFixed = false end
+    run.seedFixed = seedFixed and true or nil
     profile.tutorialAgain = nil
     if custom then
         -- copia propia (la expedición guarda su definición: sigue funcionando aunque cambie el mod)
@@ -213,6 +283,8 @@ function R.new(profile, deckId, difficulty, pokerDeckId, mode)
         for _, rid in ipairs(custom.relics or {}) do run.relics[#run.relics+1] = rid end
     end
     if mode == "infinito" then run.mode = "infinito"; run.cols = 4; run.tutorial = false end
+    reseed(run, "setup")
+    bind(run)
     run.actOrder = shuffle({1, 2, 3})
     if run.tutorial or custom then run.actOrder = {1, 2, 3} end
     R.genMap(run)
@@ -255,6 +327,7 @@ local function rollRarity(weights)
 end
 
 function R.cardChoices(run, profile, kind)
+    bind(run)
     local weights = kind == "boss" and {0, .35, .4, .25}
         or kind == "elite" and {.25, .5, .17, .08}
         or {.6 - run.act * .08, .32, .06 + run.act * .04, .02 + run.act * .04}
@@ -293,9 +366,16 @@ function R.cardChoices(run, profile, kind)
     return chosen
 end
 
-function R.relicChoices(run, n)
+-- Reliquias que aún no tienes (sin tirar dados: se puede consultar al dibujar).
+local function relicPool(run)
     local pool = {}
     for _, r in ipairs(K.relics) do if not R.hasRelic(run, r.id) then pool[#pool+1] = r.id end end
+    return pool
+end
+
+function R.relicChoices(run, n)
+    bind(run)
+    local pool = relicPool(run)
     shuffle(pool)
     local out = {}
     for i = 1, math.min(n, #pool) do out[i] = pool[i] end
@@ -369,6 +449,7 @@ local function endlessEnemy(run, base, kind)
 end
 
 function R.startFight(run, node)
+    bind(run)
     local enemy = K.enemyById[node.enemy]
     if run.mode == "infinito" then enemy = endlessEnemy(run, enemy, node.type)
     elseif run.custom then
@@ -396,7 +477,8 @@ function R.startFight(run, node)
     run.enemy = enemy.id
     -- los rivales creados al vuelo (infinito, reescalados) se guardan para poder continuar tras cerrar el juego
     run.enemyData = K.enemyById[enemy.id] ~= nil and not (K.baseEnemy and K.baseEnemy[enemy.id]) and enemy or nil
-    run.fight = F.new(run, enemy, run.difficulty)
+    -- el duelo tiene su propio generador (semilla + acto + nodo): reproducible y aparte del de la expedición
+    run.fight = F.new(run, enemy, run.difficulty, Sd.state(run.seed, "fight", run.act, node.col, node.row))
     run.fight.tutorial = run.tutorial and run.stats.floors <= 1 and node.type == "duel"
     return run.fight
 end
@@ -421,10 +503,14 @@ function R.restoreEnemy(run)
             run.enemyData = e
         end
     end
+    -- el duelo guardado sigue con su generador de azar donde se quedó
+    F.bindRng(run and run.fight)
 end
 
 function R.fightOver(run, profile)
+    bind(run)
     local f = run.fight
+    F.bindRng(nil)
     run.hp = math.max(0, f.p.hp)
     if f.brokenPoker then
         for i = #run.poker, 1, -1 do
@@ -522,6 +608,8 @@ function R.continueEndless(run)
 end
 
 function R.enter(run, node, profile)
+    reseed(run, "node", run.act, node.col, node.row)
+    bind(run)
     run.pos = {col=node.col, row=node.row}
     run.visited[node.col] = node.row
     run.stats.floors = run.stats.floors + 1
@@ -542,6 +630,7 @@ end
 -- Mercader ----------------------------------------------------------------
 R.prices = {45, 75, 120, 160}
 function R.shopStock(run, profile)
+    bind(run)
     local stock = {cards={}, relics={}, removePrice=50 + 10 * (run.removals or 0), heal=true}
     local seen = {}
     local rar = {1, 1, 2, 2, 3}
@@ -603,13 +692,14 @@ function R.restOk(run, id)
     if id == "templar" then return #R.upgradeable(run) > 0
     elseif id == "meditar" then return #run.cards > 12
     elseif id == "brasas" then return #R.upgradeable(run) >= 2 and run.hp > 8
-    elseif id == "ofrenda" then return run.hp > 16 and #R.relicChoices(run, 1) > 0
+    elseif id == "ofrenda" then return run.hp > 16 and #relicPool(run) > 0
     elseif id == "naipe" then return run.poker ~= nil
     end
     return R.REST_W[id] ~= nil
 end
 
 function R.restRoll(run)
+    bind(run)
     local pool = {}
     for _, id in ipairs(R.REST_ORDER) do if R.restOk(run, id) then pool[#pool+1] = id end end
     local out = {}
@@ -629,6 +719,7 @@ end
 -- Efecto de las opciones que no piden elegir nada. Devuelve el texto y un «regalo» para mostrar
 -- ({cards={...}}, {relic=id} o {poker=carta}). Templar, Meditar y Soñar se resuelven en la escena.
 function R.restDo(run, profile, id)
+    bind(run)
     if id == "rest" then
         local v = R.restHeal(run)
         if v <= 0 then
@@ -680,6 +771,7 @@ end
 -- duplicar carta), el id de la carta ganada y el tipo de reparto (kind) de las cartas a elegir.
 -- idx: índice de la carta del mazo elegida, para los efectos que se resuelven tras el visor de mazo.
 function R.resolveEvent(run, profile, opt, idx)
+    bind(run)
     if opt == "leave" then return "Sigues tu camino." end
     if opt == "blood_card" then
         run.hp = math.max(1, run.hp - 7)

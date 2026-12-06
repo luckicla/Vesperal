@@ -9,7 +9,25 @@ local E = quiet
 function F.setEnv(env) E = env or quiet end
 
 local random = (love and love.math and love.math.random) or math.random
-F.random = function(...) return random(...) end
+-- Azar del duelo: con la semilla de la expedición el duelo tiene su propio generador (semilla + nodo),
+-- cuyo estado se guarda en f.rngState. Sin él (partidas viejas, pruebas) se usa el azar de siempre.
+local fightRng, fightGen
+F.random = function(...)
+    if fightGen then
+        local v = fightGen:random(...)
+        fightRng.rngState = fightGen:getState()
+        return v
+    end
+    return random(...)
+end
+-- Enlaza el generador del duelo f (a partir de f.rngState); sin duelo o sin estado, lo suelta.
+function F.bindRng(f)
+    fightRng, fightGen = nil, nil
+    if f and type(f.rngState) == "string" and love and love.math and love.math.newRandomGenerator then
+        local gen = love.math.newRandomGenerator()
+        if pcall(gen.setState, gen, f.rngState) then fightRng, fightGen = f, gen end
+    end
+end
 
 local function shuffle(t)
     for i = #t, 2, -1 do
@@ -71,8 +89,9 @@ local function newSide(f, key, hp, max, cards, pokerDeck, mods, rule)
 end
 
 -- run: estado de la expedición; enemy: definición del rival.
-function F.new(run, enemy, difficulty)
-    local f = {uid=0, round=1, active="p", enemyId=enemy.id, outcome=nil, tutorial=run.tutorial}
+function F.new(run, enemy, difficulty, rngState)
+    local f = {uid=0, round=1, active="p", enemyId=enemy.id, outcome=nil, tutorial=run.tutorial, rngState=rngState}
+    F.bindRng(f)
     local pcards = {}
     for _, c in ipairs(run.cards) do pcards[#pcards+1] = c end
     local ecards = {}

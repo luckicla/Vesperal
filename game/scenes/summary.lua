@@ -3,6 +3,7 @@ local T = require("ui.theme")
 local V = require("ui.cardview")
 local B = require("ui.backdrop")
 local X = require("ui.fx")
+local U = require("ui.common")
 local K = require("data.content")
 local C = require("data.cards")
 local R = require("logic.run")
@@ -25,8 +26,11 @@ function S.enter(app)
         st.goldTotal = st.goldTotal + (run.gold or 0)
         if won then st.streak = st.streak + 1; st.bestStreak = math.max(st.bestStreak, st.streak)
         else st.losses = st.losses + 1; st.streak = 0 end
-        app.data.best = math.max(app.data.best or 0, run.stats.floors + (run.act - 1) * 7)
-        if run.mode == "infinito" then
+        -- con una semilla elegida a mano (se puede repetir una expedición ya conocida) no hay récords
+        local fixed = run.seedFixed
+        if fixed then st.fixedSeeds = st.fixedSeeds + 1
+        else app.data.best = math.max(app.data.best or 0, run.stats.floors + (run.act - 1) * 7) end
+        if run.mode == "infinito" and not fixed then
             run.newRecord = (run.act - 3) > (app.data.bestEndless or 0)
             app.data.bestEndless = math.max(app.data.bestEndless or 0, run.act - 3)
         end
@@ -56,6 +60,8 @@ function S.draw(app)
         sub = "Infinito: llegaste al tramo " .. (run.act - 3) .. (run.newRecord and " · ¡Nuevo récord!" or (" · récord " .. (app.data.bestEndless or 0)))
     end
     T.text(sub, 0, 140, "ui", 20, run.newRecord and T.gold or T.muted, T.W, "center", k)
+    if run.seedFixed then T.text("Semilla fijada: esta expedición no cuenta para los récords.", 0, 166, "ui", 14, T.faint, T.W, "center", k) end
+    U.seedChip(app, 1256, 18, run, "su_seed")
     local s = run.stats
     local b = run.bankAt or {duels=0, elites=0, bosses=0}
     local rows = {}
