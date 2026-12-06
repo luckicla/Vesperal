@@ -1231,4 +1231,5 @@ return {
     ["Faltan "] = "",
     [" cartas para poder jugar con él."] = " more cards needed to play with it.",
     ["Sobran cartas."] = "Too many cards.",
+    ["Descargando el instalador más reciente. Ábrelo al terminar para actualizar."] = "Downloading the latest installer. Open it when it finishes to update.",
 }

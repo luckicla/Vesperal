@@ -526,7 +526,6 @@ local function newer(a, b)   -- ¿a es más nueva que b? (formato 1.2.3)
 end
 function app:checkUpdates(manual)
     if manual then
-        if self.mobile then self:notify("En el móvil, las versiones nuevas se descargan desde la web del juego.", T.muted); love.system.openURL("https://luckicla.github.io/Vesperal/"); return end
         if self.update and self.update.ready then self:notify("La versión " .. self.update.version .. " ya está descargada: reinicia el juego.", T.gold); return end
         if self.update and self.update.downloading then self:notify("Descargando la versión " .. self.update.version .. "...", T.gold); return end
         if self.updThread then return end
@@ -534,7 +533,7 @@ function app:checkUpdates(manual)
         self.updManual = true
         self.updChecking = true
     end
-    if not love.thread or self.updThread or self.mobile then return end
+    if not love.thread or self.updThread then return end
     local code = [[
         require("love.thread")
         local cmd = 'curl -s -m 8 -H "Accept: application/vnd.github+json" https://api.github.com/repos/luckicla/Vesperal/releases/latest'
@@ -563,6 +562,10 @@ function app:pollUpdates()
         if manual then self:notify("Hay una versión nueva (" .. tag .. "). Descargando...", T.gold) end
     elseif manual then
         if tag then self:notify("Ya tienes la última versión (v" .. self.version .. ").", T.green)
+        elseif self.mobile then
+            -- el móvil no puede comprobarlo por sí solo: se descarga el APK más reciente para instalarlo encima
+            self:notify("Descargando el instalador más reciente. Ábrelo al terminar para actualizar.", T.gold)
+            love.system.openURL("https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Android.apk")
         else self:notify("No se pudo comprobar. Revisa tu conexión a internet.", T.red) end
     end
 end
@@ -570,7 +573,7 @@ end
 -- guardado. Al reiniciar, el arranque la monta por encima del juego instalado.
 function app:downloadUpdate(tag)
     local os_ = love.system.getOS()
-    if os_ == "Android" or os_ == "iOS" or not love.thread then return end
+    if os_ == "iOS" or not love.thread then return end
     love.filesystem.createDirectory("update")
     local dir = love.filesystem.getSaveDirectory() .. "/update"
     local urlL = "https://github.com/luckicla/Vesperal/releases/download/v" .. tag .. "/Vesperal.love"
