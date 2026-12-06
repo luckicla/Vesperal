@@ -6,6 +6,9 @@
   "version": "1.0.0",
   "description": "Mod de muestra: dos cartas, un sobre, una guardiana y una expedición corta bajo la luna negra.",
   "icon": "art/icono.png",
+  "banner": "art/banner.png",
+  "screenshots": ["art/captura1.png", "art/captura2.png"],
+  "tags": ["cartas", "sobre", "jefe", "expedición", "estilo propio"],
   "i18n": {"en": {"name": "Lunar example", "description": "Sample mod: two cards, a pack, a guardian and a short expedition under the black moon."}},
   "cards": [
     {
@@ -22,6 +25,18 @@
       "text": "Al entrar: 2 de daño a la criatura de enfrente.",
       "flavor": "Aúlla a una luna que nadie más ve.",
       "art": "art/lobo_lunar.png",
+      "style": {
+        "frame": "art/marco_lobo.png",
+        "textBox": "art/pergamino_lobo.png",
+        "costGem": "art/gema_lobo.png",
+        "atkBadge": "art/ataque_lobo.png",
+        "hpBadge": "art/vida_lobo.png",
+        "pixel": 5,
+        "nameColor": "#ffe7a8",
+        "textColor": "#2a1a40",
+        "numberColor": "#ffffff",
+        "artFit": {"x": 0.5, "y": 0.4, "zoom": 1.15}
+      },
       "foil": true,
       "inRuns": true,
       "i18n": {"en": {"name": "Black Moon Wolf", "text": "On enter: deal 2 damage to the creature in front.", "flavor": "It howls at a moon no one else can see."}}
@@ -40,6 +55,7 @@
       "text": "Roba 2 cartas y gana $ de escudo.",
       "flavor": "La luna también sabe esconderse.",
       "art": "art/bruma_lunar.png",
+      "style": {"pixel": 0, "nameColor": "#cfe4ff"},
       "inRuns": true,
       "i18n": {"en": {"name": "Lunar Mist", "text": "Draw 2 cards and gain $ shield.", "flavor": "Even the moon knows how to hide."}}
     }
