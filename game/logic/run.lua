@@ -485,6 +485,87 @@ function R.upgradeable(run)
     return out
 end
 
+-- Opciones al azar de la hoguera: «Descansar» siempre está y se sortean 2 más por visita
+-- (solo entre las que tienen sentido ahora). Se guardan en run.restOpts al entrar.
+R.REST_ORDER = {"templar", "entrenar", "sonar", "cenizas", "meditar", "brasas", "ofrenda", "naipe"}
+R.REST_W = {templar=4, entrenar=3, sonar=3, cenizas=3, meditar=3, brasas=2, ofrenda=2, naipe=2}
+
+function R.restOk(run, id)
+    if id == "templar" then return #R.upgradeable(run) > 0
+    elseif id == "meditar" then return #run.cards > 12
+    elseif id == "brasas" then return #R.upgradeable(run) >= 2 and run.hp > 8
+    elseif id == "ofrenda" then return run.hp > 16 and #R.relicChoices(run, 1) > 0
+    elseif id == "naipe" then return run.poker ~= nil
+    end
+    return R.REST_W[id] ~= nil
+end
+
+function R.restRoll(run)
+    local pool = {}
+    for _, id in ipairs(R.REST_ORDER) do if R.restOk(run, id) then pool[#pool+1] = id end end
+    local out = {}
+    while #out < 2 and #pool > 0 do
+        local total = 0
+        for _, id in ipairs(pool) do total = total + R.REST_W[id] end
+        local x, k = rnd() * total, #pool
+        for i, id in ipairs(pool) do
+            x = x - R.REST_W[id]
+            if x <= 0 then k = i; break end
+        end
+        out[#out+1] = table.remove(pool, k)
+    end
+    return out
+end
+
+-- Efecto de las opciones que no piden elegir nada. Devuelve el texto y un «regalo» para mostrar
+-- ({cards={...}}, {relic=id} o {poker=carta}). Templar, Meditar y Soñar se resuelven en la escena.
+function R.restDo(run, profile, id)
+    if id == "rest" then
+        local v = R.restHeal(run)
+        if v <= 0 then
+            return "Te quedas un buen rato mirando las llamas. No necesitabas curarte, pero el descanso sienta bien."
+        end
+        return "Duermes junto al fuego. Recuperas " .. v .. " de vida y quedas en " .. run.hp .. " / " .. run.max .. "."
+    elseif id == "entrenar" then
+        run.max = run.max + 4
+        run.hp = math.min(run.max, run.hp + 4)
+        return "Entrenas junto a las brasas hasta el amanecer. Ganas 4 de vida máxima y 4 de vida."
+    elseif id == "cenizas" then
+        local n = R.gainFichas(run, 50 + rnd(0, 20))
+        local burn = rnd() < .3
+        if burn then run.hp = math.max(1, run.hp - 3) end
+        return "Entre las cenizas encuentras " .. n .. " fichas." .. (burn and " Te quemas los dedos (−3 de vida)." or "")
+    elseif id == "ofrenda" then
+        local r = R.relicChoices(run, 1)[1]
+        if not r then return "Las llamas no tienen nada más que darte." end
+        run.hp = math.max(1, run.hp - 8)
+        R.addRelic(run, r)
+        return "Las llamas aceptan tu ofrenda (−8 de vida). Recibes la reliquia: " .. K.relicById[r].name .. ".", {relic=r}
+    elseif id == "brasas" then
+        local list = shuffle(R.upgradeable(run))
+        local cards, names = {}, {}
+        for i = 1, math.min(2, #list) do
+            local c = run.cards[list[i]]
+            c.up = true
+            cards[#cards+1] = {id=c.id, up=true}
+            names[#names+1] = C.byId[c.id].name .. "+"
+        end
+        run.hp = math.max(1, run.hp - 5)
+        return "Las brasas prenden en tu mazo (−5 de vida). Mejoradas: " .. table.concat(names, " · ") .. ".", {cards=cards}
+    elseif id == "naipe" then
+        local mods = {{"gold", 3}, {"steel", 3}, {"glass", 2}, {"ruby", 1}, {"wild", 1}}
+        local x, mod = rnd() * 10, "gold"
+        for _, m in ipairs(mods) do
+            x = x - m[2]
+            if x <= 0 then mod = m[1]; break end
+        end
+        local card = {r=rnd(9, 14), s=rnd(4), mod=mod}
+        R.addPoker(run, card)
+        return "Una carta de tu baraja de póker se tiñe de magia: " .. P.mods[mod].name .. ".", {poker=card}
+    end
+    return ""
+end
+
 -- Sucesos ----------------------------------------------------------------
 -- Devuelve un texto con el resultado y, si procede, un sub-estado (elegir carta, quitar carta).
 function R.resolveEvent(run, profile, opt)
