@@ -18,6 +18,9 @@ Las pantallas de cada modo las harán otros agentes sobre esta base.
 | `sync.lua` | Sincronización con el juego normal (estado, cola de pendientes, compras del Bazar, expediciones). |
 | `ui.lua` | Avatar, punto de estado, ficha de conexión y texto de usuario sin traducir. |
 | `scenes/login.lua`, `scenes/online_menu.lua` | Escenas actuales. |
+| `scenes/coop_game.lua` (alias `scenes/coop.lua`) | Partida cooperativa (ver «Modo cooperativo»). |
+| `coop_client.lua`, `coop_ui.lua`, `coop_map.lua`, `coop_fight.lua`, `coop_stop.lua` | Cliente de red de la partida, piezas comunes, mapa con voto, combate y paradas (botín, hoguera, tienda, suceso, final). |
+| `modes.lua` | Registro de modos. **Versión mínima de la rama o2-coop**: al fusionar, quedarse con el del menú online. |
 | `init.lua` | `require("online")`: registro de escenas y arranque. |
 | `../lang_en_online.lua` | Inglés de todos los textos de esta carpeta (ya está en la lista de `idioma.lua`). |
 
@@ -131,6 +134,27 @@ a `lang_en_online.lua`).
 - `submit_offline_run(run_id, rewards)` con `rewards = {gold, won, act, mode, deck, difficulty, duels, elites, bosses, cards = [ids], seed_fixed, game_version}`.
 - Avatar: `avatar_path = "avatars/<uid>.png"` en Storage (bucket `avatars`, objeto `<uid>.png`), descargado con
   `/storage/v1/object/authenticated/avatars/<objeto>`.
+
+## Modo cooperativo
+
+Escena `coop_game` (también registrada como `coop`, que es el nombre que busca el `modes.lua` del menú). La abre la sala
+previa con `app:go("coop_game", {match_id, room | room_id, members | state.members, back = "online_menu"})`.
+
+- **Red** (`coop_client.lua`): un solo cliente por partida. `poll {since}` cada 1,1 s (2,2 s tras un rato sin cambios, 5 s si
+  la ventana no tiene foco) y `act {version, action}` con cola de una acción; el servidor manda la vista ya hecha para
+  este jugador (`view`) y los eventos para animarla. Un 409 trae la vista actual y se adopta sin más. Sin conexión:
+  `status = "reconnecting"`/`"stale"`, aviso arriba y reintentos; al volver, el siguiente poll recupera todo.
+  La vista manda siempre: los eventos solo se usan para animar (con retardos legibles, no en el mismo fotograma).
+- **Acciones**: `vote{row}`, `play{index,uid,target}`, `poker_swap{idx}`, `poker_play`, `poker_revert`, `pass{index,to,uid}`,
+  `end_turn`, `loot_card{index}` (0 = saltar), `loot_relic{id}`, `rest_do{option,card}`, `rest_pick{index}`,
+  `buy{kind,index|card}`, `shop_done`, `event_vote{index}`, `event_sub{index}`, `event_continue`, `abandon`, `resume`.
+- **Pantallas**: mapa con voto por burbujas (`coop_map`), mesa de combate (`coop_fight`: la misma que el duelo más una
+  columna de placas con los compañeros; pulsar una placa mira su mesa; «Pasar esta carta» y luego una placa), botín con orden
+  de reliquias, hoguera (reutiliza `scenes/rest` con una aplicación proxy), tienda, suceso votado y final (`coop_stop`).
+- Solo se usa arte que ya existe en `game/art/`; los avatares de los compañeros se bajan con `Api.avatar_download`
+  (necesitan `avatar_path` en `members`).
+- Pruebas sin LÖVE: `scripts/coop-preview/` en el repositorio del servidor (generador de vistas reales, cliente falso de
+  LÖVE y renderizador PIL; ver su cabecera) y `scripts/test-coop-client.lua`.
 
 ## Añadir una escena online
 
