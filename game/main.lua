@@ -183,6 +183,8 @@ function love.load()
     for _, d in ipairs(require("data.content").decks) do app.data.decks[d.id] = true end
     require("ui.cardview").profile = app.data
     app:applyWindow()
+    local okIcon, iconImg = pcall(love.image.newImageData, "art/ui/icono.png")
+    if okIcon and iconImg then pcall(love.window.setIcon, iconImg) end
     local icon = love.image.newImageData(32, 32)
     icon:mapPixel(function(x, y)
         local dx, dy = x - 15.5, y - 15.5
@@ -192,7 +194,7 @@ function love.load()
         if ((x-13)^2 + (y-16)^2 < 82 and (x-17)^2 + (y-13)^2 > 61) then return .98, .77, .48, 1 end
         return .12, .07, .19, 1
     end)
-    pcall(love.window.setIcon, icon)
+    if not okIcon then pcall(love.window.setIcon, icon) end
     local logoPath = love.filesystem.getInfo("art/ui/logo.png") and "art/ui/logo.png" or "art/vesper.png"
     if love.filesystem.getInfo(logoPath) then
         app.logo = g.newImage(logoPath)

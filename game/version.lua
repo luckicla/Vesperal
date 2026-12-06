@@ -1,2 +1,2 @@
 -- Versión del juego (la usa el aviso de actualizaciones y las releases de GitHub).
-return "0.9.4"
+return "0.9.5"

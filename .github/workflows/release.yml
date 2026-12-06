@@ -30,6 +30,13 @@ jobs:
           cd build
           curl -sSL -o love.zip https://github.com/love2d/love/releases/download/11.5/love-11.5-win64.zip
           unzip -q love.zip
+          true
+          sudo apt-get update -qq && sudo apt-get install -y -qq wine > /dev/null || true
+          curl -sSL -o rcedit.exe https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe
+          cp ../.github/vesperal.ico .
+          WINEDEBUG=-all timeout 300 wine rcedit.exe love-11.5-win64/love.exe --set-icon vesperal.ico \
+            --set-version-string ProductName Vesperal --set-version-string FileDescription Vesperal \
+            --set-version-string CompanyName luckicla || echo "sin icono en el exe"
           mkdir -p Vesperal
           cat love-11.5-win64/love.exe Vesperal.love > Vesperal/Vesperal.exe
           cp love-11.5-win64/*.dll Vesperal/
@@ -43,16 +50,13 @@ jobs:
           cp .github/installer.nsi .github/vesperal.ico build/
           cd build && makensis -V2 -DVERSION=${{ steps.ver.outputs.v }} installer.nsi
 
-      - uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v4
         with:
-          tag_name: v${{ steps.ver.outputs.v }}
-          name: Vesperal ${{ steps.ver.outputs.v }}
-          target_commitish: ${{ github.sha }}
-          files: |
+          name: windows
+          path: |
             build/Vesperal-Instalar.exe
             build/Vesperal-Windows.zip
             build/Vesperal.love
-          generate_release_notes: true
 
   android:
     needs: windows
@@ -107,10 +111,10 @@ jobs:
           chmod +x gradlew && ./gradlew --no-daemon -q assembleEmbedNoRecordDebug
           cp "$(find app/build/outputs/apk -name '*.apk' | head -1)" ../Vesperal-Android.apk
 
-      - uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v4
         with:
-          tag_name: v${{ needs.windows.outputs.v }}
-          files: Vesperal-Android.apk
+          name: android
+          path: Vesperal-Android.apk
 
   mac-linux:
     needs: windows
@@ -153,11 +157,34 @@ jobs:
           d.pop("CFBundleDocumentTypes", None)
           plistlib.dump(d, open(p, "wb"))
           PY
+          python3 -c "
+          from PIL import Image
+          import glob
+          im = Image.open('.github/icon.png').convert('RGBA').resize((1024, 1024))
+          for f in glob.glob('Vesperal.app/Contents/Resources/*.icns'):
+              im.save(f, format='ICNS')
+          " || true
           zip -9 -q -y -r Vesperal-Mac.zip Vesperal.app
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maclinux
+          path: |
+            Vesperal-Linux.AppImage
+            Vesperal-Mac.zip
+
+  publish:
+    needs: [windows, android, mac-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.windows.outputs.v }}
-          files: |
-            Vesperal-Linux.AppImage
-            Vesperal-Mac.zip
+          name: Vesperal ${{ needs.windows.outputs.v }}
+          target_commitish: ${{ github.sha }}
+          files: dist/*
+          generate_release_notes: true

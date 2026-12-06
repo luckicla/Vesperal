@@ -83,6 +83,9 @@ local pixelArt = {}
 V.PIXEL = 3 -- tamaño de cada píxel de las ilustraciones
 -- Crea una imagen pequeña (sw x sh) recortada del atlas, con promedio por bloques.
 local function pixelImage(id, sw, sh, fy, square)
+    -- algunas ilustraciones tienen el motivo arriba o abajo: artY fija el encuadre vertical
+    local cd = C.byId[id]
+    if cd and cd.artY and not square then fy = cd.artY end
     local key = table.concat({id, sw, sh, fy or .5, square and "q" or ""}, "/")
     local img = pixelArt[key]
     if img ~= nil then return img end

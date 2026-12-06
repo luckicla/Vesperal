@@ -104,7 +104,7 @@ local list = {
         flavor="La luz de la vela no llegó a tocarla."},
     {id="s4_2", name="Llave de niebla", type="spell", cost=0, target="none", effect="mana", v=2, uv=3,
         text="Ganas $ de maná este turno.", flavor="Solo gira en las cerraduras que sueñas."},
-    {id="s4_3", name="Espejo ciego", type="spell", cost=3, target="enemy_unit", effect="copy", gray=.7,
+    {id="s4_3", name="Espejo ciego", type="spell", cost=3, target="enemy_unit", effect="copy", gray=.7, artY=.12,
         text="Crea una copia de la carta de una criatura enemiga en tu lado de ese carril. Al estar ciego, no copia sus mejoras ni sus equipos.",
         flavor="Devuelve el rostro de quien te está esperando."},
     {id="s4_4", name="Umbral vacío", type="unit", cost=3, atk=3, hp=3, kw={drain=true},
