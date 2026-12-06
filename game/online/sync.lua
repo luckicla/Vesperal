@@ -12,6 +12,8 @@ local Auth = require("online.auth")
 local Api = require("online.api")
 
 local Sync = {}
+local Json_array = require("online.json").array
+local needsImport, importCollection
 
 Sync.state = "idle"        -- idle | loading | ok | pending | error
 Sync.synced = false        -- ¿se leyó el estado del servidor en esta sesión?
@@ -276,6 +278,37 @@ function Sync.apply(st)
     return true
 end
 
+-- Importación del perfil local (la RPC import_local_profile solo funciona una vez por cuenta) ---
+local function importMarker()
+    return "online_import_" .. (Auth.userId() or "x"):sub(1, 8) .. ".dat"
+end
+local function markImported() pcall(love.filesystem.write, importMarker(), "1") end
+
+-- ¿Cuenta nueva (colección vacía en el servidor) que aún no ha recibido nuestro perfil local?
+function needsImport(st)
+    st = unwrap(st)
+    if type(st) ~= "table" or type(st.collection) ~= "table" or next(st.collection) ~= nil then return false end
+    if love.filesystem.getInfo(importMarker()) then return false end
+    return app and app.data and type(app.data.collection) == "table" and next(app.data.collection) ~= nil
+end
+
+-- Colección local como filas {card_id, count, foils, fullarts} (sin cartas de mods).
+function importCollection()
+    local C = require("data.cards")
+    local d = app.data
+    local ids = {}
+    for id, n in pairs(d.collection or {}) do
+        if C.byId[id] and (num(n) or 0) > 0 then ids[#ids + 1] = id end
+    end
+    table.sort(ids)
+    local rows = {}
+    for _, id in ipairs(ids) do
+        rows[#rows + 1] = {card_id = id, count = math.floor(num(d.collection[id])),
+            foils = math.floor(num((d.foils or {})[id]) or 0), fullarts = math.floor(num((d.fullarts or {})[id]) or 0)}
+    end
+    return Json_array(rows)
+end
+
 -- Lectura del estado --------------------------------------------------------------------
 function Sync.pull(cb)
     if cb then pullWaiters[#pullWaiters + 1] = cb end
@@ -296,15 +329,36 @@ function Sync.pull(cb)
             retryIn = 20
             return finish(false, {code = "pending"})
         end
-        Api.get_my_state(function(ok, data, err)
-            if ok and Sync.apply(data) then
-                Sync.state, Sync.synced, Sync.lastError, Sync.needPull = "ok", true, nil, false
-                return finish(true)
-            end
+        local function failed(err)
             Sync.state = "error"
             Sync.lastError = err or {code = "bad_state"}
             retryIn = 30
             finish(false, Sync.lastError)
+        end
+        local function applied(data)
+            if Sync.apply(data) then
+                Sync.state, Sync.synced, Sync.lastError, Sync.needPull = "ok", true, nil, false
+                return finish(true)
+            end
+            failed({code = "bad_state"})
+        end
+        Api.get_my_state(function(ok, data, err)
+            if not ok then return failed(err) end
+            -- primera vez con la cuenta vacía en el servidor: el servidor toma lo local (una sola vez)
+            -- ANTES de sustituir nada; si no, la sustitución borraría el perfil local
+            if needsImport(data) then
+                backupOnce()
+                return Api.import_local_profile(importCollection(), math.max(0, math.floor(app.data.oro or 0)),
+                    inventoryPayload(app.data), function(okI, _, errI)
+                    -- «ya importado» (4xx) también cuenta: la RPC solo funciona una vez por cuenta
+                    if not (okI or definitive(errI)) then return failed(errI) end
+                    markImported()
+                    Api.get_my_state(function(ok2, data2, err2)
+                        if ok2 then applied(data2) else failed(err2) end
+                    end)
+                end)
+            end
+            applied(data)
         end)
     end)
 end

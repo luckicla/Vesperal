@@ -89,6 +89,7 @@ local SPEC = {
     save_inventory     = {"decks", retries = 2},
     buy_pack           = {"pack_id", timeout = 20},
     buy_item           = {"item_id", timeout = 20},
+    import_local_profile = {"collection", "gold", "decks", timeout = 20},   -- una sola vez por cuenta
     submit_offline_run = {"run_id", "rewards", retries = 2},   -- idempotente: el servidor descarta repetidos
     -- amigos
     friend_request     = {"user_id"},

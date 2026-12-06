@@ -22,6 +22,7 @@ local waiters = nil          -- callbacks esperando a que termine una renovació
 local verifying = false
 local nextCheck = 0
 local retryAt = nil
+local launcherPath = nil     -- ruta original de VESPERAL_SESSION_FILE (para devolverle la sesión renovada)
 
 local FILE = "online_session.dat"
 local KEYFILE = "online_key.dat"
@@ -147,6 +148,35 @@ local function validSession(t)
     }
 end
 
+-- Devuelve al launcher la sesión renovada: <ruta original>.out.json con el mismo JSON del
+-- contrato, para que la adopte y no haya dos renovaciones del mismo refresh_token.
+-- Se crea vacío, se le quitan los permisos a otros usuarios (chmod 600; en Windows el
+-- directorio temporal ya es del usuario) y solo entonces se escribe el token. Se escribe en
+-- un temporal y se renombra, así el launcher nunca lee un archivo a medias.
+local function writeBackToLauncher()
+    if not (session and session.source == "launcher" and launcherPath) then return end
+    pcall(function()
+        local out = launcherPath .. ".out.json"
+        local tmp = out .. ".tmp"
+        local isWin = love and love.system and love.system.getOS and love.system.getOS() == "Windows"
+        if not isWin and tmp:find("[']") then return end   -- no se puede entrecomillar con seguridad: no se escribe
+        local f = io.open(tmp, "wb")
+        if not f then return end
+        f:close()
+        if not isWin then os.execute("chmod 600 '" .. tmp .. "' 2>/dev/null") end
+        f = io.open(tmp, "wb")
+        if not f then return end
+        f:write(Json.encode({
+            access_token = session.access_token, refresh_token = session.refresh_token, expires_at = session.expires_at,
+            user = {id = session.user.id, username = session.user.username},
+            url = Config.url(), anon_key = Config.anonKey(),
+        }))
+        f:close()
+        if isWin then os.remove(out) end
+        if not os.rename(tmp, out) then os.remove(tmp) end
+    end)
+end
+
 -- Arranque ------------------------------------------------------------------
 -- Lee (y borra) el archivo del launcher o, si no hay, la sesión guardada en el juego.
 function Auth.init()
@@ -161,6 +191,7 @@ function Auth.init()
             local s = validSession(t)
             if s then
                 s.source = "launcher"
+                launcherPath = path
                 if type(t.url) == "string" or type(t.anon_key) == "string" then Config.fill(t.url, t.anon_key) end
                 session = s
                 emit("login", {source = "launcher"})
@@ -217,6 +248,7 @@ function Auth.refresh(cb)
                     local em = res.json.user and res.json.user.email
                     if type(em) == "string" then session.user.email = em end
                     persist()
+                    writeBackToLauncher()
                     verifying = false
                     retryAt = nil
                     ok = true

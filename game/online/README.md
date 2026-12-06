@@ -75,6 +75,9 @@ Api.edge("nombre", {...}, cb)                  -- cualquier Edge Function
   `Auth.on(function(evento, info) end)` con los eventos `login`, `refresh`, `logout`, `expired`, `profile`.
 - Con launcher: se lee `VESPERAL_SESSION_FILE`, se borra y la sesión vive solo en memoria. En el juego suelto
   (Android), `Auth.signIn/signUp/signOut`; la sesión se guarda en `online_session.dat` (ofuscada, fuera de `perfil.dat`).
+- Sesión del launcher renovada: el juego escribe la sesión nueva en `<VESPERAL_SESSION_FILE>.out.json` (mismo JSON del
+  contrato: `access_token, refresh_token, expires_at, user{id, username}, url, anon_key`; permisos 600 en Linux/macOS; se escribe
+  en un temporal y se renombra) para que el launcher la adopte y no renueve el mismo `refresh_token` por su cuenta.
 - Los tokens nunca se imprimen ni se guardan en `perfil.dat`. No los añadáis a ningún registro ni a `app.data`.
 - Probar sin launcher: `VESPERAL_SUPABASE_URL`, `VESPERAL_SUPABASE_KEY` y un archivo con
   `{"access_token":..,"refresh_token":..,"expires_at":..,"user":{"id":..,"username":..}}` en `VESPERAL_SESSION_FILE`.
@@ -101,6 +104,10 @@ a `lang_en_online.lua`).
 - Al iniciar sesión: `get_my_state()` sustituye oro, colección (y `foils`/`fullarts`), inventario (barajas, barajas de póker,
   mazo), ajustes (salvo los propios del dispositivo: `display`, `window`, `fullscreen`, `vsync`, `fps`) y la foto de perfil
   (`perfil.png`). Las estadísticas offline no se tocan. Antes de la primera sustitución se guarda `online_backup_<uid>.dat`.
+- Primera vez con una cuenta vacía: si `get_my_state` trae la colección vacía y esta cuenta no se ha importado antes, se llama
+  a `import_local_profile(collection, gold, decks)` (colección local como filas `{card_id, count, foils, fullarts}`, el oro local y
+  `{decks, pokerDecks, mazo}`) ANTES de sustituir nada, y se vuelve a leer `get_my_state`. Un error 4xx («ya importado») también
+  cierra el paso. La marca `online_import_<uid>.dat` evita repetirlo y `online_backup_<uid>.dat` conserva el perfil local.
 - Cola `online_queue.dat`: expediciones (`submit_offline_run`), ajustes e inventario pendientes. Mientras haya algo sin
   enviar no se sustituye el perfil local. Se reintenta cada 20 s.
 - `Sync.pull(cb)`, `Sync.pullSoon(seg)`, `Sync.state` (`idle|loading|ok|pending|error`), `Sync.pending()`,
@@ -116,7 +123,8 @@ a `lang_en_online.lua`).
   - `inventory`: `{decks = {decks = {id=true}, pokerDecks = {id=true}, mazo = {ids}}, cosmetics = {...}}`.
   - `settings`: `{data = {...opciones...}}` (o las opciones directamente).
   - `profile`: `{username, display_name, avatar_path, frame_item, title_item}`.
-  - Una cuenta nueva debería traer las 26 cartas del regalo inicial y 150 de oro; el cliente repone las 26 si faltan.
+  - Una cuenta nueva llega con la colección vacía: el cliente la rellena con `import_local_profile`. Después de sustituir, el
+    cliente repone las 26 cartas del regalo inicial si faltan.
 - `save_inventory(decks)` recibe esa misma estructura (`{decks, pokerDecks, mazo}`); `save_settings(data)` las opciones.
 - `buy_pack(pack_id)` → `{cards = [{id, foil, full, gold?}], gold = <oro final>}` (también vale una lista de cartas sin `gold`).
 - `buy_item(item_id)` con `item_id = "deck:<id>"` o `"poker_deck:<id>"`.
