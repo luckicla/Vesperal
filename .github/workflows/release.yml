@@ -73,6 +73,7 @@ jobs:
 
       - name: Juego e identidad
         run: |
+          pip install -q pillow
           V=${{ needs.windows.outputs.v }}
           mkdir -p la/app/src/embed/assets
           cd game && zip -9 -q -r ../la/app/src/embed/assets/game.love . -x "*.DS_Store" && cd ..
@@ -101,10 +102,62 @@ jobs:
         run: |
           mkdir -p ~/.android
           [ -f ~/.android/debug.keystore ] || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 20000 -dname "CN=Android Debug,O=Android,C=US"
-          cd la && chmod +x gradlew && ./gradlew --no-daemon -q assembleEmbedNoRecordDebug
+          cd la
+          echo "org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g" >> gradle.properties
+          chmod +x gradlew && ./gradlew --no-daemon -q assembleEmbedNoRecordDebug
           cp "$(find app/build/outputs/apk -name '*.apk' | head -1)" ../Vesperal-Android.apk
 
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.windows.outputs.v }}
           files: Vesperal-Android.apk
+
+  mac-linux:
+    needs: windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: .love
+        run: cd game && zip -9 -q -r ../Vesperal.love . -x "*.DS_Store"
+
+      - name: Linux (AppImage)
+        run: |
+          curl -sSL -o love.AppImage https://github.com/love2d/love/releases/download/11.5/love-11.5-x86_64.AppImage
+          curl -sSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x love.AppImage appimagetool
+          ./love.AppImage --appimage-extract > /dev/null
+          cat squashfs-root/bin/love Vesperal.love > love-fused
+          mv love-fused squashfs-root/bin/love && chmod +x squashfs-root/bin/love
+          sed -i 's/^Name=.*/Name=Vesperal/' squashfs-root/*.desktop || true
+          pip install -q pillow
+          for f in squashfs-root/*.png; do
+            [ -f "$f" ] && python3 -c "from PIL import Image; im=Image.open('$f'); Image.open('.github/icon.png').resize(im.size, Image.NEAREST).save('$f')" || true
+          done
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run squashfs-root Vesperal-Linux.AppImage > /dev/null
+
+      - name: Mac
+        run: |
+          curl -sSL -o love-mac.zip https://github.com/love2d/love/releases/download/11.5/love-11.5-macos.zip
+          unzip -q love-mac.zip
+          mv love.app Vesperal.app
+          cp Vesperal.love Vesperal.app/Contents/Resources/
+          python3 - <<'PY'
+          import plistlib
+          p = "Vesperal.app/Contents/Info.plist"
+          d = plistlib.load(open(p, "rb"))
+          d["CFBundleIdentifier"] = "io.github.luckicla.vesperal"
+          d["CFBundleName"] = "Vesperal"
+          d["CFBundleDisplayName"] = "Vesperal"
+          d.pop("UTExportedTypeDeclarations", None)
+          d.pop("CFBundleDocumentTypes", None)
+          plistlib.dump(d, open(p, "wb"))
+          PY
+          zip -9 -q -y -r Vesperal-Mac.zip Vesperal.app
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.windows.outputs.v }}
+          files: |
+            Vesperal-Linux.AppImage
+            Vesperal-Mac.zip

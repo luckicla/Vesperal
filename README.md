@@ -5,7 +5,9 @@
 <p align="center">
   <a href="https://luckicla.github.io/Vesperal/"><b>Web del juego</b></a> ·
   <a href="https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Instalar.exe">Descargar para Windows</a> ·
-  <a href="https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Android.apk">Descargar para Android</a>
+  <a href="https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Android.apk">Android</a> ·
+  <a href="https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Mac.zip">Mac</a> ·
+  <a href="https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Linux.AppImage">Linux</a>
 </p>
 
 <p align="center">
@@ -21,10 +23,11 @@
 |---|---|
 | Windows (recomendado) | [Vesperal-Instalar.exe](https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Instalar.exe) |
 | Android | [Vesperal-Android.apk](https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Android.apk) |
+| macOS | [Vesperal-Mac.zip](https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Mac.zip) |
+| Linux | [Vesperal-Linux.AppImage](https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Linux.AppImage) |
 | Windows portátil | [Vesperal-Windows.zip](https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Windows.zip) |
-| Mac y Linux | [Vesperal.love](https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal.love) (con LÖVE 11.5) |
 
-El juego se actualiza solo: al abrirlo busca la última versión, la descarga y se aplica al reiniciar.
+En Windows, Mac y Linux el juego se actualiza solo: al abrirlo busca la última versión, la descarga y se aplica al reiniciar.
 
 ---
 
