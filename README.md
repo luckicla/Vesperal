@@ -3,7 +3,7 @@
 <p align="center"><b>Roguelike de cartas de fantasía en pixel art, con una baraja de póker de apoyo.</b></p>
 
 <p align="center">
-  <a href="https://luckicla.github.io/Vesperal/"><b>Web del juego</b></a> ·
+  <a href="https://luckicla.github.io/Vesperal-Launcher/"><b>Web del juego</b></a> ·
   <a href="https://github.com/luckicla/Vesperal-Launcher/releases/latest/download/Vesperal-Launcher-Setup.exe">Windows</a> ·
   <a href="https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Android.apk">Android</a> ·
   <a href="https://github.com/luckicla/Vesperal-Launcher/releases/latest/download/Vesperal-Launcher-Mac-arm64.dmg">Mac</a> ·
