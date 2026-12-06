@@ -24,7 +24,7 @@ local S = {}
 pcall(function()
     local M = require("online.modes")
     if M.define then
-        M.define("tournament", {scene = {"tournament"}, rules = {format = "single_elim", seeding = "random", best_of = 1},
+        M.define("tournament", {scene = {"tournament"}, hub = "tournament", rules = {format = "single_elim", seeding = "random", best_of = 1},
             fields = M.get and M.get("tournament") and M.get("tournament").fields or {"format", "seeding", "best_of", "bet"}})
     end
 end)
