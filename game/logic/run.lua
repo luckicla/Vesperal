@@ -670,8 +670,10 @@ function R.restDo(run, profile, id)
 end
 
 -- Sucesos ----------------------------------------------------------------
--- Devuelve un texto con el resultado y, si procede, un sub-estado (elegir carta, quitar carta).
-function R.resolveEvent(run, profile, opt)
+-- Devuelve un texto con el resultado y, si procede, un sub-estado (elegir carta, quitar carta,
+-- duplicar carta), el id de la carta ganada y el tipo de reparto (kind) de las cartas a elegir.
+-- idx: índice de la carta del mazo elegida, para los efectos que se resuelven tras el visor de mazo.
+function R.resolveEvent(run, profile, opt, idx)
     if opt == "leave" then return "Sigues tu camino." end
     if opt == "blood_card" then
         run.hp = math.max(1, run.hp - 7)
@@ -717,6 +719,81 @@ function R.resolveEvent(run, profile, opt)
         local r = R.relicChoices(run, 1)[1]
         R.addRelic(run, r)
         return "Las zarzas te arañan (−8 de vida). Consigues: " .. (r and K.relicById[r].name or "nada") .. "."
+    elseif opt == "pay_heal" then
+        if run.fichas < 25 then return "No tienes fichas suficientes." end
+        run.fichas = run.fichas - 25
+        local v = math.min(15, run.max - run.hp)
+        run.hp = run.hp + v
+        return "Dejas 25 fichas de aceite. Recuperas " .. v .. " de vida."
+    elseif opt == "relic_farol" then
+        run.hp = math.max(1, run.hp - 6)
+        R.addRelic(run, "farol")
+        return "La llama te quema las palmas (−6 de vida). Consigues: Farol de bronce."
+    elseif opt == "loan" then
+        run.max = math.max(10, run.max - 5)
+        run.hp = math.min(run.hp, run.max)
+        run.fichas = run.fichas + 90
+        return "Firmas el adelanto. Ganas 90 fichas y pierdes 5 de vida máxima."
+    elseif opt == "relic_pay" then
+        if run.fichas < 90 then return "No tienes fichas suficientes." end
+        local r = R.relicChoices(run, 1)[1]
+        if not r then return "El mercader no tiene nada nuevo que venderte." end
+        run.fichas = run.fichas - 90
+        R.addRelic(run, r)
+        return "Pagas 90 fichas. Consigues: " .. K.relicById[r].name .. "."
+    elseif opt == "forget" or opt == "trade" or opt == "dup" then
+        -- eligen carta en el visor de mazo; el coste se cobra después (ver *_pay)
+        return nil, opt == "dup" and "dup" or "remove"
+    elseif opt == "forget_pay" then
+        local name = C.byId[run.cards[idx].id].name
+        run.fichas = math.max(0, run.fichas - 45)
+        R.removeCard(run, idx)
+        return "Pagas 45 fichas. El mercader apunta «" .. name .. "» en su libro y tu mazo se aligera."
+    elseif opt == "trade_pay" then
+        local name = C.byId[run.cards[idx].id].name
+        run.fichas = math.max(0, run.fichas - 20)
+        R.removeCard(run, idx)
+        local id = pick(R.pool(profile, 2, 4, true))
+        local isNew = R.addCard(run, profile, {id=id})
+        return "Dejas «" .. name .. "» y 20 fichas sobre el fieltro. Recibes «" .. C.byId[id].name .. "»" .. (isNew and " (nueva en tu álbum)." or "."), nil, id
+    elseif opt == "dup_pay" then
+        local c = run.cards[idx]
+        run.hp = math.max(1, run.hp - 6)
+        R.addCard(run, profile, {id=c.id, up=c.up})
+        return "El cristal te cobra 6 de vida. Ahora tienes dos «" .. C.byId[c.id].name .. "».", nil, c.id
+    elseif opt == "offer_card" then
+        local name = C.byId[run.cards[idx].id].name
+        R.removeCard(run, idx)
+        return "El altar devora «" .. name .. "». Tu mazo es un poco más ligero."
+    elseif opt == "shards" then
+        run.hp = math.max(1, run.hp - 4)
+        local n = R.gainFichas(run, 40)
+        return "Los cristales te cortan (−4 de vida). Recoges " .. n .. " fichas de entre los fragmentos."
+    elseif opt == "max_up" then
+        run.max = run.max + 5
+        run.hp = run.hp + 5
+        return "Ganas 5 de vida máxima."
+    elseif opt == "upgrade1" then
+        local list = shuffle(R.upgradeable(run))
+        if #list == 0 then return "Todas tus cartas ya estaban mejoradas." end
+        run.cards[list[1]].up = true
+        return "Mejorada: " .. C.byId[run.cards[list[1]].id].name .. "."
+    elseif opt == "hp_pick8" or opt == "hp_pick10" then
+        local n = opt == "hp_pick8" and 8 or 10
+        run.hp = math.max(1, run.hp - n)
+        return "Pierdes " .. n .. " de vida.", "pick", nil, "boss"
+    elseif opt == "poker_free" then
+        local mods = {"gold", "glass", "steel", "wild", "ruby"}
+        local m, r, s = pick(mods), rnd(10, 14), rnd(4)
+        R.addPoker(run, {r=r, s=s, mod=m})
+        return "Una carta de póker " .. P.mods[m].name .. " (" .. P.rankName[r] .. ") se suma a tu baraja."
+    elseif opt == "thorn_oath" then
+        if run.fichas < 30 then return "No tienes fichas suficientes." end
+        run.fichas = run.fichas - 30
+        run.hp = math.max(1, run.hp - 4)
+        local r = R.relicChoices(run, 1)[1]
+        R.addRelic(run, r)
+        return "Dejas 30 fichas en la silla y una gota de sangre (−4 de vida). Consigues: " .. (r and K.relicById[r].name or "nada") .. "."
     end
     return ""
 end

@@ -126,34 +126,11 @@ K.nodeTypes = {
 
 K.acts = {"El puente de las velas", "La marea de vidrio", "La última mesa"}
 
--- Sucesos. Cada opción tiene un id que resuelve run.lua.
-K.events = {
-    {id="croupier", title="El croupier ciego", art="s4_4",
-        text="Una mesa iluminada por una sola vela. El croupier baraja sin mirar: «Apuesta tu sangre y te daré algo raro».",
-        options={{id="blood_card", label="Apostar 7 de vida", hint="Consigues una carta Rara o mejor."},
-                 {id="leave", label="Seguir camino", hint=""}}},
-    {id="fuente", title="Fuente de azogue", art="s2_1",
-        text="El agua plateada refleja una versión de ti que no está herida.",
-        options={{id="heal_full", label="Beber", hint="Recuperas toda tu vida."},
-                 {id="upgrade2", label="Mojar tus cartas", hint="Mejora 2 cartas al azar."}}},
-    {id="altar", title="Altar del eclipse", art="s4_5",
-        text="Un altar hambriento. Acepta ofrendas de papel.",
-        options={{id="remove", label="Ofrecer una carta", hint="Quita una carta de tu mazo."},
-                 {id="gold_hp", label="Ofrecer sangre", hint="Pierdes 5 de vida, ganas 60 fichas."},
-                 {id="leave", label="Marcharte", hint=""}}},
-    {id="apuesta", title="Mesa de apuestas", art="s4_8",
-        text="Un jugador de sombrero alto te invita a una mano rápida. Si sacas pareja o más, ganas.",
-        options={{id="bet", label="Apostar 25 fichas", hint="Si ganas, recibes 70."},
-                 {id="leave", label="No apostar", hint=""}}},
-    {id="biblioteca", title="Biblioteca hundida", art="s2_5",
-        text="Entre estanterías inundadas flotan tres cartas intactas.",
-        options={{id="free_card", label="Tomar una", hint="Elige 1 de 3 cartas."},
-                 {id="leave", label="Dejarlas", hint=""}}},
-    {id="cofre", title="Cofre de espinas", art="s3_5",
-        text="Un cofre envuelto en zarzas. Dentro brilla algo valioso.",
-        options={{id="thorn_relic", label="Abrirlo a la fuerza", hint="Pierdes 8 de vida, ganas una reliquia."},
-                 {id="leave", label="Dejarlo", hint=""}}},
-}
+-- Sucesos: escenas de diálogo por pasos con personajes que recuerdan (ver data/sucesos.lua y game/LORE.md).
+-- Cada suceso lleva sus nodos de conversación y sus opciones; los efectos los resuelve run.lua (R.resolveEvent).
+local sucesos = require("data.sucesos")
+K.speakers = sucesos.speakers
+K.events = sucesos.events
 K.eventById = {}
 for _, e in ipairs(K.events) do K.eventById[e.id] = e end
 
