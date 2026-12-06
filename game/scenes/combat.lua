@@ -682,7 +682,14 @@ local function drawUnit(side, lane, u, glow)
         end
     end
     local drop = r > 0 and (r * r * (3 - 2 * r)) * 14 or 0
-    V.unit(u, F.attackOf(f, f[side], lane), v.x + ox, v.y + oy + drop, UW * v.s, {
+    -- vida en reposo: un balanceo mínimo (menos de 1 px y una décima de grado), solo con la criatura quieta
+    local ib, ir = 0, 0
+    if app.data.options.motion and ox == 0 and oy == 0 and land == 0 and (v.flash or 0) < .01 then
+        local ph = (u.uid or lane) * 1.37
+        ib = math.sin(app.t * 1.1 + ph) * .8
+        ir = math.sin(app.t * .7 + ph * 1.9) * .0035
+    end
+    V.unit(u, F.attackOf(f, f[side], lane), v.x + ox, v.y + oy + drop + ib, UW * v.s, {rot = ir,
         flash=v.flash, glow=glow, glowPulse=math.sin(app.t * 6) * .3 + .7, showSick=side == "p",
         scale=1 + land * .08, foil=(side == "p" and V.variant(u.id)) or nil})
 end

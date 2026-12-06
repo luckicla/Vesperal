@@ -1191,7 +1191,7 @@ local function drawPokerArt(card, W, H)
         return false
     end
     if mod == "wild" then
-        local img = pokerImg("comodin") or pokerImg(st .. "_comodin")
+        local img = pokerImg(st .. "_comodin") or pokerImg("comodin")   -- cada baraja con su comodín
         if img then fitImg(img, 0, 0, W, H); return true end
         return false
     end
