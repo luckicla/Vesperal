@@ -367,7 +367,6 @@ return {
     ["» en su libro y tu mazo se aligera."] = "» in his book and your deck grows lighter.",
     ["» en tu mazo."] = "» in your deck.",
     ["» y 20 fichas sobre el fieltro. Recibes «"] = "» and 20 chips on the felt. You receive «",
-    ["»."] = "».",
     ["». Tu mazo es un poco más ligero."] = "». Your deck is a little lighter.",
     ["¿A quién le perdiste los ojos?"] = "To whom did you lose your eyes?",
     ["¿Cuánto vale ese nombre?"] = "What is that name worth?",
