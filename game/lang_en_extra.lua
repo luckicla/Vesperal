@@ -80,4 +80,7 @@ return {
     ["1 carta"] = "1 card",
     ["Robas una al empezar cada turno. El orden es secreto."] = "You draw one at the start of every turn. The order is secret.",
     ["Se vuelven a barajar cuando se acaba tu mazo."] = "They are reshuffled when your deck runs out.",
+    ["Pulsa una carta de la izquierda para verla en grande y meterla en el mazo."] = "Click a card on the left to see it up close and add it to your deck.",
+    ["Meter en el mazo"] = "Add to deck",
+    [" · En tu mazo "] = " · In your deck ",
 }

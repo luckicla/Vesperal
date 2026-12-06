@@ -298,10 +298,9 @@ function S.drawMazo(app)
             -- aquí la carta crece un poco más (~20%): es la forma de leerla, sin vista previa aparte
             cell.gx, cell.gy, cell.gw = U.cardRaise(x, y + dy, w, s, .20, 8, 44, GRID_Y0 + 2, 870, GRID_Y1 - 2)
             if over then hovered, hx, hy, hw = c.id, cell.gx, cell.gy, cell.gw end
+            local ox, oy, ow = x, y, w
             T.hit(app, x - w/2, math.max(GRID_Y0, y - w * .7), w, math.min(GRID_Y1, y + w * .7) - math.max(GRID_Y0, y - w * .7), function()
-                if #d.mazo >= Mz.SIZE then app:notify("Tu mazo ya tiene 17 cartas. Saca una antes de meter otra."); app:play("error")
-                elseif not Mz.add(d, c.id) then app:notify("No tienes más copias de esta carta."); app:play("error")
-                else app:play("slide"); S.pop = {id=c.id, t=app.t}; app:save() end
+                S.openCardView(app, c.id, ox, oy, ow)
             end)
         end
     end
@@ -368,7 +367,7 @@ function S.drawMazo(app)
         end)
         ly = ly + rowH
     end
-    if n == 0 then T.text("Pulsa cartas de la izquierda para añadirlas.", px + 20, py + 200, "body", 16, T.muted, pw - 40, "center") end
+    if n == 0 then T.text("Pulsa una carta de la izquierda para verla en grande y meterla en el mazo.", px + 20, py + 200, "body", 16, T.muted, pw - 40, "center") end
     -- botones
     T.button(app, "mz_auto", "Automático", px + 16, py + ph - 62, 170, 46, function()
         Mz.auto(d); app:save(); app:play("chord")
@@ -442,6 +441,51 @@ function S.drawDecks(app)
     T.text(d.name, 916, 492, "display", 24, T.gold, 308, "center")
     T.text(d.style, 916, 526, "ui", 16, d.color, 308, "center")
     T.text(d.perk, 924, 556, "body", 15, T.paper, 292, "center")
+end
+
+
+-- Vista grande de una carta del Mazo: la carta crece desde su sitio hasta el centro, con su
+-- explicación debajo y el botón para meterla en el mazo.
+function S.openCardView(app, id, ox, oy, ow)
+    local d = app.data
+    local t0 = app.t
+    local closing
+    local function close() if not closing then closing = app.t; app:play("tap") end end
+    local function add()
+        if #d.mazo >= Mz.SIZE then app:notify("Tu mazo ya tiene 17 cartas. Saca una antes de meter otra."); app:play("error")
+        elseif not Mz.add(d, id) then app:notify("No tienes más copias de esta carta."); app:play("error")
+        else app:play("slide"); S.pop = {id=id, t=app.t}; app:save() end
+    end
+    app:play("tap")
+    app.modal = {
+        outside = close,
+        draw = function()
+            local k = math.min(1, (app.t - t0) / .22)
+            if closing then k = math.max(0, 1 - (app.t - closing) / .18) end
+            if closing and k <= 0 then app.modal = nil; return end
+            local e = k * k * (3 - 2 * k)
+            T.fill({.02,.01,.04}, .82 * e)
+            local CW, CX, CY = 250, T.W / 2, 232
+            local w = ow + (CW - ow) * e
+            local x = ox + (CX - ox) * e
+            local y = oy + (CY - oy) * e
+            local oa = T.gAlpha
+            V.card(id, false, x, y, w, {shadow=true, glow=T.gold, glowPulse=.4})
+            T.gAlpha = oa * e
+            local card = C.byId[id]
+            local avail, used = Mz.available(d, id), Mz.count(d, id)
+            local ty = CY + CW * .7 + 14
+            T.text(C.typeName(id) .. " · " .. C.rarities[card.rarity].name .. " · En tu mazo " .. used .. " de " .. avail,
+                0, ty, "ui", 16, T.muted, T.W, "center")
+            local endY = V.keywordHelp(id, CX - 270, ty + 30, 540, nil, 628)
+            if endY == ty + 30 and card.flavor and card.flavor ~= "" then
+                T.text(card.flavor, CX - 270, ty + 34, "italic", 16, T.muted, 540, "center")
+            end
+            T.button(app, "cv_add", "Meter en el mazo", CX - 230, 648, 220, 50, add, {style="gold", size=17})
+            T.button(app, "cv_close", "Cerrar", CX + 10, 648, 220, 50, close, {style="ghost", size=17})
+            T.gAlpha = oa
+        end,
+    }
 end
 
 return S
