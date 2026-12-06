@@ -378,7 +378,7 @@ function love.draw()
     g.scale(s)
     app.hits = {}
     app.tip = nil
-    app.blockHover = app.trans ~= nil
+    app.blockHover = app.trans ~= nil or (app.onlineBlocks ~= nil and app.onlineBlocks())   -- panel de amigos superpuesto
     -- transición: el fondo nunca se va a negro; solo se desvanece el contenido de la
     -- pantalla y el fondo se funde con los colores de la siguiente.
     local fade = 0
@@ -479,11 +479,13 @@ function love.mousereleased(x, y, b)
     -- tras una pulsación larga, el levantar el dedo no cuenta como clic
     if app.longPressed and b == 1 then app.longPressed = false; return end
     x, y = toVirtual(x, y)
+    if app.onlineRelease and app.onlineRelease(app, x, y, b) then return end
     if app.modal or app.guide then return end
     if app.scene and app.scene.mousereleased then app.scene.mousereleased(app, x, y, b) end
 end
 
 function love.wheelmoved(dx, dy)
+    if app.onlineWheel and app.onlineWheel(app, dx, dy) then return end
     if app.modal and app.modal.wheel then app.modal.wheel(app, dy); return end
     if app.scene and app.scene.wheelmoved then app.scene.wheelmoved(app, dx, dy) end
 end
@@ -496,6 +498,7 @@ function love.keypressed(key)
         app:applyWindow(); app:save()
         return
     end
+    if app.onlineKey and app.onlineKey(app, key) then return end   -- Shift derecho: panel de amigos (online/overlay.lua)
     if app.guide then
         if key == "space" or key == "return" or key == "escape" then Gd.advance(app) end
         return
@@ -513,6 +516,7 @@ end
 
 -- Texto escrito (campos de texto de las escenas, p. ej. la semilla en Nueva expedición).
 function love.textinput(text)
+    if app.onlineText and app.onlineText(app, text) then return end
     if app.guide or app.modal or app.trans then return end
     if app.scene and app.scene.textinput then app.scene.textinput(app, text) end
 end

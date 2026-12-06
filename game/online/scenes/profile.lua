@@ -69,28 +69,16 @@ end
 
 local function leave(app) app:go(S.back or "online_menu", S.backArgs) end
 
--- Foto propia: si el archivo cambia (elegir imagen, arrastrar una a la ventana), se sube a Storage.
+-- Foto propia: es la del juego (app:pickProfileImage, arrastrar una imagen o el álbum). La sube online/avatar_sync.lua;
+-- aquí solo se refresca el retrato cuando cambia y se avisa al terminar.
 local function watchPhoto(app)
-    if not isSelf() or S.uploading or not Api.available() then return end
+    if not isSelf() then return end
     local info = photoInfo()
     local mod = info and info.modtime or nil
     if mod == S.photoMod then return end
     S.photoMod = mod
-    if not info then return end
-    local ok, bytes = pcall(love.filesystem.read, V.PROFILE)
-    if not ok or not bytes or bytes == S.photoBytes then return end
-    S.uploading = true
-    say(app, "Subiendo la foto...", "ok")
-    Api.avatar_upload(bytes, function(okU, _, err)
-        S.uploading = false
-        if okU then
-            S.photoBytes = bytes
-            Av.forget()
-            say(app, "Foto de perfil actualizada.", "ok")
-        else
-            say(app, Err.text(err, "No se pudo subir la foto."), "err")
-        end
-    end)
+    Av.forget()
+    say(app, info and "Foto de perfil actualizada." or "Foto de perfil quitada.", "ok")
 end
 
 local acc = 0

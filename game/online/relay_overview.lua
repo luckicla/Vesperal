@@ -252,8 +252,7 @@ function O.drawTable(app, st, view, ppl, tb, rc, mine, lift)
         if uid then
             H.portrait(ppl, uid, px, py, 17, team, art, ua * a)
         else
-            -- silla vacía mientras viaja el retrato
-            T.color(col, .35); g.setLineWidth(2); g.circle("line", px, py, 24, 24); g.setLineWidth(1)
+            -- silla vacía mientras viaja el retrato: no se dibuja nada (sin adornos inventados)
         end
         local tx = rx + 72
         local tw = rw - 150 - 72 + 16

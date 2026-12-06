@@ -21,6 +21,7 @@ Online.SCENES[#Online.SCENES + 1] = "shop"
 Online.SCENE_NAMES = {shop = "online_shop"}
 
 Online.active = false
+Online.MATCH_SCENES = {match_duel = true, duel = true, coop = true, coop_game = true, relay = true, ffa = true}
 Online.errors = {}          -- errores al cargar escenas (para depurar; nunca contienen tokens)
 
 -- Añade las escenas online a la tabla de escenas de main.lua.
@@ -50,6 +51,9 @@ end
 -- Arranque (después de cargar el perfil). Sin servidor configurado ni sesión del launcher,
 -- no se inicia nada y el juego normal queda exactamente como siempre.
 function Online.boot(app)
+    -- panel de amigos superpuesto (Shift derecho): siempre, también sin servidor (enseña «Iniciar sesión»)
+    Online.app = app
+    pcall(function() require("online.overlay").install(app) end)
     if Build.ONLINE_BUILD then pcall(love.window.setTitle, "Vesperal Online") end
     local hasSessionFile = (os.getenv("VESPERAL_SESSION_FILE") or "") ~= ""
     if not Config.ok() and not hasSessionFile then return end
@@ -66,18 +70,30 @@ function Online.boot(app)
     app.onlineUpdate = Online.update
     -- avisos de invitación en cualquier pantalla (main.lua los dibuja y les da el clic antes que a la escena)
     local okN, Notices = pcall(require, "online.notices")
-    if okN then app.onlineDraw, app.onlineClick = Notices.draw, Notices.click end
+    if okN then pcall(function() require("online.overlay").setNotices(Notices.draw, Notices.click) end) end
     Online.app = app
+    -- la foto del juego es la foto online (sube, baja y borra sola: online/avatar_sync.lua)
+    pcall(function() require("online.avatar_sync").install(app) end)
 end
 
 function Online.update(dt)
-    if not Online.active then return end
     local app = Online.app
+    if app then pcall(require("online.overlay").update, app, dt) end
+    if not Online.active then return end
+    -- toda escena de partida deja la presencia «en partida» al salir (aunque salga por un camino propio)
+    local sn = app and app.sceneName
+    if sn ~= Online.lastScene then
+        if Online.MATCH_SCENES[Online.lastScene or ""] and not Online.MATCH_SCENES[sn or ""] then
+            pcall(function() require("online.presence").clear() end)
+        end
+        Online.lastScene = sn
+    end
     pcall(require("online.net").update, dt)
     pcall(require("online.auth").update, dt)
     pcall(require("online.sync").update, dt)
     pcall(require("online.presence").update, app, dt)
     pcall(require("online.social").update, app, dt)
+    pcall(require("online.avatar_sync").update, dt)
 end
 
 return Online

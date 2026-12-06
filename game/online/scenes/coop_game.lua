@@ -93,6 +93,7 @@ end
 
 function S.exit()
     S.client:stop()
+    pcall(function() require("online.presence").clear() end)
     S.app:go(S.back)
 end
 

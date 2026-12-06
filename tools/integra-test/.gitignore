@@ -1,0 +1,4 @@
+*.log
+save/
+widths.lua
+*.png

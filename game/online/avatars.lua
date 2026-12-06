@@ -130,11 +130,9 @@ end
 local DOT = {
     online = T.green, game = T.blue, launcher = T.violet, lobby = T.gold, match = {1.00, .55, .30}, offline = T.faint,
 }
+-- Punto de presencia: el mismo punto en pixel art de online/ui.lua (UI.dot), con el color de cada sitio.
 function Av.dot(app, cx, cy, r, kind)
-    local col = DOT[kind] or T.faint
-    T.color({.03,.02,.05}); g.circle("fill", cx, cy, r + 2.5, 20)
-    T.color(col, kind == "offline" and .8 or 1); g.circle("fill", cx, cy, r, 20)
-    if kind ~= "offline" then T.color({1,1,1}, .25); g.circle("fill", cx - r * .3, cy - r * .3, r * .35, 12) end
+    require("online.ui").dot(app, cx, cy, r, kind, DOT[kind] or T.faint)
 end
 Av.DOT = DOT
 

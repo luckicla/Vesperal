@@ -68,7 +68,8 @@ function Auth.setProfile(p)
     local u = session.user
     local changed = false
     for _, k in ipairs({"username", "display_name", "avatar_path", "frame_item", "title_item"}) do
-        if type(p[k]) == "string" and p[k] ~= "" and u[k] ~= p[k] then u[k] = p[k]; changed = true end
+        if type(p[k]) == "string" and p[k] ~= "" and u[k] ~= p[k] then u[k] = p[k]; changed = true
+        elseif p[k] == false and u[k] ~= nil then u[k] = nil; changed = true end      -- false = quitarlo (p. ej. la foto)
     end
     if changed then emit("profile", u) end
 end

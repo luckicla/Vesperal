@@ -19,28 +19,8 @@ local INTERVAL = 1.0        -- contrato: la partida se consulta cada segundo
 local MAX_SEEN = 4000
 
 -- ISO 8601 UTC -> segundos desde 1970 (sin depender de la zona horaria del sistema)
-local function daysFromCivil(y, m, d)
-    y = m <= 2 and y - 1 or y
-    local era = math.floor(y / 400)
-    local yoe = y - era * 400
-    local doy = math.floor((153 * (m + (m > 2 and -3 or 9)) + 2) / 5) + d - 1
-    local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
-    return era * 146097 + doe - 719468
-end
-function C.parseTime(s)
-    if type(s) ~= "string" then return nil end
-    local y, mo, d, h, mi, se, frac = s:match("^(%d+)-(%d+)-(%d+)[T ](%d+):(%d+):(%d+)(%.?%d*)")
-    if not y then return nil end
-    local t = daysFromCivil(tonumber(y), tonumber(mo), tonumber(d)) * 86400 + tonumber(h) * 3600 + tonumber(mi) * 60 + tonumber(se)
-    if frac and #frac > 1 then t = t + tonumber("0" .. frac) end
-    -- desfase «+02:00» (el servidor manda Z, pero se admite)
-    local sign, oh, om = s:match("([%+%-])(%d%d):?(%d%d)$")
-    if sign and not s:match("Z$") then
-        local off = tonumber(oh) * 3600 + tonumber(om) * 60
-        t = sign == "+" and t - off or t + off
-    end
-    return t
-end
+-- Hora ISO del servidor -> segundos (la misma función que el cliente común de partida: online/match_client.lua).
+C.parseTime = require("online.match_client").parseTime
 
 local function normalize(view)
     if type(view) ~= "table" then return nil end
@@ -163,7 +143,9 @@ end
 
 -- Envía una acción. cb(ok, code, message). Si la versión ya no vale (409) el servidor devuelve la vista nueva y
 -- se aplica sola; la escena recibe ok = false con code = "version_mismatch" y puede reintentar.
-function C:send(action, cb)
+local MAX_RETRY = 3     -- reintentos tras version_mismatch (como relevos y el cliente común)
+
+function C:send(action, cb, _try)
     if self.acting then if cb then cb(false, "busy") end; return false end
     if not self.version then if cb then cb(false, "no_version") end; return false end
     self.acting = true
@@ -179,6 +161,10 @@ function C:send(action, cb)
             local code = (type(data) == "table" and data.error) or (err and err.code) or "network"
             local msg = type(data) == "table" and data.message or nil
             if type(data) == "table" and (data.view or data.match) then self:_apply(data) end
+            -- otro jugador se adelantó: con la versión nueva ya aplicada se reintenta sola
+            if tostring(code) == "version_mismatch" and (_try or 0) < MAX_RETRY and self.version then
+                return self:send(action, cb, (_try or 0) + 1)
+            end
             if err and err.status == 0 then self.error = tostring(code) end
             if cb then cb(false, tostring(code), msg) end
         end

@@ -409,6 +409,7 @@ local function refreshFoe()
     local deck = deckId and K.deckById[deckId] or K.deckById.starter
     local league = foeP.league or MU.leagueOf(foeP.rating).name
     local title = league .. " · " .. tostring(foeP.rating or 1000)
+    if st.args.foeTitle then title = st.args.foeTitle(foeP) or title end      -- relevos: el equipo del rival
     local portrait = MU.avatarPath(foeP.user_id, foeP.avatar_path)
     if st.foeName ~= name then
         st.foeName = name
@@ -440,6 +441,7 @@ local function leave(to, args)
 end
 
 local function finish()
+    if st.args.embedded then return end      -- la escena que lo contiene (relevos) decide el final
     local mc = st.mc
     local res = st.result
     st.done = true
@@ -502,6 +504,14 @@ end
 
 local function startClient(app)
     local args = st.args
+    if args.client then
+        -- cliente propio de otro modo (relevos: online/relay_duel.lua) con la misma interfaz que match_client
+        st.mc = args.client
+        st.mc:bind{on_items = onItems, on_view = onView, on_finished = onFinished, on_error = onError,
+            on_status = function(status) st.status = status end}
+        st.mc:start()
+        return
+    end
     st.mc = MC.new{match_id = st.matchId, mode = st.mode, fresh = args.fresh ~= false, watch = {},
         on_items = onItems, on_view = onView, on_finished = onFinished, on_error = onError,
         on_status = function(status) st.status = status end}
@@ -553,7 +563,13 @@ local function openPause()
                 T.text("Pausa", x0, y0 + 22, "display", 36, T.gold, w, "center")
                 T.text("El duelo sigue en marcha: el tiempo del turno no se detiene.", x0 + 36, y0 + 76, "ui", 15, T.muted, w - 72, "center")
                 T.button(app, "mdp_go", "Continuar", x0 + 70, y0 + 134, w - 140, 52, close, {style = "gold", size = 20})
-                T.button(app, "mdp_surr", "Rendirse", x0 + 70, y0 + 202, w - 140, 48, function() confirm = true end, {style = "danger", size = 17})
+                if st.args.pauseExtra then
+                    -- relevos: no hay rendición; el segundo botón lo pone la escena (ver todas las mesas)
+                    local e = st.args.pauseExtra
+                    T.button(app, "mdp_extra", e.label, x0 + 70, y0 + 202, w - 140, 48, function() close(); e.fn() end, {style = "normal", size = 17})
+                else
+                    T.button(app, "mdp_surr", "Rendirse", x0 + 70, y0 + 202, w - 140, 48, function() confirm = true end, {style = "danger", size = 17})
+                end
             else
                 local w, h = 520, 330
                 local x0, y0 = (T.W - w) / 2, (T.H - h) / 2
@@ -606,7 +622,7 @@ function driver.busy()
 end
 function driver.pause() openPause() end
 driver.pre = function(kind, d) return pre(kind, d) end
-function driver.kindName() return st.mode == "ranked" and "Clasificatoria" or "Duelo" end
+function driver.kindName() return st.args.kindName or (st.mode == "ranked" and "Clasificatoria" or "Duelo") end
 driver.f = f
 
 -- ---------------------------------------------------------------------------------------------
@@ -627,7 +643,7 @@ function S.enter(app, args)
     st.cv.lag = {p = 0, e = 0}
     pcall(MU.forgetAvatars)
     local ranked = st.mode == "ranked"
-    Presence.set("match", ranked and "En una clasificatoria" or "En un duelo", st.roomId)
+    if not args.embedded then Presence.set("match", ranked and "En una clasificatoria" or "En un duelo", st.roomId) end
     local function begin()
         if not st.matchId then
             st.error = "match_not_found"
@@ -745,8 +761,14 @@ local function drawTimer(app)
         T.text("--:--", x + 16, y + 30, "display", 40, T.faint, w - 32, "left")
         T.bar(x + 16, y + 82, w - 32, 8, 0, 1, {.45, .45, .55})
     end
-    -- marcador de la serie
+    -- marcador de la serie (o lo que ponga la escena que contiene el duelo: relevos)
     local sr = seriesInfo()
+    if st.args.timerInfo then
+        st.args.timerInfo(app, x, y + 96, w)
+        local sl, scol = statusLine()
+        if sl then T.text(sl, x + 12, y + 122, "ui", 12, scol, w - 24, "center") end
+        return
+    end
     if sr.best_of > 1 then
         local a, b = scoreLine()
         T.text("Tú", x + 16, y + 100, "ui", 15, T.paper, 60, "left")
@@ -829,6 +851,20 @@ function S.draw(app)
     drawTimer(app)
     drawOverlay(app)
 end
+
+-- Cambio de silla (relevos: al girar heredas otra partida): se vacía el tablero y se toma la vista nueva entera.
+function S.reseat()
+    if not st then return end
+    st.queue = {}
+    resetFight()
+    st.ctxDone = false
+    st.pendingView = st.mc and st.mc.view or nil
+    st.you = st.mc and st.mc.you or st.you
+    st.overlay = nil
+    if st.pendingView then applyView(st.pendingView); st.pendingView = nil; st.ready = true end
+    refreshFoe()
+end
+function S.idle() return replayIdle() end
 
 -- Para las pruebas y para otros modos que quieran inspeccionar la escena.
 S._state = function() return st end

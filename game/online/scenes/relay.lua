@@ -4,7 +4,9 @@
 -- la partida que dejó su compañero (hereda tablero, mano, maná, vida, mazo y póker de esa silla).
 --
 -- Pantallas:
---   * tu mesa a pantalla completa (relay_table.lua: el aspecto y los controles del combate);
+--   * tu mesa a pantalla completa: es el MISMO combate del juego (scenes/combat.lua) a través de la escena de duelo
+--     online (scenes/match_duel.lua) con el adaptador online/relay_duel.lua; alrededor solo cambia el panel del reloj
+--     (mesa, turno de la ronda y marcador de equipos);
 --   * vista general: todas las mesas en pequeño con su estado, el banquillo y la animación de rotación
 --     (relay_overview.lua);
 --   * marcador de equipos según la condición de victoria (relay_hud.lua);
@@ -23,7 +25,8 @@ local Presence = require("online.presence")
 local Client = require("online.relay_client")
 local H = require("online.relay_hud")
 local O = require("online.relay_overview")
-local TB = require("online.relay_table")
+local MD = require("online.scenes.match_duel")
+local RD = require("online.relay_duel")
 local g = love.graphics
 
 local S = {}
@@ -47,7 +50,7 @@ function S.enter(app, args)
     args = args or {}
     st = {
         args = args, back = args.back or "online_menu", room_id = args.room_id, room = args.room, match_id = args.match_id,
-        t0 = app.t, mode = nil, manual = false, modeT = app.t, round = nil, ppl = {}, tb = TB.new(app), ov = O.new(app),
+        t0 = app.t, mode = nil, manual = false, modeT = app.t, round = nil, ppl = {}, ov = O.new(app),
         view = nil, viewSeq = 0, noticeAt = nil, inherit = nil, result = nil, resultAt = nil, left = false, fetching = false,
         retry = 0, lastKey = nil, bet = 0,
     }
@@ -119,10 +122,8 @@ function S.onView(app, view)
         for l = 1, 4 do local u = my.view.sides[sd].lanes[l]; if type(u) == "table" then u.kw = u.kw or {} end end
     end end
     -- cambio de silla o de ronda: empieza de cero con la mesa que heredas
-    if key ~= prevKey then
-        TB.reset(st.tb, app)
-        st.lastKey = key
-    end
+    st.lastKey = key
+    S.syncDuel(app, view)
     if prevRound == nil then
         st.round = view.round
         st.mode = chooseMode(app, view)
@@ -157,6 +158,39 @@ function S.onView(app, view)
     end
 end
 
+-- Tu mesa = el duelo online de siempre (match_duel + combat) con el adaptador de relevos.
+local function setPanel(app, x, y, w)
+    local view = st.view
+    if not view or not view.my then return end
+    local my = view.my
+    local tb = view.tables[my.table + 1] or {turns = {}}
+    local quota = view.round_turns or 2
+    local turn = math.min(((tb.turns or {})[my.side] or 0) + 1, quota)
+    T.text("Mesa " .. (my.table + 1) .. " · Turno " .. turn .. " de " .. quota, x + 16, y + 3, "ui", 14, T.paper, w - 120, "left")
+    local mine = view.team == 2 and 2 or 1
+    local a, b
+    if view.win == "rounds" then a, b = view.teams[mine].rounds_won, view.teams[3 - mine].rounds_won
+    else a, b = view.teams[mine].hp, view.teams[3 - mine].hp end
+    T.text(tostring(a) .. " - " .. tostring(b), x + w - 16 - 100, y, "num", 18, T.gold, 100, "right")
+end
+
+function S.syncDuel(app, view)
+    if not view.my then return end
+    if not st.rd then
+        local room = st.room or (st.args.state and st.args.state.room) or {}
+        st.rd = RD.new(st.client, {room = {id = st.room_id, bet = st.bet, rules = room.rules}, ppl = st.ppl, userId = Auth.userId()})
+        st.rd:setView(view)
+        MD.enter(app, {client = st.rd, embedded = true, mode = "relay", match_id = st.match_id, room_id = st.room_id,
+            fresh = false, kindName = "Relevos", timerInfo = setPanel,
+            foeTitle = function() return H.teamName(view, view.team == 2 and 1 or 2) end,
+            pauseExtra = {label = "Ver mesas", fn = function() st.manual = true; setMode(app, "overview") end}})
+        MD.reseat()
+        return
+    end
+    st.rd.ppl = st.ppl
+    if st.rd:setView(view) then MD.reseat() end
+end
+
 -- eventos de la partida (no de una mesa concreta) aunque lleven `table`
 local PUBLIC = {table_closed = true, table_done = true, rotate = true, round_end = true, round_start = true, match_end = true, relay_start = true}
 
@@ -164,7 +198,7 @@ local function relayEvent(app, ev)
     local k, d = ev.kind, ev.data or {}
     local view = st.view
     if k == "table_closed" and view and not st.rotWait and not st.ov.rot then
-        local fx = st.mode == "table" and st.tb.fx or st.ov.fx
+        local fx = st.ov.fx
         local tm = d.table ~= nil and (d.table + 1) or "?"
         if fx then X.banner(fx, "Mesa " .. tm, "Esta mesa ha caído", T.red, 1.3) end
     end
@@ -193,8 +227,8 @@ function S.update(app, dt)
             local d = ev.data or {}
             if PUBLIC[ev.kind] then
                 relayEvent(app, {kind = ev.kind, data = d})
-            elseif d.table ~= nil and mine ~= nil and d.table == mine then
-                st.tb.queue[#st.tb.queue + 1] = {kind = ev.kind, data = d}
+            elseif d.table ~= nil and mine ~= nil and d.table == mine and st.rd then
+                st.rd:push(ev)
             end
         end
     end
@@ -206,9 +240,7 @@ function S.update(app, dt)
         setMode(app, mode)
         if mode == "table" and st.inherit then st.inherit.at = app.t end
     end
-    if view and view.my and st.mode == "table" then
-        TB.update(st.tb, app, dt, {view = view, my = view.my, ppl = st.ppl, client = c})
-    end
+    if st.rd then MD.update(app, dt) end
     -- la notificación de herencia se enciende al ver la mesa
     if st.inherit and not st.inherit.at and st.mode == "table" and not st.ov.rot then st.inherit.at = app.t end
 end
@@ -293,53 +325,6 @@ local function drawConnection(app)
     end
 end
 
--- HUD alrededor de tu mesa: ficha de la mesa, marcador, tiempo y botón de turno
-local function drawTableHud(app, view)
-    local my = view.my
-    local v = my.view
-    local me = my.side
-    local tb = view.tables[my.table + 1]
-    local c = st.client
-    -- ficha de la mesa (izquierda)
-    T.panel(20, 14, 230, 106, {r = 10, fill = {.07,.05,.10}})
-    T.text("Mesa " .. (my.table + 1), 36, 20, "display", 26, T.gold, 120)
-    local quota = view.round_turns or 2
-    T.text("Turno " .. math.min((tb.turns[me] or 0) + 1, quota) .. " de " .. quota, 150, 28, "ui", 14, T.muted, 90, "right")
-    local foe = me == "p" and "e" or "p"
-    T.text("Rival", 36, 60, "ui", 13, T.faint, 78)
-    UI.userText(UI.fit(H.name(st.ppl, tb[foe].user_id), "ui", 16, 118), 118, 58, "ui", 16, T.paper, 120)
-    local _, hero = H.heroArt(tb[me].deck)
-    T.text("Héroe", 36, 82, "ui", 13, T.faint, 78)
-    T.text(hero or "", 118, 80, "ui", 15, T.paper, 124)
-    -- marcador (derecha)
-    H.scoreboard(app, 912, 8, 356, 96, view)
-    -- botones: vista general y tiempo
-    T.button(app, "rl_overview", "Ver mesas", 912, 114, 170, 42, function() st.manual = true; setMode(app, "overview") end, {style = "ghost", size = 17})
-    local rem = c:remaining(my.table)
-    local clockTxt = rem and H.clock(rem) or ""
-    T.panel(1094, 114, 174, 42, {r = 8, fill = {.07,.05,.10}})
-    T.text("Tiempo", 1108, 126, "ui", 13, T.muted, 70)
-    T.text(clockTxt, 1170, 120, "num", 22, (rem and rem < 10 and my.can_act) and T.red or T.paper, 90, "right")
-    -- turno
-    local myTurn = my.can_act and not c:pending()
-    local label = my.frozen and "Mesa en espera" or (my.can_act and "Terminar turno" or "Turno rival")
-    T.button(app, "end_turn", label, 950, 170, 272, 64, myTurn and function()
-        st.tb.sel = nil
-        c:act({type = "end_turn"})
-    end or nil, {style = "gold", size = 22, font = "display", pulse = myTurn})
-    local pk = v.sides[me].poker
-    if my.can_act and pk and not pk.used and (pk.handCount or 0) > 0 then
-        local pul = .6 + .4 * math.sin(app.t * 5)
-        T.text("Baza sin usar: el rival ganará +2 de potencia", 950, 240, "ui", 12, T.red, 272, "center", pul)
-    elseif my.frozen then
-        T.text("Esperando a las demás mesas", 950, 240, "ui", 12, T.muted, 272, "center")
-    else
-        T.text("Espacio", 950, 240, "ui", 12, T.faint, 272, "center")
-    end
-    -- progreso de turnos de la ronda
-    T.text("Ronda " .. view.round .. " · cada silla juega " .. quota .. (quota == 1 and " turno" or " turnos"), 912, 276, "ui", 13, T.faint, 356, "center")
-end
-
 local function drawOverviewHud(app, view)
     local c = st.client
     H.scoreboard(app, 330, 14, 620, 96, view)
@@ -372,8 +357,8 @@ function S.draw(app)
     local view = st.view
     local k = 1
     if st.mode then k = app.data.options.motion and ease((app.t - st.modeT) / .3) or 1 end
-    local tableMode = st.mode == "table" and view and view.my
-    B.draw(app, tableMode and "combat" or "menu", tableMode and .35 or .30)
+    local tableMode = st.mode == "table" and view and view.my and st.rd
+    if not tableMode then B.draw(app, "menu", .30) end
     if not view then
         T.text("Preparando la partida...", 0, 320, "display", 34, T.gold, T.W, "center")
         T.text(st.client.err and "Reintentando..." or "Esperando al servidor", 0, 372, "ui", 17, T.muted, T.W, "center")
@@ -384,8 +369,7 @@ function S.draw(app)
     T.gAlpha = old * k
     local ctx = {view = view, my = view.my, ppl = st.ppl, client = st.client}
     if tableMode then
-        TB.draw(st.tb, app, ctx)
-        drawTableHud(app, view)
+        MD.draw(app)          -- el combate del juego tal cual (fondo, mesa, mano, póker, botones y reloj)
     else
         O.draw(app, st.ov, view, st.ppl, function(idx) st.manual = true; setMode(app, "table") end)
         drawOverviewHud(app, view)
@@ -402,21 +386,17 @@ end
 function S.mousepressed(app, x, y, b)
     local view = st.view
     if not view or st.result then return false end
-    if st.mode == "table" and view.my then
-        return TB.mousepressed(st.tb, app, {view = view, my = view.my, ppl = st.ppl, client = st.client}, x, y, b)
-    end
+    if st.mode == "table" and view.my and st.rd then return MD.mousepressed(app, x, y, b) end
     return false
 end
 
 function S.mousereleased(app, x, y, b)
     local view = st.view
-    if view and st.mode == "table" and view.my then
-        TB.mousereleased(st.tb, app, {view = view, my = view.my, ppl = st.ppl, client = st.client}, x, y, b)
-    end
+    if view and st.mode == "table" and view.my and st.rd then MD.mousereleased(app, x, y, b) end
 end
 
 function S.mousemoved(app, x, y)
-    if st.mode == "table" then TB.mousemoved(st.tb, app, x, y) end
+    if st.mode == "table" and st.rd then MD.mousemoved(app, x, y) end
 end
 
 function S.keypressed(app, key)
@@ -427,9 +407,7 @@ function S.keypressed(app, key)
         setMode(app, st.mode == "table" and "overview" or "table")
         return true
     end
-    if st.mode == "table" and view.my and not st.result then
-        return TB.keypressed(st.tb, app, {view = view, my = view.my, ppl = st.ppl, client = st.client}, key)
-    end
+    if st.mode == "table" and view.my and not st.result and st.rd then return MD.keypressed(app, key) end
     if (key == "return" or key == "space") and view.over then S.leave(app); return true end
     return false
 end

@@ -285,10 +285,15 @@ function FP:friendActions(app, f, ctx)
         return nil
     end
     if ctx.inviteOnly then return nil end
+    local acts = {}
     if f.joinable and f.presence and f.presence.room_id then
-        return {{"join" .. f.user_id, "Unirse", function() self:doJoin(app, f, ctx) end, "gold", self.busy["j" .. f.user_id]}}
+        acts[#acts + 1] = {"join" .. f.user_id, "Unirse", function() self:doJoin(app, f, ctx) end, "gold", self.busy["j" .. f.user_id]}
     end
-    return nil
+    -- sin sala propia (panel superpuesto): Invitar crea una sala de duelo, invita y lleva a ella
+    if ctx.onInviteNew and online and f.status == "accepted" then
+        acts[#acts + 1] = {"invn" .. f.user_id, "Invitar", function() ctx.onInviteNew(f) end, #acts == 0 and "gold" or "normal", false}
+    end
+    return #acts > 0 and acts or nil
 end
 
 function FP:doInvite(app, f, ctx)

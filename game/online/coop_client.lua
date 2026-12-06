@@ -49,21 +49,8 @@ local function normalize(v, depth)
 end
 C.normalize = normalize
 
--- «2026-12-06T20:44:35.123Z» -> segundos Unix (UTC).
-local function parseIso(s)
-    if type(s) ~= "string" then return nil end
-    local y, mo, d, h, mi, se = s:match("^(%d+)-(%d+)-(%d+)[T ](%d+):(%d+):(%d+)")
-    if not y then return nil end
-    y, mo, d, h, mi, se = tonumber(y), tonumber(mo), tonumber(d), tonumber(h), tonumber(mi), tonumber(se)
-    local frac = s:match("^%d+-%d+-%d+[T ]%d+:%d+:%d+(%.%d+)")
-    local yy = mo <= 2 and y - 1 or y
-    local era = math.floor(yy / 400)
-    local yoe = yy - era * 400
-    local doy = math.floor((153 * (mo + (mo > 2 and -3 or 9)) + 2) / 5) + d - 1
-    local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
-    local days = era * 146097 + doe - 719468
-    return days * 86400 + h * 3600 + mi * 60 + se + (frac and tonumber(frac) or 0)
-end
+-- «2026-12-06T20:44:35.123Z» -> segundos Unix (UTC): la función del cliente común de partida (online/match_client.lua).
+local parseIso = require("online.match_client").parseTime
 C.parseIso = parseIso
 
 function C.new(match_id, opts)
@@ -159,6 +146,14 @@ local function pump(self)
             local code = (body and body.error) or (type(err) == "table" and err.code) or err
             if body and (body.view or body.match) then adopt(self, body) end
             local stale = tostring(code) == "version_mismatch"
+            -- otro jugador se adelantó: ya con la versión nueva, se reintenta (hasta 3 veces, como el resto de modos)
+            if stale and (job.tries or 0) < 3 and body and body.match then
+                job.tries = (job.tries or 0) + 1
+                table.insert(self.queue, 1, job)
+                self.sending = false
+                pump(self)
+                return
+            end
             if not (body and body.view) then failed(self, code) end
             if job.cb then pcall(job.cb, false, tostring(code or "error"), stale) end
         end

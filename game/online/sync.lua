@@ -31,7 +31,6 @@ local retryIn = 0
 local pullSoonIn = nil
 local flushTimer = 0
 local busyBuy = false
-local avatarFor = nil
 
 -- Opciones propias de cada dispositivo: nunca se sustituyen ni se suben.
 local LOCAL_OPTIONS = {display = true, window = true, fullscreen = true, vsync = true, fps = true}
@@ -232,16 +231,7 @@ local function applySettings(d, st)
     pcall(function() require("idioma").set(d.options.language or "en") end)
 end
 
-local function downloadAvatar(p)
-    if type(p) ~= "table" or type(p.avatar_path) ~= "string" or p.avatar_path == "" then return end
-    if avatarFor == p.avatar_path then return end
-    avatarFor = p.avatar_path
-    Api.avatar_download(p.avatar_path, function(ok, bytes)
-        if not ok then avatarFor = nil; return end
-        local V = require("ui.cardview")
-        if pcall(love.filesystem.write, V.PROFILE, bytes) then V.forgetProfile() end
-    end)
-end
+-- (la foto: online/avatar_sync.lua decide si sube la del juego o baja la online)
 
 function Sync.apply(st)
     st = unwrap(st)
@@ -265,7 +255,7 @@ function Sync.apply(st)
         if type(st.inventory.cosmetics) == "table" then Sync.cosmetics = st.inventory.cosmetics end
     end
     applySettings(d, st.settings)
-    if type(st.profile) == "table" then Auth.setProfile(st.profile); downloadAvatar(st.profile)
+    if type(st.profile) == "table" then Auth.setProfile(st.profile); pcall(require("online.avatar_sync").onProfile, st.profile)
     elseif type(st.username) == "string" then Auth.setUsername(st.username) end
     -- como al arrancar: mazos de fantasía abiertos y mazo limpio según la nueva colección
     pcall(function()
@@ -513,7 +503,6 @@ function Sync.init(appRef)
     sigSettings, sigInventory = signatures(app.data)
     Auth.on(function(ev)
         if ev == "login" then
-            avatarFor = nil
             Sync.synced = false
             Sync.pull()
         elseif ev == "logout" or ev == "expired" then

@@ -76,8 +76,8 @@ local function pixelDisc(cx, cy, rc, px)
 end
 
 -- Punto de estado (pixel art, como el resto del juego): borde oscuro, color y un píxel de brillo.
-function UI.dot(app, cx, cy, r, st)
-    local col = stateColor(st)
+function UI.dot(app, cx, cy, r, st, colOverride)
+    local col = colOverride or stateColor(st)
     local px = 2
     local rc = math.max(2, math.floor(r / px + .5))
     T.color({.03,.02,.05}); pixelDisc(cx, cy, rc + 1, px)
@@ -142,7 +142,11 @@ local function drawFriendsButton(app)
     local sz = app.mobile and 60 or 52
     local x = T.X0 + 12 + (72 - sz) / 2 - 4
     local y = T.Y0 + 98
-    local over = T.button(app, "m_friends", "", x, y, sz, sz, function() app:go("friends", {back = "menu"}) end,
+    local over = T.button(app, "m_friends", "", x, y, sz, sz, function()
+        -- el mismo panel superpuesto que Shift derecho (en el móvil, este botón es la forma de abrirlo)
+        local okO, O = pcall(require, "online.overlay")
+        if okO then O.open(app) else app:go("friends", {back = "menu"}) end
+    end,
         {icon = "amigos", size = app.mobile and 30 or 26, style = "ghost", r = 12})
     local n = Social.incomingCount() + #Social.invites
     if n > 0 then

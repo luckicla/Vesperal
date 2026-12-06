@@ -214,4 +214,17 @@ function Api.avatar_upload(png_bytes, cb)
     end)
 end
 
+-- Quita la foto propia: avatar_path = null en el perfil y borra el archivo del servidor. cb(ok).
+function Api.avatar_delete(cb)
+    local uid = Auth.userId()
+    if not uid then return fail(cb, 0, "no_session") end
+    Api.update_profile({avatar_path = require("online.json").null}, function(ok, _, err)
+        if not ok then return fail(cb, err and err.status or 0, err and err.code or "profile") end
+        Auth.setProfile({avatar_path = false})
+        Api.request({method = "DELETE", path = "/storage/v1/object/avatars/" .. uid .. ".png", timeout = 15}, function()
+            if cb then pcall(cb, true) end      -- si el archivo ya no estaba, da igual: el perfil ya no lo enseña
+        end)
+    end)
+end
+
 return Api
