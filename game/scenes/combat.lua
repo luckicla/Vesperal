@@ -452,7 +452,8 @@ function S.enter(a)
     require("logic.run").restoreEnemy(run)
     f = run.fight
     view = {vis={}, fx=X.new(app), ghosts={}, swapSel={}, pokerFlip={}, pokerDeal=app.t, heroFlash={p=0, e=0},
-        lag={p=f.p.hp, e=f.e.hp}, sel=nil, drag=nil, press=nil, msg=nil, wait=0, extra=0}
+        lag={p=f.p.hp, e=f.e.hp}, sel=nil, drag=nil, press=nil, msg=nil, wait=0, extra=0,
+        colL={{key="col", kind="col", p=1}}, hintL={}, lastL={}}
     Burn.release()
     F.setEnv(env)
     -- rivales de mods: diálogo de entrada (una sola vez por combate)
@@ -1260,7 +1261,50 @@ local function hintText()
     return nil
 end
 
-local function drawLeftColumn(hoverInfo)
+-- Capas que entran y salen con suavidad en la columna izquierda (carta, avisos, mensajes).
+-- Cada capa guarda su último contenido, así que sigue visible mientras se desvanece.
+local function fadeStep(list, key, kind, data, startFull)
+    local k = math.min(app.dt or 0, .05) / (app.data.options.motion and .2 or .12)
+    local found
+    for i = #list, 1, -1 do
+        local l = list[i]
+        if key ~= nil and l.key == key then
+            found = l; l.data = data; l.p = math.min(1, l.p + k)
+        else
+            l.p = l.p - k
+            if l.p <= 0 then table.remove(list, i) end
+        end
+    end
+    if key ~= nil and not found then
+        list[#list+1] = {key=key, kind=kind, data=data, p=startFull and 1 or k}
+    end
+end
+
+-- Devuelve opacidad y desplazamiento horizontal de una capa. Si una capa del mismo tipo entra
+-- a la vez, la que sale se queda debajo hasta que la nueva la cubre (sin huecos ni parpadeos).
+local function fadeVis(list, l, key, dist)
+    local s = l.p * l.p * (3 - 2 * l.p)
+    local move = app.data.options.motion and dist or 0
+    if key ~= nil and l.key == key then return s, -(1 - s) * move end
+    local under = 0
+    for _, o in ipairs(list) do
+        if key ~= nil and o.key == key and o.kind == l.kind then under = o.p * o.p * (3 - 2 * o.p) end
+    end
+    return s + (1 - s) * under * math.min(1, l.p * 6), -(1 - s) * move * (1 - under)
+end
+
+-- dibuja el contenido de una capa con su opacidad y desplazamiento
+local function fadeDraw(a, dx, fn)
+    if a <= .004 then return end
+    local oa = T.gAlpha
+    T.gAlpha = oa * math.min(1, a)
+    g.push(); g.translate(dx, 0)
+    fn()
+    g.pop()
+    T.gAlpha = oa
+end
+
+local function drawLeftColumn()
     local enemy = K.enemyById[f.enemyId]
     local kindName = run.fightKind == "boss" and "Guardián" or run.fightKind == "elite" and "Élite" or "Duelo"
     -- a la altura del nombre del rival, para que la vista previa de una carta no lo tape
@@ -1285,21 +1329,32 @@ local function drawLeftColumn(hoverInfo)
         end
         y = y + 38
     end
-    if view.enemyLast then
-        T.text("Su última baza", 22, y, "ui", 13, T.muted)
-        T.text(view.enemyLast.name, 22, y + 17, "display", 18, T.paper)
-        y = y + 48
+    local startFull = view.colEntering
+    local lastKey = view.enemyLast and view.enemyLast.name or nil
+    fadeStep(view.lastL, lastKey, "last", lastKey, startFull)
+    for _, l in ipairs(view.lastL) do
+        local a, dx = fadeVis(view.lastL, l, lastKey, 8)
+        fadeDraw(a, dx, function()
+            T.text("Su última baza", 22, y, "ui", 13, T.muted)
+            T.text(l.data, 22, y + 17, "display", 18, T.paper)
+        end)
     end
-    if hoverInfo then return end
+    if view.enemyLast then y = y + 48 end
     local hint = hintText()
-    if view.msg and app.t - view.msg.t < 2.2 then hint = view.msg.text end
-    if hint and app.data.options.hints ~= false then
-        local n, lh = T.lines(hint, "body", 16, 206)
-        local h = n * lh + 26
-        local hy = math.max(y + 6, 300)
-        local warn = view.msg and app.t - view.msg.t < 2.2
-        T.panel(18, hy, 238, h, {r=10, fill=warn and {.16,.06,.07} or {.07,.06,.11}, border=warn and T.red or T.goldDk})
-        T.text(hint, 32, hy + 13, "body", 16, T.paper, 210)
+    local warn = view.msg and app.t - view.msg.t < 2.2
+    if warn then hint = view.msg.text end
+    if app.data.options.hints == false then hint = nil end
+    local hkey = hint and ((warn and "!" or "") .. hint) or nil
+    fadeStep(view.hintL, hkey, "hint", hint and {text=hint, warn=warn and true or false} or nil, startFull)
+    local hy = math.max(y + 6, 300)
+    for _, l in ipairs(view.hintL) do
+        local a, dx = fadeVis(view.hintL, l, hkey, 10)
+        fadeDraw(a, dx, function()
+            local n, lh = T.lines(l.data.text, "body", 16, 206)
+            local h = n * lh + 26
+            T.panel(18, hy, 238, h, {r=10, fill=l.data.warn and {.16,.06,.07} or {.07,.06,.11}, border=l.data.warn and T.red or T.goldDk})
+            T.text(l.data.text, 32, hy + 13, "body", 16, T.paper, 210)
+        end)
     end
 end
 
@@ -1375,14 +1430,24 @@ function S.draw(a)
     end
     g.pop()
     -- columna izquierda
-    -- al mirar una criatura, su carta ocupa la columna izquierda y los avisos se ocultan un momento
-    local hoverAtt = view.hoverAtt
-    if hoverAtt then
-        U.preview(app, hoverAtt.id, hoverAtt.up, 28, 60, 210, nil, 560)
-    elseif hoverUnit then
-        U.preview(app, hoverUnit.u.id, hoverUnit.u.up, 28, 60, 210, nil, 560)
-    else
-        drawLeftColumn(false)
+    -- al mirar una criatura, su carta ocupa la columna izquierda y los avisos se ocultan un momento;
+    -- cada cambio se hace con fundido y un pequeño deslizamiento
+    local hov = view.hoverAtt or (hoverUnit and hoverUnit.u)
+    local colKey = hov and (tostring(hov.id) .. "|" .. tostring(hov.up)) or "col"
+    local colOn
+    for _, l in ipairs(view.colL) do if l.key == "col" then colOn = l end end
+    if not colOn then view.hintL, view.lastL = {}, {} end   -- columna fuera de pantalla: sin restos
+    view.colEntering = not colOn or colOn.p < 1   -- si la columna aún entra, sus avisos no se retrasan
+    fadeStep(view.colL, colKey, hov and "card" or "col", hov and {id=hov.id, up=hov.up} or nil, false)
+    for _, l in ipairs(view.colL) do
+        local a, dx = fadeVis(view.colL, l, colKey, 12)
+        fadeDraw(a, dx, function()
+            if l.kind == "card" then
+                U.preview(app, l.data.id, l.data.up, 28, 60, 210, nil, 560)
+            else
+                drawLeftColumn()
+            end
+        end)
     end
     -- botón de turno
     local myTurn = f.active == "p" and not busy() and not f.outcome
