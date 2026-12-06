@@ -1275,14 +1275,8 @@ function S.draw(a)
     end
     -- reliquias y menú
     T.button(app, "cb_menu", "", 1222, 12, 44, 40, (not busy()) and function() S.pause() end or nil, {style="ghost", content=function(bx, by, bw, bh, txt)
-        -- icono de menú en pixel art: tres barras con sombra
-        local P = 3
-        local x0, y0 = math.floor((bx + bw / 2 - 3.5 * P) / P + .5) * P, math.floor((by + (bh - 5) / 2 - 4 * P) / P + .5) * P
-        for i = 0, 2 do
-            T.color({.04,.02,.05}, .8); g.rectangle("fill", x0 + P, y0 + i * 3 * P + P, 7 * P, 2 * P)
-            T.color(T.gold); g.rectangle("fill", x0, y0 + i * 3 * P, 7 * P, 2 * P)
-            T.color({1,.95,.7}); g.rectangle("fill", x0, y0 + i * 3 * P, 7 * P, P)
-        end
+        -- icono de ajustes del juego (ruedecita)
+        T.icon("gear", bx + bw / 2, by + bh / 2 - 2, 15)
     end})
     local rx = 1196
     for i = #run.relics, 1, -1 do
