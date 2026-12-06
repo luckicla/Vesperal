@@ -29,7 +29,26 @@ local function buyItem(app, kind, d, fn)
 end
 local function smooth(t) t = math.max(0, math.min(1, t)); return t * t * (3 - 2 * t) end
 
+-- Vesperal Online: modo online del Bazar (S.online, solo si se entra desde la tienda online con {online = true}).
+-- Cambia únicamente de dónde sale el precio del sobre (el de hoy, con la oferta del día) y quién abre el sobre (el
+-- servidor, open_pack_online). Sin S.online todo funciona exactamente igual que siempre.
+local function onlineShop()
+    if not S.online then return nil end
+    local ok, Sh = pcall(require, "online.shop")
+    return ok and Sh or nil
+end
+local function packPrice(pack)
+    local Sh = onlineShop()
+    return Sh and Sh.packPrice(pack) or pack.price
+end
+
 function S.enter(app, args)
+    S.online = args and args.online == true or false
+    S.back = S.online and args.back or nil
+    if S.online then
+        local Sh = onlineShop()
+        if Sh then Sh.load(false) end
+    end
     S.tab = (args and args.tab) or S.tab or "packs"
     S.fx = X.new(app)
     S.open = nil
@@ -350,9 +369,27 @@ local function tiltFor(id, x, y, w, h, app)
 end
 
 local function buyPack(app, pack, fromX, fromY, confirmed)
-    if app.data.oro < pack.price then app:notify("No tienes oro suficiente."); app:play("error"); return end
+    local price = packPrice(pack)
+    if app.data.oro < price then app:notify("No tienes oro suficiente."); app:play("error"); return end
     if not confirmed then
-        app:confirmBuy(pack.name, pack.price .. " oro", function() buyPack(app, pack, fromX, fromY, true) end)
+        app:confirmBuy(pack.name, price .. " oro", function() buyPack(app, pack, fromX, fromY, true) end)
+        return
+    end
+    -- Vesperal Online (modo online del Bazar): el servidor cobra, tira las cartas y las guarda; aquí solo se anima
+    local Sh = onlineShop()
+    if Sh and Sh.hasPack(pack) then
+        if Sh.busy() then return end
+        Sh.openPack(app, pack, function(cards, err)
+            if not cards then
+                if err and err.code ~= "empty" then app:notify((Sh.errorText(err)), T.red) end
+                app:play("error")
+                return
+            end
+            require("save").bump(app.data, "packs")
+            S.beginOpen(app, pack, fromX, fromY, cards)
+            app:play("whoosh")
+            app:play("buy")
+        end)
         return
     end
     -- Vesperal Online: con sesión, el servidor tira el sobre (buy_pack) y devuelve las cartas
@@ -406,9 +443,20 @@ local function drawPacks(app)
         local ry = t.ry * 1.5 + math.sin(app.t * .55 + i * 2) * .22 * idle
         drawPack(app, pack, x, y + float - t.hover * 10, scale, rx, ry, {glow=.15 + t.hover * .35})
         T.hit(app, x - 90, y - 140, 180, 280, function() buyPack(app, pack, x, y) end)
-        local can = app.data.oro >= pack.price
+        local price = packPrice(pack)
+        local can = app.data.oro >= price
         local bw = math.min(250, gap - 20)
-        T.button(app, "buy_" .. pack.id, (np > 3 and "" or "Abrir · ") .. pack.price .. " oro", x - bw / 2, 560, bw, 54, function()
+        -- oferta del día (solo en el modo online): etiqueta sobre el sobre y precio de antes tachado
+        local Shp = onlineShop()
+        local pct = Shp and Shp.percentToday("pack:" .. pack.id) or 0
+        if pct > 0 then
+            local lbl = "-" .. pct .. "%"
+            local lw = 54
+            T.rrect(x - lw / 2, 186, lw, 22, 6, {.78,.18,.22}, 1)
+            T.rrect(x - lw / 2 + .5, 186.5, lw - 1, 21, 6, {1,.62,.50}, .45, "line")
+            T.text(lbl, x - lw / 2, 188, "bold", 14, {1,.96,.9}, lw, "center")
+        end
+        T.button(app, "buy_" .. pack.id, (np > 3 and "" or "Abrir · ") .. price .. " oro", x - bw / 2, 560, bw, 54, function()
             buyPack(app, pack, x, y)
         end, {style=can and "gold" or "normal", disabled=not can, icon="coin", size=19})
         -- probabilidades: una línea discreta bajo el sobre (sin ventana encima de los sobres)
@@ -2110,8 +2158,8 @@ local function drawSummary(app, o)
     for _, c in ipairs(o.cards) do if c.new then nNew = nNew + 1 else gold = gold + c.gold end end
     T.shadowText(pack.name, 0, 76, "display", 34, T.gold, T.W, "center")
     T.text(nNew .. " nuevas" .. (gold > 0 and (" · repetidas convertidas en " .. gold .. " oro") or ""), 0, 120, "ui", 18, T.paper, T.W, "center")
-    local can = app.data.oro >= pack.price
-    T.button(app, "op_again", "Abrir otro · " .. pack.price, T.W / 2 - 390, 630, 250, 54, can and function()
+    local can = app.data.oro >= packPrice(pack)
+    T.button(app, "op_again", "Abrir otro · " .. packPrice(pack), T.W / 2 - 390, 630, 250, 54, can and function()
         buyPack(app, pack, HOME_X, HOME_Y + 400)
     end or nil, {style="gold", icon="coin", size=18})
     T.button(app, "op_album", "Ver álbum", T.W / 2 - 125, 630, 250, 54, function() S.open = nil; app:go("album") end, {size=18, icon="book"})
@@ -2235,7 +2283,10 @@ end
 
 function S.keypressed(app, key)
     local o = S.open
-    if not o then return end
+    if not o then
+        if S.online and key == "escape" then app:go(S.back or "online_shop"); return true end
+        return
+    end
     if key == "escape" and o.stage ~= "summary" then
         skipAll(app, o)
     elseif o.stage == "hold" then
@@ -2260,7 +2311,7 @@ function S.draw(app)
     B.draw(app, S.open and "opening" or "bazaar", .3)
     if bz ~= 0 then g.pop() end
     if not S.open then
-        U.header(app, "El Bazar", nil)
+        U.header(app, "El Bazar", nil, S.online and S.back or nil)
         local tw = T.font("display", 42):getWidth(require("idioma").tr("El Bazar"))
         local gx = math.max(290, 56 + tw + 26)
         T.icon("coin", gx, 64, 14, T.gold)
@@ -2268,6 +2319,9 @@ function S.draw(app)
         if S.tab ~= "poker" then S.tab = "packs" end
         T.button(app, "tab_packs", "Sobres", 520, 40, 140, 48, function() S.tab = "packs" end, {selected=S.tab == "packs", style=S.tab == "packs" and "normal" or "ghost", size=18})
         T.button(app, "tab_poker", "Barajas de póker", 670, 40, 210, 48, function() S.tab = "poker" end, {selected=S.tab == "poker", style=S.tab == "poker" and "normal" or "ghost", size=18})
+        if S.online and S.back ~= "online_shop" then
+            T.button(app, "tab_shop", "Ir a la Tienda", 900, 40, 190, 48, function() app:go("online_shop", {back = S.back}) end, {style="ghost", size=17, icon="bag"})
+        end
         if S.tab == "packs" then drawPacks(app) else drawPokerDecks(app) end
     else
         drawOpening(app)

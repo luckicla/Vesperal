@@ -7,7 +7,10 @@ local Online = {}
 Online.build = Build
 
 -- Escenas online (game/online/scenes/<nombre>.lua). Cada agente de pantalla añade la suya aquí.
-Online.SCENES = {"login", "online_menu"}
+Online.SCENES = {"login", "online_menu", "shop"}
+-- Archivos de escena que se registran con otro nombre (scenes/shop.lua es la Tienda online; la escena «shop» del juego es la
+-- tienda de las expediciones y no se puede pisar).
+Online.SCENE_NAMES = {shop = "online_shop"}
 
 Online.active = false
 Online.errors = {}          -- errores al cargar escenas (para depurar; nunca contienen tokens)
@@ -16,7 +19,7 @@ Online.errors = {}          -- errores al cargar escenas (para depurar; nunca co
 function Online.registerScenes(scenes)
     for _, name in ipairs(Online.SCENES) do
         local ok, sc = pcall(require, "online.scenes." .. name)
-        if ok and type(sc) == "table" then scenes[name] = sc
+        if ok and type(sc) == "table" then scenes[Online.SCENE_NAMES[name] or name] = sc
         else Online.errors[#Online.errors + 1] = name .. ": " .. tostring(sc) end
     end
 end

@@ -18,6 +18,10 @@ Las pantallas de cada modo las harán otros agentes sobre esta base.
 | `sync.lua` | Sincronización con el juego normal (estado, cola de pendientes, compras del Bazar, expediciones). |
 | `ui.lua` | Avatar, punto de estado, ficha de conexión y texto de usuario sin traducir. |
 | `scenes/login.lua`, `scenes/online_menu.lua` | Escenas actuales. |
+| `shop.lua` | Modelo de la tienda online: `get_shop` + cosméticos míos, hora del servidor y cuentas atrás, `buy` (buy_offer / buy_item), `openPack` (open_pack_online), `equip`, `cosmeticsOf(ids)` (get_cosmetics, caché de 60 s). |
+| `cosmetics.lua` | Cosméticos de perfil: rutas y carga de `game/art/cosmeticos/<tipo>/<id>.png`, avatar con marco, dorso, emblema, fondo y ficha de perfil con vista previa. `Cos.EXPECTED` lista el arte que se espera. |
+| `scenes/shop.lua` | La tienda (carrusel de carteles, ofertas, cosméticos, lotes). Escena **`online_shop`** (ver abajo). |
+| `modes.lua` | Registro mínimo de accesos (`M.acceso`): solo «Tienda». Al fusionar con el `modes.lua` del menú online, quedarse con el del menú y copiarle ese bloque. |
 | `init.lua` | `require("online")`: registro de escenas y arranque. |
 | `../lang_en_online.lua` | Inglés de todos los textos de esta carpeta (ya está en la lista de `idioma.lua`). |
 
@@ -131,6 +135,28 @@ a `lang_en_online.lua`).
 - `submit_offline_run(run_id, rewards)` con `rewards = {gold, won, act, mode, deck, difficulty, duels, elites, bosses, cards = [ids], seed_fixed, game_version}`.
 - Avatar: `avatar_path = "avatars/<uid>.png"` en Storage (bucket `avatars`, objeto `<uid>.png`), descargado con
   `/storage/v1/object/authenticated/avatars/<objeto>`.
+
+## Tienda online y cosméticos de perfil
+
+- **Escena `online_shop`.** El archivo es `scenes/shop.lua`, pero ya existe la escena `shop` (tienda de las expediciones), así que
+  `Online.SCENE_NAMES = {shop = "online_shop"}` la registra con otro nombre. Se abre con
+  `app:go("online_shop", {tab = "home" | "offers" | "frame" | "title" | "card_back" | "emblem" | "background" | "bundle", back = "online_menu"})`.
+  El botón «Tienda» del menú online tiene que abrir **`online_shop`**, no `shop`.
+- **Qué hay.** Carrusel horizontal de carteles grandes con desplazamiento suave (arrastrar, flechas, rueda, avance solo cada 7 s),
+  ofertas del día y de la semana con cuenta atrás, lotes y cosméticos (marcos, títulos, dorsos, emblemas y fondos) con vista previa
+  sobre tu propio perfil. Comprar pide confirmación (`app:confirmBuy`) y termina con una animación; los cosméticos se equipan con `equip_cosmetic`.
+- **Autoridad del servidor.** El cliente solo enseña lo que manda `get_shop()` y envía `expected_price`; el servidor cobra, entrega y
+  responde `price_changed`/`not_in_offer` si algo cambió (la tienda se vuelve a leer sola). Oro, barajas y cosméticos se actualizan con lo que devuelve el servidor.
+- **Bazar online.** `scenes/bazaar.lua` admite `app:go("bazaar", {online = true, back = "online_shop", tab = "packs"})`: mismos sobres y
+  la misma apertura 3D, pero el precio es el de hoy (con etiqueta de oferta) y el sobre lo abre el servidor (`open_pack_online`). Sin `online = true`
+  el Bazar funciona exactamente igual que siempre (sigue usando `Sync.buyPack` si hay sesión).
+- **Arte.** No se dibuja nada por código. Cada cosmético busca `game/art/cosmeticos/<carpeta>/<id>.png` (`marcos`, `dorsos`, `emblemas`, `fondos`;
+  los títulos son solo texto) con el id sin el prefijo (`frame:oro_viejo` -> `marcos/oro_viejo.png`). Si falta el PNG:
+  marcos y dorsos enseñan el nombre y el borde de avatar / dorso de carta que ya existen; emblemas y fondos usan iconos y escenas que ya existen
+  (ver `Cos.EXISTING`). `Cos.EXPECTED` es la lista exacta de lo que falta por dibujar, con su descripción.
+  Formato: marcos cuadrados con el hueco central transparente (~76 %), dorsos 5:7, emblemas cuadrados, fondos 16:9.
+- **Perfil público.** Los cosméticos equipados de otros jugadores se leen con `Shop.cosmeticsOf(ids, cb)` (`get_cosmetics`, hasta 50 ids). Quien
+  pinte un perfil o una sala (amigos, sala previa, partida) puede usar `Cos.avatar`, `Cos.cardBack`, `Cos.emblem` y `Cos.profileCard`.
 
 ## Añadir una escena online
 

@@ -89,6 +89,12 @@ local SPEC = {
     save_inventory     = {"decks", retries = 2},
     buy_pack           = {"pack_id", timeout = 20},
     buy_item           = {"item_id", timeout = 20},
+    -- tienda (0015): ofertas, lotes, sobres con guarda de precio y cosméticos de perfil
+    get_shop           = {retries = 1, timeout = 12},
+    buy_offer          = {"offer_id", "expected_price", timeout = 20},
+    open_pack_online   = {"pack_id", "expected_price", timeout = 20},
+    equip_cosmetic     = {"kind", "item_id", timeout = 12},
+    get_cosmetics      = {"user_ids", retries = 1, timeout = 10},
     import_local_profile = {"collection", "gold", "decks", timeout = 20},   -- una sola vez por cuenta
     submit_offline_run = {"run_id", "rewards", retries = 2},   -- idempotente: el servidor descarta repetidos
     -- amigos
