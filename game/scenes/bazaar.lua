@@ -71,6 +71,11 @@ local function rollPack(app, pack)
         if #pool == 0 then
             for _, c in ipairs(C.list) do if not seen[c.id] and (not pack.types or pack.types[c.type]) and packOk(pack, c) then pool[#pool+1] = c.id end end
         end
+        if #pool == 0 then
+            -- sobre de mod con menos cartas distintas que «count»: se permiten repetidas
+            for _, c in ipairs(C.list) do if (not pack.types or pack.types[c.type]) and packOk(pack, c) then pool[#pool+1] = c.id end end
+        end
+        if #pool == 0 then break end
         -- el sobre prismático busca a propósito cartas con versión especial
         if pack.special and love.math.random() < pack.special then
             local sp = {}
