@@ -546,7 +546,7 @@ end
 -- Centro real del hueco interior de cada pieza (medido sobre las imágenes de ChatGPT),
 -- para que el número quede centrado en el hueco y no en el lienzo.
 local CENTER = {   -- centro del hueco oscuro de cada pieza (medido rellenando desde el centro)
-    ataque_bronce = {.480, .455}, ataque_plata = {.500, .455}, ataque_oro = {.553, .451},
+    ataque_bronce = {.482, .428}, ataque_plata = {.498, .427}, ataque_oro = {.551, .422},
     vida_bronce = {.455, .465}, vida_plata = {.498, .465}, vida_oro = {.533, .480},
     gema_coste_bronce = {.459, .451}, gema_coste_plata = {.496, .455}, gema_coste_oro = {.547, .451},
 }
