@@ -48,7 +48,7 @@ local g = love.graphics
 local app = {t=0, dt=0, mx=0, my=0, hits={}, scene=nil, sceneName=nil, data=nil, fade=0}
 _G.VESPERAL = app
 
-local sceneNames = {"menu","bazaar","album","newrun","map","combat","reward","shop","rest","event","summary","options","help","cashout"}
+local sceneNames = {"menu","bazaar","album","newrun","map","combat","reward","shop","rest","event","summary","options","help","cashout","mods"}
 local scenes = {}
 
 function app:save()
@@ -168,6 +168,8 @@ function love.load()
     app.data.options.language = app.data.options.language or "en"
     app.data.options.master = app.data.options.master or 100
     require("idioma").set(app.data.options.language)
+    -- mods: escanea mods/, registra los activados y limpia la partida guardada (todo con pcall)
+    pcall(function() require("mods").load(app) end)
     app.data.foils = app.data.foils or {}
     app.data.fullarts = app.data.fullarts or {}
     -- Hurto del alma viene de serie en versión full art
@@ -247,7 +249,7 @@ function love.update(dt)
         local kind = run and run.fightKind
         music = kind == "boss" and "run_neuro" or kind == "elite" and "run_intro" or FIGHT
         -- jefe final (acto 3, o cada tercer jefe del modo infinito): la música rápida
-        if kind == "boss" and run and ((run.mode ~= "infinito" and run.act >= 3) or (run.mode == "infinito" and run.act % 3 == 0)) then
+        if kind == "boss" and run and ((run.mode ~= "infinito" and run.act >= (run.custom and #run.custom.acts or 3)) or (run.mode == "infinito" and run.act % 3 == 0)) then
             music = "jefefinal"
         end
     end
@@ -677,13 +679,36 @@ function app:pollDownload()
     end
 end
 
+-- Mods soltados sobre la ventana: archivo .vesmod/.zip o carpeta.
+local function modDropped(ok, res, msg)
+    local Mods = require("mods")
+    if ok and res then
+        Mods.dirty = true
+        if app.sceneName == "mods" or app.sceneName == "menu" then pcall(Mods.reload, app) end
+        app:notify("Mod instalado: " .. tostring(msg), T.gold)
+        app:play("confirm")
+    else
+        app:notify(ok and tostring(msg) or "No se pudo importar el mod.", T.red)
+    end
+end
+
 function love.filedropped(file)
     local name = (file:getFilename() or ""):lower()
+    if name:match("%.vesmod$") or name:match("%.zip$") then
+        local Mods = require("mods")
+        modDropped(pcall(Mods.importFile, file))
+        return
+    end
     if name:match("%.png$") or name:match("%.jpe?g$") or name:match("%.bmp$") or name:match("%.tga$") then
         app:setProfileImage(file)
     else
         app:notify("Arrastra una imagen PNG o JPG para usarla como retrato.", T.muted)
     end
+end
+
+function love.directorydropped(path)
+    local Mods = require("mods")
+    modDropped(pcall(Mods.importDir, path))
 end
 
 function love.resize() end

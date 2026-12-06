@@ -42,8 +42,9 @@ function S.draw(app)
     if not run then return end
     local win = run.result == "win" or run.won
     local k = math.min(1, (app.t - S.t0) / .6)
-    T.shadowText(win and "La última mesa es tuya" or "Fin de la expedición", 0, 70 - (1 - k) * 20, "display", 52, win and T.gold or T.paper, T.W, "center", k)
-    local sub = win and "Has vencido a los tres guardianes." or ("Llegaste al acto " .. run.act .. ": " .. (K.acts[run.act] or "") .. ".")
+    T.shadowText(win and (run.custom and "Expedición completada" or "La última mesa es tuya") or "Fin de la expedición", 0, 70 - (1 - k) * 20, "display", 52, win and T.gold or T.paper, T.W, "center", k)
+    local sub = win and "Has vencido a los tres guardianes." or ("Llegaste al acto " .. run.act .. ": " .. (R.actName(run) or "") .. ".")
+    if win and run.custom then sub = "Has completado «" .. (run.custom.name or "") .. "»." end
     if run.mode == "infinito" then
         sub = "Infinito: llegaste al tramo " .. (run.act - 3) .. (run.newRecord and " · ¡Nuevo récord!" or (" · récord " .. (app.data.bestEndless or 0)))
     end

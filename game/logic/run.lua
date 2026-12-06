@@ -13,6 +13,17 @@ R.COLS = 7 -- 6 pasos + guardián
 -- En el modo infinito cada tramo es corto: 2 combates, descanso o mercader, y un jefe.
 function R.cols(run) return run and run.cols or R.COLS end
 local CUR = R.COLS
+-- Expediciones de mods: nombre y número de actos (1 a 3). En las normales, los tres de siempre.
+function R.actCount(run)
+    if run and run.custom and run.mode ~= "infinito" and run.custom.acts then return math.max(1, #run.custom.acts) end
+    return 3
+end
+function R.actName(run)
+    if run and run.custom and run.mode ~= "infinito" and run.custom.acts and run.custom.acts[run.act] then
+        return run.custom.acts[run.act].name
+    end
+    return K.acts[run.act]
+end
 -- Cada partida baraja qué grupo de rivales sale en cada acto (los jefes también cambian).
 function R.enemyAct(run)
     local i = ((run.act - 1) % 3) + 1
@@ -97,12 +108,37 @@ function R.genMap(run)
         end
     end
     -- Asigna rivales a duelos y élites (sin repetir seguidos).
-    local duels, elites = {}, {}
+    local duels, elites, bosses = {}, {}, {}
+    local ca = run.custom and run.mode ~= "infinito" and run.custom.acts and run.custom.acts[run.act]
+    if ca then
+        -- expedición de mod: los rivales que define su acto
+        for _, id in ipairs(ca.enemies or {}) do if K.enemyById[id] then duels[#duels+1] = id end end
+        for _, id in ipairs(ca.elites or {}) do if K.enemyById[id] then elites[#elites+1] = id end end
+        if ca.boss and K.enemyById[ca.boss] then bosses[1] = ca.boss end
+    end
+    local ea = R.enemyAct(run)
     for _, e in ipairs(K.enemies) do
-        local ea = R.enemyAct(run)
-        if e.act == ea and e.kind == "duel" then duels[#duels+1] = e.id end
-        if e.act == ea and e.kind == "elite" then elites[#elites+1] = e.id end
-        if e.act == ea and e.kind == "boss" then cols[COLS][2].enemy = e.id end
+        -- los rivales de mods solo salen en las expediciones normales si lo piden (inRuns)
+        local ok = e.act == ea and (not e.mod or e.inRuns)
+        if ok and e.kind == "duel" and not (ca and #duels > 0) then duels[#duels+1] = e.id end
+        if ok and e.kind == "elite" and not ca then elites[#elites+1] = e.id end
+        if ok and e.kind == "boss" and not (ca and (bosses[1] or e.mod)) then bosses[#bosses+1] = e.id end
+    end
+    if #bosses > 0 then cols[COLS][2].enemy = #bosses > 1 and pick(bosses) or bosses[1] end
+    -- una expedición de mod sin élites no tiene nodos de élite
+    if ca and #elites == 0 then
+        for c = 1, COLS - 1 do
+            for _, n in pairs(cols[c]) do if n.type == "elite" then n.type = "duel" end end
+        end
+    end
+    if #duels == 0 then
+        for _, e in ipairs(K.enemies) do if K.baseEnemy[e.id] and e.kind == "duel" and e.act == ea then duels[#duels+1] = e.id end end
+    end
+    if #elites == 0 then
+        for _, e in ipairs(K.enemies) do if K.baseEnemy[e.id] and e.kind == "elite" and e.act == ea then elites[#elites+1] = e.id end end
+    end
+    if not cols[COLS][2].enemy then
+        for _, e in ipairs(K.enemies) do if K.baseEnemy[e.id] and e.kind == "boss" and e.act == ea then cols[COLS][2].enemy = e.id end end
     end
     shuffle(duels)
     local di = 0
@@ -146,10 +182,12 @@ end
 function R.new(profile, deckId, difficulty, pokerDeckId, mode)
     if difficulty == "Experto" and profile and (profile.wins or 0) == 0 then difficulty = "Normal" end
     local deck = K.deckById[deckId]
+    local custom = deck.custom      -- expedición de un mod: lleva su propio mazo, vida, fichas y actos
     local cards = {}
     -- se juega con tu mazo (álbum > Mazo); si no está completo, con las cartas de la mesa
     local Mz = require("logic.mazo")
     local list = (profile and Mz.valid(profile)) and profile.mazo or deck.cards
+    if custom then list = deck.cards; pokerDeckId = custom.poker end
     for _, id in ipairs(list) do cards[#cards+1] = {id=id, up=false} end
     local pdeck = P.deckById[pokerDeckId or "clasica"] or P.deckById.clasica
     local poker = pdeck.build()
@@ -158,13 +196,25 @@ function R.new(profile, deckId, difficulty, pokerDeckId, mode)
     end
     for i, c in ipairs(poker) do c.pid = i end
     local run = {deck=deckId, pokerDeck=pdeck.id, nextPid=#poker + 1, difficulty=difficulty, cards=cards, hp=deck.hp, max=deck.hp,
-        fichas=40, relics={}, poker=poker, act=1, screen="map",
+        fichas=custom and custom.fichas or 40, relics={}, poker=poker, act=1, screen="map",
         stats={duels=0, elites=0, bosses=0, found={}, floors=0},
         tutorial=(profile.runs or 0) == 0 or profile.tutorialAgain == true}
     profile.tutorialAgain = nil
+    if custom then
+        -- copia propia (la expedición guarda su definición: sigue funcionando aunque cambie el mod)
+        local function copy(t)
+            if type(t) ~= "table" then return t end
+            local o = {}
+            for k, v in pairs(t) do o[k] = copy(v) end
+            return o
+        end
+        run.custom = copy(custom)
+        run.tutorial = false
+        for _, rid in ipairs(custom.relics or {}) do run.relics[#run.relics+1] = rid end
+    end
     if mode == "infinito" then run.mode = "infinito"; run.cols = 4; run.tutorial = false end
     run.actOrder = shuffle({1, 2, 3})
-    if run.tutorial then run.actOrder = {1, 2, 3} end
+    if run.tutorial or custom then run.actOrder = {1, 2, 3} end
     R.genMap(run)
     return run
 end
@@ -185,7 +235,9 @@ function R.pool(profile, minR, maxR, unknown)
     local out = {}
     for _, c in ipairs(C.list) do
         -- las cartas de colecciones especiales solo salen en la expedición si ya las tienes
-        local setOk = not c.set or (profile.collection[c.id] or 0) > 0
+        local setOk = not c.set or (profile.collection[c.id] or 0) > 0 or (c.mod and c.inRuns)
+        -- las cartas de mods que no quieren salir en expediciones (inRuns=false) nunca salen
+        if c.mod and not c.inRuns then setOk = false end
         if setOk and c.rarity >= minR and c.rarity <= maxR and (unknown or R.owned(profile, c.id)) then
             out[#out+1] = c.id
         end
@@ -208,6 +260,24 @@ function R.cardChoices(run, profile, kind)
         or {.6 - run.act * .08, .32, .06 + run.act * .04, .02 + run.act * .04}
     local chosen, seen = {}, {}
     local tries = 0
+    local rewards = run.custom and run.custom.rewards
+    if rewards and #rewards > 0 then
+        -- expedición de mod: solo salen las cartas de su lista de recompensas
+        while #chosen < 3 and tries < 60 do
+            tries = tries + 1
+            local rar = rollRarity(weights)
+            local pool = {}
+            for _, id in ipairs(rewards) do if C.byId[id] and C.byId[id].rarity == rar and not seen[id] then pool[#pool+1] = id end end
+            if #pool == 0 then
+                for _, id in ipairs(rewards) do if C.byId[id] and not seen[id] then pool[#pool+1] = id end end
+            end
+            if #pool == 0 then break end
+            local id = pick(pool)
+            seen[id] = true
+            chosen[#chosen+1] = {id=id, up=run.act >= 3 and C.canUpgrade(id) and rnd() < .25}
+        end
+        return chosen
+    end
     while #chosen < 3 and tries < 60 do
         tries = tries + 1
         local rar = rollRarity(weights)
@@ -301,6 +371,16 @@ end
 function R.startFight(run, node)
     local enemy = K.enemyById[node.enemy]
     if run.mode == "infinito" then enemy = endlessEnemy(run, enemy, node.type)
+    elseif run.custom then
+        -- expedición de mod: el autor elige los rivales de cada acto; solo se aplica su multiplicador de vida
+        local e = {}
+        for k, v in pairs(enemy) do e[k] = v end
+        e.face = enemy.face or enemy.id
+        e.hp = math.max(1, math.floor(enemy.hp * (run.custom.enemyHp or 1) + .5))
+        e.act = math.max(1, math.min(3, run.act))
+        e.id = "scaled_" .. node.type
+        K.enemyById[e.id] = e
+        enemy = e
     elseif (enemy.act or 1) ~= run.act then
         -- rival de otro acto: se ajusta su vida a la etapa en la que aparece
         local e = {}
@@ -373,6 +453,11 @@ end
 -- Tras elegir recompensa: avanza o cambia de acto.
 function R.afterNode(run)
     local node = run.pos and R.node(run, run.pos.col, run.pos.row)
+    if node and node.type == "boss" and run.custom and run.mode ~= "infinito" and run.act >= R.actCount(run) then
+        -- último guardián de una expedición de mod: termina como victoria (sin camino infinito)
+        R.retire(run)
+        return
+    end
     if node and node.type == "boss" and (run.mode == "infinito" or run.act >= 3) then
         -- tras el último guardián (y tras cada jefe del infinito): retirarse o seguir
         run.won = true

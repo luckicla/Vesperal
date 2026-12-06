@@ -8,17 +8,19 @@ for _, extra in ipairs({"lang_en_rest", "lang_en_events", "lang_en_bazaar", "lan
     local ok, t = pcall(require, extra)
     if ok and type(t) == "table" then for k, v in pairs(t) do dict.en[k] = v end end
 end
+local index, outputs, cache = {}, {}, {}
+local build   -- se define más abajo
 -- Los mods pueden añadir frases con L.add("en", {["frase"]="phrase"}).
 function L.add(lang, t)
     dict[lang] = dict[lang] or {}
     for k, v in pairs(t) do dict[lang][k] = v end
-    index[lang] = nil
+    -- si ya estaba construido el índice de ese idioma, se rehace con las frases nuevas
+    if index[lang] and build then build(lang) end
 end
-local index, outputs, cache = {}, {}, {}
 
 local function isLetter(b) return b and (b >= 128 or (b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122)) end
 
-local function build(lang)
+function build(lang)
     local d = dict[lang]
     local idx, outs = {}, {}
     for es, tr in pairs(d) do

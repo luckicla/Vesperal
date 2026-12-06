@@ -28,6 +28,7 @@ end
 function V.artRect(id)
     local suit, index = id:match("^s(%d)_(%d+)$")
     suit, index = tonumber(suit), tonumber(index)
+    if not suit then return nil end   -- ids de mods («mod:carta») no están en el atlas
     local file, row, column, rows = "cards", suit - 1, 0, 4
     if index >= 7 then file, column = "tarot", index - 7
     elseif variant[id] then file, row, column, rows = "extra", math.floor(variant[id] / 4), variant[id] % 4, 2
@@ -53,6 +54,7 @@ local artFile = {}
 local function fileOf(id)
     local suit, index = id:match("^s(%d)_(%d+)$")
     index = tonumber(index)
+    if not index then return "cards" end
     if index >= 7 then return "tarot" elseif variant[id] then return "extra" end
     return "cards"
 end
@@ -61,15 +63,17 @@ end
 -- (las cartas nuevas sin dibujo usan de momento la de otra carta parecida: campo artOf).
 local customData = {}
 function V.artSource(id)
+    local card = C.byId[id]
     if customData[id] == nil then
-        local path = "art/ilustraciones/" .. id .. ".png"
+        -- las cartas de mods traen su ilustración en la ruta de su mod (los ':' del id no valen en rutas)
+        local path = card and card.mod and card.artPath or ("art/ilustraciones/" .. id .. ".png")
+        if card and card.mod and not card.artPath then path = nil end
         local ok, d = false, nil
-        if love.filesystem.getInfo(path) then ok, d = pcall(love.image.newImageData, path) end
+        if path and love.filesystem.getInfo(path) then ok, d = pcall(love.image.newImageData, path) end
         customData[id] = ok and d or false
     end
     local d = customData[id]
     if d then return d, 0, 0, d:getWidth(), d:getHeight() end
-    local card = C.byId[id]
     -- sin dibujo propio: usa el de la carta indicada en artOf (y si esa tiene ilustración propia, esa)
     if card and card.artOf and card.artOf ~= id then return V.artSource(card.artOf) end
     local aid = id
@@ -858,7 +862,8 @@ local function drawFull(id, up)
     local W, H = V.CW, V.CH
     local tint, dark, rar = frameColors(card)
     T.rrect(0, 0, W, H, 20, {.03,.02,.04})
-    local img = T.image("art/fullart/" .. id .. ".png")
+    local fpath = card.mod and card.fullartPath or (not card.mod and ("art/fullart/" .. id .. ".png")) or nil
+    local img = fpath and T.image(fpath)
     if img then
         local iw, ih = img:getDimensions()
         local aw, ah = W - 10, H - 10
@@ -1302,6 +1307,14 @@ function V.keywordHelp(id, x, y, w, extra, maxY)
         y = y + h + 6
     end
     return y
+end
+
+-- Olvida las ilustraciones guardadas en memoria (al recargar los mods).
+function V.resetArt()
+    for k in pairs(customData) do customData[k] = nil end
+    for k in pairs(pixelArt) do pixelArt[k] = nil end
+    for k in pairs(circleMeshes) do circleMeshes[k] = nil end
+    for k in pairs(fullQuads) do fullQuads[k] = nil end
 end
 
 return V

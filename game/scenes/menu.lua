@@ -10,6 +10,13 @@ local showcase = {"s1_10", "s4_9", "s2_8"}
 
 function S.enter(app)
     S.t0 = app.t
+    -- al volver de la pantalla Mods (o tras importar uno) se aplican los cambios con la recarga segura
+    local Mods = require("mods")
+    if Mods.dirty then
+        local ok, err = pcall(Mods.reload, app)
+        if not ok then app:notify("No se pudieron recargar los mods.", T.red) end
+        app:save()
+    end
 end
 
 local function continueRun(app)
@@ -114,7 +121,9 @@ function S.draw(app)
         local by = y + math.floor((i - 1) / 2) * rowH
         T.button(app, "m_" .. it[2], it[1], bx, by, cw, btnH, function() app:go(it[2]) end, {icon=it[3], size=mob and 22 or 20})
     end
-    local my2 = y + 2 * rowH + (mob and 10 or 8)
+    -- Mods: botón ancho bajo los cuatro principales
+    T.button(app, "m_mods", "Mods", BX, y + 2 * rowH, BW, btnH, function() app:go("mods") end, {icon="deck", size=mob and 22 or 20})
+    local my2 = y + 3 * rowH + (mob and 10 or 8)
     T.button(app, "m_credits", "Créditos", BX, my2, cw, minorH, function() app.modal = S.creditsModal(app) end, {style="ghost", size=17})
     T.button(app, "m_quit", "Salir", BX + cw + gapX, my2, cw, minorH, function() app.modal = S.quitModal(app, 1) end, {style="ghost", size=17})
     -- versión y aviso de actualización
@@ -139,10 +148,16 @@ function S.draw(app)
     T.panel(84 + L, 646, 556, 52, {r=10, fill={.06,.04,.08}, alpha=.85})
     T.icon("coin", 112 + L, 672, 12, T.gold)
     T.text(d.oro .. " oro", 132 + L, 660, "bold", 20, T.gold)
-    local owned = 0
-    for _, c in ipairs(C.list) do if c.rarity == 1 or (d.collection[c.id] or 0) > 0 then owned = owned + 1 end end
+    local owned, total = 0, 0
+    -- las cartas de mods no cuentan en el total del juego base
+    for _, c in ipairs(C.list) do
+        if not c.mod then
+            total = total + 1
+            if c.rarity == 1 or (d.collection[c.id] or 0) > 0 then owned = owned + 1 end
+        end
+    end
     T.icon("book", 282 + L, 672, 12, T.paper)
-    T.text(owned .. "/" .. #C.list .. " cartas", 302 + L, 661, "ui", 18, T.paper)
+    T.text(owned .. "/" .. total .. " cartas", 302 + L, 661, "ui", 18, T.paper)
     T.icon("crown", 470 + L, 672, 12, T.gold)
     T.text(d.wins .. " victorias", 490 + L, 661, "ui", 18, T.paper)
     -- cartas flotantes
