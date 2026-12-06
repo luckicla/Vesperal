@@ -200,7 +200,7 @@ function Net.init()
     Net.backend = "probing"
     local ok, th = pcall(love.thread.newThread, WORKER)
     if ok and th then
-        local okS = pcall(th.start, th, "probe", {id = 0}, tmpdir, isWin)
+        local okS = pcall(th.start, th, "probe", {id = 0}, tmpdir, isWin and true or false)
         if not okS then Net.backend = "none" end
     else
         Net.backend = "none"
@@ -339,7 +339,7 @@ local function launch(r)
     end
     local mode = Net.backend == "https" and "https" or "curl"
     local okT, th = pcall(love.thread.newThread, WORKER)
-    if okT and th and pcall(th.start, th, mode, wire, tmpdir, isWin) then
+    if okT and th and pcall(th.start, th, mode, wire, tmpdir or "", isWin and true or false) then
         r.thread = th
     else
         inbox[#inbox + 1] = {r = r, msg = {id = r.id, status = 0, body = "", err = "thread"}}

@@ -1,6 +1,7 @@
 -- Inicio de sesión mínimo: correo y contraseña (entrar o crear cuenta), nombre de usuario
 -- (claim_username) y panel de la cuenta (cerrar sesión). Con launcher no hace falta: la
 -- sesión llega sola. Escena «login»; se abre con app:go("login", {back = "menu"}).
+local utf8 = require("utf8")
 local T = require("ui.theme")
 local B = require("ui.backdrop")
 local Auth = require("online.auth")
@@ -38,7 +39,9 @@ end
 
 local function setMode(app, mode)
     S.mode, S.modeT0, S.msg = mode, app.t, nil
-    setFocus(app, nil)
+    -- el primer campo recibe el teclado (las pantallas de cuenta y sin servidor no tienen campos)
+    local first = ({login = "email", register = "email", username = "username"})[mode]
+    setFocus(app, first)
 end
 
 local function leave(app)
@@ -57,6 +60,7 @@ function S.enter(app, args)
     if not Config.ok() then S.mode = "unconfigured"
     elseif Auth.loggedIn() then S.mode = Auth.username() and "account" or "username"
     else S.mode = args.mode or "login" end
+    setFocus(app, ({login = "email", register = "email", username = "username"})[S.mode])
 end
 
 -- Textos de error --------------------------------------------------------------
@@ -120,7 +124,11 @@ local function submit(app)
         local fn = reg and Auth.signUp or Auth.signIn
         fn(f.email, f.password, function(ok, info)
             if app.sceneName ~= "login" then S.busy = false; return end
-            if not ok then S.busy, S.msg, S.msgKind = false, authErr(info), "err"; return end
+            if not ok then
+                S.busy, S.msg, S.msgKind = false, authErr(info), "err"
+                setFocus(app, "password")
+                return
+            end
             if info == "confirm_email" then
                 S.busy = false
                 setMode(app, "login")
@@ -139,7 +147,11 @@ local function submit(app)
         Api.claim_username(n, function(ok, _, err)
             S.busy = false
             if app.sceneName ~= "login" then return end
-            if not ok then S.msg, S.msgKind = nameErr(err), "err"; return end
+            if not ok then
+                S.msg, S.msgKind = nameErr(err), "err"
+                setFocus(app, "username")
+                return
+            end
             Auth.setUsername(n)
             Sync.pullSoon(1)
             app:notify("Nombre reservado: " .. n, T.gold)
@@ -270,8 +282,16 @@ local TITLES = {
     username = {"Elige tu nombre", "Así te verán tus amigos. De 3 a 16 caracteres: minúsculas, números y _."},
 }
 
+-- Alturas de cada panel y posición de sus partes (relativas al borde de arriba del panel).
+local LAY = {
+    login    = {ph = 450, msg = 270, go = 322, sec = 388},
+    username = {ph = 372, msg = 206, go = 258, sec = 324},
+}
+LAY.register = LAY.login
+
 local function drawForm(app, k, ck)
-    local PH = 450
+    local L = LAY[S.mode]
+    local PH = L.ph
     local py = math.floor((T.H - PH) / 2) - (1 - k) * 18
     T.panel(PX, py, PW, PH, {gold = true})
     local t = TITLES[S.mode]
@@ -287,17 +307,17 @@ local function drawForm(app, k, ck)
         T.button(app, "lg_show", S.show and "Ocultar" or "Ver", CX + CW - 84, py + 218, 84, 40, function() S.show = not S.show end,
             {style = "ghost", size = 14})
     end
-    message(app, py + 270)
+    message(app, py + L.msg)
     local primary = S.mode == "login" and "Entrar" or S.mode == "register" and "Crear cuenta" or "Reservar nombre"
-    T.button(app, "lg_go", primary, CX, py + 322, CW, 52, function() submit(app) end,
+    T.button(app, "lg_go", primary, CX, py + L.go, CW, 52, function() submit(app) end,
         {style = "gold", size = 20, font = "display", disabled = S.busy, pulse = not S.busy and not S.msg})
     if S.mode == "username" then
-        T.button(app, "lg_later", "Más tarde", CX, py + 388, CW, 42, function() leave(app) end, {style = "ghost", size = 16, disabled = S.busy})
+        T.button(app, "lg_later", "Más tarde", CX, py + L.sec, CW, 42, function() leave(app) end, {style = "ghost", size = 16, disabled = S.busy})
     else
         local half = (CW - 12) / 2
-        T.button(app, "lg_switch", S.mode == "login" and "Crear una cuenta" or "Ya tengo cuenta", CX, py + 388, half, 42,
+        T.button(app, "lg_switch", S.mode == "login" and "Crear una cuenta" or "Ya tengo cuenta", CX, py + L.sec, half, 42,
             function() setMode(app, S.mode == "login" and "register" or "login") end, {style = "ghost", size = 16, disabled = S.busy})
-        T.button(app, "lg_back", "Volver", CX + half + 12, py + 388, half, 42, function() leave(app) end, {style = "ghost", size = 16})
+        T.button(app, "lg_back", "Volver", CX + half + 12, py + L.sec, half, 42, function() leave(app) end, {style = "ghost", size = 16})
     end
     T.gAlpha = old
 end

@@ -27,6 +27,7 @@ local pulling, flushing = false, false
 local pullWaiters = {}
 local retryIn = 0
 local pullSoonIn = nil
+local flushTimer = 0
 local busyBuy = false
 local avatarFor = nil
 
@@ -247,7 +248,16 @@ function Sync.apply(st)
     backupOnce()
     local gold = num(st.gold) or (type(st.wallet) == "table" and num(st.wallet.gold))
     if gold then d.oro = math.max(0, math.floor(gold)) end
-    if type(st.collection) == "table" then applyCollection(d, st.collection) end
+    if type(st.collection) == "table" then
+        applyCollection(d, st.collection)
+        -- regla del juego: todo jugador tiene al menos las 26 cartas del regalo inicial (así, una cuenta
+        -- recién creada con la colección vacía no se queda sin mazo para jugar)
+        pcall(function()
+            local need = {}
+            for _, id in ipairs(require("logic.mazo").GIFT) do need[id] = (need[id] or 0) + 1 end
+            for id, n in pairs(need) do d.collection[id] = math.max(d.collection[id] or 0, n) end
+        end)
+    end
     if type(st.inventory) == "table" then
         applyInventory(d, st.inventory)
         if type(st.inventory.cosmetics) == "table" then Sync.cosmetics = st.inventory.cosmetics end
@@ -465,6 +475,14 @@ function Sync.update(dt)
     if dirtyAt then
         dirtyAt = dirtyAt + dt
         if dirtyAt >= 4 then pushLocalChanges() end
+    end
+    -- pendientes sin enviar (se quedaron sin red): se reintenta cada 20 s
+    flushTimer = flushTimer + dt
+    if flushTimer >= 20 then
+        flushTimer = 0
+        if not flushing and not pulling and Sync.pending() > 0 then
+            Sync.flush(function(ok) if ok and Sync.needPull then Sync.pullSoon(1) end end)
+        end
     end
     if pullSoonIn then
         pullSoonIn = pullSoonIn - dt
