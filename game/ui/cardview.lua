@@ -209,6 +209,17 @@ local function chamfer(x, y, w, h, k, P)
     end
 end
 V.chamfer = chamfer
+-- contorno en pixel art: lados rectos y esquinas en escalón (nada de curvas suaves)
+local function pixelOutline(x, y, w, h, P)
+    x, y, w, h = math.floor(x / P) * P, math.floor(y / P) * P, math.floor(w / P) * P, math.floor(h / P) * P
+    g.rectangle("fill", x + 2 * P, y, w - 4 * P, P)
+    g.rectangle("fill", x + 2 * P, y + h - P, w - 4 * P, P)
+    g.rectangle("fill", x, y + 2 * P, P, h - 4 * P)
+    g.rectangle("fill", x + w - P, y + 2 * P, P, h - 4 * P)
+    g.rectangle("fill", x + P, y + P, P, P); g.rectangle("fill", x + w - 2 * P, y + P, P, P)
+    g.rectangle("fill", x + P, y + h - 2 * P, P, P); g.rectangle("fill", x + w - 2 * P, y + h - 2 * P, P, P)
+end
+V.pixelOutline = pixelOutline
 -- Gema de rombo en píxeles (5x5) con contorno oscuro, brillo y engaste dorado.
 local function pixelGem(cx, cy, P, col)
     local x, y = math.floor(cx / P) * P - 3 * P, math.floor(cy / P) * P - 3 * P
@@ -1200,16 +1211,17 @@ function V.unit(unit, atk, x, y, w, o)
     statBadge("atk", -w/2 + r * .9, h/2 - r * .9, r, atk, V.atkColor, atkCol)
     statBadge("hp", w/2 - r * .9, h/2 - r * .9, r, math.max(0, unit.hp), V.hpColor, hpCol)
     if unit.aegis then
-        T.color(T.gold, .9); g.setLineWidth(2.5)
-        g.rectangle("line", -w/2 - 4, -h/2 - 4, w + 8, h + 8, 14, 14); g.setLineWidth(1)
+        local P = math.max(2, math.floor(3 * (w / 136) + .5))
+        T.color({.03,.02,.04}, .8); pixelOutline(-w/2 - 2 * P, -h/2 - 2 * P, w + 4 * P, h + 4 * P, P)
+        T.color(T.gold, .95); pixelOutline(-w/2 - P, -h/2 - P, w + 2 * P, h + 2 * P, P)
         T.icon("shield", 0, -h/2 + 2, 11 * (w/136), T.gold)
     end
     if unit.stun then
-        T.rrect(-w/2, -h/2, w, h, 10, {.2,.35,.6}, .35)
-        T.rrect(-w/2 + 10, -14, w - 20, 26, 8, {.05,.08,.15}, .85)
+        T.color({.2,.35,.6}, .35); chamfer(-w/2, -h/2, w, h, 2, 3)
+        T.color({.05,.08,.15}, .85); chamfer(-w/2 + 10, -14, w - 20, 26, 1, 3)
         T.text("Aturdida", -w/2, -11, "ui", 15, T.blue, w, "center")
     elseif unit.sick and not unit.kw.haste and o.showSick then
-        T.rrect(-w/2 + 14, -h/2 + 12, w - 28, 22, 8, {.03,.02,.05}, .75)
+        T.color({.03,.02,.05}, .75); chamfer(-w/2 + 14, -h/2 + 12, w - 28, 22, 1, 3)
         T.text("Recién llegada", -w/2, -h/2 + 14, "ui", 12, T.muted, w, "center")
     end
     g.pop()
