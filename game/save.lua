@@ -94,11 +94,13 @@ function S.write(data)
 end
 
 -- Estadísticas del perfil: se crean al vuelo (los perfiles viejos no las tienen).
--- Campos: losses, streak, bestStreak, duels, elites, bosses, goldTotal, packs, time (segundos), cardPlays {id=veces}.
+-- Campos: losses, streak, bestStreak, duels, elites, bosses, goldTotal, packs, time (segundos), cardPlays {id=veces},
+-- bossKills {id de jefe=veces vencido} (perfiles viejos: vacío).
 function S.stats(data)
     local st = data.stats
     if type(st) ~= "table" then st = {}; data.stats = st end
     if type(st.cardPlays) ~= "table" then st.cardPlays = {} end
+    if type(st.bossKills) ~= "table" then st.bossKills = {} end
     if st.losses == nil then
         -- perfil anterior: se estima con las expediciones empezadas que ya no están en curso
         local running = (data.run and not data.run.paid) and 1 or 0

@@ -440,6 +440,12 @@ function R.fightOver(run, profile)
         if f.outcome == "win" then
             local key = run.fightKind == "boss" and "bosses" or run.fightKind == "elite" and "elites" or "duels"
             st[key] = st[key] + 1
+            if key == "bosses" then
+                -- jefe más vencido (estadísticas): solo los del juego base
+                local en = K.enemyById[run.enemy or ""]
+                local bid = en and (en.face or en.id)
+                if bid and K.baseEnemy[bid] then st.bossKills[bid] = (st.bossKills[bid] or 0) + 1 end
+            end
         end
     end
     if f.outcome == "win" then
