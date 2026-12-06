@@ -7,7 +7,7 @@ local Online = {}
 Online.build = Build
 
 -- Escenas online (game/online/scenes/<nombre>.lua). Cada agente de pantalla añade la suya aquí.
-Online.SCENES = {"login", "online_menu"}
+Online.SCENES = {"login", "online_menu", "ffa"}
 
 Online.active = false
 Online.errors = {}          -- errores al cargar escenas (para depurar; nunca contienen tokens)

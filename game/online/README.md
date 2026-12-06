@@ -18,6 +18,7 @@ Las pantallas de cada modo las harán otros agentes sobre esta base.
 | `sync.lua` | Sincronización con el juego normal (estado, cola de pendientes, compras del Bazar, expediciones). |
 | `ui.lua` | Avatar, punto de estado, ficha de conexión y texto de usuario sin traducir. |
 | `scenes/login.lua`, `scenes/online_menu.lua` | Escenas actuales. |
+| `scenes/ffa.lua`, `ffa_client.lua`, `modes.lua` | Modo todos contra todos y registro de modos (ver la sección más abajo). |
 | `init.lua` | `require("online")`: registro de escenas y arranque. |
 | `../lang_en_online.lua` | Inglés de todos los textos de esta carpeta (ya está en la lista de `idioma.lua`). |
 
@@ -131,6 +132,39 @@ a `lang_en_online.lua`).
 - `submit_offline_run(run_id, rewards)` con `rewards = {gold, won, act, mode, deck, difficulty, duels, elites, bosses, cards = [ids], seed_fixed, game_version}`.
 - Avatar: `avatar_path = "avatars/<uid>.png"` en Storage (bucket `avatars`, objeto `<uid>.png`), descargado con
   `/storage/v1/object/authenticated/avatars/<objeto>`.
+
+## Modo todos contra todos (FFA)
+
+Partida de 3 a 8 jugadores: `scenes/ffa.lua` (pantalla), `ffa_client.lua` (adaptador sobre `api.lua`) y `modes.lua` (registro
+de modos). Las reglas están en `game/logic/ffa.lua` (el mismo archivo lo usa el servidor, ver `supabase/README.md`).
+
+- **Abrir la partida** (lo hace la sala cuando `room_start` crea la partida de un `ffa`):
+  `Modes.open(app, "ffa", {match_id = ..., room_id = ..., members = {{user_id, username, display_name, avatar_path}, ...}, back = "online_menu"})`.
+  Sin `members`, la escena los pide con `Api.room_state(room_id)`; las fotos se bajan con `Api.avatar_download` (si falta, retrato por defecto).
+- **Cliente** (`ffa_client.lua`): `Client.new(match_id)`; `c:update(dt)` consulta cada 1 s (nunca dos a la vez, con espera creciente
+  tras un fallo de red); `c:send(action, cb)` manda una acción con la versión actual (`cb(ok, code, mensaje)`; en un 409 aplica solo la
+  vista nueva del servidor y devuelve `version_mismatch`); `c:takeEvents()` entrega cada evento una sola vez (se descarta el
+  historial de la primera respuesta y los repetidos por `seq`); `c:remaining()` = segundos del turno según el plazo del servidor.
+  `view.sides[i].lanes` llega como tabla por carril (`laneList` conserva la lista). En pruebas se pasa `{transport = {poll, act}}`.
+- **Acciones** (todas llevan `foe` = número del jugador al que apuntas): `play {index, uid, target}`, `poker_swap {idx}`, `poker_play`,
+  `poker_revert`, `end_turn`, `surrender`. Los objetivos de cada carta salen de `view.options` (`"p"` = tú, `"e"` = el rival apuntado).
+- **Pantalla**: arriba una ficha por rival (retrato, nombre, vida, mano, bajas y sus 4 carriles); pulsa una ficha, Tab o las flechas
+  para cambiar a quién apuntas (con `target = "ring"` no se elige). El centro es la mesa del combate: la del rival apuntado y la tuya,
+  con los mismos objetivos dorados, arrastrar y soltar y póker. Izquierda: rival apuntado (su retrato es el objetivo de los
+  hechizos al héroe), guardia y registro; derecha: ronda, turno, plazo, bote, fin de turno y baza. Al caer alguien su ficha se
+  apaga con animación; si caes tú sigues viendo la partida; al final sale la clasificación con el reparto del bote.
+- **Presencia**: `where = "match"` con `room_id` mientras dura la escena.
+- **Solo hay arte que ya existía** (`art/iconos`, `art/retratos/jugador.png`, fotos de perfil, cartas): no se ha creado ningún sprite.
+- **Pruebas**: `texlua scripts/test-ffa-client.lua <game>` (en el repo del servidor) usa `api.lua`/`net.lua` reales contra un servidor falso
+  con el motor FFA de verdad.
+
+### Registro de modos (`modes.lua`)
+
+Versión mínima para que la sala sepa qué escena abre cada modo y qué reglas puede editar el anfitrión:
+`Modes.register{id, name, desc, icon, min_players, max_players, bet, scene, rules = {{key, label, kind = "stepper"|"toggle"|"choice",
+min, max, step, default, suffix, options, help}}}`, `Modes.get(id)`, `Modes.list()`, `Modes.defaultRules(id)`, `Modes.cleanRules(id, rules)`
+y `Modes.open(app, id, params)`. Hoy solo trae la entrada `ffa`; la parte del menú puede ampliar este archivo con el resto de
+modos o sustituirlo conservando esas funciones.
 
 ## Añadir una escena online
 
