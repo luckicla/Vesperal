@@ -1,5 +1,7 @@
--- Efectos de shader para las cartas: foil (cuatro estilos: Foil, Holográfico, Polícromo y
--- Eclipse), barrido de luz del full art y contorno de energía del Arcano. La carta se dibuja entera en un lienzo (con un margen para el contorno)
+-- Efectos de shader para las cartas: foil (cuatro efectos distintos: Foil = reflejo especular que
+-- sigue al ratón, Holográfico = destello en bandas finas con chispas, Polícromo = refracción con
+-- borde de luz y Eclipse = halo de contorno con polvo dorado), barrido de luz del full art y contorno
+-- de energía del Arcano. Ningún foil tiñe la carta: conserva sus colores y la luz va encima. La carta se dibuja entera en un lienzo (con un margen para el contorno)
 -- y el shader trabaja sobre lo ya dibujado: solo toca los píxeles que tienen alfa, así que
 -- respeta siempre la silueta real (esquinas, marcos de mods con transparencias). No usa ninguna
 -- imagen nueva: todo sale del propio dibujo de la carta.
@@ -16,10 +18,15 @@ FX.parState = {}     -- estado suavizado por carta
 
 -- Zonas "tranquilas" (caja de texto, placa del nombre) donde el brillo se atenúa para poder leer,
 -- y tamaño de la rejilla de cada tipo de carta.
+-- calm3: fila del tipo/emblema (o el nombre en las fichas); art: hueco de la ilustración (polvo);
+-- bd: círculos de los números (coste y ataque/vida), donde la luz se atenúa y no se distorsiona.
 local KINDS = {
-    face  = {pad = 14, P = 3, Pa = 3, rad = 20, calm = {16, 291, 268, 115}, calm2 = {16, 14, 268, 34},  low = {.40, .60}},
-    full  = {pad = 14, P = 3, Pa = 3, rad = 20, calm = {16, 268, 268, 138}, calm2 = {16, 14, 268, 34},  low = {.42, .60}},
-    token = {pad = 26, P = 3, Pa = 6, rad = 18, calm = {16, 258, 240, 82},  calm2 = {0, 0, 0, 0},       low = {.42, 1}},
+    face  = {pad = 14, P = 3, Pa = 3, rad = 20, calm = {16, 291, 268, 115}, calm2 = {16, 14, 268, 34},  calm3 = {16, 253, 268, 38}, art = {16, 52, 268, 201},
+             bd = {{36, 32, 27}, {38, 384, 27}, {262, 384, 27}}, low = {.40, .60}},
+    full  = {pad = 14, P = 3, Pa = 3, rad = 20, calm = {16, 268, 268, 138}, calm2 = {16, 14, 268, 34},  calm3 = {0, 0, 0, 0}, art = {10, 52, 280, 216},
+             bd = {{36, 32, 27}, {38, 384, 27}, {262, 384, 27}}, low = {.42, .60}},
+    token = {pad = 26, P = 3, Pa = 6, rad = 18, calm = {16, 258, 240, 82},  calm2 = {0, 0, 0, 0},       calm3 = {12, 212, 248, 46}, art = {16, 16, 240, 242},
+             bd = {{-200, -200, 1}, {-200, -200, 1}, {-200, -200, 1}}, low = {.42, 1}},
 }
 FX.KINDS = KINDS
 
@@ -32,17 +39,25 @@ uniform float uP;        // pixel de la ilustracion (rejilla del foil)
 uniform float uPa;       // pixel del contorno
 uniform float uRad;      // radio de las esquinas
 uniform vec4 uCalm;      // caja de texto (x, y, ancho, alto)
-uniform vec4 uCalm2;     // segunda zona tranquila
+uniform vec4 uCalm2;     // placa del nombre
+uniform vec4 uCalm3;     // fila del tipo / nombre de la ficha
+uniform vec4 uArt;       // hueco de la ilustracion
+uniform vec3 uBd0;       // numeros (x, y, radio)
+uniform vec3 uBd1;
+uniform vec3 uBd2;
 uniform vec2 uLow;       // intensidad que queda dentro de cada zona tranquila
-uniform vec2 uTilt;      // inclinacion (-1..1)
+uniform vec2 uTilt;      // inclinacion (-1..1), solo para el barrido del full art
+uniform vec2 uLight;     // posicion de la luz sobre la carta (0..1), sigue al raton
+uniform float uHov;      // 1 = el raton esta encima, 0 = la luz deriva sola
+uniform float uT;        // tiempo en segundos
 uniform vec4 uPh;        // fases (0..1): bandas, ventanas, destellos, barrido
-uniform vec2 uPh2;       // franja de brillo / giro de color, paso de parpadeo
-uniform vec4 uAmt;       // foil, barrido, contorno, destellos
+uniform vec2 uPh2;       // (sin uso), paso de parpadeo
+uniform vec4 uAmt;       // foil, barrido, contorno, particulas
 uniform vec3 uAuraCol;   // color del contorno
 uniform float uSeed;     // semilla de la carta (0..1)
 uniform float uDith;     // 1 = tramado, 0 = sin tramado (cartas muy pequenas)
 uniform float uStatic;   // 1 = sin parpadeo
-uniform float uStyle;    // estilo del foil: 0 Foil, 1 Holografico, 2 Policromo, 3 Eclipse
+uniform float uStyle;    // efecto del foil: 0 Foil, 1 Holografico, 2 Policromo (refraccion), 3 Eclipse
 
 float hash21(vec2 p) {
     vec3 p3 = fract(vec3(p.x, p.y, p.x) * 0.1031);
@@ -68,17 +83,28 @@ float qz(float v, float n, vec2 cell) {
     return (f + up) / n;
 }
 
-float inRect(vec2 p, vec4 r) {
-    vec2 d = p - r.xy;
-    return step(0.0, d.x) * step(d.x, r.z) * step(0.0, d.y) * step(d.y, r.w);
-}
-
 // Peso de una zona tranquila con borde difuminado y tramado (0 fuera, 1 dentro del todo).
 float calmIn(vec2 p, vec4 r, vec2 cell) {
     vec2 h = r.zw * 0.5;
     vec2 dv = abs(p - r.xy - h) - h;
     float dd = max(dv.x, dv.y);
     return qz(0.35 - dd / 12.0, 3.0, cell) * step(0.5, r.z);
+}
+
+// Lo mismo sin tramado y con margen: para el desplazamiento (1 dentro y 2 unidades de margen, 0 a 8).
+float calmSoft(vec2 p, vec4 r) {
+    vec2 h = r.zw * 0.5;
+    vec2 dv = abs(p - r.xy - h) - h;
+    float dd = max(dv.x, dv.y);
+    return (1.0 - clamp((dd - 2.0) / 6.0, 0.0, 1.0)) * step(0.5, r.z);
+}
+
+float badgeOne(vec2 p, vec3 b) {
+    return 1.0 - smoothstep(b.z - 1.0, b.z + 6.0, length(p - b.xy));
+}
+
+float badgeIn(vec2 p) {
+    return max(badgeOne(p, uBd0), max(badgeOne(p, uBd1), badgeOne(p, uBd2)));
 }
 
 // Distancia con signo a un rectangulo redondeado centrado (negativa dentro).
@@ -96,22 +122,34 @@ vec3 scr(vec3 a, vec3 b) {
     return vec3(1.0) - (vec3(1.0) - a) * (vec3(1.0) - b);
 }
 
-// Gira el tono de un color (rotacion de la crominancia en YIQ).
-vec3 hueRot(vec3 c, float ang) {
-    float cs = cos(ang);
-    float sn = sin(ang);
-    float y = dot(c, vec3(0.299, 0.587, 0.114));
-    float i = dot(c, vec3(0.596, -0.274, -0.322));
-    float q = dot(c, vec3(0.211, -0.523, 0.312));
-    float i2 = i * cs - q * sn;
-    float q2 = i * sn + q * cs;
-    return vec3(y + 0.956 * i2 + 0.621 * q2, y - 0.272 * i2 - 0.647 * q2, y - 1.106 * i2 + 1.703 * q2);
+// Polvo que flota: una particula por celda, sube a saltos de pixel y titila. Devuelve (nivel 0..1, cruz 0/1).
+vec2 dustLayer(vec2 sp, float cs, float spd, float sd, float armP) {
+    float scroll = floor(uT * spd / uP) * uP;
+    vec2 p = vec2(sp.x, sp.y + scroll);
+    vec2 id = floor(p / cs);
+    vec2 fr = p - id * cs;
+    float r1 = hash21(id + vec2(sd, sd * 0.37));
+    float r2 = hash21(id * 1.7 + vec2(5.3 + sd));
+    float r3 = hash21(id * 2.3 + vec2(9.1 - sd));
+    float r4 = hash21(id * 3.1 + vec2(1.7 + sd * 2.0));
+    vec2 ctr = vec2(0.12 + 0.76 * r1, 0.12 + 0.76 * r2) * cs;
+    ctr.x += floor(sin(uT * (0.35 + r3 * 0.4) + r4 * TAU) * 1.6 + 0.5) * uP;
+    ctr = (floor(ctr / uP) + vec2(0.5)) * uP;
+    vec2 dd = abs(fr - ctr) / uP;
+    float life = 0.5 + 0.5 * sin(uT * (0.9 + r3 * 1.6) * mix(1.0, 0.0, uStatic) + r1 * TAU);
+    float lvl = step(0.22, life) * 0.45 + step(0.55, life) * 0.30 + step(0.85, life) * 0.25;
+    float big = step(armP, r4);
+    float core = step(dd.x, 0.5) * step(dd.y, 0.5);
+    float arms = (step(dd.x, 0.5) * step(dd.y, 1.5) + step(dd.y, 0.5) * step(dd.x, 1.5)) * big * step(0.55, life);
+    float hit = max(core, arms) * step(0.25, fract(r1 * 7.31 + r2 * 3.17));
+    return vec2(hit * lvl, big);
 }
 
-// Perfil suave de una franja: 1 en el centro, 0 a una distancia w.
-float band(float u, float w) {
-    float v = 1.0 - clamp(abs(u) / w, 0.0, 1.0);
-    return v * v * (3.0 - 2.0 * v);
+// Desplazamiento de la refraccion en unidades de carta (enteras): ondas lentas que se mueven con la luz.
+vec2 refrOff(vec2 p, float dm) {
+    float wx = sin(p.y * 0.045 + uT * 0.9 + uLight.x * 2.5 + sin(p.x * 0.021 + uT * 0.4) * 1.7);
+    float wy = sin(p.x * 0.05 - uT * 0.75 + uLight.y * 2.5 + sin(p.y * 0.026 - uT * 0.3) * 1.5);
+    return floor(vec2(wx * 2.2, wy * 1.7) * dm + vec2(0.5));
 }
 
 vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
@@ -123,100 +161,116 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     // rejilla de la ilustracion (los bloques de 3 empiezan en 1) y rejilla del contorno
     vec2 cell = floor((pc - vec2(1.0)) / uP);
     vec2 q = (cell + vec2(0.5)) * uP + vec2(1.0);
-    vec2 uvq = q / uSize;
+    vec2 pu = q;
     vec2 cellA = floor(pc / uPa);
     vec2 qa = (cellA + vec2(0.5)) * uPa;
     float d = sdRound(qa - uSize * 0.5, uSize * 0.5, uRad);
+    float inside = step(d, 0.0);
+    vec2 pnA = (qa - uSize * 0.5) / (uSize * 0.5);
+    float uPer = atan(pnA.y, pnA.x) / TAU + 0.5;    // posicion alrededor del perimetro (0..1)
+    vec2 L = uLight * uSize;
+    float lightAng = atan((uLight.y - 0.5) * 1.2, uLight.x - 0.5) / TAU + 0.5;
 
-    // zonas donde el brillo se atenua (texto)
+    // zonas donde la luz se atenua (texto, numeros)
     float wgt = 1.0;
     wgt = mix(wgt, uLow.x, calmIn(q, uCalm, cell));
     wgt = mix(wgt, uLow.y, calmIn(q, uCalm2, cell));
+    wgt = mix(wgt, 0.62, calmIn(q, uCalm3, cell));
+    wgt = mix(wgt, 0.45, badgeIn(q));
 
-    // FOIL: cuatro estilos. Todos iluminan la carta entera de forma uniforme y encima
-    // llevan una luz que se mueve con el angulo (raton) o con el tiempo.
+    float holoVis = 0.0;
+
     if (uAmt.x > 0.001) {
-        float k = uAmt.x * wgt;
-        float lum = dot(c, vec3(0.299, 0.587, 0.114));
-        float diag = uvq.x * 0.8 + uvq.y * 0.7;
-        float tl = dot(uTilt, vec2(0.45, 0.35));
-        float inside = step(d, 0.0);
-        float edge = (1.0 - clamp(-d / 10.0, 0.0, 1.0)) * inside;
+        float k = uAmt.x * wgt * (0.72 + 0.28 * uHov);
 
         if (uStyle < 0.5) {
-            // Foil: metal plateado-azulado, franja ancha de brillo con estela
-            vec3 metal = vec3(lum) * vec3(0.84, 0.96, 1.18);
-            c = mix(c, (c * 0.60 + metal * 0.60) * vec3(0.97, 1.02, 1.10), k * 0.68);
-            float brush = floor((0.5 + 0.5 * sin(TAU * (uvq.x * 1.7 - uvq.y * 2.3) * 2.0 + uPh.y * TAU)) * 3.0) / 3.0;
-            c = scr(c, vec3(0.12, 0.18, 0.29) * (0.82 + 0.18 * brush) * (1.0 - 0.45 * lum) * k);
-            float pos = uPh2.x * 2.5 - 0.55 + tl;
-            float env = smoothstep(0.0, 0.07, uPh2.x) * (1.0 - smoothstep(0.93, 1.0, uPh2.x));
-            float u = diag - pos;
-            float lv = qz(band(u, 0.34) * env, 5.0, cell);
-            float core = qz(band(u, 0.075) * env, 3.0, cell);
-            float lv2 = qz(band(u + 0.52, 0.11) * env, 3.0, cell);
-            c = scr(c, vec3(0.50, 0.72, 1.0) * (lv * 0.66 * (0.80 + 0.35 * lum) + lv2 * 0.34) * k);
-            c += vec3(0.82, 0.92, 1.0) * (core * 0.42 * k);
-            c = scr(c, vec3(0.42, 0.60, 0.92) * (edge * 0.38 * uAmt.x));
+            // FOIL: reflejo especular. Un brillo blanco calido, como luz sobre una lamina, que sigue al
+            // raton (o deriva solo), con caida suave y escalones de pixel. Mas un reflejo tenue opuesto.
+            vec2 dv = pu - L;
+            vec2 r = vec2(dv.x * 0.8192 + dv.y * 0.5736, -dv.x * 0.5736 + dv.y * 0.8192);
+            float e = (r.x * r.x) / (104.0 * 104.0) + (r.y * r.y) / (52.0 * 52.0);
+            float blob = exp(-e * 1.5);
+            float core = exp(-dot(dv, dv) / (30.0 * 30.0) * 1.7);
+            vec2 dv2 = pu - (uSize - L);
+            float ref2 = exp(-dot(dv2, dv2) / (70.0 * 70.0) * 1.6);
+            // veta de la lamina: el brillo "cuaja" mas en unos pixeles que en otros
+            float grain = 0.80 + 0.40 * hash21(cell + vec2(3.0, 7.0));
+            float lvB = qz(blob * grain, 6.0, cell);
+            float lvC = qz(core, 4.0, cell);
+            // fino trazo de brillo en el eje de la luz, como el reflejo alargado sobre una lamina
+            float streak = exp(-(r.y * r.y) / (8.0 * 8.0)) * exp(-(r.x * r.x) / (120.0 * 120.0));
+            float lvS = qz(streak * grain, 3.0, cell);
+            float lvR = qz(ref2 * grain, 4.0, cell);
+            vec3 warm = vec3(1.0, 0.93, 0.78);
+            c = scr(c, warm * (lvB * 0.40 + lvR * 0.14 + lvS * 0.20) * k);
+            c = scr(c, vec3(1.0, 0.97, 0.90) * (lvC * 0.42 * k));
         } else if (uStyle < 1.5) {
-            // Holografico: rombos de arcoiris que se desplazan con el angulo, tono rosado-violeta
-            vec2 dq = vec2(cell.x + cell.y, cell.x - cell.y);
-            vec2 dc = floor(dq / 7.0);
-            vec2 uv2 = (vec2(dc.x + dc.y, dc.x - dc.y) * 3.5 + vec2(3.5)) * 0.5 * uP / uSize;
-            float dgm = uv2.x * 0.8 + uv2.y * 0.7 + tl * 0.8;
-            float hq = floor(fract(dgm * 1.35 - uPh.x) * 8.0) / 8.0;
-            vec3 rain = mix(rainbow(hq), vec3(0.95, 0.55, 1.0), 0.30);
-            vec2 fr = mod(dq, 7.0);
-            float ln = step(fr.x, 1.0) + step(fr.y, 1.0);
-            float dots = step(abs(fr.x - 3.0), 0.5) * step(abs(fr.y - 3.0), 0.5);
-            float wv = 0.5 + 0.5 * sin(TAU * (diag * 0.9 - uPh.x + tl * 0.6));
-            float lvl = qz(0.55 + 0.45 * wv, 4.0, cell);
-            c = mix(c, c * vec3(1.06, 0.90, 1.16) + vec3(0.04, 0.0, 0.07), k * 0.7);
-            c = scr(c, rain * (lvl * 0.44 + 0.14) * k);
-            c = scr(c, rain * (min(ln, 1.0) * 0.20 + dots * 0.26) * k);
-            float pos = uPh2.x * 2.5 - 0.55 + tl;
-            float env = smoothstep(0.0, 0.07, uPh2.x) * (1.0 - smoothstep(0.93, 1.0, uPh2.x));
-            float lv = qz(band(diag - pos, 0.22) * env, 4.0, cell);
-            c += vec3(1.0, 0.86, 1.0) * (lv * 0.22 * k);
-            c = scr(c, vec3(0.80, 0.45, 1.0) * (edge * 0.34 * uAmt.x));
+            // HOLOGRAFICO: lineas finas diagonales de color muy tenue que solo se ven donde da la luz
+            // (ligadas al angulo del raton) y que cambian de tono segun el angulo. Chispas aparte.
+            float per = 18.0;
+            float sdg = (pu.x + pu.y * 0.92) / per;
+            float bi = floor(sdg);
+            float fb = sdg - bi;
+            float line = step(fb, 0.40);
+            vec2 dl = pu - L;
+            float vis = exp(-(dl.x * dl.x + dl.y * dl.y) / (105.0 * 105.0) * 1.3);
+            float amp = 0.45 + 0.55 * hash21(vec2(bi, 3.7 + floor(uT * 0.3 * (1.0 - uStatic) + hash21(vec2(bi, 1.0)) * 4.0)));
+            float hue = fract(bi * 0.071 + (uLight.x * 0.9 + uLight.y * 0.6) * 1.25);
+            hue = floor(hue * 10.0) / 10.0;
+            vec3 hc = mix(rainbow(hue), vec3(1.0), 0.30);
+            float lv = qz(vis * amp, 4.0, cell);
+            c = scr(c, hc * (line * lv * 0.42 * k));
+            // un velo de luz blanca muy suave en el mismo sitio, para que se lea como reflejo
+            c = scr(c, vec3(1.0, 0.97, 0.92) * (qz(vis * 0.5, 3.0, cell) * 0.07 * k));
+            holoVis = vis;
         } else if (uStyle < 2.5) {
-            // Policromo: el tono de toda la carta gira por el arcoiris, a escalones de pixel
-            float hq = qz(fract(uPh2.x + diag * 0.55 + tl * 0.5), 16.0, cell);
-            vec3 r = hueRot(c, TAU * hq);
-            float ly = dot(r, vec3(0.299, 0.587, 0.114));
-            r = mix(vec3(ly), r, 1.40);
-            c = mix(c, r, k);
-            float hb = qz(fract(diag * 1.1 - uPh.x), 8.0, cell);
-            c = scr(c, rainbow(hb + 0.5) * (0.26 * k));
-            float pos = uPh2.x * 2.5 - 0.55 + tl;
-            float env = smoothstep(0.0, 0.07, uPh2.x) * (1.0 - smoothstep(0.93, 1.0, uPh2.x));
-            float lv = qz(band(diag - pos, 0.26) * env, 4.0, cell);
-            c = scr(c, rainbow(hq + 0.15) * lv * 0.55 * k);
-            c += vec3(1.0, 0.96, 0.92) * (qz(band(diag - pos, 0.06) * env, 3.0, cell) * 0.22 * k);
-            c = scr(c, rainbow(hq + 0.5) * (edge * 0.34 * uAmt.x));
+            // POLICROMO: refraccion. La imagen se desplaza 1-2 unidades con ondas lentas (solo
+            // en la ilustracion y el marco, nunca en el texto ni en los numeros) y un borde de
+            // luz recorre el contorno. Sin tinte.
+            float calmAny = max(max(calmSoft(q, uCalm), calmSoft(q, uCalm2)), max(calmSoft(q, uCalm3), badgeIn(q)));
+            float dm = (1.0 - calmAny) * clamp((-d - 3.0) / 6.0, 0.0, 1.0) * uAmt.x;
+            vec2 off = refrOff(q, dm);
+            if (dot(off, off) > 0.5) {
+                vec4 t1 = Texel(tex, tc + off / (uSize + vec2(2.0 * uPad)));
+                if (t1.a > 0.95) c = t1.rgb / t1.a;
+            }
+            // borde de luz: un cometa que recorre el contorno, con estela
+            float hp = fract(uT * 0.075 + uSeed);
+            float behind = fract(hp - uPer);
+            float comet = exp(-behind * 5.0);
+            float rw = max(uPa * 1.5, 6.0);
+            float rim1 = step(-rw, d) * inside;
+            float rim2 = step(-rw * 2.0, d) * step(d, -rw);
+            float rl = qz(rim1 * (0.18 + 0.82 * comet) + rim2 * comet * 0.45, 4.0, cellA);
+            c = scr(c, vec3(1.0, 0.96, 0.88) * (rl * 1.0 * uAmt.x));
         } else {
-            // Eclipse: oscurece, brillo morado que late en el borde y velo dorado
-            float pulse = 0.5 + 0.5 * sin(TAU * uPh.z * 2.0);
-            vec3 night = vec3(lum) * vec3(0.50, 0.42, 0.72);
-            c = mix(c, c * vec3(0.66, 0.56, 0.82) * 0.92 + night * 0.18, k * 0.9);
-            float pos = uPh2.x * 2.5 - 0.55 + tl;
-            float env = smoothstep(0.0, 0.07, uPh2.x) * (1.0 - smoothstep(0.93, 1.0, uPh2.x));
-            float lvg = qz(band(diag - pos, 0.30) * env, 4.0, cell);
-            c = scr(c, vec3(1.0, 0.76, 0.28) * lvg * 0.26 * k);
-            float rg = (1.0 - clamp(-d / 20.0, 0.0, 1.0)) * inside;
+            // ECLIPSE: halo de luz calida que recorre el perimetro (con un lobulo que mira al raton) y
+            // polvo dorado encima de la ilustracion. No oscurece nada.
+            float w1 = 0.5 + 0.5 * cos(TAU * (uPer - lightAng));
+            w1 = w1 * w1;
+            float w2 = 0.5 + 0.5 * cos(TAU * (uPer * 2.0 - uT * 0.05 - uSeed));
+            w2 = w2 * w2;
+            float lobes = 0.22 + 0.78 * max(w1 * (0.30 + 0.70 * uHov), w2 * 0.75);
+            float rg = (1.0 - clamp(-d / 22.0, 0.0, 1.0)) * inside;
             rg = rg * rg;
-            float lvr = qz(rg * (0.60 + 0.40 * pulse), 4.0, cellA);
-            c = scr(c, vec3(0.62, 0.26, 1.0) * lvr * 0.95 * uAmt.x);
-            float ln = (1.0 - clamp(-d / 4.0, 0.0, 1.0)) * inside;
-            c = scr(c, vec3(0.95, 0.80, 0.45) * qz(ln * (0.5 + 0.5 * pulse), 2.0, cellA) * 0.40 * uAmt.x);
+            float lvr = qz(rg * lobes, 5.0, cellA);
+            c = scr(c, vec3(1.0, 0.86, 0.58) * (lvr * 0.80 * uAmt.x));
+            float ln = (1.0 - clamp(-d / (uPa * 1.6), 0.0, 1.0)) * inside;
+            c = scr(c, vec3(1.0, 0.95, 0.80) * (qz(ln * lobes, 3.0, cellA) * 0.65 * uAmt.x));
         }
     }
 
-    // DESTELLOS: estrellitas en cruz de pixeles que aparecen y se apagan (doradas y mas
-    // frecuentes en el Eclipse)
-    if (uAmt.w > 0.5) {
-        float ecl = step(2.5, uStyle);
-        float cs = uP * 8.0;
+    // CHISPAS (holografico): pixeles sueltos que titilan donde da la luz y alguna estrellita en cruz
+    if (uAmt.w > 0.5 && uAmt.x > 0.001 && uStyle > 0.5 && uStyle < 1.5) {
+        float vis = holoVis;
+        float tw = floor(uT * 5.0 * (1.0 - uStatic) + 4.0);
+        float rr = hash21(cell * 1.31 + vec2(tw * 0.61, uSeed * 17.0));
+        float rr2 = hash21(cell * 0.77 + vec2(11.0 + tw * 0.13, 3.0));
+        float px = step(1.0 - 0.010 * vis, rr) * step(0.95, wgt);
+        vec3 pcol = mix(rainbow(rr2), vec3(1.0), 0.55);
+        c = mix(c, pcol, px * 0.92);
+        // estrellitas en cruz, escasas
+        float cs = uP * 9.0;
         vec2 sc2 = floor(pc / cs);
         float r1 = hash21(sc2 + vec2(uSeed * 31.0));
         float r2 = hash21(sc2 * 1.7 + vec2(5.3));
@@ -225,21 +279,32 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
         vec2 ctr = (sc2 + vec2(0.32) + vec2(0.36) * vec2(r2, r3)) * cs;
         vec2 cq = (floor(ctr / uP) + vec2(0.5)) * uP;
         vec2 dd = abs(q - cq) / uP;
-        float wlife = mix(0.22, 0.40, ecl);
-        float life = fract(uPh.z * mix(1.0, 2.0, ecl) + r1);
-        float tri = 1.0 - abs(life / (wlife * 0.5) - 1.0);
-        tri = clamp(tri, 0.0, 1.0) * step(life, wlife);
-        float armL = step(0.6, tri) + ecl * step(0.9, tri);
+        float life = fract(uT * 0.22 + r1);
+        float tri = clamp(1.0 - abs(life / 0.16 - 1.0), 0.0, 1.0) * step(life, 0.32);
+        float armL = step(0.6, tri);
         float sh = step(dd.y, 0.5) * step(dd.x, armL + 0.5);
         float sv = step(dd.x, 0.5) * step(dd.y, armL + 0.5);
-        float star = max(sh, sv) * step(0.25, tri) * step(mix(0.78, 0.50, ecl), r4) * step(0.95, wgt) * uAmt.x;
-        vec3 scol = mix(vec3(1.0, 0.97, 0.88), vec3(1.0, 0.82, 0.38), ecl);
-        c = mix(c, scol, star * 0.9);
+        float star = max(sh, sv) * step(0.25, tri) * step(0.60, r4) * step(0.95, wgt) * step(0.25, vis);
+        c = mix(c, vec3(1.0, 0.98, 0.92), star * 0.92);
+    }
+
+    // POLVO DE ESTRELLAS (eclipse): particulas doradas que flotan sobre la ilustracion
+    if (uAmt.w > 0.5 && uAmt.x > 0.001 && uStyle > 2.5) {
+        vec2 sp = q - vec2(1.0);
+        vec2 dA = dustLayer(sp, 33.0, 7.0, 0.0, 0.80);
+        vec2 dB = dustLayer(sp + vec2(17.0, 31.0), 48.0, 4.0, 7.0, 0.55);
+        float lv = max(dA.x, dB.x);
+        float artW = calmIn(q, uArt, cell) * step(0.95, wgt);
+        vec3 g1 = vec3(0.86, 0.60, 0.22);
+        vec3 g2 = vec3(1.0, 0.82, 0.38);
+        vec3 g3 = vec3(1.0, 0.96, 0.78);
+        vec3 dcol = lv > 0.85 ? g3 : (lv > 0.5 ? g2 : g1);
+        c = mix(c, dcol, step(0.05, lv) * artW * (0.55 + 0.45 * lv));
     }
 
     // FULL ART: barrido de luz lento y suave
     if (uAmt.y > 0.001) {
-        float s = uvq.x * 0.55 + uvq.y * 0.85 + uTilt.x * 0.10;
+        float s = (pu.x / uSize.x) * 0.55 + (pu.y / uSize.y) * 0.85 + uTilt.x * 0.10;
         float pos = -0.4 + uPh.w * 3.0;
         float core = 1.0 - clamp(abs(s - pos) / 0.20, 0.0, 1.0);
         float lv = qz(core, 3.0, cell);
@@ -249,6 +314,20 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
 
     c = clamp(c, 0.0, 1.0);
     vec4 res = vec4(c * a, a);
+
+    // ECLIPSE: el halo tambien asoma por fuera de la carta
+    if (uAmt.x > 0.001 && uStyle > 2.5 && d > 0.0 && d < uPa * 4.0) {
+        float w1 = 0.5 + 0.5 * cos(TAU * (uPer - lightAng));
+        w1 = w1 * w1;
+        float w2 = 0.5 + 0.5 * cos(TAU * (uPer * 2.0 - uT * 0.05 - uSeed));
+        w2 = w2 * w2;
+        float lobes = 0.22 + 0.78 * max(w1 * (0.30 + 0.70 * uHov), w2 * 0.75);
+        float gl = clamp(1.0 - d / (uPa * 3.6), 0.0, 1.0);
+        float lvo = qz(gl * gl * lobes, 4.0, cellA);
+        float ao = lvo * 0.62 * uAmt.x;
+        res.rgb = res.rgb + vec3(1.0, 0.84, 0.52) * ao * (1.0 - a);
+        res.a = a + ao * (1.0 - a);
+    }
 
     // ARCANO: contorno de energia alrededor del borde
     if (uAmt.z > 0.001 && d > -uPa * 3.0) {
@@ -268,8 +347,8 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
         float rimIn = (1.0 - clamp(-d / (uPa * 2.0), 0.0, 1.0)) * step(d, 0.0);
         vec3 inner = uAuraCol * (rimIn * 0.14 * uAmt.z * (0.4 + 0.6 * w01));
         res.rgb = clamp(res.rgb + inner * a, 0.0, 1.0);
-        res.rgb = res.rgb + acol * aa * (1.0 - a);
-        res.a = a + aa * (1.0 - a);
+        res.rgb = res.rgb + acol * aa * (1.0 - res.a);
+        res.a = res.a + aa * (1.0 - res.a);
     }
     return res * color;
 }
@@ -363,7 +442,8 @@ function FX.card(o)
     if not visible(o.x, o.y, o.w, o.w * H / W) then return false end
     if hooked and used >= FX.MAX then return false end
 
-    local pad = o.aura and K.pad or 0
+    local styleIdx = FX.styleIndex(o.id, o.foilStyle)
+    local pad = (o.aura or (o.foil and styleIdx == 3)) and K.pad or 0
     local dpi = g.getDPIScale and g.getDPIScale() or 1
     local ppu = T.screenScale * ol * dpi
     local k = bucket(ppu)
@@ -378,6 +458,42 @@ function FX.card(o)
     local seed = o.seed or 0
     local t = motion and love.timer.getTime() or 4.0
     local function ph(f, off) return (t * f + off) % 1 end
+
+    -- luz del foil: sigue al ratón si está encima de la carta; si no, deriva despacio. Se suaviza por carta.
+    local lx, ly, lh = .38, .30, .5
+    if motion and o.foil then
+        local tgx, tgy, tgh
+        if o.tilt then
+            tgx, tgy, tgh = .5 + clamp(o.tilt[1] or 0, -1, 1) * .5, .5 + clamp(o.tilt[2] or 0, -1, 1) * .5, 1
+        else
+            tgx = .5 + .34 * math.sin(t * .23 + seed * 6.3)
+            tgy = .46 + .30 * math.sin(t * .17 + 1.3 + seed * 4.1)
+            tgh = 0
+            if o.mx and o.my and o.w > 0 then
+                local u = .5 + (o.mx - o.x) / o.w
+                local v = .5 + (o.my - o.y) / (o.w * H / W)
+                if u > -.04 and u < 1.04 and v > -.04 and v < 1.04 then
+                    tgx, tgy, tgh = clamp(u, 0, 1), clamp(v, .08, .62), 1
+                end
+            end
+        end
+        local key = "l:" .. tostring(o.id or seed)
+        local pv = FX.parState[key]
+        if not pv then pv = {x = tgx, y = tgy, h = tgh, t = t - 1}; FX.parState[key] = pv end
+        if pv.t ~= t then
+            local dt = math.min(.1, math.max(0, t - pv.t))
+            local kk = 1 - math.exp(-dt * (pv.th == 1 and 9 or 2.5))
+            if pv.tx then
+                pv.x = pv.x + (pv.tx - pv.x) * kk
+                pv.y = pv.y + (pv.ty - pv.y) * kk
+                pv.h = pv.h + (pv.th - pv.h) * (1 - math.exp(-dt * 6))
+            end
+            pv.t, pv.tx, pv.ty, pv.th = t, nil, nil, nil
+        end
+        -- si hay varias copias de la misma carta, manda la que tiene el ratón encima
+        if pv.th == nil or tgh > pv.th then pv.tx, pv.ty, pv.th = tgx, tgy, tgh end
+        lx, ly, lh = pv.x, pv.y, pv.h
+    end
 
     -- inclinación: la que pase la vista, o la del ratón respecto al centro de la carta
     local tx, ty = 0, 0
@@ -430,12 +546,13 @@ function FX.card(o)
     -- 2) el lienzo con el shader encima de la carta (mezcla premultiplicada)
     local function send(name, ...) pcall(sh.send, sh, name, ...) end
     send("uSize", {W, H}); send("uPad", pad); send("uP", K.P); send("uPa", K.Pa); send("uRad", K.rad)
-    send("uCalm", K.calm); send("uCalm2", K.calm2); send("uLow", K.low)
+    send("uCalm", K.calm); send("uCalm2", K.calm2); send("uCalm3", K.calm3); send("uArt", K.art); send("uLow", K.low)
+    send("uBd0", K.bd[1]); send("uBd1", K.bd[2]); send("uBd2", K.bd[3])
+    send("uLight", {lx, ly}); send("uHov", lh); send("uT", t % 1000)
     send("uTilt", {tx, ty})
     send("uPh", {ph(.16, seed * .7), ph(.06, seed * .3), ph(.22, seed * .5), motion and ph(1 / 7, seed * .9) or .22})
-    -- uPh2.x: franja de brillo / giro de color (sin movimiento: franja quieta a media carta)
-    send("uPh2", {motion and ph(.14, seed * .4) or (.34 + seed * .2), motion and sparks and (math.floor(t * 6) % 64) or 0})
-    send("uStyle", FX.styleIndex(o.id, o.foilStyle))
+    send("uPh2", {0, motion and sparks and (math.floor(t * 6) % 64) or 0})
+    send("uStyle", styleIdx)
     send("uAmt", {o.foil and 1 or 0, o.sweep and 1 or 0, o.aura and 1 or 0, (o.foil and sparks) and 1 or 0})
     send("uAuraCol", o.aura or {1, 1, 1})
     send("uSeed", seed)
