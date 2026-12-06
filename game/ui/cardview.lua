@@ -98,8 +98,11 @@ local function pixelImage(id, sw, sh, fy, square)
         qx, qy, qw, qh = ax + (aw - side) / 2, ay + ah * .42 - side / 2, side, side
     else
         local scale = math.max(sw / aw, sh / ah)
-        qw, qh = sw / scale, sh / scale
-        qx, qy = ax + (aw - qw) / 2, ay + (ah - qh) * (fy or .5)
+        qw, qh = math.min(aw, sw / scale), math.min(ah, sh / scale)
+        -- la ventana de recorte nunca sale de la ilustración (ni por redondeos ni por un artY/artX raros)
+        local fx = math.max(0, math.min(1, cd and cd.artX or .5))
+        qx = ax + (aw - qw) * fx
+        qy = ay + (ah - qh) * math.max(0, math.min(1, fy or .5))
     end
     local out = love.image.newImageData(sw, sh)
     local gray = C.byId[id] and C.byId[id].gray
@@ -991,6 +994,8 @@ local function drawToken(id, up)
     for _, c in ipairs({{16, 16, 1, 1}, {W - 16 - Q, 16, -1, 1}}) do
         g.rectangle("fill", c[1], c[2], Q, Q)
     end
+    -- filete oscuro alrededor de la ilustración: el arte nunca asoma sobre el marco
+    g.setLineWidth(2); T.color(O); g.rectangle("line", 15, 15, W - 30, 244); g.setLineWidth(1)
     T.vgrad(16, 196, W - 32, 62, {0,0,0}, .8, true)
     T.color({.04,.03,.06}, .96); V.chamfer(16, 258, W - 32, 82, 1, Q)
     T.color(T.mix(tint, {0,0,0}, .2), .7)

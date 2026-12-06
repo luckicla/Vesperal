@@ -352,6 +352,16 @@ function R.fightOver(run, profile)
         end
     end
     if f.phoenixUsed then run.phoenixUsed = true end
+    -- estadísticas del perfil: cartas jugadas y duelos/élites/jefes ganados
+    local Sv = profile and require("save")
+    if Sv then
+        local st = Sv.stats(profile)
+        for id, n in pairs(f.played or {}) do st.cardPlays[id] = (st.cardPlays[id] or 0) + n end
+        if f.outcome == "win" then
+            local key = run.fightKind == "boss" and "bosses" or run.fightKind == "elite" and "elites" or "duels"
+            st[key] = st[key] + 1
+        end
+    end
     if f.outcome == "win" then
         local kind = run.fightKind
         if kind == "duel" then run.stats.duels = run.stats.duels + 1

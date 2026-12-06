@@ -165,6 +165,7 @@ function love.load()
     love.math.setRandomSeed(os.time(), math.floor((love.timer.getTime() % 1) * 1e6))
     T.load()
     app.data = S.load()
+    S.stats(app.data)   -- estadísticas del perfil (valores por defecto en perfiles viejos)
     app.data.options.language = app.data.options.language or "en"
     app.data.options.master = app.data.options.master or 100
     require("idioma").set(app.data.options.language)
@@ -222,6 +223,9 @@ function love.update(dt)
     if app.data and app.mx then V.mx, V.my = app.mx, app.my; V.eyeFollow = app.data.options.eyeFollow ~= false
         local o = app.data.options
         V.profileStyle.shape, V.profileStyle.color, V.profileStyle.top = o.pfShape or "Cuadrado", o.pfColor or 1, o.pfTop or "Ojo"
+    end
+    if app.data and app.data.stats and type(app.data.stats.time) == "number" then
+        app.data.stats.time = app.data.stats.time + math.min(dt, 1)   -- estadísticas: tiempo jugado (s)
     end
     dt = math.min(dt, 1/20)
     app.dt = dt

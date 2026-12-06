@@ -51,7 +51,7 @@ local function decode(raw)
 end
 
 local function defaults()
-    return {version=2, oro=150, collection={}, foils={}, fullarts={}, decks={starter=true}, pokerDecks={clasica=true}, runs=0, wins=0, best=0, bestEndless=0,
+    return {version=2, oro=150, collection={}, foils={}, fullarts={}, decks={starter=true}, pokerDecks={clasica=true}, runs=0, wins=0, best=0, bestEndless=0, stats={},
         options={language="en", master=100, display="Ventana", fps=false, motion=true, particles=true, window="1280 × 720", fullscreen=false, vsync=true,
             music=60, effects=75, difficulty="Normal", speed="Normal", hints=true, bg="Animado"}}
 end
@@ -91,6 +91,28 @@ function S.write(data)
     local ok, raw = pcall(encode, data)
     if not ok then return false end
     return love.filesystem.write("perfil.dat", raw)
+end
+
+-- Estadísticas del perfil: se crean al vuelo (los perfiles viejos no las tienen).
+-- Campos: losses, streak, bestStreak, duels, elites, bosses, goldTotal, packs, time (segundos), cardPlays {id=veces}.
+function S.stats(data)
+    local st = data.stats
+    if type(st) ~= "table" then st = {}; data.stats = st end
+    if type(st.cardPlays) ~= "table" then st.cardPlays = {} end
+    if st.losses == nil then
+        -- perfil anterior: se estima con las expediciones empezadas que ya no están en curso
+        local running = (data.run and not data.run.paid) and 1 or 0
+        st.losses = math.max(0, (data.runs or 0) - (data.wins or 0) - running)
+    end
+    for _, k in ipairs({"streak", "bestStreak", "duels", "elites", "bosses", "goldTotal", "packs", "time"}) do
+        if type(st[k]) ~= "number" then st[k] = 0 end
+    end
+    return st
+end
+
+function S.bump(data, key, n)
+    local st = S.stats(data)
+    st[key] = (st[key] or 0) + (n or 1)
 end
 
 S.encode, S.decode = encode, decode

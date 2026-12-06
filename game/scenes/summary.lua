@@ -6,6 +6,7 @@ local X = require("ui.fx")
 local K = require("data.content")
 local C = require("data.cards")
 local R = require("logic.run")
+local Sv = require("save")
 local g = love.graphics
 local S = {}
 
@@ -17,7 +18,13 @@ function S.enter(app)
         run.paid = true
         run.gold = R.goldEarned(run)
         app.data.oro = app.data.oro + run.gold
-        if run.result == "win" or run.won then app.data.wins = (app.data.wins or 0) + 1 end
+        local won = run.result == "win" or run.won
+        if won then app.data.wins = (app.data.wins or 0) + 1 end
+        -- estadísticas del perfil
+        local st = Sv.stats(app.data)
+        st.goldTotal = st.goldTotal + (run.gold or 0)
+        if won then st.streak = st.streak + 1; st.bestStreak = math.max(st.bestStreak, st.streak)
+        else st.losses = st.losses + 1; st.streak = 0 end
         app.data.best = math.max(app.data.best or 0, run.stats.floors + (run.act - 1) * 7)
         if run.mode == "infinito" then
             run.newRecord = (run.act - 3) > (app.data.bestEndless or 0)
@@ -51,37 +58,64 @@ function S.draw(app)
     local s = run.stats
     local b = run.bankAt or {duels=0, elites=0, bosses=0}
     local rows = {}
-    if run.bank then rows[#rows+1] = {"Bote guardado (x1,2 por seguir)", run.continues or 1, run.bank} end
+    if run.bank then rows[#rows+1] = {"Bote guardado", run.continues or 1, run.bank} end
     rows[#rows+1] = {"Duelos ganados", s.duels - b.duels, (s.duels - b.duels) * 10}
     rows[#rows+1] = {"Élites derrotadas", s.elites - b.elites, (s.elites - b.elites) * 25}
     rows[#rows+1] = {"Guardianes derrotados", s.bosses - b.bosses, (s.bosses - b.bosses) * 60}
     if win and not run.banked then rows[#rows+1] = {"Expedición completada", 1, 120} end
-    T.panel(340, 196, 600, 60 + #rows * 40 + 70, {gold=true})
+    -- composición vertical: panel de oro, rótulo, cartas nuevas y botón, sin solaparse con 0-8+ cartas
+    local RH = 34
+    local py = 188
+    local ph = 22 + #rows * RH + 6 + 56
+    T.panel(340, py, 600, ph, {gold=true})
     for i, r in ipairs(rows) do
-        local y = 220 + (i - 1) * 40
+        local y = py + 22 + (i - 1) * RH
         T.text(r[1], 370, y, "ui", 19, T.paper)
         T.text(tostring(r[2]), 700, y, "bold", 19, T.paper, 60, "right")
         T.text("+" .. r[3] .. " oro", 780, y, "bold", 19, T.gold, 130, "right")
     end
-    local ty = 220 + #rows * 40 + 10
+    local ty = py + 22 + #rows * RH + 4
     T.divider(370, ty, 540, T.goldDk)
-    T.text("Total", 370, ty + 16, "display", 26, T.paper)
-    if run.difficulty == "Experto" then T.text("(Experto +30%)", 470, ty + 24, "ui", 14, T.muted) end
+    T.text("Total", 370, ty + 12, "display", 26, T.paper)
+    if run.difficulty == "Experto" then T.text("(Experto +30%)", 470, ty + 20, "ui", 14, T.muted) end
     local shown = math.floor((run.gold or 0) * math.min(1, (app.t - S.t0) / 1.2))
-    T.icon("coin", 790, ty + 34, 12, T.gold)
-    T.text(shown .. " oro", 780, ty + 16, "display", 28, T.gold, 130, "right")
+    T.icon("coin", 790, ty + 30, 12, T.gold)
+    T.text(shown .. " oro", 780, ty + 12, "display", 28, T.gold, 130, "right")
     -- cartas descubiertas
+    local panelBottom = py + ph + 6                 -- la sombra del panel baja 6 px
+    local BTN_Y = 668
     local found = s.found or {}
     if #found > 0 then
-        T.text("Cartas nuevas para tu álbum", 0, 470, "ui", 17, T.muted, T.W, "center")
-        local n = math.min(#found, 7)
+        local ly = panelBottom + 14
+        T.text("Cartas nuevas para tu álbum", 0, ly, "ui", 17, T.muted, T.W, "center")
+        local top = ly + 30                         -- parte alta de las cartas
+        local avail = BTN_Y - 14 - top              -- altura libre hasta el botón
+        local n = #found
+        local rowsN, per, cw
+        if n <= 12 then
+            rowsN, per = 1, n
+            cw = math.min(124, math.floor(avail / 1.4 - 8), math.floor(1180 / n) - 12)
+        else
+            -- muchas cartas: dos filas solapadas (se ve el nombre y la ilustración de cada una)
+            n = math.min(n, 24)
+            rowsN, per = 2, math.ceil(n / 2)
+            cw = math.min(math.floor(avail / 1.62 / 1.4 - 6), math.floor(1180 / per) - 12)
+        end
+        local chh = cw * 1.4
+        local step = cw + 12
         for i = 1, n do
-            V.card(found[i], false, T.W/2 + (i - (n + 1) / 2) * 120, 590, 110, {})
+            local row = rowsN == 1 and 0 or math.floor((i - 1) / per)
+            local col = rowsN == 1 and (i - 1) or (i - 1) % per
+            local inRow = rowsN == 1 and n or math.min(per, n - row * per)
+            V.card(found[i], false, T.W/2 + (col - (inRow - 1) / 2) * step, top + chh / 2 + 4 + row * chh * .62, cw, {})
+        end
+        if #found > n then
+            T.text("+" .. (#found - n) .. " más en tu álbum", 0, BTN_Y - 30, "ui", 15, T.muted, T.W, "center")
         end
     else
-        T.text("El oro sirve en el Bazar para comprar sobres (más cartas posibles) y barajas nuevas.", 0, 500, "ui", 17, T.muted, T.W, "center")
+        T.text("El oro sirve en el Bazar para comprar sobres (más cartas posibles) y barajas nuevas.", 0, panelBottom + 40, "ui", 17, T.muted, T.W, "center")
     end
-    T.button(app, "su_go", "Volver", T.W/2 - 130, 664, 260, 46, function()
+    T.button(app, "su_go", "Volver", T.W/2 - 130, BTN_Y, 260, 46, function()
         app.data.run = nil
         app:save()
         app:go("menu")

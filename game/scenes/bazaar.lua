@@ -347,6 +347,7 @@ local function buyPack(app, pack, fromX, fromY, confirmed)
         return
     end
     app.data.oro = app.data.oro - pack.price
+    require("save").bump(app.data, "packs")   -- estadísticas: sobres abiertos
     S.open = {pack=pack, stage="arrive", t0=app.t, cards=rollPack(app, pack), charge=0, fromX=fromX, fromY=fromY,
         shake=0, seed=love.math.random(1, 99999)}
     app:play("whoosh")
