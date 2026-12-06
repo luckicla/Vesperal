@@ -940,22 +940,21 @@ local function drawToken(id, up)
     T.color(rar); V.chamfer(Q, Q, W - 2 * Q, H - 3 * Q, 2, Q)
     T.color(O); V.chamfer(2 * Q, 2 * Q, W - 4 * Q, H - 4 * Q, 2, Q)
     T.color(T.mix(dark, {.02,.01,.03}, .3)); V.chamfer(2 * Q + 2, 2 * Q + 2, W - 4 * Q - 4, H - 4 * Q - 4, 1, Q)
-    -- ilustración en su proporción 4:3 (sin comerse los lados); el nombre va debajo
-    V.art(id, 16, 16, W - 32, 180, .42)
+    -- ilustración grande: el personaje ocupa casi todo; el nombre va pequeño encima, abajo
+    V.art(id, 16, 16, W - 32, 242, .42)
     -- esquinas de la ilustración recortadas en escalón
     T.color(O)
     for _, c in ipairs({{16, 16, 1, 1}, {W - 16 - Q, 16, -1, 1}}) do
         g.rectangle("fill", c[1], c[2], Q, Q)
     end
-    T.vgrad(16, 130, W - 32, 66, {0,0,0}, .7, true)
-    T.color(T.mix(tint, {0,0,0}, .2), .8); g.rectangle("fill", 16, 196, W - 32, 2)
+    T.vgrad(16, 196, W - 32, 62, {0,0,0}, .8, true)
     T.color({.04,.03,.06}, .96); V.chamfer(16, 258, W - 32, 82, 1, Q)
     T.color(T.mix(tint, {0,0,0}, .2), .7)
     g.rectangle("fill", 16 + Q, 258, W - 32 - 2 * Q, 2)
     local name = card.name .. (up and "+" or "")
-    local size = 25
-    while T.width(name, "display", size) > W - 30 and size > 15 do size = size - 1 end
-    T.shadowText(name, 12, 210 + (34 - T.font("display", size):getHeight()) / 2, "display", size, up and T.gold or T.paper, W - 24, "center")
+    local size = 18
+    while T.width(name, "display", size) > W - 40 and size > 12 do size = size - 1 end
+    T.shadowText(name, 12, 252 - T.font("display", size):getHeight() - 4, "display", size, up and T.gold or T.paper, W - 24, "center")
     local kw = C.keywordLine(id)
     if kw ~= "" then T.text(kw, 70, 268, "bold", 20, T.gold, W - 140, "center")
     else
