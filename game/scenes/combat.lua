@@ -18,7 +18,7 @@ local ROW_Y = {e=209, p=399}
 local UW = 132
 local UH = UW * V.TH / V.TW
 local HERO = {e={x=582, y=58, r=30}, p={x=66, y=556, r=40}}
-local HAND_W, HAND_Y = 128, 652
+local HAND_W, HAND_Y = 128, 640   -- la mano sube 12 px para no pegarse al borde de abajo
 local PANEL = {x=912, y=318, w=356, h=394}
 local suitCol = function(s) return C.suits[s].color end
 
@@ -73,6 +73,39 @@ local function approach(v, tx, ty, ts, tr, dt, k)
     v.s = v.s + (ts - v.s) * k
     v.r = v.r + ((tr or 0) - v.r) * k
     v.flash = math.max(0, (v.flash or 0) - dt * 3)
+end
+
+-- Movimiento en reposo (idle) ------------------------------------------------
+-- Pequeño vaivén con desfase por carta. Solo se suma a la posición base cuando la carta está
+-- quieta en su sitio (rest 0..1) y se apaga con la opción "Temblor y movimiento".
+local function phaseOf(k)
+    if type(k) == "number" then return (k * 2.399) % 6.2832 end
+    local h = 0
+    for c in tostring(k):gmatch(".") do h = (h * 31 + c:byte()) % 9973 end
+    return h * .0063
+end
+
+local function idleOf(key, amp, rest)
+    if not app.data.options.motion or not rest or rest <= 0 then return 0, 0 end
+    local ph, t = phaseOf(key), app.t
+    local dy = (math.sin(t * 1.25 + ph) * .65 + math.sin(t * .63 + ph * 1.9) * .35) * amp
+    local dr = math.sin(t * .8 + ph * 1.3) * .012 * (amp / 2.4)
+    return dy * rest, dr * rest
+end
+
+-- 1 si la carta ya está en su sitio, bajando hasta 0 mientras viaja
+local function restNear(v, tx, ty)
+    local d = math.abs(v.x - tx) + math.abs(v.y - ty)
+    return math.max(0, math.min(1, 1 - (d - 3) / 21))
+end
+
+-- peso suavizado (para encender/apagar el reposo sin saltos)
+local function restEase(key, target)
+    view.idleRest = view.idleRest or {}
+    local r = view.idleRest[key] or target
+    r = r + (target - r) * math.min(1, app.dt * 10)
+    view.idleRest[key] = r
+    return r
 end
 
 local function lungeOffset(v)
@@ -691,6 +724,89 @@ local function drawArtifacts(side)
     end
 end
 
+-- Mazo y usadas (abajo a la izquierda, bajo tu héroe) -----------------------------
+-- El mazo es el botón que abre las cartas por robar. Grosor según las cartas que quedan.
+local PILE = {x=16, y=614, w=108, h=96, cw=40, cy=656}
+
+local function pileState(id)
+    view.pile = view.pile or {}
+    view.pile[id] = view.pile[id] or {h=0, p=0}
+    return view.pile[id]
+end
+
+local function drawPile(id, cx, n, o)
+    local cw = PILE.cw
+    local ch = cw * V.CH / V.CW
+    local cy = PILE.cy
+    local st = pileState(id)
+    local layers = n <= 0 and 0 or math.min(8, math.ceil(n / 4))
+    local t = math.max(0, layers - 1)
+    -- zona pulsable y estado del ratón
+    local free = not app.modal and not view.drag and not view.hoverHand and not view.press
+    local active = n > 0 and o.onClick ~= nil
+    local over = false
+    if active then
+        over = T.hit(app, cx - 25, PILE.y + 2, 50, PILE.h - 4, o.onClick) and free
+    elseif T.inside(cx - 25, PILE.y + 2, 50, PILE.h - 4, app.mx, app.my) and free and not app.blockHover then
+        over = true
+    end
+    if over then T.tooltip(app, o.title, o.body, {w=300}) end
+    local pressed = over and active and love.mouse.isDown(1)
+    local k = math.min(1, app.dt * 14)
+    st.h = st.h + (((over and active) and 1 or 0) - st.h) * k
+    st.p = st.p + ((pressed and 1 or 0) - st.p) * math.min(1, app.dt * 30)
+    local hv, pr = st.h, st.p
+    -- sombra de contacto
+    T.rrect(cx - cw / 2 + 3, cy - ch / 2 + 6, cw, ch, 6, {0,0,0}, .42)
+    if layers == 0 then
+        T.rrect(cx - cw / 2, cy - ch / 2, cw, ch, 6, {0,0,0}, .3)
+        T.rrect(cx - cw / 2 + .5, cy - ch / 2 + .5, cw - 1, ch - 1, 6, T.line, .6, "line")
+        T.icon("deck", cx, cy, 11, T.faint, .35)
+    else
+        -- canto de las cartas de debajo (bandas oscuras y doradas)
+        for j = 0, layers - 3 do
+            T.rrect(cx - cw / 2, cy - ch / 2 - j, cw, ch, 6, j % 2 == 0 and {.07,.045,.11} or T.goldDk, j % 2 == 0 and 1 or .75)
+        end
+        -- alturas de las dos cartas de arriba; la de arriba reacciona al ratón
+        local topY = cy - t - hv * 7 * (1 - pr) + pr * (t * .6 + 1)
+        if layers >= 2 then
+            V.back(cx, cy - math.max(0, t - 1) + pr * t * .4, cw, {shadow=false, dim=o.dim})
+        end
+        if hv > .01 then T.glow(cx, topY, cw * 1.7, T.gold, .22 * hv) end
+        local ol = hv > .01 and T.gold or nil
+        V.back(cx, topY, cw, {shadow=false, dim=o.dim, rot=-.09 * hv * (1 - pr), outline=ol,
+            outlineAlpha=hv * (.6 + .25 * math.sin(app.t * 5))})
+    end
+    -- placa con el nombre y el número de cartas
+    local pw, ph, py = 42, 28, PILE.y + PILE.h - 32
+    local px = cx - pw / 2
+    T.rrect(px, py + 2, pw, ph, 6, {0,0,0}, .45)
+    T.rrect(px, py, pw, ph, 6, {.05,.035,.08}, .97)
+    T.rrect(px + .5, py + .5, pw - 1, ph - 1, 6, hv > .3 and T.gold or T.goldDk, hv > .3 and .9 or .75, "line")
+    T.spaced(o.label, px, py + 3, "ui", 9, hv > .3 and T.gold or T.muted, pw, "center", .18)
+    T.text(tostring(n), px, py + 12, "num", 15, n > 0 and T.paper or T.faint, pw, "center")
+end
+
+local function drawPiles()
+    local s = f.p
+    T.panel(PILE.x, PILE.y, PILE.w, PILE.h, {r=10, fill={.06,.045,.09}, alpha=.92})
+    local nd, nu = #s.deck, #s.discard
+    drawPile("deck", PILE.x + 26, nd, {label="Mazo", dim=false,
+        title="Tu mazo: " .. nd .. (nd == 1 and " carta" or " cartas") .. " · pulsa para verlas",
+        body="Robas una al empezar cada turno. El orden es secreto.",
+        onClick=function()
+            local list = {}
+            for _, c in ipairs(f.p.deck) do list[#list+1] = c end
+            U.openDeck(app, {title="Cartas por robar", subtitle=#list .. " cartas en tu mazo (el orden es secreto)", cards=list})
+        end})
+    drawPile("disc", PILE.x + PILE.w - 26, nu, {label="Usadas", dim=true,
+        title="Usadas: " .. nu .. (nu == 1 and " carta" or " cartas") .. " · pulsa para verlas",
+        body="Se vuelven a barajar cuando se acaba tu mazo.",
+        onClick=function()
+            U.openDeck(app, {title="Cartas usadas", subtitle="Se vuelven a barajar cuando se acaba tu mazo.", cards=f.p.discard})
+        end})
+end
+
 local function drawHero(side)
     local h = HERO[side]
     local s = f[side]
@@ -768,13 +884,7 @@ local function drawHero(side)
             local extra = i > s.cap
             T.icon("mana", x, gy, 9, full and (extra and T.violet or {.45,.58,1}) or {.2,.2,.3}, full and 1 or .22)
         end
-        -- tu mazo, boca abajo
-        local n = math.min(5, #s.deck)
-        for i = 1, n do V.back(50 + i * 2, 676 - i * 2, 54, {shadow=i == 1}) end
-        if #s.deck == 0 then T.rrect(27, 638, 54, 76, 6, {0,0,0}, .3) end
-        T.rrect(86, 662, 32, 24, 6, {.04,.03,.06}, .9)
-        T.text(tostring(#s.deck), 86, 665, "num", 16, T.paper, 32, "center")
-        if T.inside(20, 630, 100, 90, app.mx, app.my) then T.tooltip(app, "Tu mazo", #s.deck .. " cartas por robar. Robas una al empezar cada turno.") end
+        drawPiles()
         if T.inside(h.x - h.r, h.y - h.r, h.r * 2, h.r * 2, app.mx, app.my) then
             T.tooltip(app, "Tu héroe", "Vida " .. math.max(0, s.hp) .. "/" .. s.max .. ". El escudo absorbe daño y se pierde al empezar tu siguiente turno.")
         end
@@ -850,9 +960,11 @@ local function drawPokerPanel()
             local flip = math.min(deal, flipT) * 2 - 1
             local lift = (sel and 16 or 0) + (over and myTurn and not p.used and 5 or 0)
             local glow = (scoring[i] and not sel) and T.gold or nil
-            V.poker(c, x, y - lift, cw, {flip=flip, glow=glow and nil, dim=sel})
+            local rest = restEase("pk" .. i, (sel or (over and myTurn and not p.used)) and 0 or 1)
+            local dy, dr = idleOf(60 + i, 2.2, math.min(rest, math.max(0, (flip - .6) / .4)))
+            V.poker(c, x, y - lift + dy, cw, {flip=flip, glow=glow and nil, dim=sel, rot=dr})
             if scoring[i] and not sel and flip > 0 then
-                T.rrect(x - 18, y + 50 - lift, 36, 4, 2, T.gold, .9)
+                T.rrect(x - 18, y + 50 - lift + dy, 36, 4, 2, T.gold, .9)
             end
             if sel then
                 T.rrect(x - 30, y - lift - 12, 60, 22, 6, {.05,.03,.08}, .9)
@@ -1237,7 +1349,11 @@ function S.draw(a)
     -- mano rival
     for i, inst in ipairs(f.e.hand) do
         local v = view.vis[inst.uid]
-        if v then V.back(v.x, v.y, 46 * v.s, {rot=v.r}) end
+        if v then
+            local tx, ty = enemyHandPos(i, #f.e.hand)
+            local dy, dr = idleOf(inst.uid, 2, restNear(v, tx, ty))
+            V.back(v.x, v.y + dy, 46 * v.s, {rot=v.r + dr})
+        end
     end
     g.pop()
     -- columna izquierda
@@ -1287,14 +1403,6 @@ function S.draw(a)
             if T.inside(rx - 15, 17, 30, 30, app.mx, app.my) then T.tooltip(app, r.name, r.text) end
         end
     end
-    T.button(app, "cb_deck", "Mazo", 950, 70, 110, 36, function()
-        local list = {}
-        for _, c in ipairs(f.p.deck) do list[#list+1] = c end
-        U.openDeck(app, {title="Cartas por robar", subtitle=#list .. " cartas en tu mazo (el orden es secreto)", cards=list})
-    end, {style="ghost", icon="deck", size=14})
-    T.button(app, "cb_disc", "Usadas", 1068, 70, 110, 36, function()
-        U.openDeck(app, {title="Cartas usadas", subtitle="Se vuelven a barajar cuando se acaba tu mazo.", cards=f.p.discard})
-    end, {style="ghost", size=14})
     drawPokerPanel()
     -- mano
     local lay = handLayout(#f.p.hand)
@@ -1309,7 +1417,8 @@ function S.draw(a)
                 local can = f.active == "p" and F.costOf(f, f.p, inst) <= f.p.mana and #targetsFor(i) > 0
                 local ready = can and not busy()
                 local fl = v.drawn and math.min(1, (app.t - v.drawn) / .45) * 2 - 1 or 1
-                V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot=v.r, flip=fl, outline=ready and fl > 0 and {.45,.9,1} or nil,
+                local dy, dr = idleOf(inst.uid, 2.4, fl >= 1 and restNear(v, lay[i].x, lay[i].y) or 0)
+                V.card(inst.id, inst.up, v.x, v.y + dy, HAND_W * v.s, {rot=v.r + dr, flip=fl, outline=ready and fl > 0 and {.45,.9,1} or nil,
                     outlineAlpha=.65 + .35 * math.sin(app.t * 4), dim=f.active == "p" and not can})
             end
         end
@@ -1489,7 +1598,7 @@ end
 local function tutorial()
     if not f.tutorial or busy() or f.outcome or app.guide or f.active ~= "p" then return end
     f.tut = f.tut or 0
-    local handRect = {x=270, y=560, w=620, h=160}
+    local handRect = {x=270, y=548, w=620, h=172}
     local myRow = {x=262, y=306, w=640, h=196}
     if f.tut == 0 and f.p.turns >= 1 then
         f.tut = 1
