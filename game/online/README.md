@@ -15,7 +15,7 @@ Fase 2 (menú): menú online, sala previa, amigos, perfil y clasificación dentr
 | `auth.lua` | Sesión: archivo del launcher, renovación, login por nombre o correo (el nombre se convierte en un correo interno `<nombre>@u.vesperal.invalid`; si la cuenta tiene correo real se usa la RPC `login_email`), registro solo con nombre y contraseña, `nameAvailable` (RPC `username_available`), `setEmail` (RPC `set_account_email`) y cierre. |
 | `api.lua` | Todas las RPC y Edge Functions del contrato, con callbacks. |
 | `presence.lua` | Heartbeat cada 15 s. |
-| `sync.lua` | Sincronización con el juego normal (estado, cola de pendientes, compras del Bazar, expediciones). |
+| `sync.lua` | Sincronización con el juego normal (estado, cola de pendientes, compras del Bazar, expediciones) y de los mazos propios de Vesperal Online (`save_online_decks`). |
 | `ui.lua` | Avatar, punto de estado, ficha de conexión (`UI.chip`, solo en las pantallas de Vesperal Online) y texto de usuario sin traducir. |
 | `scenes/login.lua` | Pantalla de login. |
 | `scenes/online_menu.lua` | Menú online: JUGAR grande, selector de modo, Tienda / Amigos / Perfil / Clasificación. |
@@ -69,6 +69,26 @@ personales (colección, oro, mazos, ajustes, foto), que ya se guardan en la mism
 - `app.go/switch` redirigen a la pantalla de inicio del modo cualquier escena que no exista en él (`route` en `main.lua`), así que
   nunca falla un `app:go` perdido. Si la capa online no carga, Vesperal Online se abre como el juego normal.
 - Prueba: `tools/integra-test/t_arranque.lua` (escenas alcanzables en cada modo, título, icono, Shift derecho, sin red).
+
+## Mazos propios de Vesperal Online (`logic/mazo.lua`, `sync.lua`)
+
+Colección, oro, ajustes, foto y barajas compradas son de la cuenta (compartidos). El **mazo de 17 cartas** y la **baraja elegida**
+(héroe y póker) de Vesperal Online son propios y no se comparten con el juego normal.
+
+- Local: `d.online = {mazo, mazoOff, deck, poker}` (en `perfil.dat`). Un único acceso: `Mz.data(app)` devuelve el perfil
+  en el juego normal (todo igual que siempre) y `d.online` en Vesperal Online. `d.online` hereda por metatabla el resto del perfil
+  (colección, foils...), así `Mz.add/remove/auto/ensure/available/pool` sirven tal cual para los dos. La primera vez es una **copia**
+  del mazo actual (sin cartas de mods) y a partir de ahí es independiente. Las cartas de mods no entran en el mazo online
+  (`Mz.available` da 0): el servidor solo conoce las del juego. `Mz.ensure` devuelve cuántas cartas quitó por no tenerlas.
+- Álbum (pestañas Mazo y Barajas): en online edita `d.online`; en Barajas hay «Usar en Vesperal Online» para elegir la baraja de póker.
+- Servidor (0025): `inventory.online_decks` `{mazo, deck, poker}`; `get_my_state().inventory.online`; `save_online_decks(decks)`
+  (mismas reglas que `save_inventory`; no toca los del juego normal). `save_inventory` y `inventory.decks.mazo` siguen siendo los del juego normal.
+  Todas las partidas online (duelo, clasificatoria, cooperativo, relevos, todos contra todos y torneos) leen el mazo de `_member_spec`, que ahora usa el online.
+- `sync.lua`: los mazos online viajan en su propia cola (`online_decks`) y firma; el servidor manda: al sincronizar sustituye `d.online`
+  (también desde el juego normal, para tenerlos al abrir Vesperal Online). Si el servidor no los tiene aún y hay copia local, se suben.
+  Si la colección nueva obliga a quitar cartas del mazo online, se avisa («Tu mazo online tenía cartas que ya no tienes») y se sube el corregido.
+- Pruebas: `tools/integra-test/t_mazos_online.lua` (offline no cambia, copia inicial, independencia en los dos sentidos, otro ordenador,
+  colección compartida) y `t_capturas_mazos.lua` (réplicas del Álbum).
 
 ## Red (`net.lua`)
 

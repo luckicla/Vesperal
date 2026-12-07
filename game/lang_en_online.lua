@@ -600,4 +600,14 @@ return {
     ["1 turno"] = "1 turn", ["2 turnos"] = "2 turns", ["3 turnos"] = "3 turns", ["4 turnos"] = "4 turns",
     -- Vesperal Online: cierra el juego (no hay menú normal)
     ["Salir del juego"] = "Quit game",
+    -- Vesperal Online: mazo y baraja de póker propios (no se comparten con el juego normal)
+    ["Mazo online"] = "Online deck",
+    ["En uso"] = "In use",
+    ["En uso en Vesperal Online"] = "In use in Vesperal Online",
+    ["Usar en Vesperal Online"] = "Use in Vesperal Online",
+    ["Jugarás tus partidas online con esta baraja de póker."] = "You will play your online matches with this poker deck.",
+    ["Tu mazo online tenía cartas que ya no tienes: se han quitado."] = "Your online deck had cards you no longer own: they were removed.",
+    ["¡Tu mazo online! Es solo para las partidas de Vesperal Online: no se comparte con el juego normal, así que puedes montarte el tuyo."] = "Your online deck! It is only for Vesperal Online matches: it is not shared with the normal game, so you can build your own.",
+    ["Empezó como una copia de tu mazo normal. Pulsa una carta de la izquierda para meterla en el mazo y pulsa una de la lista para sacarla. Caben hasta 17."] = "It started as a copy of your normal deck. Click a card on the left to add it to the deck and click one in the list to take it out. Up to 17 fit.",
+    ["Las cartas son las de tu colección, que sí es la misma en los dos juegos. El botón «Automático» monta un mazo equilibrado con lo mejor que tengas."] = "The cards come from your collection, which is the same in both games. The \"Auto-build\" button builds a balanced deck from the best you own.",
 }

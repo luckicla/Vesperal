@@ -22,10 +22,13 @@ end
 -- (empiezas con 26; los sobres te dan más).
 function M.available(profile, id)
     if not C.byId[id] then return 0 end
+    -- el servidor solo conoce las cartas del juego: en el mazo online no entran las de los mods
+    if C.byId[id].mod and M.isOnline(profile) then return 0 end
     return math.min(M.MAXCOPY, profile.collection[id] or 0)
 end
 
 -- Primera vez: regalo de 26 cartas y mazo por defecto.
+-- Devuelve cuántas cartas del mazo se han quitado por no tenerlas (colección que cambió).
 function M.ensure(profile)
     profile.collection = profile.collection or {}
     if not profile.mazoInit then
@@ -42,11 +45,11 @@ function M.ensure(profile)
     -- las cartas de mods que no están (mod desactivado o desinstalado) se apartan en mazoOff
     -- y vuelven al mazo si el mod vuelve (nunca se borran de la partida)
     profile.mazoOff = type(profile.mazoOff) == "table" and profile.mazoOff or {}
-    local used, clean = {}, {}
+    local used, clean, removed = {}, {}, 0
     for _, id in ipairs(profile.mazo) do
         used[id] = (used[id] or 0) + 1
         if C.byId[id] then
-            if used[id] <= M.available(profile, id) then clean[#clean + 1] = id end
+            if used[id] <= M.available(profile, id) then clean[#clean + 1] = id else removed = removed + 1 end
         elseif type(id) == "string" and id:find(":", 1, true) and #profile.mazoOff < 60 then
             profile.mazoOff[#profile.mazoOff + 1] = id
         end
@@ -60,6 +63,66 @@ function M.ensure(profile)
         end
     end
     profile.mazo = clean
+    return removed
+end
+
+-- Mazo propio de Vesperal Online ------------------------------------------------------------------
+-- Vesperal y Vesperal Online son dos juegos: la colección, el oro, los ajustes, la foto y las barajas compradas son
+-- de la cuenta (compartidos), pero el MAZO de 17 cartas y la baraja elegida para jugar online son propios.
+-- Se guardan en profile.online = {mazo, mazoOff, deck, poker}; la primera vez son una copia de los del juego normal y
+-- a partir de ahí son independientes (se suben al servidor aparte: online/sync.lua, save_online_decks).
+-- El resto del código no distingue: pide el juego de datos con Mz.data(app) y usa las mismas funciones de siempre
+-- (Mz.add, Mz.remove, Mz.auto, Mz.ensure...). El juego de datos online hereda (por metatabla) lo demás del perfil
+-- (colección, foils...) para que la colección compartida se lea igual en los dos.
+local function attach(d, o)
+    local mt = getmetatable(o)
+    if not mt or mt.__d ~= d then setmetatable(o, {__index = d, __d = d}) end
+    return o
+end
+
+-- ¿Es este perfil el juego de datos online (y no el del juego normal)?
+function M.isOnline(profile)
+    local mt = getmetatable(profile)
+    return mt ~= nil and mt.__d ~= nil
+end
+
+-- El juego de datos online de un perfil. La primera vez se crea como copia del mazo actual del jugador (sin cartas de
+-- mods, que el servidor no conoce); devuelve también true si acaba de crearse.
+function M.online(d)
+    local o = rawget(d, "online")
+    local created = false
+    if type(o) ~= "table" then
+        o = {mazo = {}, mazoOff = {}, mazoInit = true, deck = "starter", poker = "clasica"}
+        for _, id in ipairs(d.mazo or {}) do
+            if C.byId[id] and not C.byId[id].mod then o.mazo[#o.mazo + 1] = id end
+        end
+        d.online = o
+        created = true
+    end
+    attach(d, o)
+    -- campos propios (nunca heredados del normal)
+    if type(rawget(o, "mazo")) ~= "table" then o.mazo = {} end
+    if type(rawget(o, "mazoOff")) ~= "table" then o.mazoOff = {} end
+    o.mazoInit = true
+    -- la baraja de héroe y la de póker elegidas deben ser tuyas (compradas: de la cuenta)
+    if type(o.deck) ~= "string" or not (o.deck == "starter" or (d.decks or {})[o.deck]) then o.deck = "starter" end
+    if type(o.poker) ~= "string" or not (o.poker == "clasica" or (d.pokerDecks or {})[o.poker]) then o.poker = "clasica" end
+    return o, created
+end
+
+-- Datos del mazo que toca en este modo: en Vesperal Online, los propios del online; en el juego normal, el perfil de
+-- siempre (sin cambios). Es el único acceso: no hay «if online» repartidos por las escenas.
+function M.data(app)
+    local d = app.data
+    if app.mode ~= "online" then return d end
+    local o, created = M.online(d)
+    if created and app.save then pcall(app.save, app) end   -- sube la copia al servidor (online/sync.lua lo ve al guardar)
+    return o
+end
+
+-- Mazo online de un perfil limpio de cartas que ya no tienes (colección compartida). Devuelve cuántas quitó.
+function M.ensureOnline(d)
+    return M.ensure((M.online(d)))
 end
 
 function M.count(profile, id)

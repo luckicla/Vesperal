@@ -8,6 +8,9 @@
 --   * Sin conexión todo lo pendiente va a una cola guardada en disco (online_queue.dat) y se
 --     envía cuando vuelve la red. Mientras haya pendientes no se sustituye el perfil local.
 --   * Sin sesión, este módulo no hace nada.
+--   * Los mazos de Vesperal Online (mazo de 17 cartas y baraja elegida, d.online, ver logic/mazo.lua) son propios y NO se
+--     mezclan con los del juego normal: viajan aparte (inventory.online / save_online_decks); el mazo del juego normal sigue
+--     yendo en inventory.decks.mazo / save_inventory. Colección, oro, ajustes, foto y barajas compradas son compartidos.
 local Auth = require("online.auth")
 local Api = require("online.api")
 
@@ -23,7 +26,7 @@ Sync.lastError = nil
 local app
 local queue = {}
 local QFILE = "online_queue.dat"
-local sigSettings, sigInventory
+local sigSettings, sigInventory, sigOnline
 local dirtyAt = nil
 local pulling, flushing = false, false
 local pullWaiters = {}
@@ -75,8 +78,8 @@ function Sync.pending() return #mine() end
 local function enqueue(kind, fields)
     local uid = Auth.userId()
     if not uid then return end
-    -- ajustes e inventario: solo importa lo último
-    if kind == "settings" or kind == "inventory" then
+    -- ajustes, inventario y mazos online: solo importa lo último
+    if kind == "settings" or kind == "inventory" or kind == "online_decks" then
         for i = #queue, 1, -1 do
             if queue[i].kind == kind and queue[i].uid == uid then table.remove(queue, i) end
         end
@@ -109,6 +112,18 @@ local function inventoryPayload(data)
     return {decks = setOf(data.decks), pokerDecks = setOf(data.pokerDecks), mazo = mazo}
 end
 
+-- Mazos de Vesperal Online (d.online): mazo (solo cartas del juego: el servidor no conoce las de los mods) y barajas elegidas.
+-- nil si este perfil aún no tiene mazos online.
+local function onlinePayload(data)
+    local o = type(data) == "table" and rawget(data, "online") or nil
+    if type(o) ~= "table" then return nil end
+    local mazo = {}
+    for _, id in ipairs(rawget(o, "mazo") or {}) do
+        if type(id) == "string" and not id:find(":", 1, true) then mazo[#mazo + 1] = id end
+    end
+    return {mazo = Json_array(mazo), deck = rawget(o, "deck") or "starter", poker = rawget(o, "poker") or "clasica"}
+end
+
 local function sortedPairsString(t)
     local keys = {}
     for k in pairs(t) do keys[#keys + 1] = tostring(k) end
@@ -120,8 +135,10 @@ end
 
 local function signatures(data)
     local inv = inventoryPayload(data)
+    local on = onlinePayload(data)
     return sortedPairsString(settingsPayload(data)),
-        sortedPairsString(inv.decks) .. "|" .. sortedPairsString(inv.pokerDecks) .. "|" .. table.concat(inv.mazo, ",")
+        sortedPairsString(inv.decks) .. "|" .. sortedPairsString(inv.pokerDecks) .. "|" .. table.concat(inv.mazo, ","),
+        on and (table.concat(on.mazo, ",") .. "|" .. on.deck .. "|" .. on.poker) or ""
 end
 
 -- Envío de la cola ----------------------------------------------------------------
@@ -151,6 +168,12 @@ local function sendNext(done)
     if it.kind == "run" then Api.submit_offline_run(it.run_id, it.rewards, handle)
     elseif it.kind == "settings" then Api.save_settings(it.data, handle)
     elseif it.kind == "inventory" then Api.save_inventory(it.decks, handle)
+    elseif it.kind == "online_decks" then
+        -- (al leer la cola de disco se pierde la marca de lista: una lista vacía iría como objeto)
+        local mz = {}
+        for _, id in ipairs(type(it.decks) == "table" and it.decks.mazo or {}) do mz[#mz + 1] = id end
+        if type(it.decks) == "table" then it.decks.mazo = Json_array(mz) end
+        Api.save_online_decks(it.decks, handle)
     else remove(); sendNext(done) end
 end
 
@@ -216,6 +239,22 @@ local function applyInventory(d, inv)
     end
 end
 
+-- Mazos de Vesperal Online del servidor (inventory.online): sustituyen a los locales. Devuelve true si el servidor los tenía.
+local function applyOnline(d, inv)
+    local on = inv.online
+    if type(on) ~= "table" then return false end
+    local o = rawget(d, "online")
+    if type(o) ~= "table" then o = {mazo = {}, mazoOff = {}, mazoInit = true, deck = "starter", poker = "clasica"}; d.online = o end
+    if type(on.mazo) == "table" then
+        local mz = {}
+        for _, id in ipairs(on.mazo) do if type(id) == "string" then mz[#mz + 1] = id end end
+        o.mazo = mz
+    end
+    if type(on.deck) == "string" then o.deck = on.deck end
+    if type(on.poker) == "string" then o.poker = on.poker end
+    return true
+end
+
 local function applySettings(d, st)
     local s = type(st) == "table" and st or nil
     if not s then return end
@@ -250,19 +289,33 @@ function Sync.apply(st)
             for id, n in pairs(need) do d.collection[id] = math.max(d.collection[id] or 0, n) end
         end)
     end
+    local serverHasOnline = false
     if type(st.inventory) == "table" then
         applyInventory(d, st.inventory)
+        serverHasOnline = applyOnline(d, st.inventory)
         if type(st.inventory.cosmetics) == "table" then Sync.cosmetics = st.inventory.cosmetics end
     end
     applySettings(d, st.settings)
     if type(st.profile) == "table" then Auth.setProfile(st.profile); pcall(require("online.avatar_sync").onProfile, st.profile)
     elseif type(st.username) == "string" then Auth.setUsername(st.username) end
     -- como al arrancar: mazos de fantasía abiertos y mazo limpio según la nueva colección
+    local removedOnline = 0
     pcall(function()
+        local Mz = require("logic.mazo")
         for _, dk in ipairs(require("data.content").decks) do d.decks[dk.id] = true end
-        require("logic.mazo").ensure(d)
+        Mz.ensure(d)
+        -- mazo online: en Vesperal Online se crea aquí (copia del normal) si aún no existe; y se limpia con la colección nueva
+        if app.mode == "online" then Mz.online(d) end
+        if rawget(d, "online") then removedOnline = Mz.ensureOnline(d) end
     end)
-    sigSettings, sigInventory = signatures(d)
+    if removedOnline > 0 and app.mode == "online" then
+        pcall(function() app:notify("Tu mazo online tenía cartas que ya no tienes: se han quitado.", require("ui.theme").gold) end)
+    end
+    sigSettings, sigInventory, sigOnline = signatures(d)
+    -- el servidor aún no tiene mis mazos online (cuenta nueva o copia recién hecha): se suben al guardar
+    if not serverHasOnline and rawget(d, "online") then sigOnline = "(sin subir)" end
+    -- el servidor aún tiene el mazo online con cartas que ya no tienes: se le manda el corregido
+    if removedOnline > 0 then sigOnline = "(corregido)" end
     dirtyAt = nil
     pcall(function() app:save() end)
     return true
@@ -475,15 +528,15 @@ end
 -- La llama save.lua tras cada guardado correcto (solo si este módulo ya está cargado).
 function Sync.onSave(data)
     if not Auth.loggedIn() or not data then return end
-    if sigSettings == nil then sigSettings, sigInventory = signatures(data); return end
-    local s1, s2 = signatures(data)
-    if s1 ~= sigSettings or s2 ~= sigInventory then dirtyAt = 0 end
+    if sigSettings == nil then sigSettings, sigInventory, sigOnline = signatures(data); return end
+    local s1, s2, s3 = signatures(data)
+    if s1 ~= sigSettings or s2 ~= sigInventory or s3 ~= sigOnline then dirtyAt = 0 end
 end
 
 local function pushLocalChanges()
     local d = app and app.data
     if not d then return end
-    local s1, s2 = signatures(d)
+    local s1, s2, s3 = signatures(d)
     if s1 ~= sigSettings then
         sigSettings = s1
         enqueue("settings", {data = settingsPayload(d)})
@@ -491,6 +544,11 @@ local function pushLocalChanges()
     if s2 ~= sigInventory then
         sigInventory = s2
         enqueue("inventory", {decks = inventoryPayload(d)})
+    end
+    if s3 ~= sigOnline then
+        sigOnline = s3
+        local on = onlinePayload(d)
+        if on then enqueue("online_decks", {decks = on}) end
     end
     dirtyAt = nil
     Sync.flush()
@@ -500,7 +558,7 @@ end
 function Sync.init(appRef)
     app = appRef
     loadQueue()
-    sigSettings, sigInventory = signatures(app.data)
+    sigSettings, sigInventory, sigOnline = signatures(app.data)
     Auth.on(function(ev)
         if ev == "login" then
             Sync.synced = false
