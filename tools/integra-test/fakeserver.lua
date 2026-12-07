@@ -20,17 +20,19 @@ end
 
 local function iso(t) return os.date("!%Y-%m-%dT%H:%M:%S.000Z", math.floor(t)) end
 
-function FS.newMatch(id, mode, uids, rules)
+function FS.newMatch(id, mode, uids, rules, bot)
     local H = require(ENGINES[mode])
     local specs = {}
     for i, u in ipairs(uids) do
         local d = DECKS[(i - 1) % #DECKS + 1]
         specs[i] = {user_id = u, seat = i, team = mode == "relay" and ((i - 1) % 2 + 1) or 1, deck = d, poker = "clasica", mazo = K.deckById[d].cards}
+        -- bot (0027): la spec que crea _queue_match_bot (el motor elige baraja y mazo)
+        if bot and u == bot.user_id then specs[i] = {user_id = u, seat = i, team = i, bot = true, level = bot.level or 2, deck = "auto", poker = "auto", mazo = {}} end
     end
     local r = J.decode(H.new_match(J.encode({specs = specs, rules = rules or {}, seed = 21})))
     assert(r.ok, "new_match " .. mode .. ": " .. tostring(r.error) .. " " .. tostring(r.message))
     local m = {id = id, mode = mode, H = H, state = r.state, version = 1, events = {}, seq = 0, uids = uids, rules = rules or {},
-        turn = r.turn_user, finished = false, result = nil}
+        turn = r.turn_user, finished = false, result = nil, bot = bot}
     FS.matches[id] = m
     FS.commit(m, r)
     return m
@@ -49,7 +51,8 @@ function FS.commit(m, r)
     if r.finished then
         m.finished = true
         m.result = {reason = (r.result and r.result.reason) or r.reason or "normal", winners = r.winners or (r.winner_user and {r.winner_user}) or (r.result and r.result.winners) or {},
-            losers = r.losers or (r.loser_user and {r.loser_user}) or (r.result and r.result.losers) or {}, mode = m.mode, bet = 0}
+            losers = r.losers or (r.loser_user and {r.loser_user}) or (r.result and r.result.losers) or {}, mode = m.mode, bet = 0,
+            vs_bot = m.bot and true or nil}
     end
 end
 
@@ -78,6 +81,11 @@ function FS.context(m)
     for i, u in ipairs(m.uids) do
         local p = FS.member(u, i)
         p.rating, p.wins, p.losses, p.league = 1200 + i * 37, 5, 3, "Plata"
+        -- rival automático (m.bot = personaje): como lo presenta la función `match` del servidor (0027)
+        if m.bot and u == m.bot.user_id then
+            p.username, p.display_name, p.avatar_path, p.avatar_art = m.bot.username, m.bot.name, nil, m.bot.avatar
+            p.rating, p.wins, p.losses, p.league = m.bot.rating, m.bot.wins, m.bot.losses, "Plata"
+        end
         players[i] = p
     end
     return {room = {id = "room-" .. m.id, code = "ABCDEF", mode = m.mode, rules = m.rules, bet = 0}, players = players}
@@ -118,6 +126,13 @@ function FS.bots(m)
     for _ = 1, 6 do
         local u = m.turn
         if not u or u == FS.ME then return end
+        if m.bot and u == m.bot.user_id and m.H.bot_act then
+            -- el bot juega de verdad (headless.lua: H.bot_act), una acción por fotograma
+            local r = J.decode(m.H.bot_act(J.encode(m.state), u))
+            if not r.ok then return end
+            FS.commit(m, r)
+            return
+        end
         local v = view(m, u) or {}
         local a = {type = "end_turn"}
         if v.react or (v.options and v.options.react) then a = {type = "react_pass"} end

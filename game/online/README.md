@@ -218,6 +218,13 @@ El estado `f` lo reconstruye `match_duel` con los eventos (en orden, dentro de l
 reconcilia con la vista del servidor cuando acaba cada animación. Otro modo de partida con tablero (coop, relevos, FFA) puede usar
 `MC` + el mismo conductor, cambiando solo cómo se traducen los eventos y la vista.
 
+**Rival automático (bots, migración 0027 del servidor).** Si nadie aparece en la cola en 25 s, el servidor empareja con un bot.
+El cliente no cambia nada del flujo: la cola llega a `matched` y se abre `match_duel`. El bot sale en `context.players` con su nombre,
+`avatar_path = nil` y `avatar_art` (un retrato que ya existe en `art/retratos/`): `MU.avatarPath(uid, avatar_path, avatar_art)` lo usa
+(`MU.artAvatar` solo acepta `art/retratos/*.png` que existan). Sus turnos llegan como los de cualquier rival. En `match_result`, con
+`result.vs_bot` sale «Rival automático: esta partida no cambia tu puntuación.» (no mueve Elo ni oro). Prueba:
+`tools/integra-test/t_bots.lua` (`SRV=<repo servidor> texlua t_bots.lua [shots]`).
+
 **Pruebas.** El servidor graba partidas completas del motor real y el cliente las reproduce en `match_duel` con `love` simulado
 (sin desajustes en ninguno de los dos lados); ver `supabase/tests` del servidor y la nota del informe.
 

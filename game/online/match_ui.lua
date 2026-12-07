@@ -59,8 +59,20 @@ end
 -- ---------------------------------------------------------------------------------------------
 local avatars = {}     -- user_id -> {state = "loading" | "ok" | "none", path = archivo en la carpeta de guardado}
 
+-- Retrato del juego como foto (los rivales automáticos de la cola, migración 0027 del servidor, traen `avatar_art`):
+-- solo vale un retrato que ya existe en art/retratos/; cualquier otra cosa se ignora.
+function MU.artAvatar(art)
+    if type(art) ~= "string" or not art:match("^art/retratos/[%w_%-]+%.png$") then return nil end
+    local ok, info = pcall(love.filesystem.getInfo, art)
+    if ok and info then return art end
+    return nil
+end
+
 -- Devuelve la ruta (en la carpeta de guardado) de la foto de un jugador, o nil si no tiene o aún se descarga.
-function MU.avatarPath(uid, avatar_path)
+-- avatar_art (opcional): retrato del juego que se usa en lugar de una foto subida.
+function MU.avatarPath(uid, avatar_path, avatar_art)
+    local art = MU.artAvatar(avatar_art)
+    if art then return art end
     if not uid then return nil end
     local a = avatars[uid]
     if a then return a.path end
