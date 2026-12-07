@@ -250,9 +250,8 @@ local function packFront(app, pack, opts)
     local img = packImage(pack)
     if img then
         if not opts.meshed then
-            local iw, ih = img:getDimensions()
-            T.color({1,1,1})
-            g.draw(img, 0, 0, 0, PW / iw, PH / ih)
+            -- el PNG del sobre (1024x1536, 2:3) entero y sin deformar dentro de PW x PH (antes se estiraba a 320x460)
+            T.drawContain(img, 0, 0, PW, PH, 1)
         end
         -- el texto ya viene impreso en la imagen del sobre
         packOverlay(app, pack, opts, 0)
@@ -351,14 +350,14 @@ local function drawPack(app, pack, x, y, scale, rx, ry, opts)
     opts.meshed = meshed
     local uv = meshed and packBounds(pack)
     local bw, bh = PW, PH
-    if uv then  -- la caja toma la forma real del sobre, sin márgenes vacíos
+    if img then  -- la caja toma la forma real del sobre (sin márgenes vacíos si se conocen) y nunca se estira
         local iw, ih = img:getDimensions()
-        local ar = ((uv[3] - uv[1]) * iw) / ((uv[4] - uv[2]) * ih)
+        local ar = uv and ((uv[3] - uv[1]) * iw) / ((uv[4] - uv[2]) * ih) or iw / ih
         bw = PH * ar
     end
     D.box(0, 0, bw, bh, meshed and 5 or PD, rx, ry, function(fw, fh)
-        opts.inset = meshed and (PW - fw) / 2 or 0
-        if meshed then g.translate((fw - PW) / 2, 0) end
+        opts.inset = img and (PW - fw) / 2 or 0
+        if img then g.translate((fw - PW) / 2, 0) end
         packFront(app, pack, opts)
     end, T.mix(C.suits[pack.suit].dark, col, .35), T.mix(col, {1,1,1}, .2), a,
         meshed and {frontImg=img, bulge=24, uv=uv, overlayZ=18, noSides=true} or nil)
