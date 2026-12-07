@@ -196,6 +196,19 @@ function S.draw(app)
     CU.netNotice(app, S.client)
 end
 
+-- Ratón: en combate, la mano propia se puede pulsar o arrastrar (online/coop_fight.lua); el resto son botones (app.hits).
+function S.mousepressed(app, x, y, b)
+    local v = S.view
+    if v and v.phase == "fight" and not v.over and S.f and not S.hold then return Fight.mousepressed(S, app, x, y, b) end
+    return false
+end
+
+function S.mousereleased(app, x, y, b)
+    local v = S.view
+    if v and v.phase == "fight" and not v.over and S.f then return Fight.mousereleased(S, app, x, y, b) end
+    return false
+end
+
 function S.keypressed(app, key)
     local v = S.view
     if v and v.phase == "fight" and not v.over then return Fight.keypressed(S, app, key) end

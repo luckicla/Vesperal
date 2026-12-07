@@ -82,7 +82,8 @@ function M.enter(S, app)
     S.focus = S.view.you
     S.f = {t0 = app.t, fx = X.new(app), later = {}, cursor = app.t, hv = {}, fl = {}, lunge = {}, land = {}, ghosts = {},
         sel = nil, swapSel = {}, passMode = false, log = {}, showcase = nil, heroFlash = {e = 0, p = 0}, lagPool = nil,
-        pokerDeal = app.t, pokerSig = nil, an = {}, rise = {}, flights = {}, msg = nil, lastHand = 0, plateFlash = {}}
+        pokerDeal = app.t, pokerSig = nil, an = {}, rise = {}, flights = {}, msg = nil, lastHand = 0, plateFlash = {},
+        press = nil, drag = nil, hover = nil, pile = {}}
 end
 
 local function logLine(S, app, text, col)
@@ -323,6 +324,225 @@ function M.update(S, app, dt)
     -- limpia la selección si la carta ya no existe
     local opts = S.view.fight and S.view.fight.options
     if F.sel and (not opts or not opts.hand[F.sel] or S.focus ~= S.view.you) then F.sel = nil; F.passMode = false end
+    M.updateHand(S, app, dt)
+end
+
+-- Mano propia: posición, arrastre y objetivos ------------------------------------------------
+-- La mano del jugador se dibuja SIEMPRE abajo (también mirando la mesa de un compañero o tras caer), como en el
+-- combate del juego. Su animación se hace en update con dt (no en draw): una carta nueva nace ya en pantalla, se
+-- recoloca si su posición deja de ser un número válido y nunca puede quedarse fuera de la ventana.
+local function myTable(S) return S.view and S.view.fight and S.view.fight.tables and S.view.fight.tables[S.view.you] end
+M.myTable = myTable
+
+local function myHand(S)
+    local tb = myTable(S)
+    return (tb and tb.p and type(tb.p.hand) == "table") and tb.p.hand or {}
+end
+
+local function finite(n) return type(n) == "number" and n == n and n > -1e5 and n < 1e5 end
+
+-- Rectángulo de pulsación de la carta i de la mano (la que tiene el ratón encima sube un poco).
+local function handRect(lay, i, lift)
+    local l = lay[i]
+    return l.x - HAND_W / 2, l.y - HAND_W * .7 - (lift or 0), HAND_W, HAND_W * 1.4 + (lift or 0)
+end
+
+local function handIndexAt(S, mx, my)
+    local hand = myHand(S)
+    local lay = handLayout(#hand, HAND_W)
+    local found
+    for i = 1, #hand do
+        local x, y, w, h = handRect(lay, i, (S.f and S.f.hover == i) and 26 or 0)
+        if T.inside(x, y, w, h, mx, my) then found = i end
+    end
+    return found
+end
+M.handIndexAt = handIndexAt
+
+-- ¿Puede el jugador tocar su mano ahora?
+local function canActNow(S, app)
+    local tb = myTable(S)
+    local fight = S.view and S.view.fight
+    return tb ~= nil and not tb.down and not tb.ended and fight ~= nil and fight.options ~= nil and not S.client:busy() and not app.modal
+end
+M.canActNow = canActNow
+
+-- Placa de un compañero en la columna de la derecha (para pasarle una carta soltándola encima).
+local function plateRect(S, uid)
+    local y = 60
+    local ph = plateH(S)
+    for _, tm in ipairs(S.view.team) do
+        if tm.user_id == uid then return COLX, y, COLW, ph end
+        y = y + ph + PLATE_GAP
+    end
+end
+
+-- Objetivo (de los que da el servidor para la carta i) bajo el punto (mx, my) de MI mesa.
+local function targetAt(S, i, mx, my)
+    local opts = S.view.fight and S.view.fight.options
+    local o = opts and opts.hand and opts.hand[i]
+    if not o then return nil end
+    for _, t in ipairs(o.targets or {}) do
+        if t.none then
+            if T.inside(TABLE.x, TABLE.y, TABLE.w, TABLE.h, mx, my) then return t end
+        elseif t.hero then
+            local h = HERO[t.hero]
+            if h and (mx - h.x) ^ 2 + (my - h.y) ^ 2 < (h.r + 16) ^ 2 then return t end
+        elseif t.side and t.lane then
+            local x, y, w, h = slotRect(t.side, t.lane)
+            if T.inside(x, y, w, h, mx, my) then return t end
+        elseif t.lane then
+            local x, y, w, h = slotRect("p", t.lane)
+            if T.inside(x, y, w, h, mx, my) then return t end
+        end
+    end
+    return nil
+end
+M.targetAt = targetAt
+
+-- Compañero al que se le puede pasar la carta soltándola sobre su placa.
+local function passAt(S, mx, my)
+    local opts = S.view.fight and S.view.fight.options
+    for _, uid in ipairs(opts and opts.pass or {}) do
+        local x, y, w, h = plateRect(S, uid)
+        if x and T.inside(x, y, w, h, mx, my) then return uid end
+    end
+end
+
+function M.updateHand(S, app, dt)
+    local F = S.f
+    if not F then return end
+    local hand = myHand(S)
+    local lay = handLayout(#hand, HAND_W)
+    -- el arrastre empieza al mover con el botón pulsado (como en el combate del juego)
+    if F.press and not F.drag then
+        local down = love.mouse and love.mouse.isDown and love.mouse.isDown(1)
+        local dx, dy = app.mx - F.press.x, app.my - F.press.y
+        if down == false then F.press = nil
+        elseif dx * dx + dy * dy > 64 and canActNow(S, app) then
+            F.drag = {uid = F.press.uid}
+            F.sel, F.passMode = nil, false
+            S.focus = S.view.you          -- los objetivos se ven en tu mesa
+            app:play("tap")
+        end
+    end
+    -- índice de la carta arrastrada (la mano puede cambiar mientras tanto)
+    local dragI
+    if F.drag then
+        for i, inst in ipairs(hand) do if inst.uid == F.drag.uid then dragI = i end end
+        if not dragI then F.drag = nil end
+    end
+    F.dragI = dragI
+    F.hover = nil
+    if not F.drag and not app.modal and not app.blockHover then F.hover = handIndexAt(S, app.mx, app.my) end
+    local alive = {}
+    for i, inst in ipairs(hand) do
+        alive[inst.uid] = true
+        local l = lay[i]
+        local v = F.hv[inst.uid]
+        if not v or not (finite(v.x) and finite(v.y) and finite(v.s) and finite(v.r)) then
+            -- nace en su sitio, un poco más abajo (dentro de la pantalla) y se da la vuelta
+            v = {x = l.x, y = l.y + 50, s = .85, r = l.r, born = v and v.born or app.t}
+            F.hv[inst.uid] = v
+        end
+        local tx, ty, ts, tr, speed = l.x, l.y, 1, l.r, 14
+        if dragI == i then tx, ty, ts, tr, speed = app.mx, app.my, .9, 0, 30
+        elseif F.hover == i or F.sel == i then ty, ts = l.y - 26, 1.08 end
+        local k = math.min(1, math.max(0, dt or 0) * speed)
+        v.x, v.y = v.x + (tx - v.x) * k, v.y + (ty - v.y) * k
+        v.s, v.r = v.s + (ts - v.s) * k, v.r + (tr - v.r) * k
+        -- red de seguridad: una carta de la mano nunca se queda fuera de la ventana
+        if dragI ~= i then
+            v.x = math.max(T.X0 or 0, math.min((T.X1 or T.W), v.x))
+            v.y = math.max(0, math.min(T.H - 40, v.y))
+        end
+    end
+    for uid in pairs(F.hv) do if not alive[uid] then F.hv[uid] = nil end end
+end
+
+-- Pulsación sobre la propia mano: prepara clic o arrastre. Devuelve true si la usa.
+function M.mousepressed(S, app, x, y, b)
+    local F = S.f
+    if not F then return false end
+    if b == 2 then
+        if F.drag or F.sel or F.passMode then F.drag, F.press, F.sel, F.passMode = nil, nil, nil, false; return true end
+        return false
+    end
+    if b ~= 1 then return false end
+    local i = handIndexAt(S, x, y)
+    if not i then return false end
+    local inst = myHand(S)[i]
+    F.press = {i = i, uid = inst.uid, x = x, y = y}
+    return true
+end
+
+-- Clic (sin arrastrar) sobre la carta i: la misma lógica de siempre (seleccionar, segundo clic = lanzar).
+local function clickCard(S, app, i)
+    local F = S.f
+    local hand = myHand(S)
+    local inst = hand[i]
+    local tb = myTable(S)
+    if not inst or not tb then return end
+    if tb.down then F.msg = {text = "Has caído: no puedes jugar cartas en este combate.", t = app.t}; app:play("error"); return end
+    if tb.ended then F.msg = {text = "Ya has terminado tu turno.", t = app.t}; app:play("error"); return end
+    if not canActNow(S, app) then return end
+    S.focus = S.view.you
+    local opts = S.view.fight.options
+    local o = opts and opts.hand[i]
+    if not o or not o.playable then
+        -- sin jugada posible se puede elegir igualmente para pasarla a un compañero
+        if o and opts.pass and #opts.pass > 0 then F.sel = i; F.passMode = false; app:play("tap") end
+        F.msg = {text = o and o.cost and o.cost > (tb.p.mana or 0) and "No tienes maná suficiente para esta carta." or "Esta carta no se puede jugar ahora.", t = app.t}
+        app:play("error")
+        return
+    end
+    if F.sel == i then
+        -- segunda pulsación: si solo hay «sin objetivo», se lanza
+        local onlyNone = #o.targets == 1 and o.targets[1].none
+        if onlyNone then S.act({type = "play", index = i, uid = inst.uid, target = {none = true}}) end
+        F.sel = nil
+    else
+        F.sel = i; F.passMode = false
+        app:play("tap")
+    end
+end
+
+function M.mousereleased(S, app, x, y, b)
+    local F = S.f
+    if not F or b ~= 1 then return false end
+    if F.drag then
+        local i = F.dragI
+        F.drag, F.press = nil, nil
+        local hand = myHand(S)
+        local inst = i and hand[i]
+        if not inst or not canActNow(S, app) then return true end
+        local t = targetAt(S, i, x, y)
+        local to = passAt(S, x, y)
+        local opts = S.view.fight.options
+        local o = opts and opts.hand[i]
+        if t and o and o.playable then
+            S.act({type = "play", index = i, uid = inst.uid, target = t.none and {none = true} or t})
+            F.sel = nil
+        elseif to then
+            S.act({type = "pass", index = i, to = to, uid = inst.uid})
+            F.sel, F.passMode = nil, false
+        elseif y < 540 then
+            -- soltada fuera de un objetivo: vuelve a la mano
+            F.msg = {text = (o and not o.playable) and (o.cost and o.cost > (myTable(S).p.mana or 0) and "No tienes maná suficiente para esta carta."
+                or "Esta carta no se puede jugar ahora.") or "Suéltala sobre un objetivo válido (resaltado en dorado).", t = app.t}
+            app:play("error")
+        end
+        return true
+    end
+    if F.press then
+        local i = F.press.i
+        local uid = F.press.uid
+        F.press = nil
+        local hand = myHand(S)
+        if hand[i] and hand[i].uid == uid then clickCard(S, app, i) end
+        return true
+    end
+    return false
 end
 
 -- Dibujo ----------------------------------------------------------------------------------
@@ -590,7 +810,7 @@ local function drawTeam(S, app, tb, opts)
         elseif tm.away then st, sc = "Piloto auto.", T.faint
         elseif t2 and t2.ended then st, sc = "Turno listo", T.green
         else st, sc = "Jugando", T.muted end
-        local canPass = F.passMode and passTargets[tm.user_id]
+        local canPass = (F.passMode or F.drag) and passTargets[tm.user_id]
         local over = CU.plate(app, COLX, y, COLW, PLATE_H, {user_id = tm.user_id, seat = tm.seat, hp = t2 and t2.p.hp or tm.hp, max = t2 and t2.p.max or tm.max,
             down = t2 and t2.down, abandoned = tm.abandoned},
             {mine = mine, focus = S.focus == tm.user_id, mini = true, statusText = st, statusColor = sc, pulse = canPass})
@@ -693,14 +913,20 @@ local function drawLeft(S, app, tb, hovCard)
     elseif not mine then hint = {"Estás mirando la mesa de " .. nm(S, tb.user_id) .. ". Vuelve a la tuya con tu placa.", false}
     elseif tb.ended then hint = {"Turno terminado. Esperando a los demás...", false}
     elseif F.passMode then hint = {"Elige a qué compañero le pasas la carta (una por turno).", false}
-    elseif F.sel and opts and opts.hand[F.sel] then
-        local inst = tb.p.hand[F.sel]
+    elseif (F.dragI or F.sel) and opts and opts.hand[F.dragI or F.sel] then
+        local ai = F.dragI or F.sel
+        local inst = tb.p.hand[ai]
         local c = inst and C.byId[inst.id]
-        if c then
-            if c.type == "unit" then hint = {"Pulsa uno de tus carriles libres (fila de abajo).", false}
-            elseif c.type == "reinforce" then hint = {"Pulsa una criatura tuya: irá detrás como refuerzo.", false}
-            elseif c.target == "none" then hint = {"Pulsa el tablero para lanzar el hechizo.", false}
-            else hint = {"Elige el objetivo.", false} end
+        local o = opts.hand[ai]
+        local verb = F.dragI and "Suelta" or "Pulsa"
+        if c and not o.playable then
+            hint = {(opts.pass and #opts.pass > 0) and "Esta carta no se puede jugar ahora: puedes pasársela a un compañero (suéltala sobre su placa)." or "Esta carta no se puede jugar ahora.", false}
+        elseif c then
+            if c.type == "unit" then hint = {verb .. " la criatura en uno de tus carriles libres (fila de abajo).", false}
+            elseif c.type == "reinforce" then hint = {verb .. " sobre una criatura tuya: irá detrás como refuerzo.", false}
+            elseif c.target == "none" then hint = {verb .. " sobre el tablero para lanzar el hechizo.", false}
+            else hint = {F.dragI and "Suéltala sobre un objetivo resaltado en dorado." or "Elige el objetivo.", false} end
+            if F.dragI and opts.pass and #opts.pass > 0 then hint[1] = hint[1] .. " O sobre la placa de un compañero para pasársela." end
         end
     end
     if app.data.options.hints == false and not (F.msg and app.t - F.msg.t < 2.4) then hint = nil end
@@ -720,65 +946,100 @@ local function drawLeft(S, app, tb, hovCard)
     end
 end
 
-local function drawHand(S, app, tb, mine, canAct)
+-- Mano propia (abajo, siempre). Las posiciones las lleva M.updateHand; aquí solo se pinta.
+local function drawHand(S, app, canAct, down)
     local F = S.f
     local fight = S.view.fight
-    local side = tb.p
-    local hand = side.hand or {}
-    local opts = mine and fight.options or nil
-    local w = mine and HAND_W or 84
-    local lay = handLayout(#hand, w)
+    local tb = myTable(S)
+    if not tb then return nil end
+    local hand = myHand(S)
+    local opts = fight.options
+    local lay = handLayout(#hand, HAND_W)
     local hovered
-    -- dibuja primero las no resaltadas
-    local order = {}
-    for i = 1, #hand do order[#order + 1] = i end
-    local top
-    for _, i in ipairs(order) do
+    local top = F.dragI or F.hover
+    local function one(i)
         local inst = hand[i]
-        local l = lay[i]
         local v = F.hv[inst.uid]
-        if not v then
-            v = {x = mine and 62 or 577, y = mine and 700 or 720, s = .4, r = 0, born = app.t}
-            F.hv[inst.uid] = v
-        end
-        local over = T.inside(l.x - w / 2, l.y - w * .7, w, w * 1.4, app.mx, app.my) and not app.modal and not app.blockHover
-        local sel = mine and F.sel == i
-        local ty = l.y - ((over or sel) and (mine and 26 or 18) or 0)
-        local k = math.min(1, app.dt * 12)
-        v.x, v.y, v.s, v.r = v.x + (l.x - v.x) * k, v.y + (ty - v.y) * k, v.s + (((over or sel) and 1.08 or 1) - v.s) * k, v.r + (l.r - v.r) * k
-        if over then hovered = {i = i, inst = inst} end
+        if not v then return end
         local o = opts and opts.hand[i]
         local can = o and o.playable and canAct
-        local fl = math.min(1, (app.t - v.born) / .45) * 2 - 1
+        local sel = F.sel == i
+        local fl = math.min(1, (app.t - (v.born or app.t)) / .45) * 2 - 1
         local dy = 0
-        if app.data.options.motion then dy = math.sin(app.t * 1.5 + inst.uid * 1.3) * 2 end
-        V.card(inst.id, inst.up, v.x, v.y + dy, w * v.s, {rot = v.r, flip = fl, glow = sel and T.gold or nil, glowPulse = .7 + .3 * math.sin(app.t * 5),
-            outline = can and not sel and fl > 0 and {.45,.9,1} or nil, outlineAlpha = .65 + .35 * math.sin(app.t * 4),
-            dim = mine and (not can) and not sel})
-        if mine and canAct then
-            T.hit(app, l.x - w / 2, l.y - w * .7, w, w * 1.4, function()
-                if not o or not o.playable then
-                    F.msg = {text = o and o.cost and o.cost > (side.mana or 0) and "No tienes maná suficiente para esta carta." or "Esta carta no se puede jugar ahora.", t = app.t}
-                    app:play("error")
-                    return
-                end
-                if F.sel == i then
-                    -- segunda pulsación: si solo hay «sin objetivo», se lanza
-                    local onlyNone = #o.targets == 1 and o.targets[1].none
-                    if onlyNone then S.act({type = "play", index = i, uid = inst.uid, target = {none = true}}); F.sel = nil
-                    else F.sel = nil end
-                else
-                    F.sel = i; F.passMode = false
-                    app:play("tap")
-                end
-            end)
-        end
+        if app.data.options.motion and F.dragI ~= i then dy = math.sin(app.t * 1.5 + (tonumber(inst.uid) or i) * 1.3) * 2 end
+        local glow = sel and T.gold or nil
+        if F.dragI == i then glow = (o and o.playable) and T.gold or T.red end
+        V.card(inst.id, inst.up, v.x, v.y + dy, HAND_W * v.s, {rot = v.r, flip = fl, glow = glow, glowPulse = .7 + .3 * math.sin(app.t * 5),
+            outline = can and not sel and F.dragI ~= i and fl > 0 and {.45,.9,1} or nil, outlineAlpha = .65 + .35 * math.sin(app.t * 4),
+            dim = (down or not can) and not sel and F.dragI ~= i, prio = top == i or nil})
     end
-    -- limpia visuales de cartas que ya no están
-    local alive = {}
-    for _, inst in ipairs(hand) do alive[inst.uid] = true end
-    for uid in pairs(F.hv) do if not alive[uid] then F.hv[uid] = nil end end
+    for i = 1, #hand do if i ~= top then one(i) end end
+    if top and hand[top] then one(top) end
+    if F.hover and hand[F.hover] then hovered = {i = F.hover, inst = hand[F.hover]} end
     return hovered
+end
+
+-- Mano de un compañero (abierta en el cooperativo), en pequeño en la columna izquierda al mirar su mesa.
+local function drawMateHand(S, app, tb)
+    local hand = (tb and tb.p and tb.p.hand) or {}
+    local n = #hand
+    if n == 0 then return nil end
+    local w = 44
+    local spacing = n > 1 and math.min(w + 4, (238 - w) / (n - 1)) or 0
+    local x0, y = 18 + w / 2, 470
+    T.text("Mano de " .. UI.fit(nm(S, tb.user_id), "ui", 13, 170), 18, y - 52, "ui", 13, T.muted, 238)
+    local hov
+    for i, inst in ipairs(hand) do
+        local x = x0 + (i - 1) * spacing
+        V.card(inst.id, inst.up, x, y, w, {shadow = false})
+        if T.inside(x - w / 2, y - w * .7, math.max(spacing, 1), w * 1.4, app.mx, app.my) and not app.modal then hov = inst end
+    end
+    return hov
+end
+
+-- Mazo y usadas (abajo a la izquierda, como en el combate del juego): pulsa para ver las cartas.
+local PILE = {x = 14, y = 612, w = 114, h = 98}
+local function drawPiles(S, app)
+    local F = S.f
+    local tb = myTable(S)
+    if not tb then return end
+    local p = tb.p
+    T.panel(PILE.x, PILE.y, PILE.w, PILE.h, {r = 10, fill = {.06,.045,.09}, alpha = .92})
+    local function pile(id, cx, n, label, list, title, body, dim)
+        local cw = 38
+        local ch = cw * V.CH / V.CW
+        local cy = PILE.y + 38
+        local st = F.pile[id] or {h = 0}
+        F.pile[id] = st
+        local active = n > 0 and type(list) == "table"
+        local free = not app.modal and not F.drag and not app.blockHover
+        local over = T.inside(cx - 26, PILE.y + 2, 52, PILE.h - 4, app.mx, app.my) and free
+        if active then
+            T.hit(app, cx - 26, PILE.y + 2, 52, PILE.h - 4, function()
+                U.openDeck(app, {title = title, subtitle = body, cards = list})
+            end, "pile_" .. id)
+        end
+        st.h = st.h + (((over and active) and 1 or 0) - st.h) * math.min(1, (app.dt or 0) * 14)
+        if over then T.tooltip(app, label .. ": " .. n .. (n == 1 and " carta" or " cartas") .. (active and " · pulsa para verlas" or ""), body, {w = 300}) end
+        if n <= 0 then
+            T.rrect(cx - cw / 2, cy - ch / 2, cw, ch, 6, {0,0,0}, .3)
+            T.rrect(cx - cw / 2 + .5, cy - ch / 2 + .5, cw - 1, ch - 1, 6, T.line, .6, "line")
+        else
+            local layers = math.min(5, math.ceil(n / 4))
+            for j = layers - 1, 1, -1 do T.rrect(cx - cw / 2, cy - ch / 2 - j * 1.5, cw, ch, 6, j % 2 == 0 and {.07,.045,.11} or T.goldDk, .9) end
+            if st.h > .01 then T.glow(cx, cy, cw * 1.7, T.gold, .22 * st.h) end
+            V.back(cx, cy - layers * 1.5 - st.h * 6, cw, {shadow = false, dim = dim, rot = -.08 * st.h,
+                outline = st.h > .01 and T.gold or nil, outlineAlpha = st.h * .8})
+        end
+        local pw, ph, py = 46, 28, PILE.y + PILE.h - 32
+        T.rrect(cx - pw / 2, py, pw, ph, 6, {.05,.035,.08}, .97)
+        T.rrect(cx - pw / 2 + .5, py + .5, pw - 1, ph - 1, 6, st.h > .3 and T.gold or T.goldDk, .8, "line")
+        T.text(label, cx - pw / 2, py + 2, "ui", 9, st.h > .3 and T.gold or T.muted, pw, "center")
+        T.text(tostring(n), cx - pw / 2, py + 12, "num", 15, n > 0 and T.paper or T.faint, pw, "center")
+    end
+    local nd, nu = p.deckCount or #(p.deck or {}), p.discardCount or #(p.discard or {})
+    pile("deck", PILE.x + 28, nd, "Mazo", p.deck, "Cartas por robar", nd .. " cartas en tu mazo (el orden es secreto)", false)
+    pile("disc", PILE.x + PILE.w - 28, nu, "Usadas", p.discard, "Cartas usadas", "Se vuelven a barajar cuando se acaba tu mazo.", true)
 end
 
 function M.draw(S, app)
@@ -806,8 +1067,10 @@ function M.draw(S, app)
     T.text("ENEMIGO", 276, 116, "ui", 11, {.85,.45,.45}, nil, nil, .7)
     T.text(mine and "TU LADO" or ("LADO DE " .. UI.fit(string.upper(nm(S, tb.user_id)), "ui", 11, 300)), 276, 486, "ui", 11, {.45,.8,.85}, nil, nil, .7)
     -- objetivos
+    -- carta activa: la que se arrastra o la seleccionada (los objetivos válidos se resaltan en dorado)
+    local active = F.dragI or F.sel
     local targets = {}
-    if mine and F.sel and not F.passMode and opts and opts.hand[F.sel] then targets = opts.hand[F.sel].targets or {} end
+    if mine and active and not F.passMode and opts and opts.hand[active] then targets = opts.hand[active].targets or {} end
     local function isTarget(kind, side, lane)
         for _, t in ipairs(targets) do
             if kind == "lane" and t.lane == lane and not t.side and not t.hero then return true end
@@ -903,10 +1166,8 @@ function M.draw(S, app)
             local extra = i > sv.cap
             T.icon("mana", x, gy, 9, full and (extra and T.violet or {.45,.58,1}) or {.2,.2,.3}, full and 1 or .22)
         end
-        T.icon("deck", 30, 630, 11, T.muted)
-        T.text("Mazo " .. (sv.deckCount or 0), 46, 622, "ui", 14, T.muted, 84)
-        T.text("Descarte " .. (sv.discardCount or 0), 22, 646, "ui", 13, T.faint, 108)
     end
+    drawPiles(S, app)
 
     -- compañeros, diario, turno y póker
     local ty = drawTeam(S, app, tb)
@@ -945,18 +1206,22 @@ function M.draw(S, app)
         end
     end
 
-    -- mano
-    local hov
-    if tb.down then
-        T.rrect(278, 600, 600, 70, 14, {.10,.04,.05}, .85)
-        T.text(mine and "Has caído. Tus compañeros siguen luchando." or "Ha caído.", 278, 612, "display", 22, T.red, 600, "center")
-        T.text("Si ganan, te levantas con un tercio de vida.", 278, 642, "ui", 15, T.muted, 600, "center")
-    else
-        hov = drawHand(S, app, tb, mine, canAct)
+    -- mano: la TUYA siempre abajo (aunque mires la mesa de un compañero o hayas caído)
+    local myTb = tableOf(S, me)
+    local meDown = myTb and myTb.down
+    local myCanAct = canActNow(S, app)
+    local hov = drawHand(S, app, myCanAct, meDown)
+    if meDown then
+        T.rrect(278, 512, 600, 62, 14, {.10,.04,.05}, .9)
+        T.text("Has caído. Tus compañeros siguen luchando.", 278, 520, "display", 22, T.red, 600, "center")
+        T.text("Si ganan, te levantas con un tercio de vida.", 278, 548, "ui", 15, T.muted, 600, "center")
+    elseif myTb and myTb.ended then
+        T.rrect(278, 520, 600, 30, 10, {.04,.03,.06}, .85)
+        T.text("Turno terminado. Esperando a los compañeros...", 278, 525, "ui", 15, T.muted, 600, "center")
     end
-    if mine and tb.ended and not tb.down then
-        T.rrect(278, 676, 600, 30, 10, {.04,.03,.06}, .8)
-        T.text("Turno terminado. Esperando a los compañeros...", 278, 681, "ui", 15, T.muted, 600, "center")
+    if not mine then
+        local mh = drawMateHand(S, app, tb)
+        if mh and not hov then hov = {inst = mh} end
     end
 
     -- columna izquierda (vista previa de una carta si se pasa el ratón por ella)
@@ -1003,7 +1268,7 @@ function M.keypressed(S, app, key)
         S.act({type = "end_turn"})
         return true
     elseif key == "escape" then
-        if F.passMode or F.sel then F.sel, F.passMode = nil, false; return true end
+        if F.passMode or F.sel or F.drag then F.sel, F.passMode, F.drag, F.press = nil, false, nil, nil; return true end
         if S.focus ~= S.view.you then S.focus = S.view.you; return true end
     end
     return false

@@ -1053,6 +1053,20 @@ local function sideView(f, key, mine, viewer)
         v.poker.hand = copy(p.hand)
         v.poker.canRevert = mine and p.canRevert and true or false
         if mine and #p.hand > 0 then v.poker.result = copy(F.pokerResult(f, s)) end
+        if mine then
+            -- «Cartas por robar» y «Usadas» del propio jugador (como en el combate del juego). El mazo va ORDENADO por
+            -- carta para no revelar el orden de robo; las usadas son públicas en el juego normal.
+            local deck = {}
+            for i, inst in ipairs(s.deck) do deck[i] = {id = inst.id, up = inst.up or false} end
+            table.sort(deck, function(a, b)
+                if a.id ~= b.id then return a.id < b.id end
+                return (a.up and 1 or 0) < (b.up and 1 or 0)
+            end)
+            v.deck = deck
+            local disc = {}
+            for i, inst in ipairs(s.discard) do disc[i] = {id = inst.id, up = inst.up or false} end
+            v.discard = disc
+        end
     end
     return v
 end

@@ -142,7 +142,9 @@ enter("online.scenes.match_result", went[2])
 frames(120)
 shot("integra-resultado")
 
--- 4. Cooperativo de 2 (motor real): mapa y combate
+-- 4. Cooperativo de 2 (motor real): mapa y combate. Las respuestas viajan como TEXTO JSON del motor (FS.WIRE): claves
+-- "#n" en carriles con huecos, [] vacías... igual que con el servidor real.
+FS.WIRE = true
 local mC = FS.newMatch("m-coop", "coop", {ME, "u-b"}, {acts = 1, difficulty = "Normal", turn_seconds = 90})
 enter("online.scenes.coop_game", {match_id = "m-coop", room_id = "room-c", members = {FS.member(ME, 1), FS.member("u-b", 2)}, back = "menu"}, "coop_game")
 frames(60)
@@ -154,6 +156,62 @@ if cv and cv.map and cv.map.reachable then
 end
 frames(150)
 shot("integra-coop")
+do
+    -- la mano propia se dibuja en coordenadas visibles
+    local Fight = require("online.coop_fight")
+    local v = CG.view
+    assert(v and v.phase == "fight" and CG.f, "el cooperativo debe llegar al combate (" .. tostring(v and v.phase) .. ")")
+    local hand = v.fight.tables[ME].p.hand
+    assert(#hand > 0, "coop: la mano propia llega del servidor")
+    for _, inst in ipairs(hand) do
+        local hv = CG.f.hv[inst.uid]
+        assert(hv and hv.x > 200 and hv.x < 960 and hv.y > 500 and hv.y < 700 and hv.s > .8, "coop: carta de la mano fuera de la pantalla")
+    end
+    -- también mirando la mesa de un compañero
+    CG.focus = "u-b"; frames(10)
+    for _, inst in ipairs(hand) do assert(CG.f.hv[inst.uid] and CG.f.hv[inst.uid].y < 700, "coop: la mano propia se ve mirando a un compañero") end
+    CG.focus = ME; frames(5)
+    -- el mazo y las usadas se pueden abrir (cartas por robar sin revelar el orden)
+    local tb = CG.view.fight.tables[ME]
+    assert(type(tb.p.deck) == "table" and #tb.p.deck == tb.p.deckCount, "coop: la vista trae tu mazo")
+    assert(click("pile_deck") and app.modal, "coop: el mazo se abre al pulsarlo"); app.modal = nil
+    -- arrastrar una criatura de la mano a un carril libre la juega
+    local o = CG.view.fight.options
+    local pick
+    for _, h in ipairs(o.hand) do
+        for _, t in ipairs(h.targets) do if not pick and t.lane and not t.side then pick = {h = h, t = t} end end
+    end
+    assert(pick, "coop: hay una criatura jugable para arrastrar")
+    local lay = CG.f.hv[pick.h.uid]
+    local L = ({336, 500, 664, 828})[pick.t.lane]
+    love.mouse.isDown = function() return true end
+    frames(2, lay.x, lay.y)
+    assert(Fight.mousepressed(CG, app, lay.x, lay.y, 1), "coop: pulsar una carta de la mano")
+    frames(4, (lay.x + L) / 2, 470)
+    assert(CG.f.drag, "coop: mover con el botón pulsado arrastra la carta")
+    frames(4, L, 399)
+    love.mouse.isDown = function() return false end
+    assert(Fight.mousereleased(CG, app, L, 399, 1), "coop: soltar la carta")
+    frames(60)
+    local u = CG.view.fight.tables[ME].p.lanes[pick.t.lane]
+    assert(u and u.uid, "coop: soltar sobre un carril libre juega la criatura (carril " .. pick.t.lane .. ")")
+    -- soltar fuera de un objetivo la devuelve a la mano
+    local o2 = CG.view.fight.options
+    local h2 = o2 and o2.hand[1]
+    if h2 then
+        local n0 = #CG.view.fight.tables[ME].p.hand
+        local hv2 = CG.f.hv[h2.uid]
+        love.mouse.isDown = function() return true end
+        Fight.mousepressed(CG, app, hv2.x, hv2.y, 1)
+        frames(4, 700, 90)
+        love.mouse.isDown = function() return false end
+        Fight.mousereleased(CG, app, 700, 90, 1)
+        frames(20)
+        assert(#CG.view.fight.tables[ME].p.hand == n0 and not CG.f.drag, "coop: soltar fuera devuelve la carta a la mano")
+    end
+    shot("integra-coop-arrastre")
+end
+FS.WIRE = false
 
 -- 5. Todos contra todos de 3
 local mF = FS.newMatch("m-ffa", "ffa", {ME, "u-b", "u-c"}, {guard_pct = 40, bounty = true, target = "free"})

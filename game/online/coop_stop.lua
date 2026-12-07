@@ -278,7 +278,7 @@ function M.rest(S, app)
     local Rest = require("scenes.rest")
     ps.proxy = ps.proxy or setmetatable({data = setmetatable({run = {restAmb = 1 + (v.phase_n or 0) % 8}}, {__index = app.data})}, {__index = app})
     ps.proxy.t, ps.proxy.dt, ps.proxy.mx, ps.proxy.my = app.t, app.dt, app.mx, app.my
-    local okd = pcall(Rest.drawScene, ps.proxy)
+    local okd = CU.safeDraw(Rest.drawScene, ps.proxy)
     if not okd then T.fill({.05,.03,.08}, .8) end
     if r.done then
         -- resultado de lo elegido

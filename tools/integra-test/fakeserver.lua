@@ -91,8 +91,15 @@ function FS.context(m)
     return {room = {id = "room-" .. m.id, code = "ABCDEF", mode = m.mode, rules = m.rules, bet = 0}, players = players}
 end
 
--- Edge Function `match`
+-- Edge Function `match`. Con FS.WIRE = true la respuesta viaja como en el servidor real: el motor la codifica con su
+-- json.lua (claves "#n" en tablas con huecos, [] para tablas vacías) y el cliente la lee con online/json.lua.
+local edge
 function FS.edge(name, args)
+    local ok, out, err = edge(name, args)
+    if FS.WIRE and type(out) == "table" then out = require("online.json").decode(J.encode(out)) end
+    return ok, out, err
+end
+function edge(name, args)
     if name ~= "match" then return true, {ok = true, tournament = FS.tournament} end
     local m = FS.matches[args.match_id]
     if not m then return false, nil, {status = 404, code = "match_not_found"} end
@@ -139,9 +146,11 @@ function FS.bots(m)
         if m.mode == "coop" then
             if v.phase == "map" and v.map and v.map.reachable then a = {type = "vote", row = v.map.reachable[1]}
             elseif v.phase == "loot" then a = {type = "loot_card", index = 0}
-            elseif v.phase == "rest" then a = {type = "rest_do", option = 1}
+            elseif v.phase == "rest" then a = {type = "rest_do", option = v.rest and v.rest.opts and v.rest.opts[1] or "rest"}
             elseif v.phase == "shop" then a = {type = "shop_done"}
-            elseif v.phase == "event" then a = {type = "event_vote", index = 1} end
+            elseif v.phase == "event" then
+                a = (v.event and v.event.stage ~= "vote") and {type = "event_continue"} or {type = "event_vote", index = 1}
+            end
         end
         if m.mode == "ffa" and v.options then a = {type = "end_turn", foe = v.options.focus} end
         local r = J.decode(m.H.act(J.encode(m.state), u, J.encode(a)))
