@@ -266,7 +266,28 @@ function Thumb(app, it, x, y, w, h, a, nested)
         if img then containImage(img, x + 8, y + 8, w - 16, h - 16, a) end
     elseif k == "deck" or k == "poker_deck" then
         local img = T.image("art/barajas/" .. sh .. "_frente.png")
-        if img then containImage(img, x + 6, y + 6, w - 12, h - 12, a) end
+        if img then
+            containImage(img, x + 6, y + 6, w - 12, h - 12, a)
+            if k == "deck" then
+                -- las cajas de los mazos de duelo traen una franja lisa para el rótulo (68 %-86 % de su altura): se escribe ahí
+                -- el nombre del mazo, como en una caja de verdad (las de póker ya lo traen impreso)
+                local iw, ih = img:getDimensions()
+                local sc = math.min((w - 12) / iw, (h - 12) / ih)
+                local dw, dh = iw * sc, ih * sc
+                local dx, dy = x + w / 2 - dw / 2, y + h / 2 - dh / 2
+                local by, bh = dy + dh * .68, dh * .18
+                local sz = math.max(12, math.min(22, math.floor(bh * .36)))
+                local nm, n = fitText(tr(itemName(it)), "bold", sz, dw * .86, 2)
+                local lh = T.font("bold", sz):getHeight()
+                local col = Cos.suitColor(it) or T.gold
+                T.text(nm, dx + dw * .07, by + bh / 2 - n * lh / 2, "bold", sz, col, dw * .86, "center", a)
+                local ds = it.data and (it.data.style or it.data.tag)
+                if ds and bh > 34 then
+                    local s2 = math.max(10, math.floor(sz * .5))
+                    T.text(oneLine(Lang.tr(ds), "ui", s2, dw * .8, 9), dx + dw * .1, by + bh / 2 + sz * .5, "ui", s2, T.paper, dw * .8, "center", .85 * a)
+                end
+            end
+        end
     elseif k == "frame" then
         local size = math.min(w, h) * .58
         if not Cos.avatar(app, cx - size / 2, cy - size / 2, size, it.id, a) and cy + size / 2 + 25 <= y + h then

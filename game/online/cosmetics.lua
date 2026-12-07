@@ -259,14 +259,26 @@ function Cos.pokerBack(id, cx, cy, w, a, o) return backWith(id, cx, cy, w, a, o,
 
 -- Placa de nombre: el PNG (4:1) cubriendo el rectángulo, o una placa de interfaz del color de la rareza si aún no hay arte.
 -- Devuelve true si se dibujó el PNG. Con `label` escribe el nombre encima (alineado a la izquierda con un margen).
+-- Las placas propias traen ~8 % de aire transparente arriba y abajo; la tira visible es ~5:1 (Cos.PLATE_RATIO).
+Cos.PLATE_CROP = .08
+Cos.PLATE_RATIO = 1024 / (256 * (1 - 2 * .08))
+Cos.PLATE_INSET = .17          -- cada extremo de la placa lleva adornos: el nombre va en el 66 % central
+Cos._plateQuads = setmetatable({}, {__mode = "k"})
 function Cos.nameplate(id, x, y, w, h, a, color, label, size)
     a = a or 1
     local img, src = nil, nil
     if id then img, src = Cos.image(id) end
     local o1, o2, o3, o4 = Cos.clip(x, y, w, h)
     if img and src == "own" then
-        -- la placa propia (4:1, fondo transparente) entera: si la tarjeta tiene otra proporción no se le cortan los extremos
-        T.drawContain(img, x, y, w, h, a)
+        -- placa propia (1024x256 con aire transparente arriba y abajo): se recorta ese aire (PLATE_CROP) y la tira se encaja
+        -- entera en la caja, centrada, sin estirarla ni cortar los adornos de los extremos
+        local iw, ih = img:getDimensions()
+        local cy0, ch = ih * Cos.PLATE_CROP, ih * (1 - 2 * Cos.PLATE_CROP)
+        local q = Cos._plateQuads[img]
+        if not q then q = g.newQuad(0, cy0, iw, ch, iw, ih); Cos._plateQuads[img] = q end
+        local sc = math.min(w / iw, h / ch)
+        T.color({1,1,1}, a)
+        g.draw(img, q, x + w / 2, y + h / 2, 0, sc, sc, iw / 2, ch / 2)
     elseif img then
         -- arte del juego (pergamino) como tira: recortado en «cover», sin estirarlo
         T.drawCover(img, x, y, w, h, a)
@@ -280,7 +292,10 @@ function Cos.nameplate(id, x, y, w, h, a, color, label, size)
         T.rrect(x + 1, y + 1, w - 2, h - 2, 6, color or T.goldDk, .8 * a, "line")
         g.setLineWidth(1)
     end
-    if label then T.text(label, x + 14, y + (h - (size or 20) * 1.25) / 2, "display", size or 20, T.paper, w - 28, "left", a) end
+    if label then
+        local inset = (img and src == "own") and math.floor(w * Cos.PLATE_INSET) or 14
+        T.text(label, x + inset, y + (h - (size or 20) * 1.25) / 2, "display", size or 20, T.paper, w - inset * 2, (img and src == "own") and "center" or "left", a)
+    end
     return img ~= nil and img ~= false
 end
 
@@ -343,17 +358,28 @@ function Cos.profileCard(app, x, y, w, h, eq, name, itemOf, a)
     local ny, ty = ay + 6, ay + 40
     local nameW = emb and (tw - er * 2 - 8) or tw
     local nx = tx
+    local align = "left"
+    local plateX, plateW
     if eq.nameplate then
-        local pw, ph = math.min(tw + 10, 252), 56
+        -- la placa ocupa el ancho disponible (dejando sitio al emblema a su derecha, fuera de ella) con la proporción de la
+        -- tira; el nombre va centrado en su parte lisa, sin pisar los adornos de los extremos
+        local own = Cos.hasOwnArt(eq.nameplate)
+        plateW = math.min(tw + 6 - (emb and er * 2 + 10 or 0), 300)
+        local ph = own and math.floor(plateW / Cos.PLATE_RATIO) or 50
+        if ph > 64 then ph = 64; plateW = own and math.floor(ph * Cos.PLATE_RATIO) or plateW end
+        plateX = tx - 8
+        local py = ay - 6 + math.max(0, (50 - ph) / 2)
         local pit = itemOf and itemOf(eq.nameplate)
-        Cos.nameplate(eq.nameplate, tx - 10, ay - 6, pw, ph, a, pit and Cos.rarityColor(pit) or nil)
-        nx, ny = tx + 4, ay - 6 + (ph - 28) / 2
-        nameW = pw - 28 - (emb and er * 2 + 4 or 0)
-        ty = ay - 6 + ph + 4
+        Cos.nameplate(eq.nameplate, plateX, py, plateW, ph, a, pit and Cos.rarityColor(pit) or nil)
+        local inset = own and math.floor(plateW * Cos.PLATE_INSET) or 14
+        nx, ny = plateX + inset, py + (ph - 28) / 2
+        nameW = plateW - inset * 2
+        if own then align = "center" end
+        ty = py + ph + 4
     end
-    UI.userText(UI.fit(name or "...", "display", 22, nameW), nx, ny, "display", 22, T.paper, nameW)
+    UI.userText(UI.fit(name or "...", "display", 22, nameW), nx, ny, "display", 22, T.paper, nameW, align)
     if emb then
-        local ex = eq.nameplate and (tx - 10 + math.min(tw + 10, 252) - 12 - er) or (tx + nameW + 8 + er)
+        local ex = eq.nameplate and (plateX + plateW + 6 + er) or (tx + nameW + 8 + er)
         if emb == "pending" then T.icon(Cos.KIND_ICON.emblem, ex, ny + 14, er * .8, nil, .55 * a)
         else Cos.emblem(eq.emblem, ex, ny + 14, er, a) end
     end
