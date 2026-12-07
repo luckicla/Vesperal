@@ -1,6 +1,7 @@
 -- Torneos: piezas de interfaz sueltas (fichas, contadores, campo de texto, interruptor y cabecera).
 -- Se apoyan en ui/theme.lua y ui/common.lua; no dibujan nada con código que no sea texto, paneles y botones del juego.
 local I = require("online.i18n_torneos")
+local utf8 = require("utf8")
 local T = require("ui.theme")
 local U = require("ui.common")
 local UI = require("online.ui")

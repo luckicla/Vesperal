@@ -1,6 +1,7 @@
 -- Sucesos de la Vigilia: escenas de diálogo por pasos (guion en data/sucesos.lua).
 -- El perfil guarda un registro (app.data.lore: f = marcas de secretos, n = visitas por suceso)
 -- para que los personajes recuerden y digan cosas distintas en partidas siguientes.
+local utf8 = require("utf8")
 local T = require("ui.theme")
 local V = require("ui.cardview")
 local B = require("ui.backdrop")

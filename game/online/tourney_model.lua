@@ -33,7 +33,7 @@ function M.estimate(format, n)
         local k = log2(math.max(4, pow2(n)))
         return {matches = 2 * (n - 1) + 1, rounds = k + 2 * (k - 1) + 2, perMin = 2, perMax = 2 * k, perPlayer = "2 a " .. (2 * k)}
     elseif format == "round_robin" then
-        return {matches = n * (n - 1) // 1 / 2, rounds = (n % 2 == 0) and n - 1 or n, perMin = n - 1, perMax = n - 1, perPlayer = tostring(n - 1)}
+        return {matches = n * (n - 1) / 2, rounds = (n % 2 == 0) and n - 1 or n, perMin = n - 1, perMax = n - 1, perPlayer = tostring(n - 1)}
     elseif format == "swiss" then
         local r = math.max(1, math.min(n - 1, math.ceil(math.log(math.max(2, n)) / math.log(2) - 1e-9)))
         return {matches = math.floor(n / 2) * r, rounds = r, perMin = r, perMax = r, perPlayer = tostring(r)}

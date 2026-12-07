@@ -72,10 +72,10 @@ end
 -- «2026-12-06T10:00:00.123+00:00» o «...Z» -> segundos desde 1970 (UTC), con decimales. nil si no se entiende.
 local function daysFromCivil(y, m, d)
     y = m <= 2 and y - 1 or y
-    local era = (y >= 0 and y or y - 399) // 400
+    local era = math.floor((y >= 0 and y or y - 399) / 400)
     local yoe = y - era * 400
-    local doy = (153 * (m + (m > 2 and -3 or 9)) + 2) // 5 + d - 1
-    local doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
+    local doy = math.floor((153 * (m + (m > 2 and -3 or 9)) + 2) / 5) + d - 1
+    local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
     return era * 146097 + doe - 719468
 end
 function MC.parseTime(s)

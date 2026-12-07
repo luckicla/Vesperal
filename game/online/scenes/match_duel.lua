@@ -268,7 +268,7 @@ local function serverEvent(kind, d)
     elseif kind == "game_end" then
         if d.wins then st.series.wins = {p = d.wins.p or 0, e = d.wins.e or 0} end
         local win = d.winner == "p"
-        local last = st.series and (st.series.wins.p >= ((st.series.best_of + 1) // 2) or st.series.wins.e >= ((st.series.best_of + 1) // 2))
+        local last = st.series and (st.series.wins.p >= math.floor((st.series.best_of + 1) / 2) or st.series.wins.e >= math.floor((st.series.best_of + 1) / 2))
         if d.reason == "surrender" then last = true end
         setOverlay("end", (last and 1.5 or 2.4) * k + .3, {win = win, reason = d.reason, last = last})
         app:play(win and "win" or "lose")
@@ -781,7 +781,7 @@ local function drawTimer(app)
     if sl then
         T.text(sl, x + 12, y + 122, "ui", 12, scol, w - 24, "center")
     elseif sr.best_of > 1 then
-        local k = (sr.best_of + 1) // 2
+        local k = math.floor((sr.best_of + 1) / 2)
         T.text(sr.best_of == 3 and "Mejor de 3" or "Mejor de 5", x + 12, y + 122, "ui", 12, T.faint, w - 24, "center")
     end
 end
