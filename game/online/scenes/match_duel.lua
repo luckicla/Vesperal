@@ -539,7 +539,8 @@ local function send(action)
         st.acting = false
         if not good then
             cv.msg = {text = MU.errorText(code), t = st.app.t}
-            st.app:play("error")
+            -- relevos por reloj: una jugada que el giro deja sin efecto no es un error del jugador (sin pitido)
+            if code ~= "rotated" and code ~= "rotating" then st.app:play("error") end
             cv.sel = nil
         end
     end)

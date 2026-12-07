@@ -92,7 +92,8 @@ local function occupant(st, view, tb, team)
 end
 
 -- Empieza la animación de rotación con los movimientos que manda el servidor (view.rotation_log).
-function O.startRotation(st, app, view, sub)
+-- fast = relevo por reloj: la misma animación en algo menos de 2 s (el servidor da ese margen tras girar).
+function O.startRotation(st, app, view, sub, fast)
     local log = view.rotation_log
     if not log or not log.moves then return false end
     local rects = O.layout(#view.tables)
@@ -107,8 +108,8 @@ function O.startRotation(st, app, view, sub)
         if m.to_table ~= nil then ex, ey = chairPos(rects[m.to_table + 1], m.team, bottom) else ex, ey = benchPos(view, m.user_id) end
         mv.sx, mv.sy, mv.ex, mv.ey = sx, sy, ex, ey
         if sx ~= ex or sy ~= ey then
-            mv.depart = .75 + k * .09
-            mv.arrive = mv.depart + 1.25
+            mv.depart = fast and (.2 + k * .04) or (.75 + k * .09)
+            mv.arrive = mv.depart + (fast and .8 or 1.25)
             k = k + 1
         end
         moves[#moves + 1] = mv
@@ -116,9 +117,11 @@ function O.startRotation(st, app, view, sub)
     end
     local last = 0
     for _, mv in ipairs(moves) do if mv.arrive and mv.arrive > last then last = mv.arrive end end
-    st.rot = {t0 = app.t, now = 0, moves = moves, byUser = byUser, dur = last + .9, round = log.round, cx = AX + AW / 2, cy = AY + AH / 2}
-    st.rotSeen = log.round
-    X.banner(st.fx, "¡Rotación!", sub or ("Ronda " .. log.round), T.gold, 1.6)
+    st.rot = {t0 = app.t, now = 0, moves = moves, byUser = byUser, dur = last + (fast and .4 or .9), round = log.round,
+              cx = AX + AW / 2, cy = AY + AH / 2}
+    st.rotSeen = log.relevo or log.round
+    X.banner(st.fx, fast and "¡Relevo!" or "¡Rotación!", sub or ("Ronda " .. log.round), T.gold, fast and 1.2 or 1.6)
+    if fast then pcall(function() app:play("whoosh") end) end
     return true
 end
 
@@ -172,7 +175,7 @@ end
 local function statusOf(view, tb, ppl)
     if not tb.open then return "Mesa caída", T.red end
     if view.over then return "Fin", T.muted end
-    if tb.done then return "Espera a las demás", T.muted end
+    if tb.done then return "Espera a las demás", T.muted end      -- (solo en el relevo clásico)
     local side = tb.active
     return "Juega", side == "p" and H.TEAM_TXT[1] or H.TEAM_TXT[2]
 end
