@@ -48,6 +48,7 @@ local function compute()
         d.signed = d.rating.after - d.rating.before
     end
     d.bet = tonumber(res.bet) or 0
+    d.vsBot = res.vs_bot == true      -- rival automático de la cola (0027): sin puntuación ni oro
     local pay = type(res.payout) == "table" and res.payout.payout or nil
     d.gain = tonumber(pay and pay[me]) or 0
     return d
@@ -145,7 +146,7 @@ end
 
 local function drawPlayer(app, x, y, w, p, winner, a, mine, ratingNow)
     T.panel(x, y, w, 150, {r = 12, fill = {.06, .045, .09}, alpha = .95, border = winner and T.goldDk or nil, gold = winner})
-    local path = (not mine) and p and MU.avatarPath(p.user_id, p.avatar_path) or nil
+    local path = (not mine) and p and MU.avatarPath(p.user_id, p.avatar_path, p.avatar_art) or nil
     MU.drawAvatar(app, path, x + 24, y + 27, 96, a, 0, mine)
     local nx = x + 144
     local name = p and MU.nameOf(p) or (mine and (Auth.username() or "...") or "...")
@@ -287,7 +288,8 @@ function S.draw(app)
         y = y + 162
     else
         local ra = ease((t - 1.0) / .4)
-        T.text("Esta partida no cambia tu puntuación.", lx, y + 20, "ui", 16, T.muted, W, "center", ra)
+        T.text(d.vsBot and "Rival automático: esta partida no cambia tu puntuación." or "Esta partida no cambia tu puntuación.",
+            lx, y + 20, "ui", 16, T.muted, W, "center", ra)
         y = y + 54
     end
     if d.bet > 0 then

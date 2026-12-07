@@ -65,6 +65,7 @@ return {
     ["No se pudo leer el resultado"] = "The result could not be read",
     ["Leyendo el resultado"] = "Reading the result",
     ["Esta partida no cambia tu puntuación."] = "This match does not change your rating.",
+    ["Rival automático: esta partida no cambia tu puntuación."] = "Automatic opponent: this match does not change your rating.",
     ["Buscar otra partida"] = "Find another match",
     ["Volver al menú online"] = "Back to the online menu",
     -- cola
