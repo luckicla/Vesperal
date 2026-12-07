@@ -1,7 +1,7 @@
 -- Escena «tournament»: torneos de 4 a 32 jugadores con cuadro animado tipo Smash.
 --   Lista de torneos abiertos y los míos, crear torneo, sala de inscripción y cuadro en vivo (eliminación directa y doble,
 --   liguilla, suizo y grupos con eliminatoria), aviso «te toca» con botón para entrar a mi partida y pantalla de campeón.
--- Se abre con app:go("tournament") (lista) o app:go("tournament", {room_id = ..., tournament_id = ..., back = "online_menu"}).
+-- Se abre con app:go("tournament") (lista) o app:go("tournament", {room_id = ..., tournament_id = ..., back = "menu"}).
 -- El servidor decide todo (supabase/functions/tournament y migración 0014): aquí solo se pide y se enseña. Ver README.md, «Torneos».
 local I = require("online.i18n_torneos")
 local T = require("ui.theme")
@@ -52,7 +52,7 @@ local ERR = {
 -- Estado ---------------------------------------------------------------------------------------------------------------
 S.view = "hub"
 S.gen = 0
-S.back = "online_menu"
+S.back = "menu"
 
 local function ease(t) t = math.max(0, math.min(1, t)); return 1 - (1 - t) ^ 3 end
 local function now() return love.timer.getTime() end
@@ -160,7 +160,7 @@ end
 local function leaveScene(app)
     S.gen = S.gen + 1
     clearPresence()
-    app:go(S.back or "online_menu")
+    app:go(S.back or "menu")
 end
 
 local openTournament, openRoom, fetchTournament
@@ -491,8 +491,8 @@ function S.enter(app, args)
     S.app = app
     fresh()
     S.t0 = app.t
-    S.back = args.back or "online_menu"
-    if S.back == "tournament" then S.back = "online_menu" end
+    S.back = args.back or "menu"
+    if S.back == "tournament" then S.back = "menu" end
     if not Api.available() then return end
     if args.tournament_id then
         openTournament(app, args.tournament_id, args.room_id)

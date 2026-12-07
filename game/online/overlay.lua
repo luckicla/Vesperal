@@ -76,7 +76,7 @@ local function inviteNew(app, f, fp)
         Social().invite(f.user_id, rid, function()
             st.creating = false
             st.open, st.closing = false, nil
-            app:go("lobby", {state = data, back = app.sceneName == "lobby" and "online_menu" or (app.sceneName or "online_menu")})
+            app:go("lobby", {state = data, back = app.sceneName == "lobby" and "menu" or (app.sceneName or "menu")})
         end)
     end)
 end
@@ -85,8 +85,8 @@ local function ctxFor(app)
     local fp = panel()
     local rid, members = myRoom()
     local ctx = {room_id = rid, members = members,
-        onJoin = function(state) st.open, st.closing = false, nil; app:go("lobby", {state = state, back = "online_menu"}) end,
-        onProfile = function(uid) st.open, st.closing = false, nil; app:go("profile", {user_id = uid, back = "online_menu"}) end}
+        onJoin = function(state) st.open, st.closing = false, nil; app:go("lobby", {state = state, back = "menu"}) end,
+        onProfile = function(uid) st.open, st.closing = false, nil; app:go("profile", {user_id = uid, back = "menu"}) end}
     if inMatch(app) then ctx.inviteOnly = true
     elseif not rid then ctx.onInviteNew = function(f) inviteNew(app, f, fp) end end
     return ctx
@@ -127,7 +127,7 @@ function O.draw(app)
         T.text("Inicia sesión para ver a tus amigos e invitarlos a jugar.", x + 30, y + 150, "ui", 18, T.paper, w - 60, "center")
         T.button(app, "ov_login", "Iniciar sesión", x + w / 2 - 120, y + 230, 240, 50, function()
             st.open, st.closing = false, nil
-            app:go("login", {back = app.sceneName or "online_menu"})
+            app:go("login", {back = app.sceneName or "menu"})
         end, {style = "gold", size = 18})
     else
         pcall(function() panel():draw(app, x, y + 64, w, h - 72 - foot, ctxFor(app)) end)

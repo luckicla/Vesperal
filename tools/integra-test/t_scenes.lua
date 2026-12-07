@@ -13,7 +13,8 @@ local Lang = require("idioma")
 pcall(Lang.set, "es")
 app.data.options.language = "es"
 package.loaded["online.auth"] = {userId = function() return ME end, loggedIn = function() return true end, username = function() return "aria" end,
-    on = function() end, setProfile = function() end, verifying = function() return false end, profile = function() return {username = "aria"} end}
+    on = function() end, setProfile = function() end, verifying = function() return false end, profile = function() return {username = "aria"} end,
+    email = function() return "aria@correo.es" end, noEmail = function() return false end, source = function() return "launcher" end, signOut = function() end}
 package.loaded["online.net"] = {reachable = true, available = function() return true end, update = function() end}
 package.loaded["online.config"] = {ok = function() return true end}
 package.loaded["online.sync"] = {state = "ok", synced = true, pullSoon = function() end, update = function() end}
@@ -78,28 +79,32 @@ local function click(label)
     return false
 end
 
--- 1. Menú online
-enter("online.scenes.online_menu", {})
+-- 1. Menú de Vesperal Online (el del juego con su columna online)
+app.mode = "online"
+enter("scenes.menu", {}, "menu")
 frames(40)
 shot("integra-menu")
--- JUGAR con torneos y ranked: a sus escenas
-local OM = scene("online.scenes.online_menu")
-OM.sel = "tournament"; pcall(OM.keypressed, app, "return")
+-- JUGAR despliega el selector; torneos y ranked van a sus escenas
+local MP = require("online.modepanel")
+MP.toggle(app); frames(20)
+assert(click("mm_tournament"), "botón de torneos en el selector")
 assert(app.went and app.went[1] == "tournament", "torneos: el menú debe ir a la escena tournament (" .. tostring(app.went and app.went[1]) .. ")")
-app.went = nil; OM.sel = "ranked"; pcall(OM.keypressed, app, "return")
+app.went = nil
+assert(click("mm_ranked"), "botón de ranked en el selector"); frames(20)
+assert(click("mp_queue"), "ranked: botón Buscar rival")
 assert(app.went and app.went[1] == "ranked_queue", "ranked: debe ir a ranked_queue (" .. tostring(app.went and app.went[1]) .. ")")
-OM.sel = "duel"
+MP.reset(app)
 
 -- 2. Sala previa (duelo, dos jugadores)
 FS.room = {room = {id = "room-1", code = "QWERTY", mode = "duel", host = ME, rules = {best_of = 3, turn_seconds = 90}, bet = 50, status = "lobby", max_players = 2},
     members = {FS.member(ME, 1), FS.member("u-b", 2)}, escrow_total = 0}
-enter("online.scenes.lobby", {state = FS.room, back = "online_menu"})
+enter("online.scenes.lobby", {state = FS.room, back = "menu"})
 frames(40)
 shot("integra-sala")
 
 -- 3. Duelo online (match_duel = combat.lua con conductor) contra el motor real
 local mD = FS.newMatch("m-duel", "duel", {ME, "u-b"}, {best_of = 1})
-enter("online.scenes.match_duel", {match_id = "m-duel", room_id = "room-1", mode = "duel", back = "online_menu"}, "match_duel")
+enter("online.scenes.match_duel", {match_id = "m-duel", room_id = "room-1", mode = "duel", back = "menu"}, "match_duel")
 frames(150)
 local MD = scene("online.scenes.match_duel")
 for step = 1, 40 do
@@ -139,7 +144,7 @@ shot("integra-resultado")
 
 -- 4. Cooperativo de 2 (motor real): mapa y combate
 local mC = FS.newMatch("m-coop", "coop", {ME, "u-b"}, {acts = 1, difficulty = "Normal", turn_seconds = 90})
-enter("online.scenes.coop_game", {match_id = "m-coop", room_id = "room-c", members = {FS.member(ME, 1), FS.member("u-b", 2)}, back = "online_menu"}, "coop_game")
+enter("online.scenes.coop_game", {match_id = "m-coop", room_id = "room-c", members = {FS.member(ME, 1), FS.member("u-b", 2)}, back = "menu"}, "coop_game")
 frames(60)
 shot("integra-coop-mapa")
 local CG = scene("online.scenes.coop_game")
@@ -152,24 +157,24 @@ shot("integra-coop")
 
 -- 5. Todos contra todos de 3
 local mF = FS.newMatch("m-ffa", "ffa", {ME, "u-b", "u-c"}, {guard_pct = 40, bounty = true, target = "free"})
-enter("online.scenes.ffa", {match_id = "m-ffa", room_id = "room-f", members = {FS.member(ME, 1), FS.member("u-b", 2), FS.member("u-c", 3)}, back = "online_menu"}, "ffa")
+enter("online.scenes.ffa", {match_id = "m-ffa", room_id = "room-f", members = {FS.member(ME, 1), FS.member("u-b", 2), FS.member("u-c", 3)}, back = "menu"}, "ffa")
 frames(120)
 shot("integra-ffa")
 
 -- 6. Tienda, amigos, perfil y clasificación
-enter("online.scenes.shop", {back = "online_menu"}, "online_shop")
+enter("online.scenes.shop", {back = "menu"}, "online_shop")
 frames(60)
 shot("integra-tienda")
-enter("online.scenes.friends", {back = "online_menu"})
+enter("online.scenes.friends", {back = "menu"})
 frames(30)
 shot("integra-amigos")
-enter("online.scenes.profile", {back = "online_menu"})
+enter("online.scenes.profile", {back = "menu"})
 frames(30)
 shot("integra-perfil")
-enter("online.scenes.leaderboard", {back = "online_menu"})
+enter("online.scenes.leaderboard", {back = "menu"})
 frames(30)
 shot("integra-clasificacion")
-enter("online.scenes.ranked_queue", {mode = "ranked", back = "online_menu"})
+enter("online.scenes.ranked_queue", {mode = "ranked", back = "menu"})
 frames(30)
 shot("integra-cola")
 
@@ -203,7 +208,7 @@ end
 run.fight = nil
 overlayOn("scenes.map", "map")
 overlayOn("scenes.bazaar", "bazaar", {})
-overlayOn("online.scenes.online_menu", "online_menu")
+overlayOn("scenes.menu", "menu")
 
 print(string.format("escenas: errores=%d", #errors))
 local seen = {}

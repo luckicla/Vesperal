@@ -105,7 +105,7 @@ function UI.avatar(app, x, y, size, alpha, hover)
     end
 end
 
--- Fichero de estado del menú principal: avatar + nombre + punto de estado, arriba a la
+-- Ficha de estado del menú principal: avatar + nombre + punto de estado, arriba a la
 -- izquierda. Mide 64 px de ancho como máximo para no tocar el logotipo ni los botones
 -- (que empiezan en x = 80). Solo se dibuja si hay servidor configurado o sesión.
 local function drawChip(app, onClick)
@@ -134,9 +134,12 @@ local function drawChip(app, onClick)
     end
 end
 
--- Para otras pantallas online: UI.chip(app, onClick).
+-- Para otras pantallas online: UI.chip(app, onClick). Por defecto abre Mi cuenta (o el inicio de sesión sin sesión).
 function UI.chip(app, onClick)
-    return pcall(drawChip, app, onClick or function() app:go("login", {back = app.sceneName}) end)
+    return pcall(drawChip, app, onClick or function()
+        if Auth.loggedIn() and app.sceneName ~= "profile" then app:go("profile", {back = app.sceneName})
+        else app:go("login", {back = app.sceneName}) end
+    end)
 end
 
 return UI

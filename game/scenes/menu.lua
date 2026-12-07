@@ -9,6 +9,12 @@ local S = {}
 
 local showcase = {"s1_10", "s4_9", "s2_8"}
 
+-- Vesperal Online (app.mode == "online") usa ESTE mismo menú; lo que cambia (logotipo, columna de botones con el selector
+-- de modos, victorias online y ficha de la cuenta) está en online/mainmenu.lua, que en el juego normal no se carga.
+local function onlineMenu(app)
+    if app.mode == "online" then return require("online.mainmenu") end
+end
+
 function S.enter(app)
     S.t0 = app.t
     -- al volver de la pantalla Mods (o tras importar uno) se aplican los cambios con la recarga segura
@@ -18,6 +24,8 @@ function S.enter(app)
         if not ok then app:notify("No se pudieron recargar los mods.", T.red) end
         app:save()
     end
+    local OM = onlineMenu(app)
+    if OM then OM.enter(app) end
 end
 
 local function continueRun(app)
@@ -33,29 +41,9 @@ local function continueRun(app)
     else app:go("map") end
 end
 
-function S.draw(app)
-    B.draw(app, "menu", .15)
-    local k = math.min(1, (app.t - S.t0) / .6)
-    local e = 1 - (1 - k) ^ 3
-    -- en pantallas más anchas que 16:9 (móviles, ultrapanorámicos) se reparte hacia los lados
-    local L = math.floor(math.max(T.X0, -240) * .8)
-    local R = math.floor(math.min(T.X1 - T.W, 240) * .8)
-    local mob = app.mobile
-    -- logotipo
-    if app.logo then
-        local w, h = app.logo:getDimensions()
-        local s = math.min(560 / w, 200 / h)
-        local bob = math.sin(app.t * 1.3) * 4
-        T.glow(80 + L + w * s / 2, 150 + bob, 300, T.gold, .12 + .05 * math.sin(app.t * 2))
-        g.setColor(1, 1, 1, e)
-        g.draw(app.logo, 80 + L - (1 - e) * 30, (mob and 30 or 50) + bob, 0, s, s)
-    else
-        T.shadowText("VESPERAL", 80, 70, "display", 90, T.gold)
-    end
-    -- botones (tan anchos como el logotipo)
+-- Columna de botones del juego normal: Jugar (o Continuar | Nuevo), Bazar, Álbum, Estadísticas, Opciones, Créditos y Salir.
+local function drawColumn(app, BX, BW, y, mob)
     local run = app.data.run
-    local BX, BW = 84 + L, 556
-    local y = mob and 250 or 270
     if run then
         -- botón partido: Continuar | Nuevo. El que tiene el ratón encima crece y se come al otro.
         local gap, H = 12, 66
@@ -125,6 +113,37 @@ function S.draw(app)
     local my2 = y + 2 * rowH + (mob and 10 or 8)
     T.button(app, "m_credits", "Créditos", BX, my2, cw, minorH, function() app.modal = S.creditsModal(app) end, {style="ghost", size=17})
     T.button(app, "m_quit", "Salir", BX + cw + gapX, my2, cw, minorH, function() app.modal = S.quitModal(app, 1) end, {style="ghost", size=17})
+end
+
+function S.draw(app)
+    B.draw(app, "menu", .15)
+    local k = math.min(1, (app.t - S.t0) / .6)
+    local e = 1 - (1 - k) ^ 3
+    -- en pantallas más anchas que 16:9 (móviles, ultrapanorámicos) se reparte hacia los lados
+    local L = math.floor(math.max(T.X0, -240) * .8)
+    local R = math.floor(math.min(T.X1 - T.W, 240) * .8)
+    local mob = app.mobile
+    local OM = onlineMenu(app)
+    -- logotipo (Vesperal Online: el suyo, centrado sobre la columna; si falta, el normal con el rótulo «Online»)
+    local logo = OM and OM.logo() or app.logo
+    if logo then
+        local w, h = logo:getDimensions()
+        local s = math.min(560 / w, 200 / h)
+        local bob = math.sin(app.t * 1.3) * 4
+        local lx = 80 + L + (OM and math.floor((556 - w * s) / 2) or 0)
+        T.glow(lx + w * s / 2, 150 + bob, 300, T.gold, .12 + .05 * math.sin(app.t * 2))
+        g.setColor(1, 1, 1, e)
+        g.draw(logo, lx - (1 - e) * 30, (mob and 30 or 50) + bob, 0, s, s)
+        if OM and logo == app.logo then
+            T.spaced("Online", 80 + L, (mob and 30 or 50) + h * s - 4 + bob, "display", 26, T.gold, 556, "center", .5, e)
+        end
+    else
+        T.shadowText("VESPERAL", 80, 70, "display", 90, T.gold)
+    end
+    -- botones (tan anchos como el logotipo)
+    local BX, BW = 84 + L, 556
+    local y = mob and 250 or 270
+    if OM then OM.column(app, BX, BW, y, mob) else drawColumn(app, BX, BW, y, mob) end
     -- Mods: botón de icono arriba a la derecha del todo, solo si hay algún mod instalado (activo o no)
     local Mods = require("mods")
     local nMods = Mods.installedCount()
@@ -178,7 +197,7 @@ function S.draw(app)
     T.icon("book", 282 + L, 672, 12, T.paper)
     T.text(owned .. "/" .. total .. " cartas", 302 + L, 661, "ui", 18, T.paper)
     T.icon("crown", 470 + L, 672, 12, T.gold)
-    T.text(d.wins .. " victorias", 490 + L, 661, "ui", 18, T.paper)
+    if OM then OM.drawWins(app, 490 + L, 661, 136) else T.text(d.wins .. " victorias", 490 + L, 661, "ui", 18, T.paper) end
     -- cartas flotantes
     local motion = app.data.options.motion
     local t = motion and app.t or 0
@@ -198,6 +217,7 @@ function S.draw(app)
             T.glow(px, py, 6 + (i % 3) * 3, T.gold, .5)
         end
     end
+    if OM then OM.overlay(app) end
 end
 
 function S.confirmModal(app, title, body, yes)
@@ -287,7 +307,18 @@ function S.quitModal(app, step)
     }
 end
 
+function S.mousepressed(app, x, y, b)
+    local OM = onlineMenu(app)
+    return OM ~= nil and OM.mousepressed(app, x, y, b)
+end
+function S.textinput(app, text)
+    local OM = onlineMenu(app)
+    if OM then OM.textinput(app, text) end
+end
+
 function S.keypressed(app, key)
+    local OM = onlineMenu(app)
+    if OM then return OM.keypressed(app, key) end
     if key == "return" then
         if app.data.run then continueRun(app) else app:go("newrun") end
         return true

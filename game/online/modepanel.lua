@@ -1,38 +1,28 @@
--- Panel de un modo (lo abre JUGAR en el menú online): Crear sala, Unirse con código y Partida rápida (cola).
--- Es una capa dentro de la escena online_menu (los modales del juego no reciben texto, y aquí hay un campo de código).
+-- Selector de modos del menú de Vesperal Online (lo abre Jugar en scenes/menu.lua, vía online/mainmenu.lua).
+-- No tapa la pantalla: se despliega en la propia columna de botones del menú, cayendo desde Jugar, mientras la
+-- rejilla del menú se aparta. Dos vistas:
+--   «modes»: un botón por modo (icono, nombre y jugadores; la descripción en la ayuda emergente) y «Volver».
+--   «mode»:  el modo elegido arriba (en el sitio de Jugar) y sus entradas: crear sala (con el número de jugadores),
+--            unirse con código y partida rápida (ranked: buscar rival). Torneos abre directamente su escena.
+-- Esc vuelve un paso atrás y un clic fuera de la columna lo pliega.
 --   local MP = require("online.modepanel")
---   MP.open(app, "duel") ; MP.draw(app) ; MP.mousepressed/keypressed/textinput(...) ; MP.update(app, dt) ; MP.isOpen()
+--   MP.reset(app) ; MP.toggle(app) ; MP.view() ; MP.layout(...) ; MP.draw(app) ; MP.drawHeader(...) ; MP.mousepressed/keypressed/textinput
 require("online.i18n")
 local utf8 = require("utf8")
 local T = require("ui.theme")
 local Api = require("online.api")
-local Auth = require("online.auth")
 local Err = require("online.errors")
 local Modes = require("online.modes")
-local Presence = require("online.presence")
 local I = require("online.i18n")
 local g = love.graphics
-local UI_ = require("online.ui")
-local function UI_raw(...) return UI_.userText(...) end
 
 local MP = {}
 
-local st = {open = false, mode = nil, t0 = 0, code = "", focus = false, players = nil, busy = nil, msg = nil, msgT = 0,
-    queue = nil, qPoll = 0, qBusy = false, closing = nil}
-local rects = {}
+local st = {view = "main", prev = "main", tv = -9, mode = nil, code = "", focus = false, players = nil, busy = nil}
+local geo = {x = 84, w = 556, y = 270, gy = 352, mob = false}
+local DUR = .24
 
 local function ease(t) t = math.max(0, math.min(1, t)); return 1 - (1 - t) ^ 3 end
-local function say(app, text, kind) st.msg, st.msgT, st.msgKind = text, app.t, kind or "err" end
-
-function MP.isOpen() return st.open end
-function MP.searching() return st.queue ~= nil end
-
-function MP.open(app, id)
-    local d = Modes.get(id)
-    if not d then return end
-    st.open, st.mode, st.t0, st.code, st.focus, st.busy, st.msg, st.closing = true, id, app.t, "", false, nil, nil, nil
-    st.players = Modes.maxPlayers(id)
-end
 
 local function setFocus(app, on)
     st.focus = on
@@ -40,137 +30,116 @@ local function setFocus(app, on)
     if app.mobile then pcall(love.keyboard.setTextInput, on) end
 end
 
-local function cancelQueue(app, done)
-    if not st.queue then if done then done() end return end
-    st.queue = nil
-    Presence.clear()
-    Api.queue_leave(function(ok, data)
-        -- si justo te habían emparejado, la partida sigue adelante
-        if ok and type(data) == "table" and data.status == "matched" and data.room_id then
-            MP.enterMatch(app, data.room_id)
-        elseif done then done() end
-    end)
+local function setView(app, v)
+    if v == st.view then return end
+    if st.focus then setFocus(app, false) end
+    st.prev, st.view, st.tv = st.view, v, app.t
 end
 
-function MP.close(app)
-    if not st.open then return end
-    setFocus(app, false)
-    if st.queue then cancelQueue(app) end
-    st.closing = app.t
+function MP.view() return st.view end
+
+-- Al entrar en el menú: plegado y sin animación.
+function MP.reset(app)
+    if st.focus then setFocus(app, false) end
+    st.view, st.prev, st.tv, st.busy, st.code = "main", "main", -9, nil, ""
 end
 
--- Entra en la partida que la cola ha creado (duelo o ranked): se lee la sala y se abre la escena del modo.
-function MP.enterMatch(app, roomId)
-    Api.room_state(roomId, function(ok, data, err)
-        st.queue = nil
-        if not ok then say(app, Err.text(err, "No se pudo abrir la partida.")); return end
-        if type(data) == "table" and data.room == nil and type(data[1]) == "table" then data = data[1] end
-        st.open = false
-        if not Modes.open(app, data, "online_menu") then
-            app:notify("Este modo todavía no está disponible en esta versión.", T.red)
-        end
-    end)
+function MP.toggle(app)
+    if st.view == "main" then setView(app, "modes") else setView(app, "main") end
+end
+
+-- Geometría de la columna del menú (la pasa mainmenu.lua en cada fotograma).
+function MP.layout(x, w, y, gy, mob)
+    geo.x, geo.w, geo.y, geo.gy, geo.mob = x, w, y, gy, mob
+    geo.cw = (w - (mob and 22 or 14)) / 2
+    geo.gap = mob and 22 or 14
+    geo.rowH, geo.btnH, geo.minorH = mob and 76 or 60, mob and 60 or 50, mob and 48 or 40
+    geo.minorY = gy + 3 * geo.rowH + (mob and 10 or 8)
+end
+
+-- Cuánto se ha apartado la rejilla principal del menú (0 en su sitio, 1 fuera). Al abrir se aparta enseguida; al
+-- plegar vuelve cuando el selector ya casi se ha desvanecido (nunca se ven las dos cosas mezcladas).
+function MP.mainOut(app)
+    if not app.data.options.motion then return st.view == "main" and 0 or 1 end
+    if st.view ~= "main" then return st.prev == "main" and ease((app.t - st.tv) / (DUR * .6)) or 1 end
+    return 1 - ease((app.t - st.tv - DUR * .45) / DUR)
+end
+
+local function playersText(d)
+    local p = d.players or {min = d.min or 2, max = d.max or 2}
+    if p.min == p.max then return I.f("%d jugadores", p.min) end
+    return I.f("%d a %d jugadores", p.min, p.max)
 end
 
 -- Acciones -----------------------------------------------------------------------------------------------------------------
+local function unwrap(data)
+    if type(data) == "table" and data.room == nil and type(data[1]) == "table" then return data[1] end
+    return data
+end
+
 local function createRoom(app)
-    local d = Modes.get(st.mode)
     if st.busy then return end
-    st.busy = "create"; st.msg = nil
+    st.busy = "create"
     Api.room_create(st.mode, Modes.defaultRules(st.mode), 0, Modes.maxPlayers(st.mode, st.players), function(ok, data, err)
         st.busy = nil
-        if not ok then say(app, Err.text(err, "No se pudo crear la sala.")); return end
-        if type(data) == "table" and data.room == nil and type(data[1]) == "table" then data = data[1] end
-        st.open = false
-        app:go("lobby", {state = data, back = "online_menu"})
+        if not ok then app:notify(Err.text(err, "No se pudo crear la sala."), T.red); return end
+        app:go("lobby", {state = unwrap(data), back = "menu"})
     end)
 end
 
 local function joinRoom(app)
     if st.busy then return end
-    if #st.code ~= 6 then say(app, "El código tiene 6 letras."); return end
-    st.busy = "join"; st.msg = nil
+    if #st.code ~= 6 then app:notify("El código tiene 6 letras.", T.red); return end
+    st.busy = "join"
     setFocus(app, false)
     Api.room_join(st.code, function(ok, data, err)
         st.busy = nil
-        if not ok then say(app, Err.text(err, "No se pudo entrar en la sala.")); return end
-        if type(data) == "table" and data.room == nil and type(data[1]) == "table" then data = data[1] end
-        st.open = false
-        app:go("lobby", {state = data, back = "online_menu"})
+        if not ok then app:notify(Err.text(err, "No se pudo entrar en la sala."), T.red); return end
+        app:go("lobby", {state = unwrap(data), back = "menu"})
     end)
 end
 
+-- Partida rápida y ranked: la pantalla de búsqueda de rival (cola, espera animada y entrada a la partida).
 local function startQueue(app)
     local d = Modes.get(st.mode)
-    if st.busy or st.queue or not d or not d.queue then return end
-    -- pantalla de búsqueda de rival (parte «duelo»): la cola, la espera animada y la entrada a la partida
+    if st.busy or not d or not d.queue then return end
     if d.queueScene and Modes.hasScene(d.queueScene) then
-        st.open = false
         setFocus(app, false)
-        app:go(d.queueScene, {mode = d.queue, back = "online_menu"})
-        return
+        app:go(d.queueScene, {mode = d.queue, back = "menu"})
     end
-    st.busy = "queue"; st.msg = nil
-    Api.queue_join(d.queue, nil, function(ok, data, err)
-        st.busy = nil
-        if not ok then say(app, Err.text(err, "No se pudo buscar partida.")); return end
-        if type(data) == "table" and data.status == "matched" and data.room_id then MP.enterMatch(app, data.room_id); return end
-        st.queue = {t0 = app.t}
-        st.qPoll = 0
-        Presence.set("online", "Buscando partida")
-    end)
 end
 
-function MP.update(app, dt)
-    if st.closing and app.t - st.closing > .2 then st.open, st.closing = false, nil end
-    if st.msg and app.t - st.msgT > 5 then st.msg = nil end
-    if st.queue and st.open then
-        st.qPoll = st.qPoll + dt
-        if st.qPoll >= 1.5 and not st.qBusy then
-            st.qPoll = 0
-            st.qBusy = true
-            Api.queue_poll(function(ok, data, err)
-                st.qBusy = false
-                if not st.queue then return end
-                if not ok then
-                    if err and err.status ~= 0 then st.queue = nil; Presence.clear(); say(app, Err.text(err)) end
-                    return
-                end
-                if type(data) ~= "table" then return end
-                if data.status == "matched" and data.room_id then
-                    st.queue = nil
-                    MP.enterMatch(app, data.room_id)
-                elseif data.status == "idle" then
-                    st.queue = nil
-                    Presence.clear()
-                    say(app, "No se ha encontrado rival. Inténtalo de nuevo.")
-                end
-            end)
-        end
-    end
+local function pick(app, d)
+    if not Modes.available(d) then return end
+    -- torneos: su escena trae la lista, la creación, la inscripción y el cuadro
+    if d.hub and Modes.hasScene(d.hub) then app:go(d.hub, {back = "menu"}); return end
+    st.mode, st.code, st.busy = d.id, "", nil
+    st.players = Modes.maxPlayers(d.id)
+    setView(app, "mode")
 end
 
 -- Entrada ------------------------------------------------------------------------------------------------------------------------
 function MP.textinput(app, text)
-    if not st.open or not st.focus or st.busy then return false end
+    if st.view ~= "mode" or not st.focus or st.busy then return false end
     local c = st.code
     for _, cp in utf8.codes(text) do
         local ch = utf8.char(cp):upper()
         if ch:match("^[A-Z]$") and #c < 6 then c = c .. ch end
     end
     st.code = c
-    st.msg = nil
     return true
 end
 
 function MP.keypressed(app, key)
-    if not st.open then return false end
+    if st.view == "main" then return false end
     if key == "escape" then
-        if st.focus then setFocus(app, false) else MP.close(app) end
+        if st.focus then setFocus(app, false)
+        elseif st.view == "mode" then setView(app, "modes")
+        else setView(app, "main") end
         return true
     end
     if st.focus then
-        if key == "backspace" then st.code = st.code:sub(1, #st.code - 1); st.msg = nil
+        if key == "backspace" then st.code = st.code:sub(1, #st.code - 1)
         elseif key == "return" or key == "kpenter" then joinRoom(app)
         elseif key == "v" and love.keyboard.isDown("lctrl", "rctrl", "lgui", "rgui") then
             local ok, clip = pcall(love.system.getClipboardText)
@@ -181,138 +150,176 @@ function MP.keypressed(app, key)
     return true
 end
 
+-- Clic fuera de la columna: se pliega (y el clic no hace nada más).
 function MP.mousepressed(app, x, y, b)
-    if not st.open then return false end
-    if st.focus then
-        local r = rects.field
-        if not (r and T.inside(r.x, r.y, r.w, r.h, x, y)) then setFocus(app, false) end
+    if st.view == "main" then return false end
+    if st.focus and geo.field and not T.inside(geo.field.x, geo.field.y, geo.field.w, geo.field.h, x, y) then setFocus(app, false) end
+    local top, bottom = geo.y - 10, geo.minorY + geo.minorH + 10
+    if b == 1 and not st.busy and not T.inside(geo.x - 16, top, geo.w + 32, bottom - top, x, y) then
+        setView(app, "main")
+        return true
     end
-    local p = rects.panel
-    if b == 1 and p and not T.inside(p.x, p.y, p.w, p.h, x, y) and not st.busy then MP.close(app); return true end
     return false
 end
 
 -- Dibujo -----------------------------------------------------------------------------------------------------------------------------
-local PW = 700
-
-local function card(x, y, w, h)
-    T.rrect(x, y, w, h, 10, {.05,.03,.08}, .6)
-    T.rrect(x, y, w, h, 10, {.12,.09,.17}, .96)
-    T.rrect(x + .5, y + .5, w - 1, h - 1, 10, T.line, 1, "line")
+-- Aparición escalonada: cada pieza cae desde el botón Jugar hasta su sitio.
+local function drop(app, i, by)
+    if st.fade then return by, st.fade end
+    local k = app.data.options.motion and ease((app.t - st.tv - (i - 1) * .04) / DUR) or 1
+    return geo.y + (by - geo.y) * k, k
 end
 
-function MP.draw(app)
-    rects = {}
-    if not st.open then return end
-    local d = Modes.get(st.mode)
-    if not d then return end
-    local k = app.data.options.motion and ease((app.t - st.t0) / .22) or 1
-    if st.closing then k = k * (1 - ease((app.t - st.closing) / .2)) end
+local function tip(app, title, body, by)
+    T.tooltip(app, title, body, {x = geo.x + geo.w + 18, y = by, w = 300})
+end
+
+local function drawModes(app)
+    local list = Modes.list()
+    local cw, rowH, h = geo.cw, geo.rowH, geo.btnH
+    for i, d in ipairs(list) do
+        if i > 6 then break end
+        local bx = geo.x + ((i - 1) % 2) * (cw + geo.gap)
+        local by, k = drop(app, i, geo.gy + math.floor((i - 1) / 2) * rowH)
+        local avail = Modes.available(d)
+        local old = T.gAlpha
+        T.gAlpha = old * k
+        local over = T.button(app, "mm_" .. d.id, "", bx, by, cw, h, function() pick(app, d) end, {disabled = not avail,
+            content = function(x, y, w, hh, txt)
+                local fy = y + (hh - 5) / 2
+                T.icon(d.icon or "question", x + 32, fy + 2, 13, {0,0,0}, .35)
+                T.icon(d.icon or "question", x + 31, fy + 1, 13, txt)
+                T.shadowText(d.label, x + 56, fy - 20, "ui", 19, txt, w - 66)
+                T.text(playersText(d), x + 56, fy + 3, "ui", 13, txt, w - 66, nil, .72)
+            end})
+        T.gAlpha = old
+        if over or (not avail and T.inside(bx, by, cw, h, app.mx, app.my) and not app.blockHover) then
+            tip(app, d.label, avail and d.desc or "No se ha podido cargar este modo.", by)
+        end
+    end
+    local by, k = drop(app, 7, geo.minorY)
     local old = T.gAlpha
     T.gAlpha = old * k
-    T.fill({.02,.01,.03}, .88)
-    local entries = {}
-    for _, e in ipairs(d.entries or {}) do entries[e] = true end
-    local nsec = (entries.create and 1 or 0) + (entries.join and 1 or 0) + (entries.quick and 1 or 0)
-    local descN, descLH = T.lines(d.desc or "", "body", 16, PW - 80)
-    local secH, gap = 84, 12
-    local ph = 26 + 48 + 8 + descN * descLH + 18 + nsec * secH + (nsec - 1) * gap + 12 + 36 + 14 + 48 + 22
-    local px, py = (T.W - PW) / 2, math.floor((T.H - ph) / 2) + (1 - k) * 14
-    rects.panel = {x = px, y = py, w = PW, h = ph}
-    T.panel(px, py, PW, ph, {gold = true})
-    local ok = Modes.available(d)
-    -- título
-    T.icon(d.icon or "question", px + 52, py + 50, 22, T.gold)
-    T.text(d.label, px + 88, py + 26, "display", 36, T.gold, PW - 130)
-    local cy = py + 26 + 48 + 8
-    T.text(d.desc or "", px + 40, cy, "body", 16, T.paper, PW - 80)
-    cy = cy + descN * descLH + 18
-    local cx, cw = px + 24, PW - 48
-    local locked = not ok
-    -- sección: crear sala
-    if entries.create then
-        card(cx, cy, cw, secH)
-        T.text("Crear sala", cx + 20, cy + 14, "bold", 19, T.paper, 216)
-        T.text("Eliges las normas y esperas a tus amigos.", cx + 20, cy + 40, "ui", 14, T.muted, 216)
-        local p = d.players or {min = 2, max = 2, default = 2}
-        local bx = cx + cw - 20 - 190
-        T.button(app, "mp_create", "Crear sala", bx, cy + 20, 190, 48, function() createRoom(app) end,
-            {style = "gold", size = 19, disabled = locked or st.busy ~= nil or st.queue ~= nil})
-        if p.max > p.min then
-            local step = p.step or 1
-            local sx = bx - 16 - 176
-            T.text("Jugadores", sx, cy + 8, "ui", 13, T.muted, 176, "center")
-            T.button(app, "mp_pl_m", "<", sx, cy + 30, 36, 36, function() st.players = math.max(p.min, st.players - step) end,
-                {style = "ghost", size = 18, font = "bold", disabled = st.players <= p.min})
-            local label = tostring(st.players)
-            T.text(label, sx + 40, cy + 33, "bold", 22, T.gold, 96, "center")
-            T.button(app, "mp_pl_p", ">", sx + 140, cy + 30, 36, 36, function() st.players = math.min(p.max, st.players + step) end,
-                {style = "ghost", size = 18, font = "bold", disabled = st.players >= p.max})
-            if p.perTeam then
-                T.text(I.f("%d por equipo", math.floor(st.players / 2)), sx, cy + 68, "ui", 12, T.faint, 176, "center")
-            end
-        end
-        cy = cy + secH + gap
-    end
-    -- sección: unirse con código
-    if entries.join then
-        card(cx, cy, cw, secH)
-        T.text("Unirse con código", cx + 20, cy + 14, "bold", 19, T.paper, 250)
-        T.text("Escribe el código de 6 letras de la sala.", cx + 20, cy + 40, "ui", 14, T.muted, 250)
-        local bx = cx + cw - 20 - 140
-        local fw = 190
-        local fx = bx - 12 - fw
-        rects.field = {x = fx, y = cy + 20, w = fw, h = 48}
-        local over = T.inside(fx, cy + 20, fw, 48, app.mx, app.my) and not app.blockHover
-        st.fa = (st.fa or 0) + (((st.focus and 1) or (over and .5 or 0)) - (st.fa or 0)) * math.min(1, app.dt * 14)
-        T.rrect(fx, cy + 20, fw, 48, 7, {.05,.04,.08}, .95)
-        T.rrect(fx + .5, cy + 20.5, fw - 1, 47, 7, T.mix(T.line, T.gold, st.fa), 1, "line")
-        if st.code == "" and not st.focus then
-            T.text("ABCDEF", fx, cy + 31, "display", 22, T.faint, fw, "center", .5)
-        else
-            local nt = T.noOutline; T.noOutline = true
-            T.spaced(st.code, fx + 8, cy + 30, "display", 24, T.paper, fw - 16, "center", .3)
-            T.noOutline = nt
-            if st.focus and (not app.data.options.motion or math.floor(app.t * 2) % 2 == 0) then
-                local tw = st.code == "" and 0 or (T.width(st.code, "display", 24) + .3 * 24 * (#st.code - 1))
-                T.color(T.gold); g.rectangle("fill", fx + fw / 2 + tw / 2 + 4, cy + 30, 2, 28)
-            end
-        end
-        T.hit(app, fx, cy + 20, fw, 48, function() setFocus(app, true) end)
-        T.button(app, "mp_join", "Unirse", bx, cy + 20, 140, 48, function() joinRoom(app) end,
-            {style = "normal", size = 18, disabled = locked or st.busy ~= nil or #st.code ~= 6 or st.queue ~= nil})
-        cy = cy + secH + gap
-    end
-    -- sección: partida rápida (cola)
-    if entries.quick then
-        card(cx, cy, cw, secH)
-        local title = d.queue == "ranked" and "Buscar partida clasificatoria" or "Partida rápida"
-        T.text(title, cx + 20, cy + 14, "bold", 19, T.paper, 380)
-        if st.queue then
-            local secs = math.floor(app.t - st.queue.t0)
-            local dots = string.rep(".", math.floor(app.t * 2.5) % 4)
-            UI_raw(I.tr("Buscando rival") .. dots .. " " .. string.format("%d:%02d", math.floor(secs / 60), secs % 60), cx + 20, cy + 44, "ui", 15, T.gold, 380)
-            T.button(app, "mp_qcancel", "Cancelar", cx + cw - 20 - 190, cy + 20, 190, 48, function() cancelQueue(app) end, {style = "danger", size = 18})
-        else
-            local hint = d.queue == "ranked" and "Rival de tu nivel. Puntuación Elo, sin apuesta." or "Te emparejamos con otro jugador al instante."
-            T.text(hint, cx + 20, cy + 42, "ui", 14, T.muted, 380)
-            T.button(app, "mp_queue", "Buscar partida", cx + cw - 20 - 190, cy + 20, 190, 48, function() startQueue(app) end,
-                {style = "gold", size = 18, disabled = locked or st.busy ~= nil})
-        end
-        cy = cy + secH + gap
-    end
-    cy = cy - gap + 12
-    -- mensaje (zona fija de 2 líneas)
-    local msg, col
-    if locked then msg, col = "Este modo está en preparación.", T.muted
-    elseif st.busy then
-        msg, col = I.tr(st.busy == "create" and "Creando la sala" or st.busy == "join" and "Entrando en la sala" or "Buscando rival") .. string.rep(".", math.floor(app.t * 2.5) % 4), T.gold
-    elseif st.msg then msg, col = st.msg, T.red end
-    if msg then T.text(msg, px + 40, cy, "ui", 15, col, PW - 80, "center") end
-    cy = cy + 36 + 14
-    T.button(app, "mp_close", "Cerrar", px + PW / 2 - 100, cy, 200, 48, function() MP.close(app) end,
-        {style = "ghost", size = 17, disabled = st.queue ~= nil and false})
+    T.button(app, "mm_back", "Volver", geo.x, by, geo.w, geo.minorH, function() setView(app, "main") end, {style = "ghost", size = 17})
     T.gAlpha = old
+end
+
+-- Selector de jugadores (la mitad derecha de la fila «Crear sala»).
+local function stepper(app, d, x, y, w, h)
+    local p = d.players or {min = 2, max = 2, default = 2}
+    local step = p.step or 1
+    local face = h - 5
+    T.rrect(x, y, w, face, 9, {.05,.04,.08}, .85)
+    T.rrect(x + .5, y + .5, w - 1, face - 1, 9, T.line, 1, "line")
+    if p.max <= p.min then
+        T.text(playersText(d), x, y + face / 2 - 10, "ui", 16, T.paper, w, "center")
+        return
+    end
+    local bs = face - 10
+    T.button(app, "mp_pl_m", "<", x + 5, y + 5, bs, bs + 2, function() st.players = math.max(p.min, st.players - step) end,
+        {style = "ghost", size = 18, font = "bold", disabled = st.players <= p.min})
+    T.button(app, "mp_pl_p", ">", x + w - 5 - bs, y + 5, bs, bs + 2, function() st.players = math.min(p.max, st.players + step) end,
+        {style = "ghost", size = 18, font = "bold", disabled = st.players >= p.max})
+    local tx, tw = x + bs + 10, w - 2 * bs - 20
+    T.text(tostring(st.players), tx, y + 3, "bold", 20, T.gold, tw, "center")
+    local sub = p.perTeam and I.f("%d por equipo", math.floor(st.players / 2)) or "jugadores"
+    T.text(sub, tx, y + 26, "ui", 12, T.muted, tw, "center")
+end
+
+local function codeField(app, x, y, w, h)
+    local face = h - 5
+    geo.field = {x = x, y = y, w = w, h = face}
+    local over = T.inside(x, y, w, face, app.mx, app.my) and not app.blockHover
+    st.fa = (st.fa or 0) + (((st.focus and 1) or (over and .5 or 0)) - (st.fa or 0)) * math.min(1, app.dt * 14)
+    T.rrect(x, y, w, face, 9, {.05,.04,.08}, .95)
+    T.rrect(x + .5, y + .5, w - 1, face - 1, 9, T.mix(T.line, T.gold, st.fa), 1, "line")
+    if st.code == "" and not st.focus then
+        T.text("Código de 6 letras", x, y + face / 2 - 10, "ui", 16, T.faint, w, "center")
+    else
+        local nt = T.noOutline; T.noOutline = true
+        T.spaced(st.code, x + 8, y + face / 2 - 13, "display", 22, T.paper, w - 16, "center", .3)
+        T.noOutline = nt
+        if st.focus and (not app.data.options.motion or math.floor(app.t * 2) % 2 == 0) then
+            local tw = st.code == "" and 0 or (T.width(st.code, "display", 22) + .3 * 22 * (#st.code - 1))
+            T.color(T.gold); g.rectangle("fill", x + w / 2 + tw / 2 + 4, y + face / 2 - 13, 2, 26)
+        end
+    end
+    T.hit(app, x, y, w, face, function() if not st.busy then setFocus(app, true) end end)
+end
+
+local function drawMode(app)
+    local d = Modes.get(st.mode)
+    if not d then return end
+    geo.field = nil
+    local cw, h = geo.cw, geo.btnH
+    local x2 = geo.x + cw + geo.gap
+    local row = 0
+    local only = #(d.entries or {}) == 1
+    for _, e in ipairs(d.entries or {}) do
+        row = row + 1
+        local by, k = drop(app, row, geo.gy + (row - 1) * geo.rowH)
+        local old = T.gAlpha
+        T.gAlpha = old * k
+        if e == "create" then
+            T.button(app, "mp_create", st.busy == "create" and I.tr("Creando la sala") .. "..." or "Crear sala", geo.x, by, cw, h,
+                function() createRoom(app) end, {style = "gold", size = 20, icon = "deck", disabled = st.busy ~= nil})
+            stepper(app, d, x2, by, cw, h)
+        elseif e == "join" then
+            codeField(app, geo.x, by, cw, h)
+            T.button(app, "mp_join", st.busy == "join" and I.tr("Entrando en la sala") .. "..." or "Unirse", x2, by, cw, h,
+                function() joinRoom(app) end, {size = 20, icon = "amigos", disabled = st.busy ~= nil or #st.code ~= 6})
+        elseif e == "quick" then
+            local ranked = d.queue == "ranked"
+            local ok = d.queueScene and Modes.hasScene(d.queueScene)
+            local over = T.button(app, "mp_queue", ranked and "Buscar rival" or "Partida rápida", geo.x, by, geo.w, h,
+                function() startQueue(app) end, {style = only and "gold" or "normal", size = 20, icon = "swords", disabled = st.busy ~= nil or not ok})
+            if over then
+                tip(app, ranked and "Buscar rival" or "Partida rápida",
+                    ranked and "Rival de tu nivel. Puntuación Elo, sin apuesta." or "Te emparejamos con otro jugador al instante.", by)
+            end
+        end
+        T.gAlpha = old
+    end
+    local by, k = drop(app, row + 1, geo.minorY)
+    local old = T.gAlpha
+    T.gAlpha = old * k
+    T.button(app, "mp_back", "Volver", geo.x, by, geo.w, geo.minorH, function() setView(app, "modes") end,
+        {style = "ghost", size = 17, disabled = st.busy ~= nil})
+    T.gAlpha = old
+end
+
+-- Cabecera del modo elegido, en el sitio del botón Jugar.
+function MP.drawHeader(app, x, y, w, h)
+    local d = Modes.get(st.mode)
+    if not d then return end
+    local k = app.data.options.motion and ease((app.t - st.tv) / DUR) or 1
+    local old = T.gAlpha
+    T.gAlpha = old * (.4 + .6 * k)
+    local face = h - 5
+    T.panel(x, y, w, face, {gold = true, r = 10})
+    T.icon(d.icon or "question", x + 40, y + face / 2, 19, T.gold)
+    local pt = playersText(d)
+    local pw = T.width(pt, "ui", 16)
+    T.text(d.label, x + 72, y + face / 2 - 18, "display", 28, T.gold, w - 72 - pw - 40)
+    T.text(pt, x + w - 24 - pw, y + face / 2 - 10, "ui", 16, T.muted, pw + 4)
+    T.gAlpha = old
+    if T.inside(x, y, w, face, app.mx, app.my) and not app.blockHover and not app.modal then tip(app, d.label, d.desc or "", y) end
+end
+
+-- Lo que se ve del selector: la vista actual cayendo desde Jugar, o la anterior desvaneciéndose al plegarse.
+function MP.draw(app)
+    if st.view == "modes" then drawModes(app)
+    elseif st.view == "mode" then drawMode(app)
+    elseif st.prev ~= "main" and app.data.options.motion and app.t - st.tv < DUR * .5 then
+        local n0, block = #app.hits, app.blockHover
+        app.blockHover = true
+        st.fade = 1 - ease((app.t - st.tv) / (DUR * .5))
+        local ok, err = pcall(st.prev == "mode" and drawMode or drawModes, app)
+        st.fade = nil
+        app.blockHover = block
+        for i = #app.hits, n0 + 1, -1 do app.hits[i] = nil end
+        if not ok then error(err, 0) end
+    end
 end
 
 return MP

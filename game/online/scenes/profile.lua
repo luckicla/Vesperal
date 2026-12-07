@@ -1,5 +1,6 @@
--- Perfil: el propio (nombre, foto que se sube a Storage, estadísticas online y cosméticos equipados, solo lectura)
--- o el de otro jugador (app:go("profile", {user_id = id, back = "friends"})). Escena «profile».
+-- Mi cuenta (el perfil propio: foto que se sube a Storage, nombre, estadísticas online, cosméticos equipados, correo y
+-- cerrar sesión; es el botón «Mi cuenta» del menú de Vesperal Online) o el perfil de otro jugador
+-- (app:go("profile", {user_id = id, back = "friends"})). Escena «profile».
 -- La tienda de cosméticos es otra pantalla («shop»); aquí solo se ve lo equipado.
 require("online.i18n")
 local T = require("ui.theme")
@@ -18,7 +19,7 @@ local Presence = require("online.presence")
 local g = love.graphics
 local S = {}
 
-S.uid, S.back, S.backArgs = nil, "online_menu", nil
+S.uid, S.back, S.backArgs = nil, "menu", nil
 S.data, S.loading, S.err = nil, false, nil
 S.t0 = 0
 S.msg, S.msgT, S.msgKind = nil, 0, "ok"
@@ -55,8 +56,8 @@ function S.enter(app, args)
     args = args or {}
     S.uid = args.user_id
     if S.uid == Auth.userId() then S.uid = nil end
-    S.back, S.backArgs = args.back or "online_menu", args.backArgs
-    if S.back == "profile" then S.back = "online_menu" end
+    S.back, S.backArgs = args.back or "menu", args.backArgs
+    if S.back == "profile" then S.back = "menu" end
     S.t0 = app.t
     S.data, S.err, S.msg, S.busy, S.uploading = nil, nil, nil, false, false
     local info = photoInfo()
@@ -67,7 +68,7 @@ function S.enter(app, args)
     if not Social.room then Presence.clear() end
 end
 
-local function leave(app) app:go(S.back or "online_menu", S.backArgs) end
+local function leave(app) app:go(S.back or "menu", S.backArgs) end
 
 -- Foto propia: es la del juego (app:pickProfileImage, arrastrar una imagen o el álbum). La sube online/avatar_sync.lua;
 -- aquí solo se refresca el retrato cuando cambia y se avisa al terminar.
@@ -112,8 +113,9 @@ function S.draw(app)
     local k = app.data.options.motion and ease((app.t - S.t0) / .35) or 1
     local old = T.gAlpha
     T.gAlpha = old * k
-    T.text(isSelf() and "Mi perfil" or "Perfil", 56, 36, "display", 42, T.gold)
-    T.text("Estadísticas en línea y cosméticos equipados.", 58, 90, "ui", 17, T.muted)
+    T.text(isSelf() and "Mi cuenta" or "Perfil", 56, 36, "display", 42, T.gold)
+    T.text(isSelf() and "Tu foto, tu nombre, tus estadísticas en línea, tus cosméticos y tu sesión." or "Estadísticas en línea y cosméticos equipados.",
+        58, 90, "ui", 17, T.muted)
     T.button(app, "pf_back", "Volver", 1110, 38, 130, 42, function() leave(app) end, {style = "ghost", size = 17})
     local py = PY - (1 - k) * 16
     T.panel(PX, py, PW, PH, {gold = true})
@@ -128,8 +130,8 @@ function S.draw(app)
     local me = isSelf()
     -- columna izquierda: foto y nombre
     local lx, lw = PX + 40, 300
-    local size = 200
-    local ax, ay = lx + (lw - size) / 2, py + 44
+    local size = 176
+    local ax, ay = lx + (lw - size) / 2, py + 40
     local who = d or {username = Auth.username(), avatar_path = nil}
     if me then UI.avatar(app, ax, ay, size, 1, 0) else Av.draw(app, who, ax, ay, size, 1, 0) end
     local name = Social.nameOf(d or {username = Auth.username()})
@@ -143,14 +145,34 @@ function S.draw(app)
         T.text(text, lx, ty, "ui", 15, T.paper, lw, "center")
     elseif me then
         T.text(UI.stateText(), lx, ty, "ui", 15, T.paper, lw, "center")
+        -- correo de la cuenta (solo sirve para recuperar la contraseña)
+        local mail = Auth.email()
+        if Auth.noEmail() or not mail then T.text("Sin correo", lx, ty + 24, "ui", 15, T.faint, lw, "center")
+        else UI.userText(UI.fit(mail, "ui", 15, lw), lx, ty + 24, "ui", 15, T.muted, lw, "center") end
     end
     -- botones de la columna izquierda
     local by = py + PH - 150
     if me then
-        T.button(app, "pf_photo", "Cambiar foto", lx + 20, by, lw - 40, 46, function() app:pickProfileImage() end, {style = "gold", size = 17, disabled = S.uploading})
-        T.button(app, "pf_nophoto", "Quitar foto", lx + 20, by + 56, lw - 40, 40, function()
+        -- foto, correo y sesión (lo que antes estaba en «Cuenta» del inicio de sesión)
+        local half = (lw - 12) / 2
+        local y1 = ty + 54
+        T.button(app, "pf_photo", "Cambiar foto", lx, y1, half, 44, function() app:pickProfileImage() end, {style = "gold", size = 16, disabled = S.uploading})
+        T.button(app, "pf_nophoto", "Quitar foto", lx + half + 12, y1, half, 44, function()
             app:clearProfileImage()
         end, {style = "ghost", size = 15, disabled = S.uploading or not V.hasProfile()})
+        local y2 = y1 + 54
+        if Auth.source() ~= "launcher" then
+            T.button(app, "pf_mail", (Auth.noEmail() or not Auth.email()) and "Añadir correo" or "Cambiar correo", lx, y2, lw, 40, function()
+                app:go("login", {mode = "addemail", back = "profile"})
+            end, {style = "ghost", size = 15})
+            y2 = y2 + 50
+        end
+        T.button(app, "pf_logout", "Cerrar sesión", lx, y2, lw, 44, function()
+            Auth.signOut()
+            pcall(function() require("online.presence").reset() end)
+            app:notify("Sesión cerrada.", T.gold)
+            app:go("login", {back = "menu", next = "menu"})
+        end, {style = "danger", size = 16})
     elseif d then
         local fs = d.friendship
         if fs == "none" then
@@ -182,7 +204,7 @@ function S.draw(app)
                     S.busy = true
                     Social.join(f.presence.room_id, function(ok, state, msg)
                         S.busy = false
-                        if ok then if state and state[1] and not state.room then state = state[1] end; app:go("lobby", {state = state, back = "online_menu"})
+                        if ok then if state and state[1] and not state.room then state = state[1] end; app:go("lobby", {state = state, back = "menu"})
                         else say(app, msg or "No se pudo entrar en la sala.", "err") end
                     end)
                 end, {style = "gold", size = 17, disabled = S.busy})
@@ -255,8 +277,8 @@ function S.draw(app)
         local hy = ry + math.ceil(#rows / 2) * 54 + 4
         if me then
             T.text("Se compran y se equipan en la Tienda.", rx, hy + 6, "ui", 14, T.muted, rw - 200)
-            if Modes.hasScene("shop") then
-                T.button(app, "pf_shop", "Ir a la Tienda", rx + rw - 190, hy - 2, 190, 40, function() app:go("shop", {back = "profile"}) end, {style = "normal", size = 15, icon = "bag"})
+            if Modes.hasScene("online_shop") then
+                T.button(app, "pf_shop", "Ir a la Tienda", rx + rw - 190, hy - 2, 190, 40, function() app:go("online_shop", {back = "profile"}) end, {style = "normal", size = 15, icon = "chest"})
             end
         end
     end

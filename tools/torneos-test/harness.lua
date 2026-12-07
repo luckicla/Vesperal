@@ -71,7 +71,7 @@ function Api.avatar_download(path, cb) cb(false) end
 
 local app = {data = {options = {motion = true, particles = true}, oro = 640}, t = 5, dt = 1 / 60, mx = -50, my = -50, hits = {}, sceneName = "tournament",
     play = function() end, notify = function(self, text) self.lastNotice = text end, go = function(self, name, args) self.wentTo = {name, args} end}
-package.loaded["online"] = {SCENES = {"login", "online_menu", "tournament", "duel"}}   -- init.lua real necesita LÖVE
+package.loaded["online"] = {SCENES = {"login", "tournament", "duel"}}   -- init.lua real necesita LÖVE
 
 
 local H = {STUB = STUB, app = app, script = script, calls = calls, T = T, J = J, ME = ME, NAMES = NAMES, uuid = uuid,

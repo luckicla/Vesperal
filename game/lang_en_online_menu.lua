@@ -240,4 +240,14 @@ return {
     ["¿Expulsar a %s de la sala?"] = "Kick %s from the room?",
     ["¿Quitar a %s de tus amigos?"] = "Remove %s from your friends?",
     ["Última mesa"] = "Last table",
+    -- menú de Vesperal Online (el del juego, online/mainmenu.lua) y su selector de modos (online/modepanel.lua)
+    ["victorias online"] = "online wins",
+    ["Código de 6 letras"] = "6-letter code",
+    ["Buscar rival"] = "Find opponent",
+    ["jugadores"] = "players",
+    ["No se ha podido cargar este modo."] = "This mode could not be loaded.",
+    -- Mi cuenta (escena profile)
+    ["Tu foto, tu nombre, tus estadísticas en línea, tus cosméticos y tu sesión."] = "Your photo, your name, your online stats, your cosmetics and your session.",
+    ["Sin correo"] = "No email",
+    ["Cambiar correo"] = "Change email",
 }

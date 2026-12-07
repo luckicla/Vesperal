@@ -101,7 +101,7 @@ function S.enter(app, args)
     args = args or {}
     st = {app = app, args = args, matchId = args.match_id, result = args.result, context = args.context,
         mode = args.mode, me = args.user_id or Auth.userId(), wins = args.wins, bestOf = args.best_of,
-        back = args.back or "online_menu", backArgs = args.back_args, t0 = app.t, ticks = 0, soundDone = {}}
+        back = args.back or "menu", backArgs = args.back_args, t0 = app.t, ticks = 0, soundDone = {}}
     Presence.clear()
     if st.result and st.context then
         st.data = compute()
@@ -316,7 +316,7 @@ end
 
 function S.keypressed(app, key)
     if key == "escape" or key == "return" then
-        app:go(st and st.back or "online_menu", st and st.backArgs)
+        app:go(st and st.back or "menu", st and st.backArgs)
         return true
     end
     return false

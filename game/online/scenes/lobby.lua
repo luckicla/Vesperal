@@ -1,4 +1,4 @@
--- Sala previa común a todos los modos (ONLINE.md §6). Escena «lobby»: app:go("lobby", {state = <room_state>, back = "online_menu"}).
+-- Sala previa común a todos los modos (ONLINE.md §6). Escena «lobby»: app:go("lobby", {state = <room_state>, back = "menu"}).
 --   * Jugadores con foto, nombre y «listo» (en Relevos, dos columnas de equipo); el anfitrión puede expulsar.
 --   * Normas: las edita el anfitrión (el resto las ve) con los controles del juego; las propias de cada modo salen del
 --     registro online/modes.lua. Apuesta de oro con el oro disponible y el bote.
@@ -25,7 +25,7 @@ local S = {}
 local friends = FP.new("lf")
 
 S.state, S.rules, S.bet = nil, {}, 0
-S.back = "online_menu"
+S.back = "menu"
 S.t0 = 0
 S.pollAcc, S.polling = 0, false
 S.dirty, S.editSeq, S.sendAt, S.sending = false, 0, nil, false
@@ -92,7 +92,7 @@ function S.leaveNow(app, text)
     Social.room = nil
     Presence.clear()
     if text then app:notify(text, T.gold) end
-    app:go(S.back or "online_menu")
+    app:go(S.back or "menu")
 end
 
 local function leave(app)
@@ -103,13 +103,13 @@ local function leave(app)
     Social.room = nil
     Presence.clear()
     if id then Api.room_leave(id, function() end) end
-    app:go(S.back or "online_menu")
+    app:go(S.back or "menu")
 end
 
 function S.enter(app, args)
     args = args or {}
-    S.back = args.back or "online_menu"
-    if S.back == "lobby" then S.back = "online_menu" end
+    S.back = args.back or "menu"
+    if S.back == "lobby" then S.back = "menu" end
     S.t0 = app.t
     S.left, S.busy, S.countdown, S.msg = false, false, nil, nil
     S.dirty, S.sendAt, S.sending, S.pollAcc, S.polling = false, nil, false, 0, false
@@ -235,7 +235,7 @@ local function startBlock()
     local waiting = 0
     for _, m in ipairs(ms) do if not m.is_host and not m.ready then waiting = waiting + 1 end end
     if waiting > 0 then return I.f("Esperando a que estén listos (%d).", waiting) end
-    if not Modes.available(d) then return "Este modo está en preparación." end
+    if not Modes.available(d) then return "No se ha podido cargar este modo." end
     return nil
 end
 
@@ -250,7 +250,7 @@ function S.update(app, dt)
                 S.left = true
                 Presence.clear()
                 app:notify("Este modo todavía no está disponible en esta versión.", T.red)
-                app:go(S.back or "online_menu")
+                app:go(S.back or "menu")
             end
         end
         return

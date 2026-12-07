@@ -1,5 +1,6 @@
 -- Punto de entrada de la capa online: require("online").
--- main.lua solo llama a registerScenes, boot, firstScene y update (todo con pcall).
+-- main.lua solo llama a registerScenes, boot, requestedStart y update (todo con pcall).
+-- El menú principal de Vesperal Online es el del juego (scenes/menu.lua con online/mainmenu.lua), escena «menu».
 local Build = require("online.build")
 local Config = require("online.config")
 local Mode = require("appmode")
@@ -8,8 +9,8 @@ local Online = {}
 Online.build = Build
 
 -- Escenas online (game/online/scenes/<nombre>.lua). Cada agente de pantalla añade la suya aquí.
-Online.SCENES = {"login", "online_menu"}
--- Menú online, sala previa, amigos, perfil y clasificación (parte «menú»).
+Online.SCENES = {"login"}
+-- Sala previa, amigos, perfil («Mi cuenta») y clasificación (parte «menú»).
 for _, n in ipairs({"lobby", "friends", "profile", "leaderboard"}) do Online.SCENES[#Online.SCENES + 1] = n end
 -- Duelo y clasificatoria 1 contra 1 («duel» es el nombre que busca el registro de modos).
 for _, n in ipairs({"match_duel", "duel", "match_result", "ranked_queue"}) do Online.SCENES[#Online.SCENES + 1] = n end
@@ -36,6 +37,23 @@ function Online.registerScenes(scenes)
     -- entrada del modo relevos en el registro de modos (normas editables de la sala)
     local ok, err = pcall(require, "online.modes_relay")
     if not ok then Online.errors[#Online.errors + 1] = "modes_relay: " .. tostring(err) end
+    if #Online.errors > 0 then pcall(Online.logErrors) end
+end
+
+-- Escribe en la consola y en el registro (online_errores.log, en la carpeta de guardado) los errores al cargar escenas
+-- online, para poder diagnosticar un modo que no se abre. Solo nombres de módulos y mensajes de Lua: nunca tokens.
+Online.LOG = "online_errores.log"
+function Online.logErrors()
+    local okV, ver = pcall(require, "version")
+    local lines = {os.date("%Y-%m-%d %H:%M:%S") .. " · Vesperal " .. tostring(okV and ver or "?") .. " · "
+        .. tostring(jit and jit.version or _VERSION) .. " · " .. #Online.errors .. " escenas online no se pudieron cargar:"}
+    for _, e in ipairs(Online.errors) do lines[#lines + 1] = "  " .. e end
+    local text = table.concat(lines, "\n") .. "\n"
+    print(text)
+    local fs = love and love.filesystem
+    if fs and fs.append then
+        if not pcall(fs.append, Online.LOG, text) then pcall(fs.write, Online.LOG, text) end
+    elseif fs and fs.write then pcall(fs.write, Online.LOG, text) end
 end
 
 -- ¿Hay una escena registrada con ese nombre? (online/modes.lua lo usa para saber qué modos se pueden jugar.)
@@ -43,26 +61,20 @@ function Online.hasScene(name)
     return Online.sceneTable ~= nil and Online.sceneTable[name] ~= nil
 end
 
--- Escena con la que arranca el juego.
-function Online.firstScene(scenes)
-    if Build.ONLINE_BUILD and scenes and scenes.online_menu then return "online_menu" end
-    return "menu"
-end
-
 -- Escena con la que se abre Vesperal Online (modo «online» de la aplicación: el launcher lo lanza con VESPERAL_START=online).
 -- Devuelve nombre y argumentos, o nil si no es el modo online (el juego normal no abre nada del online).
 -- Se llama después de boot: ya están cargados el perfil y la sesión del launcher (VESPERAL_SESSION_FILE).
--- Con sesión va al menú online; sin ella, a la pantalla de inicio de sesión online y, al entrar, al menú online.
--- Vesperal Online no tiene menú normal: «Volver» desde el inicio de sesión lleva al menú online, y «Volver» o «Salir»
--- desde el menú online cierran el juego (con confirmación).
+-- Con sesión va al menú; sin ella, a la pantalla de inicio de sesión online y, al entrar, al menú. El menú de Vesperal
+-- Online es el mismo del juego («menu») con su columna propia (online/mainmenu.lua): sin expediciones; «Salir» cierra
+-- el juego (con confirmación).
 function Online.requestedStart(scenes)
     if not Mode.online() then return nil end
     if not scenes then return nil end
     local ok, Auth = pcall(require, "online.auth")
     local logged = ok and Online.active and Auth.loggedIn()
-    if logged and scenes.online_menu then return "online_menu" end
-    if scenes.login then return "login", {back = "online_menu", next = "online_menu"} end
-    if scenes.online_menu then return "online_menu" end
+    if logged and scenes.menu then return "menu" end
+    if scenes.login then return "login", {back = "menu", next = "menu"} end
+    if scenes.menu then return "menu" end
     return nil
 end
 
@@ -91,7 +103,6 @@ function Online.boot(app)
     local Presence = require("online.presence")
     Net.init()
     Sync.init(app)          -- se suscribe a los eventos de sesión ANTES de leerla
-    Presence.registerScene("online_menu", "online", "En el menú online")
     Auth.init()
     app.onlineUpdate = Online.update
     -- avisos de invitación en cualquier pantalla (main.lua los dibuja y les da el clic antes que a la escena): solo en Vesperal Online
