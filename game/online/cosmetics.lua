@@ -86,6 +86,82 @@ function Cos.hasOwnArt(id)
     return p ~= nil and T.image(p) ~= nil
 end
 
+-- ¿Es de un tipo con imagen y aún no tiene ninguna (ni propia ni del juego)? Entonces se enseña el marcador «Imagen en camino».
+function Cos.missing(id)
+    local kind = Cos.kindOf(id)
+    if not (kind and Cos.DIR[kind]) then return false end
+    return not Cos.image(id)
+end
+
+-- Icono del juego (game/art/iconos) que representa cada tipo en el marcador.
+Cos.KIND_ICON = {frame = "crown", card_back = "card", poker_back = "chip", emblem = "shield", background = "luna", nameplate = "book"}
+Cos.PENDING = "Imagen en camino"
+
+-- Etiqueta «Imagen en camino» (como las de «Nuevo»), centrada en cx con la parte de arriba en y. Si no cabe en maxw prueba
+-- más pequeña y, si aun así no cabe, «En camino». Devuelve el alto usado (0 si no cabía).
+function Cos.pendingChip(cx, y, maxw, a, align)
+    a = a or 1
+    local tr = require("idioma").tr
+    for _, opt in ipairs({{Cos.PENDING, 12}, {Cos.PENDING, 10}, {"En camino", 10}}) do
+        local label, sz = tr(opt[1]), opt[2]
+        local lw = T.width(label, "bold", sz) + 12
+        if not maxw or lw <= maxw then
+            local h = sz + 7
+            local x = cx - lw / 2
+            if align == "right" then x = cx - lw elseif align == "left" then x = cx end
+            T.rrect(x, y, lw, h, 5, {.05,.03,.09}, .88 * a)
+            T.rrect(x + .5, y + .5, lw - 1, h - 1, 5, T.goldDk, .9 * a, "line")
+            T.text(label, x, y + 2, "bold", sz, T.gold, lw, "center", a)
+            return h
+        end
+    end
+    return 0
+end
+
+-- Marcador de un cosmético sin imagen: caja oscura de la interfaz, el icono de su tipo, el nombre (si cabe y o.name ~= false)
+-- y la etiqueta «Imagen en camino». No dibuja arte nuevo: solo piezas de la interfaz que ya existen.
+-- o: {name = texto | false, box = false (sin caja: encima de otra cosa)}
+function Cos.placeholder(kind, x, y, w, h, a, o)
+    a, o = a or 1, o or {}
+    if w < 8 or h < 8 then return end
+    if o.box ~= false then
+        T.rrect(x, y, w, h, 6, {.07,.05,.11}, a)
+        T.vgrad(x, y, w, h, {.30,.18,.40}, .35 * a)
+        T.rrect(x + .5, y + .5, w - 1, h - 1, 6, T.goldDk, .45 * a, "line")
+    end
+    local icon = Cos.KIND_ICON[kind] or "question"
+    local name = o.name
+    local cx = x + w / 2
+    local chipH = 19
+    if h < 56 then
+        -- muy bajo (placas): icono a la izquierda y la etiqueta al lado
+        local r = math.max(6, math.min(14, h * .3))
+        local used = Cos.pendingChip(cx + r + 4, y + (h - chipH) / 2, w - r * 2 - 16, a)
+        if used > 0 then T.icon(icon, cx - r - 4, y + h / 2, r, nil, .75 * a)
+        else T.icon(icon, cx, y + h / 2, r, nil, .75 * a) end
+        return
+    end
+    local r = math.max(8, math.min(30, math.min(w, h) * .16))
+    local nameH = 0
+    if name and name ~= "" and h >= 96 and w >= 90 then nameH = 20 end
+    local total = r * 2 + 8 + nameH + chipH
+    local top = y + math.max(4, (h - total) / 2)
+    T.glow(cx, top + r, r * 1.8, T.goldDk, .25 * a)
+    T.icon(icon, cx, top + r, r, nil, .85 * a)
+    local yy = top + r * 2 + 6
+    if nameH > 0 then
+        local f = T.font("ui", 14)
+        local txt = tostring(name)
+        if f:getWidth(txt) > w - 16 then
+            while #txt > 1 and f:getWidth(txt .. "...") > w - 16 do txt = txt:sub(1, -2):gsub("[\128-\191]+$", "") end
+            txt = txt .. "..."
+        end
+        T.text(txt, x + 8, yy, "ui", 14, T.paper, w - 16, "center", a)
+        yy = yy + nameH
+    end
+    if yy + chipH <= y + h - 2 then Cos.pendingChip(cx, yy, w - 12, a) end
+end
+
 function Cos.rarityColor(item)
     local r = item and item.data and tonumber(item.data.rarity) or 1
     r = math.max(1, math.min(4, math.floor(r)))
@@ -122,8 +198,10 @@ local function unclip(ox, oy, ow, oh)
 end
 Cos.clip, Cos.unclip = clip, unclip
 
--- Fondo: la imagen del cosmético cubriendo el rectángulo, o un degradado oscuro del juego si no hay ninguno.
-function Cos.background(id, x, y, w, h, a)
+-- Fondo: la imagen del cosmético en modo «cover» (escala uniforme hasta cubrir el rectángulo y recorte centrado: nunca se
+-- estira, sea cual sea la proporción de la tarjeta), o un degradado oscuro del juego si no hay ninguno. Con `pending` (y un
+-- fondo sin imagen) se enseña además el marcador «Imagen en camino» (pending = nombre del objeto, o true sin nombre).
+function Cos.background(id, x, y, w, h, a, pending)
     a = a or 1
     local img = id and Cos.image(id)
     local o1, o2, o3, o4 = clip(x, y, w, h)
@@ -132,6 +210,9 @@ function Cos.background(id, x, y, w, h, a)
     else
         T.rrect(x, y, w, h, 0, {.07,.05,.11}, a)
         T.vgrad(x, y, w, h, {.30,.18,.40}, .55 * a)
+        if id and pending then
+            Cos.placeholder("background", x, y, w, h, a, {box = false, name = type(pending) == "string" and pending or false})
+        end
     end
     unclip(o1, o2, o3, o4)
 end
@@ -180,9 +261,14 @@ function Cos.pokerBack(id, cx, cy, w, a, o) return backWith(id, cx, cy, w, a, o,
 -- Devuelve true si se dibujó el PNG. Con `label` escribe el nombre encima (alineado a la izquierda con un margen).
 function Cos.nameplate(id, x, y, w, h, a, color, label, size)
     a = a or 1
-    local img = id and Cos.image(id)
+    local img, src = nil, nil
+    if id then img, src = Cos.image(id) end
     local o1, o2, o3, o4 = Cos.clip(x, y, w, h)
-    if img then
+    if img and src == "own" then
+        -- la placa propia (4:1, fondo transparente) entera: si la tarjeta tiene otra proporción no se le cortan los extremos
+        T.drawContain(img, x, y, w, h, a)
+    elseif img then
+        -- arte del juego (pergamino) como tira: recortado en «cover», sin estirarlo
         T.drawCover(img, x, y, w, h, a)
     else
         T.rrect(x, y, w, h, 6, {.10,.07,.16}, a)
@@ -241,12 +327,17 @@ function Cos.profileCard(app, x, y, w, h, eq, name, itemOf, a)
     Cos.background(eq.background, x, y, w, h, a)
     -- velo para que se lea el texto
     T.vgrad(x, y + h * .35, w, h * .65, {.02,.01,.04}, .78 * a)
+    -- fondo elegido que aún no tiene imagen: se dice, en vez de dejar solo el degradado
+    if eq.background and Cos.missing(eq.background) then
+        T.icon(Cos.KIND_ICON.background, x + w - 22, y + 20, 10, nil, .6 * a)
+        Cos.pendingChip(x + w - 36, y + 11, w * .6, a, "right")
+    end
     local size = math.min(h - 36, 92)
     local ax, ay = x + 20, y + (h - size) / 2 - 4
     Cos.avatar(app, ax, ay, size, eq.frame, a)
     local tx = ax + size + 22
     local tw = x + w - 14 - tx
-    local emb = eq.emblem and Cos.image(eq.emblem)
+    local emb = eq.emblem and (Cos.image(eq.emblem) or "pending")   -- "pending": emblema sin imagen (se pone su icono)
     local er = 15
     -- con placa: el nombre va dentro de ella; sin placa, como siempre
     local ny, ty = ay + 6, ay + 40
@@ -263,7 +354,8 @@ function Cos.profileCard(app, x, y, w, h, eq, name, itemOf, a)
     UI.userText(UI.fit(name or "...", "display", 22, nameW), nx, ny, "display", 22, T.paper, nameW)
     if emb then
         local ex = eq.nameplate and (tx - 10 + math.min(tw + 10, 252) - 12 - er) or (tx + nameW + 8 + er)
-        Cos.emblem(eq.emblem, ex, ny + 14, er, a)
+        if emb == "pending" then T.icon(Cos.KIND_ICON.emblem, ex, ny + 14, er * .8, nil, .55 * a)
+        else Cos.emblem(eq.emblem, ex, ny + 14, er, a) end
     end
     if eq.title then
         local it = itemOf and itemOf(eq.title)

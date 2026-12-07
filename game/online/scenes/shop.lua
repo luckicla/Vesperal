@@ -269,7 +269,9 @@ function Thumb(app, it, x, y, w, h, a, nested)
         if img then containImage(img, x + 6, y + 6, w - 12, h - 12, a) end
     elseif k == "frame" then
         local size = math.min(w, h) * .58
-        Cos.avatar(app, cx - size / 2, cy - size / 2, size, it.id, a)
+        if not Cos.avatar(app, cx - size / 2, cy - size / 2, size, it.id, a) and cy + size / 2 + 25 <= y + h then
+            Cos.pendingChip(cx, cy + size / 2 + 5, w - 12, a)   -- marco sin PNG: se ve tu retrato y la etiqueta
+        end
     elseif k == "title" then
         local nm, sz = oneLine(itemName(it), "ui", w < 120 and 13 or 17, w - 36, 11)
         T.rrect(x + 8, cy - 15, w - 16, 30, 6, {.10,.07,.16}, a)
@@ -282,16 +284,24 @@ function Thumb(app, it, x, y, w, h, a, nested)
     elseif k == "card_back" then
         local cw = math.min(w * .7, (h - 16) * 5 / 7)
         Cos.cardBack(it.id, cx, cy, cw, a)
+        -- sin PNG propio se ve el dorso del juego: se marca para que no parezca que es ese
+        if Cos.missing(it.id) then Cos.pendingChip(cx, cy + cw * 7 / 10 - 26, w - 8, a) end
     elseif k == "poker_back" then
         local cw = math.min(w * .7, (h - 16) * 7 / 10)
         Cos.pokerBack(it.id, cx, cy, cw, a)
+        if Cos.missing(it.id) then Cos.pendingChip(cx, cy + cw * 5 / 7 - 26, w - 8, a) end
     elseif k == "foil_style" then
         Cos.foilCard(sh, cx, cy, math.min(w * .62, (h - 14) * 5 / 7), a)
     elseif k == "emblem" then
-        Cos.emblem(it.id, cx, cy, math.min(w, h) * .32, a)
+        if not Cos.emblem(it.id, cx, cy, math.min(w, h) * .32, a) then
+            Cos.placeholder("emblem", x + 6, y + 6, w - 12, h - 12, a, {box = false, name = false})
+        end
     elseif k == "nameplate" then
-        Cos.nameplate(it.id, x + 8, cy - math.min(h - 16, (w - 16) / 4) / 2, w - 16, math.min(h - 16, (w - 16) / 4), a,
-            Cos.rarityColor(it), Auth.username() or "...", math.min(20, (w - 16) / 4 * .42))
+        local ph = math.min(h - 16, (w - 16) / 4)
+        if not Cos.nameplate(it.id, x + 8, cy - ph / 2, w - 16, ph, a,
+            Cos.rarityColor(it), Auth.username() or "...", math.min(20, (w - 16) / 4 * .42)) and cy + ph / 2 + 24 <= y + h then
+            Cos.pendingChip(cx, cy + ph / 2 + 4, w - 12, a)
+        end
     elseif k == "entry_fx" or k == "win_fx" then
         local r = Cosfx.recipe(it.id)
         local col = r and r.color or T.gold
@@ -306,7 +316,7 @@ function Thumb(app, it, x, y, w, h, a, nested)
         local bw = w - 16
         local bh = bw * 9 / 16
         if bh > h - 16 then bh = h - 16; bw = bh * 16 / 9 end
-        Cos.background(it.id, cx - bw / 2, cy - bh / 2, bw, bh, a)
+        Cos.background(it.id, cx - bw / 2, cy - bh / 2, bw, bh, a, nested and true or itemName(it))
         T.rrect(cx - bw / 2, cy - bh / 2, bw, bh, 0, T.goldDk, .8 * a, "line")
     elseif k == "bundle" and not nested then
         local list = {}
@@ -630,6 +640,8 @@ local function drawRows(app, c, x, y)
     if st == "wide" then
         local o1, o2, o3, o4 = Cos.clip(x + 6, yy + 6, w - 12, h - 12)
         Cos.background(it.id, x + 6, yy + 6, w - 12, h - 12, dim)
+        -- sin imagen: icono y «Imagen en camino» en la parte de arriba (el nombre ya va abajo)
+        if Cos.missing(it.id) then Cos.placeholder("background", x + 6, yy + 6, w - 12, h * .58, dim, {box = false, name = false}) end
         T.vgrad(x + 6, yy + h * .45, w - 12, h * .55 - 6, {.02,.01,.04}, .86 * dim)
         Cos.unclip(o1, o2, o3, o4)
         local nm, nsz = oneLine(itemName(it), "ui", 15, w - 24, 12)
@@ -637,14 +649,18 @@ local function drawRows(app, c, x, y)
         bottomRow(it, x + 12, yy + h - 26, w - 24, 16, dim, false)
     elseif st == "emblem" then
         box(x + 8, yy + 8, w - 16, 76, it, dim)
-        Cos.emblem(it.id, x + w / 2, yy + 46, 26, dim)
+        if not Cos.emblem(it.id, x + w / 2, yy + 46, 26, dim) then
+            Cos.placeholder("emblem", x + 8, yy + 8, w - 16, 76, dim, {box = false, name = false})
+        end
         bottomRow(it, x + 10, yy + 92, w - 20, 16, dim, false)
         local nm, nsz = oneLine(itemName(it), "ui", 11, w - 20, 10)
         T.text(nm, x + 10, yy + 114, "ui", nsz, T.muted, w - 20, nil, dim)
     elseif st == "plate" then
         local ph = (w - 16) / 4
-        Cos.nameplate(it.id, x + 8, yy + 8, w - 16, ph, dim, it.data and it.data.rarity and (Cos.rarityColor(it)) or nil,
-            Auth.username() or "...", 17)
+        if not Cos.nameplate(it.id, x + 8, yy + 8, w - 16, ph, dim, it.data and it.data.rarity and (Cos.rarityColor(it)) or nil,
+            Auth.username() or "...", 17) then
+            Cos.pendingChip(x + w - 14, yy + 8 + ph - 24, (w - 16) * .55, dim, "right")   -- placa de interfaz: aún sin PNG
+        end
         local nm, nsz = oneLine(itemName(it), "ui", 13, w - 24, 11)
         T.text(nm, x + 12, yy + 8 + ph + 5, "ui", nsz, T.muted, w - 24, nil, dim)
         bottomRow(it, x + 12, yy + h - 28, w - 24, 16, dim, true)
@@ -1007,6 +1023,7 @@ local function drawStage(app, it, x, y, w, h)
         if k == "card_back" then Cos.cardBack(it.id, cx1, y + h * .55, big * 5 / 7)
         elseif k == "poker_back" then Cos.pokerBack(it.id, cx1, y + h * .55, big * 7 / 10)
         else Cos.foilCard(Cos.short(it.id), cx1, y + h * .55, big * 5 / 7 * .98) end
+        if k ~= "foil_style" and Cos.missing(it.id) then Cos.pendingChip(cx1, y + h * .55 + big / 2 - 26, w * .4, 1) end
     elseif k == "entry_fx" or k == "win_fx" then
         T.rrect(x - 2, y - 2, w + 4, h + 4, 8, {.30,.24,.38}, 1)
         T.rrect(x, y, w, h, 0, {.05,.03,.08}, 1)
@@ -1027,6 +1044,8 @@ local function drawStage(app, it, x, y, w, h)
         Thumb(app, it, x + 8, y + 8, w - 16, h - 16, 1, true)
     else
         Cos.profileCard(app, x, y, w, h, previewEq(it), Auth.username(), Shop.item, 1)
+        -- marco, emblema o placa que aún no tienen PNG (el fondo ya lo marca la tarjeta)
+        if k ~= "background" and Cos.missing(it.id) then Cos.pendingChip(x + w - 10, y + 10, w * .6, 1, "right") end
     end
 end
 
@@ -1158,6 +1177,7 @@ function S.enter(app, args)
     S.reloadAt = nil
     S.tabX = nil
     Shop.load(true)
+    pcall(function() require("online.debug_gold").refill(app, "shop") end)   -- modo depuración: oro del servidor
 end
 
 local function backTarget() return S.back or "menu" end

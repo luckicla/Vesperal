@@ -391,7 +391,10 @@ function Sync.pull(cb)
             -- ANTES de sustituir nada; si no, la sustitución borraría el perfil local
             if needsImport(data) then
                 backupOnce()
-                return Api.import_local_profile(importCollection(), math.max(0, math.floor(app.data.oro or 0)),
+                -- con el modo depuración activo el oro local es el falso (999999): se manda el de antes de activarlo
+                local oroLocal = app.data.oro or 0
+                if app.data.debug then oroLocal = tonumber(app.data.oroAntes) or 0 end
+                return Api.import_local_profile(importCollection(), math.max(0, math.floor(oroLocal)),
                     inventoryPayload(app.data), function(okI, _, errI)
                     -- «ya importado» (4xx) también cuenta: la RPC solo funciona una vez por cuenta
                     if not (okI or definitive(errI)) then return failed(errI) end
@@ -418,6 +421,8 @@ local function buyError(a, err)
     else msg = "No se pudo comprar ahora. Inténtalo de nuevo." end
     a:notify(msg, require("ui.theme").red)
     a:play("error")
+    -- modo depuración (cuenta de desarrollo): sin oro en el servidor, se rellena para la siguiente
+    if msg == "No tienes oro suficiente." then pcall(function() require("online.debug_gold").refill(a, "buy") end) end
 end
 
 -- Convierte las cartas del servidor al formato del sobre del Bazar y las aplica en local.
@@ -475,6 +480,7 @@ function Sync.buyPack(a, pack, onCards)
         a:save()
         onCards(cards)
         Sync.pullSoon(2)
+        pcall(function() require("online.debug_gold").afterPurchase(a) end)
     end)
     return true
 end
@@ -495,6 +501,7 @@ function Sync.buyItem(a, kind, item, fn)
         if not ok then return buyError(a, err) end
         pcall(fn)
         Sync.pullSoon(1.5)
+        pcall(function() require("online.debug_gold").afterPurchase(a) end)
     end)
     return true
 end

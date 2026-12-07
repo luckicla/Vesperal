@@ -115,6 +115,13 @@ function Online.boot(app)
     pcall(function() require("online.avatar_sync").install(app) end)
 end
 
+-- ¿Hay sesión online? (main.lua lo mira cada fotograma: con sesión el oro es del servidor y no se falsea en local)
+function Online.loggedIn()
+    if not Online.active then return false end
+    local ok, Auth = pcall(require, "online.auth")
+    return ok and Auth.loggedIn() or false
+end
+
 function Online.update(dt)
     local app = Online.app
     local isOnline = Mode.online()
@@ -141,6 +148,7 @@ function Online.update(dt)
     pcall(require("online.presence").update, app, dt)
     if isOnline then pcall(require("online.social").update, app, dt) end   -- amigos e invitaciones: solo en Vesperal Online
     pcall(require("online.avatar_sync").update, dt)
+    pcall(require("online.debug_gold").update, app, dt)   -- modo depuración con sesión: oro del servidor (cuentas de desarrollo)
 end
 
 return Online

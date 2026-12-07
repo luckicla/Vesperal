@@ -339,6 +339,8 @@ return {
     ["Frases"] = "Phrases",
     ["Frases de sala"] = "Room phrases",
     ["Fuera de temporada"] = "Out of season",
+    ["Imagen en camino"] = "Art coming soon",
+    ["En camino"] = "Coming soon",
     ["Hoy"] = "Today",
     ["Invierno"] = "Winter",
     ["Los sobres se compran en el Bazar con tu oro."] = "Packs are bought in the Bazaar with your gold.",

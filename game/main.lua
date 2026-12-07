@@ -281,7 +281,9 @@ function love.update(dt)
         local r = love.thread.getChannel("vesperal_pick"):pop()
         if r then app.pickThread = nil; app:loadProfileFromPath(r) end
     end
-    if app.data and app.data.debug then app.data.oro = 999999 end
+    -- modo depuración: oro infinito en local. Con sesión online el oro es del servidor y no se falsea aquí (se vería un número
+    -- que el servidor no acepta): online/debug_gold.lua se lo pide al servidor, que solo lo da a las cuentas de desarrollo
+    if app.data and app.data.debug and not (app.online and app.online.loggedIn and app.online.loggedIn()) then app.data.oro = 999999 end
     if app.data and app.mx then V.mx, V.my = app.mx, app.my; V.eyeFollow = app.data.options.eyeFollow ~= false
         local o = app.data.options
         V.profileStyle.shape, V.profileStyle.color, V.profileStyle.top = o.pfShape or "Cuadrado", o.pfColor or 1, o.pfTop or "Ojo"
