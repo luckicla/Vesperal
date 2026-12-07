@@ -11,6 +11,9 @@ local Api = require("online.api")
 local Auth = require("online.auth")
 local UI = require("online.ui")
 local MU = require("online.match_ui")
+local PV = require("online.profileview")
+local Cos = require("online.cosmetics")
+local Shop = require("online.shop")
 local MC = require("online.match_client")
 local Presence = require("online.presence")
 
@@ -148,6 +151,10 @@ local function drawPlayer(app, x, y, w, p, winner, a, mine, ratingNow)
     T.panel(x, y, w, 150, {r = 12, fill = {.06, .045, .09}, alpha = .95, border = winner and T.goldDk or nil, gold = winner})
     local path = (not mine) and p and MU.avatarPath(p.user_id, p.avatar_path, p.avatar_art) or nil
     MU.drawAvatar(app, path, x + 24, y + 27, 96, a, 0, mine)
+    -- el marco que lleva equipado (el contexto de la partida trae frame_item; el tuyo, el de la Tienda)
+    local frame = p and PV.eqOf(p).frame
+    if mine then frame = Shop.mine().frame or frame end
+    Cos.frameOver(frame, x + 24, y + 27, 96, a)
     local nx = x + 144
     local name = p and MU.nameOf(p) or (mine and (Auth.username() or "...") or "...")
     UI.userText(UI.fit(name, "display", 28, w - 144 - 20), nx, y + 24, "display", 28, T.paper, w - 144 - 20, "left", a)
@@ -160,6 +167,8 @@ local function drawPlayer(app, x, y, w, p, winner, a, mine, ratingNow)
         T.icon("crown", x + w - 34, y + 30, 14, T.gold, a)
         T.text("Ganador", nx, y + 120, "ui", 13, T.gold, w - 160, "left", a)
     end
+    -- pulsar la ficha abre su perfil con sus cosméticos
+    if p and p.user_id and a > .5 then PV.hit(app, p, x + 6, y + 6, w - 12, 138) end
 end
 
 local function drawRating(app, d, x, y, w, t)

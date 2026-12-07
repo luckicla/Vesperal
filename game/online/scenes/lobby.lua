@@ -17,6 +17,8 @@ local Err = require("online.errors")
 local Modes = require("online.modes")
 local Social = require("online.social")
 local FP = require("online.friendspanel")
+local PV = require("online.profileview")
+local Cos = require("online.cosmetics")
 local Presence = require("online.presence")
 local I = require("online.i18n")
 local g = love.graphics
@@ -320,7 +322,10 @@ local function drawMember(app, m, x, y, w, h, compact, vp)
     T.rrect(x + .5, y + .5, w - 1, h - 1, 8, m.ready and {.30,.60,.36} or T.line, 1, "line")
     local av = compact and 38 or 44
     local ax, ay = x + 10, y + (h - av) / 2
-    if m.user_id == me() then Av.drawSelf(app, ax, ay, av, 1, 0) else Av.draw(app, m, ax, ay, av, 1, 0) end
+    -- retrato con el marco equipado (room_state trae `cosmetics` de cada miembro)
+    local frame = PV.eqOf(m).frame
+    if m.user_id == me() then frame = require("online.shop").mine().frame or frame end
+    Cos.avatar(app, ax, ay, av, frame, 1, 0, m.user_id ~= me() and m or nil)
     local right = x + w - 10
     local isMe = m.user_id == me()
     if isHost() and not isMe and not S.countdown then
@@ -360,6 +365,8 @@ local function drawMember(app, m, x, y, w, h, compact, vp)
         local kind, st = Social.status(m.presence)
         T.text(st, ax + av + 12, y + (compact and 30 or 35), "ui", 13, T.faint, nameW)
     end
+    -- pulsar el retrato o el nombre abre su ficha (con sus cosméticos)
+    PV.hit(app, m, ax - 2, y + 4, right - pw - 10 - ax, h - 8, {clip = vp})
 end
 
 local function drawEmptySeat(app, x, y, w, h, withInvite)
@@ -657,7 +664,7 @@ local function drawDrawer(app)
     friends:draw(app, x + 4, y + 54, DW - 8, h - 62, {
         room_id = room().id, members = set, inviteOnly = true,
         onJoin = function(state) app:go("lobby", {state = state, back = S.back}) end,
-        onProfile = function(uid) app:go("profile", {user_id = uid, back = "lobby", backArgs = {state = S.state, back = S.back}}) end,
+        onProfile = function(uid) PV.open(app, Social.find(uid) or {user_id = uid}) end,
     })
 end
 

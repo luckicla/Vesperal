@@ -16,11 +16,12 @@ for _, n in ipairs({"lobby", "friends", "profile", "leaderboard"}) do Online.SCE
 for _, n in ipairs({"match_duel", "duel", "match_result", "ranked_queue"}) do Online.SCENES[#Online.SCENES + 1] = n end
 -- Cooperativo (coop es alias de coop_game), relevos, todos contra todos y torneos.
 for _, n in ipairs({"coop_game", "coop", "relay", "ffa", "tournament"}) do Online.SCENES[#Online.SCENES + 1] = n end
--- Tienda online.
+-- Tienda online e inventario (todo lo comprado, para verlo y equiparlo).
 Online.SCENES[#Online.SCENES + 1] = "shop"
+Online.SCENES[#Online.SCENES + 1] = "inventory"
 -- Archivos de escena que se registran con otro nombre (scenes/shop.lua es la Tienda online; la escena «shop» del juego es la
 -- tienda de las expediciones y no se puede pisar).
-Online.SCENE_NAMES = {shop = "online_shop"}
+Online.SCENE_NAMES = {shop = "online_shop", inventory = "online_inventory"}
 
 Online.active = false
 Online.MATCH_SCENES = {match_duel = true, duel = true, coop = true, coop_game = true, relay = true, ffa = true}

@@ -3,9 +3,9 @@
 -- (app.mode == "online") para lo que cambia:
 --   * el logotipo de Vesperal Online (art/ui/logo_online.png; si falta, el normal con el rótulo «Online»);
 --   * la columna: Jugar (abre el selector de modos, online/modepanel.lua) y Bazar, Tienda, Álbum, Amigos, Clasificación,
---     Mi cuenta, Opciones y Salir, con el mismo tamaño y separación que los botones del juego;
+--     Inventario (todo lo comprado, para equiparlo), Opciones y Salir, con el mismo tamaño y separación que los botones del juego;
 --   * las victorias de la barra inferior son las del online;
---   * la ficha de la cuenta arriba a la izquierda (abre Mi cuenta).
+--   * tu retrato con el marco equipado arriba a la izquierda (abre Mi cuenta).
 -- En el juego normal no se carga nunca.
 require("online.i18n")
 local T = require("ui.theme")
@@ -38,7 +38,10 @@ function M.enter(app)
     Presence.clear()
     Social.room = nil
     MP.reset(app)
-    if Auth.loggedIn() then pcall(Social.fetchMe) end
+    if Auth.loggedIn() then
+        pcall(Social.fetchMe)
+        pcall(function() require("online.shop").refreshMine() end)   -- el marco del retrato de arriba a la izquierda
+    end
 end
 
 local function logged() return Auth.loggedIn() end
@@ -63,9 +66,9 @@ local function items(app)
         {"Álbum", "book", function() app:go("album") end},
         {"Amigos", "amigos", function() app:go("friends", {back = "menu"}) end, not on or not Modes.hasScene("friends"), "friends"},
         {"Clasificación", "crown", function() app:go("leaderboard", {back = "menu"}) end, not on or not Modes.hasScene("leaderboard")},
-        {"Mi cuenta", "star", function()
-            if on then app:go("profile", {back = "menu"}) else app:go("login", {back = "menu", next = "menu"}) end
-        end},
+        {"Inventario", "star", function()
+            if on then app:go("online_inventory", {back = "menu"}) else app:go("login", {back = "menu", next = "menu"}) end
+        end, on and not Modes.hasScene("online_inventory")},
     }
 end
 

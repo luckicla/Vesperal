@@ -89,6 +89,11 @@ function Ls.drawTable(app, ctx, rows, x, y, w, opts)
         D.portrait(app, ctx.players[r.user_id], pos[2].x + 4, ry + 5, ROW_H - 10, a, mine)
         local nm = UI.fit(Model.nameOf(ctx.players, r.user_id), "ui", 15, pos[3].w - 6)
         UI.userText(nm, pos[3].x + 4, ry + 8, "ui", 15, mine and T.gold or T.paper, nil, nil, a)
+        -- pulsar a un jugador abre su ficha con sus cosméticos
+        if ctx.clip then
+            require("online.profileview").hit(app, ctx.players[r.user_id] or {user_id = r.user_id}, pos[2].x, ry + 2,
+                pos[3].x + pos[3].w - pos[2].x, ROW_H - 4, {clip = ctx.clip})
+        end
         if r.dropped then
             local tw = UI.userWidth(nm, "ui", 15)
             if tw + 70 < pos[3].w then T.text("RETIRADO", pos[3].x + 4 + tw + 8, ry + 11, "ui", 10, T.red, nil, nil, .9) end
@@ -167,6 +172,9 @@ local function cardRow(app, ctx, m, side, x, y, w, t)
         local nameW = w - 8 - 20 - 10 - (sc and 26 or 8)
         local nm = UI.fit(Model.nameOf(ctx.players, uid), "ui", 14, nameW)
         UI.userText(nm, x + 36, y + 5, "ui", 14, win and T.gold or (uid == ctx.me and T.paper or {.90,.86,.80}), nil, nil, a)
+        if ctx.clip then
+            require("online.profileview").hit(app, ctx.players[uid] or {user_id = uid}, x + 4, y + 1, nameW + 34, 24, {clip = ctx.clip})
+        end
         if sc then T.text(tostring(sc), x + w - 28, y + 5, "bold", 14, win and T.gold or T.muted, 20, "right", a) end
     else
         T.text(m.status == "bye" and "Descansa" or "Por decidir", x + 36, y + 6, "ui", 13, T.faint)

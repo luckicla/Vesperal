@@ -192,7 +192,7 @@ function M.draw(S, app, mv, res)
         elseif voted or res then st, sc = "Ha votado", T.green      -- al mostrar el resultado ya votaron todos (o el azar)
         elseif live then st, sc = "Pensando...", T.muted end
         CU.plate(app, gx + (i - 1) * (pw + gap), 560, pw, ph, tm, {mine = tm.user_id == v.you, statusText = st, statusColor = sc,
-            pulse = voted ~= nil and live})
+            pulse = voted ~= nil and live, profile = true})
     end
     if hovered then
         local info = K.nodeTypes[hovered.type]

@@ -117,11 +117,21 @@ local function drawChip(app, onClick)
     local ax, ay = x0 + 10, y0 + 4
     local over = T.inside(x0 - 4, y0 - 4, 72, size + 8 + 26, app.mx, app.my) and not app.blockHover and not app.modal
     hv.chip = (hv.chip or 0) + ((over and 1 or 0) - (hv.chip or 0)) * math.min(1, app.dt * 14)
-    UI.avatar(app, ax, ay - hv.chip, size, st == "none" and .6 or 1, hv.chip)
+    -- tu retrato con el marco que llevas equipado (online/cosmetics.lua); sin sesión, el retrato apagado
+    local frame = nil
+    if Auth.loggedIn() then
+        local okS, Shop = pcall(require, "online.shop")
+        frame = okS and Shop.mine().frame or nil
+    end
+    if frame then
+        pcall(function() require("online.cosmetics").avatar(app, ax, ay - hv.chip, size, frame, 1, hv.chip) end)
+    else
+        UI.avatar(app, ax, ay - hv.chip, size, st == "none" and .6 or 1, hv.chip)
+    end
     UI.dot(app, ax + size - 3, ay + size - 3 - hv.chip, 6, st)
     local label = Auth.loggedIn() and (Auth.username() or "...") or "Entrar"
     if Auth.loggedIn() then
-        UI.userText(UI.fit(label, "ui", 12, 64), x0, ay + size + 7, "ui", 12, T.paper, 64, "center")
+        UI.userText(UI.fit(label, "ui", 12, 64), x0, ay + size + (frame and 11 or 7), "ui", 12, T.paper, 64, "center")
     else
         T.text(label, x0, ay + size + 7, "ui", 12, T.muted, 64, "center")
     end
@@ -130,6 +140,7 @@ local function drawChip(app, onClick)
         local body = UI.stateText(st)
         if st == "none" then body = body .. ". Pulsa para iniciar sesión."
         elseif Sync.pending() > 0 then body = body .. " · " .. Sync.pending() .. " cambios por enviar" end
+        if st ~= "none" then body = body .. "\n" .. require("idioma").tr("Pulsa para abrir Mi cuenta.") end
         T.tooltip(app, "Vesperal Online", body, {x = x0 + 78, y = y0, w = 280})
     end
 end

@@ -10,6 +10,9 @@ local Av = require("online.avatars")
 local Err = require("online.errors")
 local I = require("online.i18n")
 local FP = require("online.friendspanel")
+local PV = require("online.profileview")
+local Cos = require("online.cosmetics")
+local Shop = require("online.shop")
 local Presence = require("online.presence")
 local g = love.graphics
 local S = {}
@@ -122,7 +125,9 @@ function S.draw(app)
                 local mc = MEDAL[rank]
                 if mc then T.icon("crown", vp.x + 24, y + ROW / 2, 12, mc) end
                 T.text(tostring(rank), vp.x + 12 + (mc and 30 or 0), y + 14, "display", 22, mc or T.paper, 60, mc and "left" or "left")
-                if mine then Av.drawSelf(app, vp.x + 98, y + 7, 40, 1, 0) else Av.draw(app, r, vp.x + 98, y + 7, 40, 1, 0) end
+                -- retrato con el marco equipado (leaderboard trae `cosmetics` desde 0035)
+                local frame = mine and Shop.mine().frame or PV.eqOf(r).frame
+                Cos.avatar(app, vp.x + 98, y + 7, 40, frame, 1, over and 1 or 0, (not mine) and r or nil)
                 local name = (r.display_name and r.display_name ~= "" and r.display_name) or r.username or "?"
                 local hasSub = r.username and r.username ~= name
                 UI.userText(UI.fit(name, "bold", 18, 330), vp.x + 154, hasSub and y + 8 or y + 15, "bold", 18, mine and T.gold or T.paper, 330)
@@ -131,7 +136,7 @@ function S.draw(app)
                 UI.userText(tostring(r.rating or 0), vp.x + 654, y + 12, "display", 24, T.paper, 110, "right")
                 UI.userText((r.wins or 0) .. " / " .. (r.losses or 0), vp.x + 780, y + 15, "ui", 17, T.muted, 110, "right")
                 T.hit(app, vp.x, y, rw, ROW, function()
-                    if mine then app:go("profile", {back = "leaderboard"}) else app:go("profile", {user_id = r.id, back = "leaderboard"}) end
+                    if mine then app:go("profile", {back = "leaderboard"}) else PV.open(app, r, {full = true}) end
                 end)
             end
         end

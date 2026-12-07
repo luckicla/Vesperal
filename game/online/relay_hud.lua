@@ -17,10 +17,17 @@ H.TEAM_TXT = {{.55,.88,.95}, {1.0,.55,.52}}
 function H.people(members)
     local ppl = {}
     for _, m in ipairs(members or {}) do
-        ppl[m.user_id] = {name = m.display_name or m.username or "?", user = m.username, avatar = m.avatar_path, team = m.team}
+        ppl[m.user_id] = {name = m.display_name or m.username or "?", user = m.username, avatar = m.avatar_path, team = m.team,
+            cosmetics = m.cosmetics, frame_item = m.frame_item}
         if m.display_name == nil or m.display_name == "" then ppl[m.user_id].name = m.username or "?" end
     end
     return ppl
+end
+
+-- Un jugador como fila del servidor (para abrir su ficha con online/profileview.lua).
+function H.who(ppl, uid)
+    local p = ppl and ppl[uid] or {}
+    return {user_id = uid, username = p.user, display_name = p.name, avatar_path = p.avatar, cosmetics = p.cosmetics, frame_item = p.frame_item}
 end
 
 function H.name(ppl, uid)

@@ -101,6 +101,9 @@ local function loadMine(cb)
     end)
 end
 
+-- Vuelve a leer mis cosméticos equipados (el retrato del menú lleva el marco puesto).
+function Shop.refreshMine(cb) loadMine(cb) end
+
 function Shop.load(force, cb)
     if not Auth.loggedIn() then if cb then cb(false) end; return end
     if loading then return end
