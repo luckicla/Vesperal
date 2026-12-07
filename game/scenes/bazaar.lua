@@ -37,9 +37,23 @@ local function onlineShop()
     local ok, Sh = pcall(require, "online.shop")
     return ok and Sh or nil
 end
+-- Con sesión (aunque el Bazar no se abra desde la tienda online) el servidor cobra el precio de hoy, con las ofertas: ese es el que se enseña.
+local function sessionShop()
+    local okA, Auth = pcall(require, "online.auth")
+    if not (okA and Auth.loggedIn()) then return nil end
+    local ok, Sh = pcall(require, "online.shop")
+    return ok and Sh or nil
+end
 local function packPrice(pack)
-    local Sh = onlineShop()
-    return Sh and Sh.packPrice(pack) or pack.price
+    local Sh = onlineShop() or sessionShop()
+    if Sh and Sh.hasPack(pack) then return Sh.packPrice(pack) end
+    return pack.price
+end
+-- Precio de una baraja ("deck" | "poker_deck") hoy; sin datos del servidor, el de siempre.
+local function deckPrice(kind, d)
+    local Sh = sessionShop()
+    local p = Sh and not d.mod and Sh.priceToday(kind .. ":" .. tostring(d.id))
+    return p or d.price
 end
 
 function S.enter(app, args)
@@ -50,6 +64,9 @@ function S.enter(app, args)
     if S.online then
         local Sh = onlineShop()
         if Sh then Sh.load(false) end
+    else
+        local Sh = sessionShop()
+        if Sh then pcall(Sh.load, false) end
     end
     S.tab = (args and args.tab) or S.tab or "packs"
     S.fx = X.new(app)
@@ -815,9 +832,9 @@ function S.viewDeck(app, d, kind)
                 if app.mode == "online" then T.button(app, "dv_buy", "Ya es tuya", px, 640, 280, 52, nil, {size=19})
                 else T.button(app, "dv_buy", "Ya es tuya · Jugar", px, 640, 280, 52, function() app.modal = nil; app:go("newrun") end, {size=19}) end
             else
-                local can = app.data.oro >= d.price
-                T.button(app, "dv_buy", "Comprar · " .. d.price .. " oro", px, 640, 280, 52, can and function() app:confirmBuy(d.name, d.price .. " oro", function() buyItem(app, poker and "poker_deck" or "deck", d, function()
-                    app.data.oro = app.data.oro - d.price
+                local can = app.data.oro >= deckPrice(poker and "poker_deck" or "deck", d)
+                T.button(app, "dv_buy", "Comprar · " .. deckPrice(poker and "poker_deck" or "deck", d) .. " oro", px, 640, 280, 52, can and function() app:confirmBuy(d.name, deckPrice(poker and "poker_deck" or "deck", d) .. " oro", function() buyItem(app, poker and "poker_deck" or "deck", d, function()
+                    app.data.oro = app.data.oro - deckPrice(poker and "poker_deck" or "deck", d)
                     if poker then app.data.pokerDecks[d.id] = true else app.data.decks[d.id] = true end
                     app:save(); app:play("rare"); app:play("chord")
                     app.pulseTime = app.t
@@ -873,10 +890,10 @@ local function drawPokerDecks(app)
         if owned then
             T.text(d.price == 0 and "Incluida" or "Ya es tuya", x - half, 604, "ui", 16, T.green, half * 2, "center")
         else
-            local can = app.data.oro >= d.price
+            local can = app.data.oro >= deckPrice("poker_deck", d)
             local bw = math.min(170, half * 2 - 6)
-            T.button(app, "pkb_" .. d.id, d.price .. " oro", x - bw / 2, 592, bw, 46, can and function() app:confirmBuy(d.name, d.price .. " oro", function() buyItem(app, "poker_deck", d, function()
-                app.data.oro = app.data.oro - d.price
+            T.button(app, "pkb_" .. d.id, deckPrice("poker_deck", d) .. " oro", x - bw / 2, 592, bw, 46, can and function() app:confirmBuy(d.name, deckPrice("poker_deck", d) .. " oro", function() buyItem(app, "poker_deck", d, function()
+                app.data.oro = app.data.oro - deckPrice("poker_deck", d)
                 app.data.pokerDecks[d.id] = true
                 app:save(); app:play("rare"); app:play("chord")
                 X.burst(S.fx, x, 300, d.color, 60, 320, 1.1, 7)
@@ -907,9 +924,9 @@ local function drawDecks(app)
             if app.mode == "online" then T.button(app, "dk_" .. d.id, "Ya es tuya", x - 125, 656, 250, 46, nil, {size=17})
             else T.button(app, "dk_" .. d.id, "Ya es tuya · Jugar", x - 125, 656, 250, 46, function() app:go("newrun") end, {size=17}) end
         else
-            local can = app.data.oro >= d.price
-            T.button(app, "dk_" .. d.id, "Comprar · " .. d.price .. " oro", x - 125, 656, 250, 46, can and function() app:confirmBuy(d.name, d.price .. " oro", function() buyItem(app, "deck", d, function()
-                app.data.oro = app.data.oro - d.price
+            local can = app.data.oro >= deckPrice("deck", d)
+            T.button(app, "dk_" .. d.id, "Comprar · " .. deckPrice("deck", d) .. " oro", x - 125, 656, 250, 46, can and function() app:confirmBuy(d.name, deckPrice("deck", d) .. " oro", function() buyItem(app, "deck", d, function()
+                app.data.oro = app.data.oro - deckPrice("deck", d)
                 app.data.decks[d.id] = true
                 app:save()
                 app:play("rare")

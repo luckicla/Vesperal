@@ -220,11 +220,24 @@ local ERRORS = {
     item_not_found = "Ese objeto ya no existe.",
     not_owned = "Aún no tienes ese objeto.",
     wrong_kind = "Ese objeto se compra en el Bazar.",
+    not_authenticated = "Tu sesión ha caducado. Vuelve a iniciar sesión.",
+    wallet_missing = "Tu cuenta aún no tiene monedero. Vuelve a entrar.",
+    invalid_range = "El sobre no tiene cartas disponibles.",
 }
+-- Texto para el jugador y clave del error (nil si no se reconoce). Mira el mensaje y el código que manda el servidor
+-- (PostgREST: {code = "P0001", message = "item_not_found"}) y, si no, el estado HTTP.
 function Shop.errorText(err)
-    local code = tostring(err and (err.message or err.code) or "")
-    for k, msg in pairs(ERRORS) do if code:find(k, 1, true) then return msg, k end end
+    local code = tostring(err and (err.message or "") or "") .. " " .. tostring(err and err.code or "")
+    local keys = {}
+    for k in pairs(ERRORS) do keys[#keys + 1] = k end
+    table.sort(keys)
+    for _, k in ipairs(keys) do if code:find(k, 1, true) then return ERRORS[k], k end end
     if err and err.status == 0 then return "Sin conexión con el servidor." end
+    local st = err and tonumber(err.status)
+    if st == 401 or st == 403 then return "Tu sesión ha caducado. Vuelve a iniciar sesión.", "not_authenticated" end
+    if code:find("PGRST202", 1, true) or code:find("Could not find the function", 1, true) then
+        return "El servidor aún no tiene esta función (actualización pendiente).", "function_missing"
+    end
     return "No se pudo completar. Inténtalo de nuevo."
 end
 

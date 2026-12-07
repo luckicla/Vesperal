@@ -414,15 +414,26 @@ function Sync.pullSoon(seconds) pullSoonIn = math.min(pullSoonIn or 99, seconds 
 
 -- Compras (Bazar) ---------------------------------------------------------------------------
 local function buyError(a, err)
-    local code = ((err and (err.code or "")) .. " " .. (err and err.message or "")):lower()
-    local msg
-    if code:find("gold") or code:find("oro") or code:find("insufficient") or code:find("funds") then msg = "No tienes oro suficiente."
+    -- el servidor responde con un código (insufficient_gold, item_not_found, not_available, price_changed...): se traduce
+    local okS, Sh = pcall(require, "online.shop")
+    local msg, key
+    if okS and Sh.errorText then msg, key = Sh.errorText(err) end
+    if key == "insufficient_gold" then msg = "No tienes oro suficiente."
     elseif err and err.status == 0 then msg = "Sin conexión con el servidor."
-    else msg = "No se pudo comprar ahora. Inténtalo de nuevo." end
+    elseif not key then
+        -- sin traducción: el mensaje genérico, con lo que dijo el servidor para poder saber qué pasa
+        local detail = err and (err.message or err.code)
+        msg = "No se pudo comprar ahora. Inténtalo de nuevo."
+        if detail and detail ~= "" then msg = msg .. " (" .. tostring(detail):sub(1, 60) .. ")" end
+    end
     a:notify(msg, require("ui.theme").red)
     a:play("error")
+    -- el precio o la oferta han cambiado, o el objeto ya no se vende: se vuelve a leer la tienda
+    if okS and (key == "price_changed" or key == "not_available" or key == "not_in_offer" or key == "item_not_found") then
+        pcall(Sh.load, true)
+    end
     -- modo depuración (cuenta de desarrollo): sin oro en el servidor, se rellena para la siguiente
-    if msg == "No tienes oro suficiente." then pcall(function() require("online.debug_gold").refill(a, "buy") end) end
+    if key == "insufficient_gold" then pcall(function() require("online.debug_gold").refill(a, "buy") end) end
 end
 
 -- Convierte las cartas del servidor al formato del sobre del Bazar y las aplica en local.
@@ -469,7 +480,10 @@ function Sync.buyPack(a, pack, onCards)
     end
     busyBuy = true
     a:notify("Abriendo el sobre...", require("ui.theme").gold)
-    Api.buy_pack(pack.id, function(ok, data, err)
+    -- con el precio que enseña el Bazar (el de hoy, con ofertas): si el servidor tiene otro, responde price_changed y no cobra
+    local okS, Sh = pcall(require, "online.shop")
+    local expected = okS and Sh.hasPack and Sh.hasPack(pack) and Sh.packPrice(pack) or nil
+    local function done(ok, data, err)
         busyBuy = false
         if not ok then return buyError(a, err) end
         local cards = Sync.cardsFromServer(pack, data)
@@ -481,7 +495,8 @@ function Sync.buyPack(a, pack, onCards)
         onCards(cards)
         Sync.pullSoon(2)
         pcall(function() require("online.debug_gold").afterPurchase(a) end)
-    end)
+    end
+    if expected then Api.open_pack_online("pack:" .. tostring(pack.id), expected, done) else Api.buy_pack(pack.id, done) end
     return true
 end
 
@@ -496,10 +511,14 @@ function Sync.buyItem(a, kind, item, fn)
         return true
     end
     busyBuy = true
-    Api.buy_item(Api.itemId(kind, item.id), function(ok, _, err)
+    Api.buy_item(Api.itemId(kind, item.id), function(ok, data, err)
         busyBuy = false
         if not ok then return buyError(a, err) end
         pcall(fn)
+        -- el oro que queda es el del servidor (con la oferta de hoy, si la hay), no el precio de lista que resta fn()
+        data = unwrap(data)
+        local g = type(data) == "table" and num(data.gold) or nil
+        if g and a.data then a.data.oro = math.max(0, math.floor(g)) end
         Sync.pullSoon(1.5)
         pcall(function() require("online.debug_gold").afterPurchase(a) end)
     end)
