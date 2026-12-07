@@ -4,9 +4,16 @@
 local L = {lang = "en"}
 local dict = {en = require("lang_en")}
 -- Traducciones extra por zona (así cada parte del juego puede tener su archivo sin pisarse).
+-- Las frases de Vesperal Online (lang_en_online) no pisan las del juego normal: en Vesperal se traduce exactamente
+-- igual que antes del online; solo en Vesperal Online sustituyen a las que coinciden (p. ej. «Faltan »).
+local okMode, Mode = pcall(require, "appmode")
+local onlineMode = okMode and Mode.detect() == "online"
 for _, extra in ipairs({"lang_en_rest", "lang_en_events", "lang_en_bazaar", "lang_en_mods", "lang_en_extra", "lang_en_online"}) do
     local ok, t = pcall(require, extra)
-    if ok and type(t) == "table" then for k, v in pairs(t) do dict.en[k] = v end end
+    if ok and type(t) == "table" then
+        local keep = extra == "lang_en_online" and not onlineMode
+        for k, v in pairs(t) do if not (keep and dict.en[k] ~= nil) then dict.en[k] = v end end
+    end
 end
 local index, outputs, cache = {}, {}, {}
 local build   -- se define más abajo

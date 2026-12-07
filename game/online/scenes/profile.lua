@@ -29,7 +29,7 @@ local function ease(t) t = math.max(0, math.min(1, t)); return 1 - (1 - t) ^ 3 e
 local function say(app, text, kind) S.msg, S.msgT, S.msgKind = text, app.t, kind or "ok" end
 local function isSelf() return S.uid == nil or S.uid == Auth.userId() end
 
-Presence.registerScene("profile", function() return (S.back == "menu") and "offline" or "online" end, "Mirando un perfil")
+Presence.registerScene("profile", "online", "Mirando un perfil")
 
 local function photoInfo()
     local ok, info = pcall(love.filesystem.getInfo, V.PROFILE)

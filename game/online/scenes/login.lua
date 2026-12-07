@@ -1,7 +1,7 @@
 -- Inicio de sesión: pestañas «Entrar» (nombre de usuario o correo + contraseña) y «Crear cuenta» (nombre + contraseña,
 -- correo opcional plegado), elección de nombre para cuentas de correo sin nombre (claim_username), añadir un correo
 -- a una cuenta que no lo tiene y panel de la cuenta (cerrar sesión). Con launcher no hace falta: la sesión llega sola.
--- Escena «login»; se abre con app:go("login", {back = "menu"}).
+-- Escena «login»; se abre con app:go("login", {back = "online_menu"}).
 local utf8 = require("utf8")
 local T = require("ui.theme")
 local B = require("ui.backdrop")
@@ -11,6 +11,7 @@ local Sync = require("online.sync")
 local Net = require("online.net")
 local Config = require("online.config")
 local UI = require("online.ui")
+local Mode = require("appmode")
 local g = love.graphics
 local S = {}
 
@@ -18,7 +19,7 @@ S.f = {who = "", password = "", password2 = "", name = "", mail = "", username =
 S.mode, S.focus, S.busy, S.msg, S.msgKind, S.show = "login", nil, false, nil, "err", false
 S.showMail = false         -- «Añadir correo (opcional)» desplegado en Crear cuenta
 S.nameStatus, S.nameDue, S.nameSeq = "idle", nil, 0   -- comprobación en vivo del nombre al crear cuenta
-S.back = "menu"
+S.back = "online_menu"
 S.rects, S.fa = {}, {}
 S.t0, S.modeT0 = 0, 0
 
@@ -55,13 +56,13 @@ local function leave(app, ok)
     setFocus(app, nil)
     S.f.password, S.f.password2 = "", ""
     -- tras iniciar sesión (ok) se va a S.next si la pantalla se abrió con next (p. ej. desde la ficha de Vesperal Online); si no, a S.back
-    app:go((ok and S.next) or S.back or "menu")
+    app:go((ok and S.next) or S.back or Mode.home())
 end
 
 function S.enter(app, args)
     args = args or {}
-    S.back = args.back or "menu"
-    if S.back == "login" then S.back = "menu" end
+    S.back = args.back or Mode.home()
+    if S.back == "login" then S.back = Mode.home() end
     S.next = args.next
     S.t0, S.modeT0 = app.t, app.t
     S.busy, S.msg, S.show, S.focus = false, nil, false, nil

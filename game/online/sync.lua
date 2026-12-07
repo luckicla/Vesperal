@@ -508,7 +508,8 @@ function Sync.init(appRef)
         elseif ev == "logout" or ev == "expired" then
             Sync.state, Sync.synced, Sync.cosmetics, Sync.lastError = "idle", false, nil, nil
             pulling, flushing, busyBuy = false, false, false
-            if ev == "expired" and app then app:notify("Tu sesión ha caducado. Inicia sesión de nuevo.", require("ui.theme").red) end
+            -- en Vesperal (normal) la sesión caducada no se avisa: el juego sigue como sin sesión y no hay nada que hacer allí
+            if ev == "expired" and app and app.mode == "online" then app:notify("Tu sesión ha caducado. Inicia sesión de nuevo.", require("ui.theme").red) end
         end
     end)
 end

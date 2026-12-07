@@ -169,8 +169,11 @@ function S.draw(app)
         toggle("fps", "Mostrar FPS", "Muestra los fotogramas por segundo en una esquina.")
         T.text("Controles táctiles: toca para elegir, arrastra para jugar cartas, mantén pulsado para cancelar o ver detalles. El botón Atrás pausa o vuelve.", PX + 32, y + 14, "body", 15, T.muted, PW - 64)
     elseif S.tab == "video" then
+        local displayInfo = "Sin bordes: una ventana sin marco que ocupa todo el monitor (cambias de programa al instante). Pantalla completa: modo exclusivo. F11 alterna entre ventana y sin bordes."
+        -- el panel de amigos con Shift derecho solo existe en Vesperal Online
+        if app.mode == "online" then displayInfo = displayInfo .. " Shift derecho abre el panel de amigos en cualquier pantalla." end
         choice("display", "Modo de pantalla", {"Ventana", "Sin bordes", "Pantalla completa"},
-            "Sin bordes: una ventana sin marco que ocupa todo el monitor (cambias de programa al instante). Pantalla completa: modo exclusivo. F11 alterna entre ventana y sin bordes. Shift derecho abre el panel de amigos en cualquier pantalla.",
+            displayInfo,
             function() app:applyWindow() end, {"Ventana", "Sin bordes", "Completa"})
         -- el tamaño solo tiene sentido en modo ventana
         if (o.display or "Ventana") == "Ventana" then

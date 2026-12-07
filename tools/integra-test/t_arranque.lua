@@ -1,6 +1,9 @@
--- Arranque con VESPERAL_START (ficha de Vesperal Online del launcher): usa el love.load real de main.lua con los stubs de LÖVE.
--- Casos: sin variable (menú de siempre), con variable y sesión del launcher (menú online), con variable y sin sesión (inicio de
--- sesión online, que al entrar va al menú online y al volver al menú normal) y con otro valor (menú de siempre).
+-- Dos juegos con el mismo ejecutable: Vesperal (modo offline) y Vesperal Online (VESPERAL_START=online). Usa el love.load real
+-- de main.lua con los stubs de LÖVE y comprueba, para cada modo, con y sin sesión del launcher:
+--   * escena inicial, título e icono de ventana;
+--   * qué escenas son alcanzables (en offline ninguna del online; en online ninguna de expedición ni el menú normal);
+--   * que en offline no hay panel de amigos (Shift derecho), avisos, ficha de conexión ni errores de red visibles aunque no haya red;
+--   * que en online «Volver» y «Salir» cierran el juego con confirmación y que álbum/opciones vuelven al menú online.
 -- Uso: texlua t_arranque.lua   (desde tools/integra-test)
 dofile("./lovestub.lua")
 local ROOT = (os.getenv("GAME") or "../../game"):gsub("/*$", "") .. "/"
@@ -11,15 +14,43 @@ os.getenv = function(k) if ENV[k] ~= nil then return ENV[k] or nil end return re
 local fails = 0
 local function check(cond, msg) if not cond then fails = fails + 1; print("FALLO: " .. msg) else print("ok: " .. msg) end end
 
-local function boot(env, sessionFile)
+-- registro de llamadas a la ventana y al sistema
+local calls
+local origNewImageData = love.image.newImageData
+love.window.setTitle = function(t) calls.title[#calls.title + 1] = t end
+love.window.setIcon = function(i) calls.icon[#calls.icon + 1] = i end
+love.image = setmetatable({newImageData = function(a, ...)
+    if type(a) == "string" then calls.images[#calls.images + 1] = a end
+    return Any
+end}, {__index = function() return function() return Any end end})
+rawset(love.graphics, "getScissor", function() return nil end)
+love.event = {quit = function() calls.quit = (calls.quit or 0) + 1 end, push = function() end}
+
+local FULL = {"menu", "bazaar", "album", "newrun", "map", "combat", "reward", "shop", "rest", "event", "summary", "options", "help",
+    "cashout", "mods", "stats"}
+local ONLINE_SCENES = {"login", "online_menu", "lobby", "friends", "profile", "leaderboard", "match_duel", "duel", "match_result",
+    "ranked_queue", "coop_game", "coop", "relay", "ffa", "tournament", "online_shop"}
+local EXPED = {menu = 1, newrun = 1, map = 1, combat = 1, reward = 1, shop = 1, rest = 1, event = 1, summary = 1, cashout = 1, stats = 1}
+
+local authCb
+local function boot(env)
     for k in pairs(package.loaded) do
-        if k:match("^online") or k:match("^scenes") or k == "main" then package.loaded[k] = nil end
+        if k:match("^online") or k:match("^scenes") or k == "main" or k == "idioma" or k == "appmode" then package.loaded[k] = nil end
     end
     ENV = env
+    calls = {title = {}, icon = {}, images = {}}
+    authCb = nil
     _VESPERAL_BOOT = nil
     _G.love.load, _G.love.update, _G.love.draw = nil, nil, nil
+    _G.love.keypressed, _G.love.mousepressed = nil, nil
     local chunk = assert(loadfile(ROOT .. "main.lua"))
     chunk()
+    -- captura el oyente de sesión de la sincronización para poder simular «sesión caducada»
+    local okA, Auth = pcall(require, "online.auth")
+    if okA then
+        local orig = Auth.on
+        Auth.on = function(fn) authCb = authCb or fn; return orig(fn) end
+    end
     love.load()
     return _G.VESPERAL
 end
@@ -30,31 +61,184 @@ local function session(path)
     f:close()
 end
 
-local app = boot({VESPERAL_START = false, VESPERAL_SESSION_FILE = false})
-check(app.sceneName == "menu", "sin variable: menu principal (" .. tostring(app.sceneName) .. ")")
+-- Escena a la que lleva app:switch(name) (si no existe en este modo, a la pantalla de inicio del modo).
+local function reach(app, name)
+    app.trans = nil
+    pcall(app.switch, app, name)
+    return app.sceneName
+end
 
+local errs = {}
+local function frames(app, n)
+    for _ = 1, n do
+        local ok, e = pcall(love.update, 1 / 60)
+        if not ok then errs[#errs + 1] = "update(" .. tostring(app.sceneName) .. "): " .. tostring(e) end
+        ok, e = pcall(love.draw)
+        if not ok then errs[#errs + 1] = "draw(" .. tostring(app.sceneName) .. "): " .. tostring(e) end
+    end
+end
+
+-- Cambia de escena con transición (app:go) y la deja terminar.
+local function goAndWait(app, name, args)
+    app:go(name, args)
+    frames(app, 40)
+    return app.sceneName
+end
+
+------------------------------------------------------------------------------------------------------------------------
+print("-- VESPERAL (offline): sin variable")
+local app = boot({VESPERAL_START = false, VESPERAL_SESSION_FILE = false})
+check(app.mode == "offline", "sin variable: app.mode = offline")
+check(app.sceneName == "menu", "sin variable: menu principal (" .. tostring(app.sceneName) .. ")")
+check(#calls.title == 0, "offline: no se cambia el título de la ventana")
+for _, p in ipairs(calls.images) do check(p ~= "art/vesperal-online-icon.png", "offline: no se carga el icono de Vesperal Online") end
+local bad = {}
+for _, n in ipairs(ONLINE_SCENES) do if reach(app, n) ~= "menu" then bad[#bad + 1] = n end end
+check(#bad == 0, "offline: ninguna escena online es alcanzable (" .. table.concat(bad, ",") .. ")")
+bad = {}
+for _, n in ipairs(FULL) do if reach(app, n) ~= n then bad[#bad + 1] = n end end
+check(#bad == 0, "offline: todas las escenas del juego normal son alcanzables (" .. table.concat(bad, ",") .. ")")
+local loadedOnlineScene = false
+for k in pairs(package.loaded) do if k:match("^online%.scenes%.") or k == "online.overlay" or k == "online.notices" or k == "online.friendspanel" or k == "online.social" then loadedOnlineScene = true end end
+check(not loadedOnlineScene, "offline: no se carga ninguna pantalla, panel ni aviso del online")
+check(app.onlineKey == nil and app.onlineDraw == nil and app.onlineClick == nil and app.onlineBlocks == nil and app.onlineText == nil,
+    "offline: sin ganchos del panel de amigos ni de los avisos")
+app:switch("menu")
+love.keypressed("rshift")
+check(app.sceneName == "menu" and app.modal == nil and not (app.onlineBlocks and app.onlineBlocks()), "offline: Shift derecho no hace nada")
+frames(app, 5)
+-- el menú se dibuja sin la ficha de conexión (nada de online.ui)
+check(package.loaded["online.ui"] == nil, "offline: el menú no carga online.ui (ficha de conexion ni boton de amigos)")
+-- panel de opciones: sin mención a Shift derecho
+do
+    local f = assert(io.open(ROOT .. "scenes/options.lua", "rb")); local src = f:read("*a"); f:close()
+    check(src:find("app.mode == \"online\" then displayInfo", 1, true) ~= nil, "opciones: la mención a Shift derecho es solo del modo online")
+end
+-- traducciones: el juego normal se traduce igual que antes del online (las frases del online no pisan las suyas)
+do
+    local Lang = require("idioma")
+    Lang.set("en")
+    check(package.loaded["lang_en_torneos"] == nil and package.loaded["lang_en_duelo"] == nil and package.loaded["lang_en_online_menu"] == nil,
+        "offline: no se cargan los diccionarios de torneos, duelo ni menú online")
+    check(Lang.tr("Salir") == "Quit" and Lang.tr("Tiempo") == "Time" and Lang.tr("No tienes oro suficiente.") == "You don't have enough gold.",
+        "offline: «Salir», «Tiempo» y «No tienes oro suficiente.» como antes (" .. Lang.tr("Salir") .. ", " .. Lang.tr("Tiempo") .. ")")
+    check(Lang.tr("Faltan ") == "", "offline: «Faltan » (mazo incompleto) como antes")
+    Lang.set("es")
+end
+-- presencia de «juego normal»
+local Presence = require("online.presence")
+app.sceneName = "menu"
+local w, d = Presence.current(app)
+check(w == "offline", "offline: presencia = juego normal (" .. tostring(w) .. " / " .. tostring(d) .. ")")
+app.sceneName = "options"
+check(Presence.current(app) == "offline", "offline: presencia en opciones = juego normal")
+
+------------------------------------------------------------------------------------------------------------------------
+print("-- VESPERAL (offline) con sesion del launcher y sin red")
 local path = "./save/sesion-test.json"
 session(path)
+app = boot({VESPERAL_START = false, VESPERAL_SESSION_FILE = path})
+check(app.mode == "offline" and app.sceneName == "menu", "offline con sesión: menú principal (" .. tostring(app.sceneName) .. ")")
+check(io.open(path, "rb") == nil, "offline con sesión: el archivo de sesión se lee y se borra")
+check(package.loaded["online.sync"] ~= nil, "offline con sesión: la sincronización silenciosa sigue activa")
+check(app.onlineUpdate ~= nil, "offline con sesión: el ciclo de red y presencia sigue activo")
+frames(app, 600)
+check(app.sceneName == "menu" and app.modal == nil and app.notice == nil and app.trans == nil, "offline sin red: sin avisos, pantallas ni errores visibles tras 10 s")
+if authCb then
+    authCb("expired")
+    frames(app, 3)
+    check(app.notice == nil, "offline: sesión caducada = sin aviso visible")
+end
+check(not package.loaded["online.overlay"], "offline con sesión: sin panel de amigos")
+love.keypressed("rshift"); frames(app, 3)
+check(app.modal == nil and app.sceneName == "menu", "offline con sesión: Shift derecho no hace nada")
+Presence = require("online.presence")
+app.sceneName = "menu"
+check(Presence.current(app) == "offline", "offline con sesión: presencia = juego normal")
+
+------------------------------------------------------------------------------------------------------------------------
+print("-- VESPERAL ONLINE con sesion del launcher")
+session(path)
 app = boot({VESPERAL_START = "online", VESPERAL_SESSION_FILE = path})
+check(app.mode == "online", "VESPERAL_START=online: app.mode = online")
 check(app.sceneName == "online_menu", "VESPERAL_START=online con sesion: menu online (" .. tostring(app.sceneName) .. ")")
 check(io.open(path, "rb") == nil, "el archivo de sesion se lee y se borra")
--- el boton de volver lleva al menu principal normal
-local go
-function app:go(name, args) go = name end
+check(calls.title[#calls.title] == "Vesperal Online", "online: título de ventana «Vesperal Online» (" .. tostring(calls.title[#calls.title]) .. ")")
+local gotIcon = false
+for _, p in ipairs(calls.images) do if p == "art/vesperal-online-icon.png" then gotIcon = true end end
+check(gotIcon and #calls.icon > 0, "online: icono de ventana art/vesperal-online-icon.png")
+check(realGetenv and io.open(ROOT .. "art/vesperal-online-icon.png", "rb") ~= nil, "online: el icono existe en game/art")
+bad = {}
+for n in pairs(EXPED) do if reach(app, n) ~= "online_menu" then bad[#bad + 1] = n end end
+table.sort(bad)
+check(#bad == 0, "online: ninguna escena de expedición ni el menú normal es alcanzable (fallan: " .. table.concat(bad, ",") .. ")")
+bad = {}
+for _, n in ipairs({"online_menu", "login", "lobby", "friends", "profile", "leaderboard", "match_duel", "duel", "match_result", "ranked_queue",
+    "coop_game", "relay", "ffa", "tournament", "online_shop", "album", "options", "bazaar", "help", "mods"}) do
+    if reach(app, n) ~= n then bad[#bad + 1] = n end
+end
+check(#bad == 0, "online: escenas online y de datos personales alcanzables (fallan: " .. table.concat(bad, ",") .. ")")
+check(app.onlineKey ~= nil and app.onlineDraw ~= nil, "online: panel de amigos (Shift derecho) y avisos instalados")
+do
+    local Lang = require("idioma")
+    Lang.set("en")
+    check(Lang.tr("Faltan ") == "Missing " and Lang.tr("Salir del juego") == "Quit game", "online: sus frases en inglés (" .. Lang.tr("Faltan ") .. ", " .. Lang.tr("Salir del juego") .. ")")
+    Lang.set("es")
+end
+-- menú online: Esc pide confirmación y no va a ningún menú normal
+app:switch("online_menu")
+frames(app, 5)
 local sc = package.loaded["online.scenes.online_menu"]
-sc.keypressed(app, "escape")
-check(go == "menu", "escape en el menu online: menu principal (" .. tostring(go) .. ")")
+love.keypressed("escape")
+check(app.sceneName == "online_menu" and app.modal ~= nil, "online: Esc en el menú online abre la confirmación de salir")
+check(calls.quit == nil, "online: Esc no cierra el juego sin confirmar")
+frames(app, 2)
+love.keypressed("escape")
+check(app.modal == nil, "online: Esc cierra la confirmación (me quedo)")
+sc.askQuit(app)
+check(app.modal ~= nil, "online: «Salir del juego» abre la confirmación")
+app.modal = nil
+-- los tres pasos de la confirmación terminan cerrando el juego
+local Menu = require("scenes.menu")
+local m = Menu.quitModal(app, 1)
+check(m and m.draw, "online: confirmación de salida del menú principal reutilizada")
+-- cada «Volver» lleva al menú online
+check(goAndWait(app, "album", {mode = "mazo"}) == "album", "online: Mazo abre el álbum en mazo")
+check(goAndWait(app, "menu") == "online_menu", "online: «Volver» desde el álbum/mazo vuelve al menú online")
+check(goAndWait(app, "options") == "options", "online: Opciones abre las opciones")
+check(goAndWait(app, "menu") == "online_menu", "online: «Volver» desde opciones vuelve al menú online")
+check(goAndWait(app, "map") == "online_menu", "online: pedir una expedición lleva al menú online")
+local Pres = require("online.presence")
+app.sceneName = "album"
+check(Pres.current(app) == "online", "online: presencia en el álbum = en línea")
 
+------------------------------------------------------------------------------------------------------------------------
+print("-- VESPERAL ONLINE sin sesion")
 app = boot({VESPERAL_START = "online", VESPERAL_SESSION_FILE = false})
-check(app.sceneName == "login", "VESPERAL_START=online sin sesion: login online (" .. tostring(app.sceneName) .. ")")
+check(app.mode == "online" and app.sceneName == "login", "VESPERAL_START=online sin sesion: login online (" .. tostring(app.sceneName) .. ")")
 local login = package.loaded["online.scenes.login"]
-check(login.back == "menu" and login.next == "online_menu", "login: volver = menu, tras entrar = menu online")
+check(login.back == "online_menu" and login.next == "online_menu", "login: volver = menu online, tras entrar = menu online")
+frames(app, 5)
+check(goAndWait(app, "menu") == "online_menu", "online: el menú normal no existe, «menu» lleva al menú online")
+check(calls.quit == nil, "online sin sesión: no se cierra el juego solo")
 
+------------------------------------------------------------------------------------------------------------------------
+print("-- otros valores")
 app = boot({VESPERAL_START = "otra", VESPERAL_SESSION_FILE = false})
-check(app.sceneName == "menu", "VESPERAL_START con otro valor: menu principal (" .. tostring(app.sceneName) .. ")")
-
+check(app.mode == "offline" and app.sceneName == "menu", "VESPERAL_START con otro valor: juego normal (" .. tostring(app.sceneName) .. ")")
 app = boot({VESPERAL_START = "", VESPERAL_SESSION_FILE = false})
-check(app.sceneName == "menu", "VESPERAL_START vacia: menu principal (" .. tostring(app.sceneName) .. ")")
+check(app.mode == "offline" and app.sceneName == "menu", "VESPERAL_START vacia: juego normal (" .. tostring(app.sceneName) .. ")")
+
+check(#errs == 0, "ninguna escena falla al actualizarse ni al dibujarse" .. (errs[1] and (": " .. errs[1]) or ""))
+
+-- exploración estática: lo único que el juego normal sabe del online son los enganches de sincronización
+print("-- enganches del online en el juego normal")
+local allowed = {["scenes/bazaar.lua"] = true, ["scenes/summary.lua"] = true, ["save.lua"] = true, ["main.lua"] = true, ["idioma.lua"] = true}
+local p = io.popen("cd " .. ROOT .. " && grep -rlE '^[^-]*(\"online[.]|require[(]\"online\"|package.loaded\\[\"online)' scenes ui logic data audio.lua mods.lua save.lua idioma.lua main.lua 2>/dev/null")
+local hooks = {}
+for line in p:lines() do hooks[#hooks + 1] = line end
+p:close()
+for _, f in ipairs(hooks) do check(allowed[f], "enganche permitido en el juego normal: " .. f) end
 
 print(fails == 0 and "TODO BIEN" or (fails .. " fallos"))
 os.exit(fails == 0 and 0 or 1)

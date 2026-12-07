@@ -127,7 +127,7 @@ function O.draw(app)
         T.text("Inicia sesión para ver a tus amigos e invitarlos a jugar.", x + 30, y + 150, "ui", 18, T.paper, w - 60, "center")
         T.button(app, "ov_login", "Iniciar sesión", x + w / 2 - 120, y + 230, 240, 50, function()
             st.open, st.closing = false, nil
-            app:go("login", {back = app.sceneName or "menu"})
+            app:go("login", {back = app.sceneName or "online_menu"})
         end, {style = "gold", size = 18})
     else
         pcall(function() panel():draw(app, x, y + 64, w, h - 72 - foot, ctxFor(app)) end)

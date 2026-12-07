@@ -176,12 +176,23 @@ local function drawBase(app, k)
             T.text("En preparación", x, 624 + 4, "ui", 12, T.faint, aw, "center")
         end
     end
-    -- pie
-    T.button(app, "om_menu", "Ir al juego normal", 52, 656, 230, 44, function() app:go("menu") end, {style = "ghost", size = 16})
-    T.button(app, "om_acc", logged and "Mi cuenta" or "Iniciar sesión", 296, 656, 190, 44,
+    -- pie: datos personales (álbum, mazo, opciones), mi cuenta y salir. Vesperal Online no tiene menú normal ni expediciones:
+    -- álbum, mazo y opciones vuelven siempre a este menú, y «Salir» cierra el juego (con confirmación).
+    T.button(app, "om_album", "Álbum", 52, 656, 168, 44, function() app:go("album") end, {style = "ghost", size = 16, icon = "book"})
+    T.button(app, "om_mazo", "Mazo", 232, 656, 168, 44, function() app:go("album", {mode = "mazo"}) end, {style = "ghost", size = 16, icon = "deck"})
+    T.button(app, "om_opts", "Opciones", 412, 656, 168, 44, function() app:go("options") end, {style = "ghost", size = 16, icon = "gear"})
+    T.button(app, "om_acc", logged and "Mi cuenta" or "Iniciar sesión", 592, 656, 190, 44,
         function() app:go("login", {back = "online_menu"}) end, {style = "ghost", size = 16})
+    T.button(app, "om_quit", "Salir del juego", T.W - 52 - 210, 656, 210, 44, function() S.askQuit(app) end, {style = "ghost", size = 16})
     T.gAlpha = old
     UI.chip(app)
+end
+
+-- Salir del juego: la misma confirmación en tres pasos del menú principal (scenes/menu.lua).
+function S.askQuit(app)
+    local okM, Menu = pcall(require, "scenes.menu")
+    if okM and Menu.quitModal then app.modal = Menu.quitModal(app, 1)
+    else app:save(); love.event.quit() end
 end
 
 function S.update(app, dt)
@@ -215,7 +226,7 @@ function S.keypressed(app, key)
     if key == "left" then S.sel = list[(idx - 2) % #list + 1].id; return true
     elseif key == "right" then S.sel = list[idx % #list + 1].id; return true
     elseif key == "return" or key == "kpenter" then openPlay(app); return true
-    elseif key == "escape" then app:go("menu"); return true end
+    elseif key == "escape" then S.askQuit(app); return true end
 end
 
 return S

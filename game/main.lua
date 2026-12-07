@@ -45,7 +45,10 @@ local A = require("audio")
 local Gd = require("ui.guide")
 local g = love.graphics
 
-local app = {t=0, dt=0, mx=0, my=0, hits={}, scene=nil, sceneName=nil, data=nil, fade=0}
+-- Modo de la aplicación (appmode.lua): «online» si el launcher abre Vesperal Online (VESPERAL_START=online); si no, «offline».
+-- Son dos juegos con el mismo ejecutable que solo comparten los datos personales.
+local Mode = require("appmode")
+local app = {t=0, dt=0, mx=0, my=0, hits={}, scene=nil, sceneName=nil, data=nil, fade=0, mode=Mode.detect()}
 _G.VESPERAL = app
 
 local sceneNames = {"menu","bazaar","album","newrun","map","combat","reward","shop","rest","event","summary","options","help","cashout","mods","stats"}
@@ -94,8 +97,16 @@ function app:play(name, pitch)
     A.play(name, o.effects * (o.master or 100) / 100, pitch)
 end
 
+-- Una escena que no existe en este modo (el menú normal en Vesperal Online, cualquier pantalla online en Vesperal)
+-- lleva a la pantalla de inicio del juego en lugar de fallar.
+local function route(name)
+    if scenes[name] then return name end
+    return Mode.home(app.mode)
+end
+
 -- Cambia de escena con fundido.
 function app:go(name, args)
+    name = route(name)
     if self.trans then
         if not self.trans.switched then self.trans.to, self.trans.args = name, args
         else self.pendingGo = {name, args} end
@@ -109,6 +120,7 @@ function app:go(name, args)
 end
 
 function app:switch(name, args)
+    name = route(name)
     self.sceneName = name
     self.scene = scenes[name]
     self.hits = {}
@@ -159,6 +171,22 @@ function app:applyWindow()
             {fullscreen=false, borderless=false, resizable=true, minwidth=960, minheight=540, vsync=vs})
     end
     o.fullscreen = o.display ~= "Ventana"
+    if self.applyBranding then self:applyBranding() end
+end
+
+-- Título e icono de la ventana. Vesperal Online es otro juego: «Vesperal Online» y su icono (art/vesperal-online-icon.png).
+-- Se vuelve a aplicar tras cada setMode (applyWindow), por si el sistema restablece la ventana.
+function app:applyBranding()
+    if self.mobile then return end
+    if self.mode ~= "online" then return end
+    pcall(love.window.setTitle, "Vesperal Online")
+    if love.filesystem.getInfo("art/vesperal-online-icon.png") then
+        if not self.onlineIcon then
+            local ok, img = pcall(love.image.newImageData, "art/vesperal-online-icon.png")
+            if ok and img then self.onlineIcon = img end
+        end
+        if self.onlineIcon then pcall(love.window.setIcon, self.onlineIcon) end
+    end
 end
 
 function love.load()
@@ -206,23 +234,35 @@ function love.load()
         app.logo:setFilter("linear", "linear")
     end
     A.load()
-    for _, n in ipairs(sceneNames) do scenes[n] = require("scenes." .. n) end
-    -- Vesperal Online (game/online/): escenas y arranque de la capa online. Todo con pcall:
-    -- sin servidor configurado ni sesión, no hace nada y el juego queda igual que siempre.
-    local okOn, On = pcall(require, "online")
-    if okOn then
-        pcall(On.registerScenes, scenes)
-        pcall(On.boot, app)
+    -- Escenas según el modo. Vesperal (offline): las del juego normal y NINGUNA del online. Vesperal Online: las del online
+    -- y las pantallas de datos personales que necesita (álbum y mazo, bazar, opciones, ayuda, mods), sin menú normal ni
+    -- expediciones.
+    local function loadScenes()
+        for _, n in ipairs(sceneNames) do
+            if not scenes[n] and not (app.mode == "online" and Mode.EXPEDITION[n]) then scenes[n] = require("scenes." .. n) end
+        end
     end
-    local okFirst, first = false, nil
-    if okOn then okFirst, first = pcall(On.firstScene, scenes) end
-    -- el launcher abre la ficha de Vesperal Online con VESPERAL_START=online: menú online (o inicio de sesión online)
+    loadScenes()
+    -- Vesperal Online (game/online/): con pcall. Sin servidor configurado ni sesión no hace nada y el juego queda igual que siempre.
+    local okOn, On = pcall(require, "online")
+    if app.mode == "online" then
+        if okOn then pcall(On.registerScenes, scenes) end
+        if not (okOn and scenes.online_menu and scenes.login) then
+            -- no se pudo cargar la capa online: se abre el juego normal en lugar de quedarse sin pantalla
+            app.mode = "offline"
+            loadScenes()
+        end
+    end
+    if okOn then pcall(On.boot, app) end
+    app:applyBranding()
     local startName, startArgs
-    if okOn then
+    if app.mode == "online" then
+        -- el launcher abre la ficha de Vesperal Online: menú online (o inicio de sesión online)
         local okS, n, a = pcall(On.requestedStart, scenes)
         if okS and n and scenes[n] then startName, startArgs = n, a end
+        if not startName then startName = "online_menu" end
     end
-    if startName then app:switch(startName, startArgs) else app:switch(okFirst and first or "menu") end
+    app:switch(startName or "menu", startArgs)
     -- las actualizaciones ya no se buscan desde el juego: las hace el launcher
 end
 

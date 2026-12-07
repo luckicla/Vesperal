@@ -1,5 +1,5 @@
 -- Amigos: buscador con autocompletado, solicitudes, lista con estado en directo, invitar y unirse a su sala.
--- Escena «friends»; se abre con app:go("friends", {back = "menu"}). El contenido es el panel reutilizable
+-- Escena «friends»; se abre con app:go("friends", {back = "online_menu"}). El contenido es el panel reutilizable
 -- online/friendspanel.lua (el mismo que usa la sala previa como panel lateral).
 require("online.i18n")
 local T = require("ui.theme")
@@ -10,26 +10,27 @@ local Api = require("online.api")
 local Social = require("online.social")
 local FP = require("online.friendspanel")
 local Presence = require("online.presence")
+local Mode = require("appmode")
 local S = {}
 
 local panel = FP.new("fr")
-S.back = "menu"
+S.back = "online_menu"
 S.t0 = 0
 
 local function ease(t) t = math.max(0, math.min(1, t)); return 1 - (1 - t) ^ 3 end
 
--- Presencia: desde el menú del juego normal no se pasa a «en línea».
-Presence.registerScene("friends", function() return (S.back == "menu" or S.back == nil) and "offline" or "online" end, "Mirando sus amigos")
+-- Presencia: Vesperal Online siempre está «en línea».
+Presence.registerScene("friends", "online", "Mirando sus amigos")
 
 function S.enter(app, args)
     args = args or {}
-    S.back = args.back or "menu"
-    if S.back == "friends" or S.back == "login" then S.back = "menu" end
+    S.back = args.back or Mode.home()
+    if S.back == "friends" or S.back == "login" then S.back = Mode.home() end
     S.t0 = app.t
     panel:enter(app)
 end
 
-local function leave(app) app:go(S.back or "menu") end
+local function leave(app) app:go(S.back or Mode.home()) end
 
 local PW, PH = 760, 584
 local function ctxFor(app)

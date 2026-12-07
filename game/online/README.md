@@ -16,7 +16,7 @@ Fase 2 (menú): menú online, sala previa, amigos, perfil y clasificación dentr
 | `api.lua` | Todas las RPC y Edge Functions del contrato, con callbacks. |
 | `presence.lua` | Heartbeat cada 15 s. |
 | `sync.lua` | Sincronización con el juego normal (estado, cola de pendientes, compras del Bazar, expediciones). |
-| `ui.lua` | Avatar, punto de estado, ficha de conexión y texto de usuario sin traducir. |
+| `ui.lua` | Avatar, punto de estado, ficha de conexión (`UI.chip`, solo en las pantallas de Vesperal Online) y texto de usuario sin traducir. |
 | `scenes/login.lua` | Pantalla de login. |
 | `scenes/online_menu.lua` | Menú online: JUGAR grande, selector de modo, Tienda / Amigos / Perfil / Clasificación. |
 | `scenes/lobby.lua` | Sala previa común a todos los modos (jugadores, normas, código, invitar, expulsar, cuenta atrás). |
@@ -42,13 +42,33 @@ Fase 2 (menú): menú online, sala previa, amigos, perfil y clasificación dentr
 | `scenes/shop.lua` | La tienda (carrusel de carteles, ofertas, cosméticos, lotes). Escena **`online_shop`** (ver abajo). |
 | `modes.lua` | Registro mínimo de accesos (`M.acceso`): solo «Tienda». Al fusionar con el `modes.lua` del menú online, quedarse con el del menú y copiarle ese bloque. |
 | `avatar_sync.lua` | La foto del juego (`perfil.png`) es la foto online: se sube al cambiarla, se borra al quitarla y se descarga en un ordenador sin foto (compara por hash; reintenta sin red). |
-| `overlay.lua` | Panel de amigos superpuesto (Shift derecho en cualquier pantalla; en el menú del juego, el botón de amigos): invitar a tu sala o crear una de duelo, unirse, solicitudes. |
+| `overlay.lua` | Panel de amigos superpuesto (Shift derecho en cualquier pantalla de Vesperal Online; no existe en el juego normal): invitar a tu sala o crear una de duelo, unirse, solicitudes. |
 | `init.lua` | `require("online")`: registro de escenas y arranque. |
 | `../lang_en_online.lua` | Inglés de todos los textos de esta carpeta (ya está en la lista de `idioma.lua`). |
 
 Enganches en el resto del juego (todos mínimos y con `pcall`): `main.lua` (registro de escenas, arranque,
-`love.update`), `save.lua` (avisa a `sync.onSave` tras guardar), `scenes/menu.lua` (ficha de conexión),
+`love.update`), `save.lua` (avisa a `sync.onSave` tras guardar), 
 `scenes/summary.lua` (`onRunPaid`) y `scenes/bazaar.lua` (solo la compra).
+
+## Dos juegos, un ejecutable (`appmode.lua`, `app.mode`)
+
+Al arrancar, `main.lua` decide `app.mode`: `"online"` si el launcher abre la ficha de Vesperal Online (`VESPERAL_START=online`) y
+`"offline"` en cualquier otro caso (exe abierto a mano, Android, otra ficha). Son dos juegos que solo comparten los datos
+personales (colección, oro, mazos, ajustes, foto), que ya se guardan en la misma carpeta y se sincronizan con el servidor.
+
+- **Vesperal (offline):** ninguna escena online se registra (no se puede llegar a ellas) y no se instala el panel de amigos
+  (Shift derecho), los avisos de invitación, la ficha de conexión del menú ni el botón de amigos del móvil. Por debajo sigue la
+  sincronización silenciosa si hay sesión del launcher (`sync.lua`, `avatar_sync.lua`) y la presencia «juego normal»
+  (`presence.lua`). Sesión caducada y errores de red no se muestran. El menú y el combate dibujan exactamente lo mismo que en la
+  1.0.27 menos la ficha (`tools/integra-test/t_offline_menu_rec.lua`, `t_offline_rec.lua`).
+  Las frases en inglés de `lang_en_online.lua` no pisan las del juego normal (`idioma.lua`).
+- **Vesperal Online:** ventana «Vesperal Online» con `art/vesperal-online-icon.png` (`app:applyBranding`), pantalla inicial = menú
+  online (o inicio de sesión), sin menú normal ni expediciones (esas escenas no se registran: `Mode.EXPEDITION`) y `app:go("menu")`
+  lleva al menú online. Álbum, Mazo y Opciones se abren desde el pie del menú online y vuelven a él. «Volver» (Esc) y «Salir del
+  juego» abren la confirmación de salir de tres pasos del menú principal (`scenes/menu.lua: quitModal`) y cierran el juego.
+- `app.go/switch` redirigen a la pantalla de inicio del modo cualquier escena que no exista en él (`route` en `main.lua`), así que
+  nunca falla un `app:go` perdido. Si la capa online no carga, Vesperal Online se abre como el juego normal.
+- Prueba: `tools/integra-test/t_arranque.lua` (escenas alcanzables en cada modo, título, icono, Shift derecho, sin red).
 
 ## Red (`net.lua`)
 

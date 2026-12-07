@@ -598,4 +598,6 @@ return {
     ["Siguiente jugador"] = "Next player",
     ["Automática"] = "Automatic",
     ["1 turno"] = "1 turn", ["2 turnos"] = "2 turns", ["3 turnos"] = "3 turns", ["4 turnos"] = "4 turns",
+    -- Vesperal Online: cierra el juego (no hay menú normal)
+    ["Salir del juego"] = "Quit game",
 }

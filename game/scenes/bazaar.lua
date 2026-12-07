@@ -810,7 +810,9 @@ function S.viewDeck(app, d, kind)
                 owned = app.data.decks[d.id]
             end
             if owned then
-                T.button(app, "dv_buy", "Ya es tuya · Jugar", px, 640, 280, 52, function() app.modal = nil; app:go("newrun") end, {size=19})
+                -- Vesperal Online no tiene expediciones: ahí solo se avisa de que ya es tuya
+                if app.mode == "online" then T.button(app, "dv_buy", "Ya es tuya", px, 640, 280, 52, nil, {size=19})
+                else T.button(app, "dv_buy", "Ya es tuya · Jugar", px, 640, 280, 52, function() app.modal = nil; app:go("newrun") end, {size=19}) end
             else
                 local can = app.data.oro >= d.price
                 T.button(app, "dv_buy", "Comprar · " .. d.price .. " oro", px, 640, 280, 52, can and function() app:confirmBuy(d.name, d.price .. " oro", function() buyItem(app, poker and "poker_deck" or "deck", d, function()
@@ -901,7 +903,8 @@ local function drawDecks(app)
         T.text(d.passive, x - 126, 541, "body", 14, T.paper, 252)
         T.text(d.pokerNote, x - 126, 590, "body", 13, T.muted, 252)
         if owned then
-            T.button(app, "dk_" .. d.id, "Ya es tuya · Jugar", x - 125, 656, 250, 46, function() app:go("newrun") end, {size=17})
+            if app.mode == "online" then T.button(app, "dk_" .. d.id, "Ya es tuya", x - 125, 656, 250, 46, nil, {size=17})
+            else T.button(app, "dk_" .. d.id, "Ya es tuya · Jugar", x - 125, 656, 250, 46, function() app:go("newrun") end, {size=17}) end
         else
             local can = app.data.oro >= d.price
             T.button(app, "dk_" .. d.id, "Comprar · " .. d.price .. " oro", x - 125, 656, 250, 46, can and function() app:confirmBuy(d.name, d.price .. " oro", function() buyItem(app, "deck", d, function()

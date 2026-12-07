@@ -203,7 +203,7 @@ end
 run.fight = nil
 overlayOn("scenes.map", "map")
 overlayOn("scenes.bazaar", "bazaar", {})
-overlayOn("scenes.menu", "menu")
+overlayOn("online.scenes.online_menu", "online_menu")
 
 print(string.format("escenas: errores=%d", #errors))
 local seen = {}

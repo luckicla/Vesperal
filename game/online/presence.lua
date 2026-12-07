@@ -9,6 +9,7 @@
 -- su escena una vez con Presence.registerScene(nombre, where, detail).
 local Auth = require("online.auth")
 local Api = require("online.api")
+local Mode = require("appmode")
 
 local P = {}
 
@@ -49,6 +50,8 @@ function P.current(app)
     local name = app and app.sceneName
     local reg = name and scenes[name]
     if reg then return resolve(reg.where, app) or "online", resolve(reg.detail, app), nil end
+    -- Vesperal Online: las pantallas de datos personales (álbum, opciones, bazar...) también son «en línea»
+    if Mode.online() then return "online", "En el menú online", nil end
     if RUN_SCENES[name] then return "offline", "En una expedición", nil end
     return "offline", OFFLINE_DETAIL[name] or OFFLINE_DETAIL.menu, nil
 end
