@@ -89,6 +89,7 @@ local SPEC = {
     get_my_state       = {retries = 2, timeout = 20},
     save_settings      = {"data", retries = 2},
     save_inventory     = {"decks", retries = 2},
+    save_online_decks  = {"decks", retries = 2},   -- mazo y baraja elegidos para Vesperal Online (aparte de los del juego normal)
     buy_pack           = {"pack_id", timeout = 20},
     buy_item           = {"item_id", timeout = 20},
     -- tienda (0015): ofertas, lotes, sobres con guarda de precio y cosméticos de perfil

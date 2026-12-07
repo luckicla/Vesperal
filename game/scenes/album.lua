@@ -21,6 +21,12 @@ function S.enter(app, args)
     S.mode = (args and args.mode) or S.mode or "mazo"
     S.mf = S.mf or 0          -- filtro del constructor de mazo (0 = todas)
     Mz.ensure(app.data)
+    -- Vesperal Online: el mazo es el online (propio); si la colección de la cuenta cambió y faltan cartas, se avisa y se corrige
+    local d = Mz.data(app)
+    if d ~= app.data then
+        local removed = Mz.ensure(d)
+        if removed > 0 then app:notify("Tu mazo online tenía cartas que ya no tienes: se han quitado.", T.gold); app:save() end
+    end
 end
 
 -- desplazamiento vertical de la rejilla: rueda o arrastrar
@@ -231,14 +237,21 @@ end
 
 -- Constructor de mazo: eliges tus 17 cartas para las expediciones ---------------
 function S.drawMazo(app)
-    local d = app.data
+    local d = Mz.data(app)       -- el mazo de este modo: en Vesperal Online, el online (propio); si no, el de siempre
+    local online = d ~= app.data
     Mz.ensure(d)
-    if not d.seenMazo then
+    if not rawget(d, "seenMazo") then
         d.seenMazo = true
         app:save()
-        Gd.say(app, {"¡Tu mazo! Aquí eliges las cartas con las que empiezas cada expedición: hasta 17.",
-            "Empiezas con 26 cartas. Pulsa una carta de la izquierda para meterla en el mazo y pulsa una de la lista para sacarla.",
-            "¿Con prisa? El botón «Automático» monta un mazo equilibrado con lo mejor que tengas. Las cartas nuevas de los sobres también valen aquí."}, {side="right"})
+        if online then
+            Gd.say(app, {"¡Tu mazo online! Es solo para las partidas de Vesperal Online: no se comparte con el juego normal, así que puedes montarte el tuyo.",
+                "Empezó como una copia de tu mazo normal. Pulsa una carta de la izquierda para meterla en el mazo y pulsa una de la lista para sacarla. Caben hasta 17.",
+                "Las cartas son las de tu colección, que sí es la misma en los dos juegos. El botón «Automático» monta un mazo equilibrado con lo mejor que tengas."}, {side="right"})
+        else
+            Gd.say(app, {"¡Tu mazo! Aquí eliges las cartas con las que empiezas cada expedición: hasta 17.",
+                "Empiezas con 26 cartas. Pulsa una carta de la izquierda para meterla en el mazo y pulsa una de la lista para sacarla.",
+                "¿Con prisa? El botón «Automático» monta un mazo equilibrado con lo mejor que tengas. Las cartas nuevas de los sobres también valen aquí."}, {side="right"})
+        end
     end
     -- filtros por palo
     local filters = {{0, "Todas"}}
@@ -306,7 +319,7 @@ function S.drawMazo(app)
     local px, py, pw, ph = 900, 130, 340, 570
     T.panel(px, py, pw, ph, {fill={.06,.045,.085}})
     local n = #d.mazo
-    T.text("Tu mazo", px + 20, py + 14, "display", 26, T.gold)
+    T.text(online and "Mazo online" or "Tu mazo", px + 20, py + 14, "display", 26, T.gold)
     T.text(n .. " / " .. Mz.SIZE, px + pw - 120, py + 18, "bold", 22, n == Mz.SIZE and T.green or n >= Mz.MIN and T.gold or T.red, 100, "right")
     -- curva de maná en píxeles
     local curve = {0, 0, 0, 0, 0, 0, 0}
@@ -388,6 +401,9 @@ end
 -- Sección de barajas: tus barajas de póker, al detalle (caja, ventaja y todas sus cartas).
 function S.drawDecks(app)
     local owned = {}
+    -- las barajas compradas son de la cuenta (las mismas en los dos juegos); en Vesperal Online además eliges con cuál juegas
+    local mine = Mz.data(app)
+    local online = mine ~= app.data
     for _, d in ipairs(PK.decks) do if app.data.pokerDecks[d.id] then owned[#owned+1] = d end end
     S.deck = S.deck or (owned[1] and owned[1].id)
     -- cajas
@@ -400,6 +416,9 @@ function S.drawDecks(app)
         if img then T.drawCover(img, x, y - (over and 4 or 0), w, h)
         else T.rrect(x, y, w, h, 6, d.dark); T.text(d.short or d.name, x, y + h / 2 - 10, "display", 16, d.color, w, "center") end
         T.hit(app, x, y, w, h, function() S.deck = d.id; app:play("tap") end)
+        if online and mine.poker == d.id then
+            T.text("En uso", x, y + h + 4, "ui", 12, T.green, w, "center")
+        end
     end
     local d = PK.deckById[S.deck]
     if not d then return end
@@ -426,6 +445,17 @@ function S.drawDecks(app)
     T.text(d.name, 916, 492, "display", 24, T.gold, 308, "center")
     T.text(d.style, 916, 526, "ui", 16, d.color, 308, "center")
     T.text(d.perk, 924, 556, "body", 15, T.paper, 292, "center")
+    if online then
+        -- la baraja de póker con la que juegas en Vesperal Online (se guarda en la cuenta, aparte del juego normal)
+        if mine.poker == d.id then
+            T.button(app, "al_usepk", "En uso en Vesperal Online", 916, 646, 308, 44, nil, {style="ghost", size=16})
+        else
+            T.button(app, "al_usepk", "Usar en Vesperal Online", 916, 646, 308, 44, function()
+                mine.poker = d.id; app:save(); app:play("chord")
+                app:notify("Jugarás tus partidas online con esta baraja de póker.", T.gold)
+            end, {style="gold", size=16})
+        end
+    end
 end
 
 
@@ -447,7 +477,7 @@ local function versionsOf(d, id)
 end
 
 function S.openCardView(app, id, ox, oy, ow)
-    local d = app.data
+    local d = Mz.data(app)       -- el mazo de este modo (la colección se lee igual en los dos)
     local t0 = app.t
     local closing
     local function close() if not closing then closing = app.t; app:play("tap") end end
