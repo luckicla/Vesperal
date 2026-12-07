@@ -251,8 +251,8 @@ function S.draw(app)
             if S.secret >= 10 then
                 S.secret = 0
                 app.data.debug = not app.data.debug
-                -- con sesión online el oro es del servidor: no se guarda ni se restaura el local (se rellena allí, solo en
-                -- cuentas de desarrollo: online/debug_gold.lua)
+                -- con sesión online el oro es del servidor: no se guarda ni se restaura el local (se rellena allí:
+                -- online/debug_gold.lua, para cualquier cuenta desde la 0031)
                 local online = app.online and app.online.loggedIn and app.online.loggedIn()
                 if app.data.debug then app.data.oroAntes = app.data.oro end
                 if not app.data.debug and app.data.oroAntes then
