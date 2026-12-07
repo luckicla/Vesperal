@@ -184,26 +184,55 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
         float k = uAmt.x * wgt * (0.72 + 0.28 * uHov);
 
         if (uStyle < 0.5) {
-            // FOIL: reflejo especular. Un brillo blanco calido, como luz sobre una lamina, que sigue al
-            // raton (o deriva solo), con caida suave y escalones de pixel. Mas un reflejo tenue opuesto.
+            // FOIL: lamina metalica. Un brillo calido que sigue al raton (o deriva solo) con un filo
+            // irisado muy fino en su borde (como la pelicula de un foil de verdad), dos bandas de reflejo
+            // diagonales que cruzan la carta segun donde este la luz, destellos de pixel sueltos dentro del
+            // brillo y un filo de luz en el canto que mira a la luz. Todo con escalones de pixel y tramado.
             vec2 dv = pu - L;
             vec2 r = vec2(dv.x * 0.8192 + dv.y * 0.5736, -dv.x * 0.5736 + dv.y * 0.8192);
-            float e = (r.x * r.x) / (104.0 * 104.0) + (r.y * r.y) / (52.0 * 52.0);
+            float e = (r.x * r.x) / (110.0 * 110.0) + (r.y * r.y) / (56.0 * 56.0);
             float blob = exp(-e * 1.5);
-            float core = exp(-dot(dv, dv) / (30.0 * 30.0) * 1.7);
+            float core = exp(-dot(dv, dv) / (28.0 * 28.0) * 1.7);
             vec2 dv2 = pu - (uSize - L);
             float ref2 = exp(-dot(dv2, dv2) / (70.0 * 70.0) * 1.6);
             // veta de la lamina: el brillo "cuaja" mas en unos pixeles que en otros
-            float grain = 0.80 + 0.40 * hash21(cell + vec2(3.0, 7.0));
+            float grain = 0.82 + 0.36 * hash21(cell + vec2(3.0, 7.0));
             float lvB = qz(blob * grain, 6.0, cell);
             float lvC = qz(core, 4.0, cell);
-            // fino trazo de brillo en el eje de la luz, como el reflejo alargado sobre una lamina
-            float streak = exp(-(r.y * r.y) / (8.0 * 8.0)) * exp(-(r.x * r.x) / (120.0 * 120.0));
-            float lvS = qz(streak * grain, 3.0, cell);
             float lvR = qz(ref2 * grain, 4.0, cell);
             vec3 warm = vec3(1.0, 0.93, 0.78);
-            c = scr(c, warm * (lvB * 0.40 + lvR * 0.14 + lvS * 0.20) * k);
-            c = scr(c, vec3(1.0, 0.97, 0.90) * (lvC * 0.42 * k));
+            c = scr(c, warm * (lvB * 0.34 + lvR * 0.12) * k);
+            // filo irisado: solo en el anillo del brillo (ni en el centro ni fuera), tono segun el angulo
+            float ring = clamp(1.0 - abs(blob - 0.36) / 0.30, 0.0, 1.0);
+            float hue = fract(atan(dv.y, dv.x) / TAU + length(dv) * 0.006 + uLight.x * 0.35 + uLight.y * 0.25);
+            hue = floor(hue * 12.0) / 12.0;
+            vec3 film = mix(rainbow(hue), vec3(1.0), 0.45);
+            c = scr(c, film * (qz(ring * grain, 4.0, cell) * 0.55 * k));
+            // bandas de reflejo: dos franjas paralelas a 35 grados que se desplazan con la luz
+            float proj = (pu.x * 0.8192 + pu.y * 0.5736) / (uSize.x * 0.8192 + uSize.y * 0.5736);
+            float bp = 0.15 + 0.7 * (uLight.x * 0.6 + uLight.y * 0.4);
+            float z1 = (proj - bp) / 0.045;
+            float z2 = (proj - bp - 0.11) / 0.018;
+            float bnd1 = exp(-z1 * z1);
+            float bnd2 = exp(-z2 * z2);
+            float bandV = 0.45 + 0.55 * blob;
+            vec3 bandCol = mix(vec3(1.0, 0.97, 0.90), rainbow(floor(fract(proj * 2.5 + uLight.x * 0.5) * 8.0) / 8.0), 0.30);
+            c = scr(c, bandCol * (qz((bnd1 * 0.85 + bnd2 * 0.7) * bandV, 4.0, cell) * 0.48 * k));
+            // destellos: algun pixel suelto dentro del brillo se enciende un instante (cruz si es grande)
+            vec2 gid = floor(cell / 2.0);
+            float gr = hash21(gid + vec2(uSeed * 31.0, 11.0));
+            float tw = 0.5 + 0.5 * sin(uT * (2.2 + gr * 3.0) * (1.0 - uStatic) + gr * TAU);
+            float glint = step(0.93, gr) * step(0.72, tw) * step(0.30, blob + bnd1 * 0.35) * step(0.8, wgt);
+            vec2 gc = mod(cell, 2.0);
+            float gpix = glint * step(gc.x, 0.5) * step(gc.y, 0.5);
+            c = scr(c, vec3(1.0, 0.98, 0.92) * (gpix * (0.55 + 0.45 * blob) * k));
+            // nucleo blanco
+            c = scr(c, vec3(1.0, 0.97, 0.90) * (lvC * 0.40 * k));
+            // filo de luz en el canto que mira a la luz
+            float face = 0.5 + 0.5 * cos(TAU * (uPer - lightAng));
+            face = face * face * face;
+            float edge = (1.0 - clamp(-d / (uPa * 1.4), 0.0, 1.0)) * inside;
+            c = scr(c, warm * (qz(edge * face, 3.0, cellA) * 0.50 * uAmt.x * (0.6 + 0.4 * uHov)));
         } else if (uStyle < 1.5) {
             // HOLOGRAFICO: lineas finas diagonales de color muy tenue que solo se ven donde da la luz
             // (ligadas al angulo del raton) y que cambian de tono segun el angulo. Chispas aparte.

@@ -77,16 +77,30 @@ end
 
 local PX, PY, PW = 320, 140, 904
 
+-- Ajustes por encima de una partida online (S.openOverlay): la partida sigue debajo sin salir de su escena. Solo se
+-- ofrecen las pestañas que no tocan nada del online (pantalla, sonido, partida e idioma): ni el perfil (foto, marco y
+-- retrato se comparten con la cuenta), ni los mods, ni la ayuda (son otras escenas), ni «Restablecer».
+local OVERLAY_TABS = {video = true, audio = true, game = true, lang = true}
+
 function S.draw(app)
-    B.draw(app, "options", .3)
-    local backTo = (S.back == "combat" and app.data.run and app.data.run.fight) and "combat" or S.back or "menu"
-    U.header(app, "Opciones", "Los cambios se guardan al momento.", backTo)
+    local ov = S.overlay
+    if ov then
+        T.fill({.02,.01,.03}, .92)
+        T.shadowText("Ajustes", 56, 40, "display", 44, T.gold, 600)
+        T.text("Los cambios se guardan al momento. La partida sigue mientras tanto.", 56, 96, "ui", 16, T.muted, 900)
+        T.button(app, "ov_back", "Volver a la partida", T.W - 300, 44, 244, 50, function() S.closeOverlay(app) end, {style = "gold", size = 17})
+        if not OVERLAY_TABS[S.tab] then S.tab = "video" end
+    else
+        B.draw(app, "options", .3)
+        local backTo = (S.back == "combat" and app.data.run and app.data.run.fight) and "combat" or S.back or "menu"
+        U.header(app, "Opciones", "Los cambios se guardan al momento.", backTo)
+    end
     local o = app.data.options
     -- pestañas
     local shown = 0
     for i, tb in ipairs(TABS) do
       -- «Mods» no se ofrece con una partida en marcha (se llega desde la pausa del combate): recargar mods a mitad de un combate la rompería
-      if not (tb.id == "mods" and S.back) then
+      if not (tb.id == "mods" and S.back) and not (ov and not OVERLAY_TABS[tb.id]) then
         shown = shown + 1
         local y = PY + (shown - 1) * 64
         local sel = S.tab == tb.id
@@ -307,6 +321,7 @@ function S.draw(app)
         T.rrect(PX, PY + 508, PW, 56, 8, {0,0,0}, .45)
         T.text(hoverInfo, PX + 16, PY + 516, "body", 15, T.muted, PW - 32)
     end
+    if ov then return end
     -- botones de abajo
     T.button(app, "o_reset", "Restablecer", 56, 600, 236, 46, function()
         for k, v in pairs(DEFAULTS) do o[k] = v end
@@ -315,6 +330,25 @@ function S.draw(app)
     if S.back == "combat" and app.data.run and app.data.run.fight then
         T.button(app, "o_back", "Volver al duelo", 56, 656, 236, 46, function() app:go("combat") end, {style="gold"})
     end
+end
+
+-- Abre los Ajustes como capa encima de la escena actual (partidas online): app.modal, sin cambiar de escena.
+-- Escape, clic derecho o «Volver a la partida» la cierran y devuelven el modal que hubiera antes.
+function S.openOverlay(app)
+    if S.overlay then return end
+    local prev = app.modal
+    S.enter(app, {keep = true})
+    S.overlay = {prev = prev}
+    app.modal = {sticky = true, music = false, outside = function() S.closeOverlay(app) end, draw = function() S.draw(app) end}
+end
+
+function S.closeOverlay(app)
+    local ov = S.overlay
+    if not ov then return end
+    S.overlay = nil
+    S.drag = nil
+    app.modal = ov.prev
+    app:play("tap")
 end
 
 return S

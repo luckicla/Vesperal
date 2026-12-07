@@ -557,7 +557,7 @@ local function openPause()
         draw = function()
             T.fill({.02, .01, .03}, .78)
             if not confirm then
-                local w, h = 440, 290
+                local w, h = 440, 350
                 local x0, y0 = (T.W - w) / 2, (T.H - h) / 2
                 T.panel(x0, y0, w, h, {gold = true})
                 T.text("Pausa", x0, y0 + 22, "display", 36, T.gold, w, "center")
@@ -570,6 +570,10 @@ local function openPause()
                 else
                     T.button(app, "mdp_surr", "Rendirse", x0 + 70, y0 + 202, w - 140, 48, function() confirm = true end, {style = "danger", size = 17})
                 end
+                -- Ajustes encima de la partida (sin salir del duelo: el turno sigue corriendo)
+                T.button(app, "mdp_opts", "Ajustes", x0 + 70, y0 + 262, w - 140, 48, function()
+                    close(); require("scenes.options").openOverlay(app)
+                end, {style = "ghost", size = 17, icon = "gear"})
             else
                 local w, h = 520, 330
                 local x0, y0 = (T.W - w) / 2, (T.H - h) / 2

@@ -1747,7 +1747,7 @@ function S.pause()
         draw = function()
             T.fill({.02, .01, .03}, .75)
             local x0, w = T.W / 2 - 210, 420
-            T.panel(x0, 190, w, 300, {gold = true})
+            T.panel(x0, 190, w, 360, {gold = true})
             T.text("Partida en curso", x0, 214, "display", 32, T.gold, w, "center")
             T.text("Si te rindes pierdes tu puesto y tu apuesta. Tus criaturas desaparecen y los demás siguen jugando.", x0 + 30, 268, "body", 15, T.muted, w - 60, "center")
             T.button(app, "ffa_p_go", "Seguir jugando", T.W / 2 - 150, 340, 300, 50, function() app.modal = nil end, {style = "gold"})
@@ -1755,6 +1755,9 @@ function S.pause()
                 app.modal = nil
                 st.client:send({type = "surrender"}, function(ok, code, msg) if not ok then message(errText(code, msg)) end end)
             end, {style = "danger", size = 16})
+            T.button(app, "ffa_p_opts", "Ajustes", T.W / 2 - 150, 468, 300, 46, function()
+                app.modal = nil; require("scenes.options").openOverlay(app)
+            end, {style = "ghost", size = 16, icon = "gear"})
         end,
     }
 end

@@ -309,8 +309,6 @@ function love.update(dt)
     elseif sn == "event" then music, muffle = OUT, true
     elseif sn == "cashout" then music, muffle = OUT, true
     elseif sn == "summary" then music = (run and run.result == "lose") and "derrota" or OUT
-    elseif sn == "match_duel" or sn == "duel" then music = FIGHT                       -- duelo online
-    elseif sn == "match_result" or sn == "ranked_queue" then music = "menu2"
     elseif sn == "combat" then
         local kind = run and run.fightKind
         music = kind == "boss" and "run_neuro" or kind == "elite" and "run_intro" or FIGHT
@@ -322,6 +320,13 @@ function love.update(dt)
         local fid = run and run.fight and run.fight.enemyId
         local en = fid and require("data.content").enemyById[fid]
         if en and en.mod and en.music then music = en.music end
+    elseif sn and not ({menu=1, help=1, album=1, options=1, stats=1})[sn] then
+        -- escenas de Vesperal Online (duelo, relevos, todos contra todos, cooperativo, sala, Tienda...): online/music.lua
+        local okM, OM = pcall(require, "online.music")
+        if okM then
+            local okP, m, mf = pcall(OM.pick, app, sn, OUT, FIGHT)
+            if okP and m then music, muffle = m, mf or false end
+        end
     end
     -- música oscura: al perder, en los eventos más siniestros y con poca vida (salvo jefes)
     if run then

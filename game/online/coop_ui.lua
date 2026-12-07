@@ -133,7 +133,7 @@ function CU.topBar(app, S, o)
     local v = S.view
     T.rrect(0, 0, T.W, 58, 0, {.035,.025,.055}, .92)
     T.color(T.gold, .35); g.rectangle("fill", 0, 58, T.W, 1)
-    T.button(app, "cp_leave", "Salir", 16, 10, 92, 38, o.leave, {style = "ghost", size = 16})
+    T.button(app, "cp_leave", "Menú", 16, 10, 92, 38, o.leave and function() CU.pauseMenu(app, o.leave) end, {style = "ghost", size = 16})
     local actName = v.map and v.map.actName
     T.text(actName or "Expedición conjunta", 124, 8, "display", 20, T.gold, 230)
     T.text("Acto " .. (v.map and v.map.act or 1) .. " de " .. (v.map and v.map.acts or 1), 124, 32, "ui", 13, T.muted)
@@ -176,6 +176,29 @@ function CU.topBar(app, S, o)
     T.button(app, "cp_deck", "Mazo (" .. (me.cards or 0) .. ")", 1110, 10, 154, 38, function()
         U.openDeck(app, {title = "Tu mazo", cards = me.deck or {}})
     end, {style = "ghost", size = 15})
+end
+
+-- Menú de la partida (rueda o «Menú»): seguir, Ajustes encima de la partida (sin salir de ella) o abandonar.
+-- onLeave abre la confirmación de abandonar.
+function CU.pauseMenu(app, onLeave)
+    local prev = app.modal
+    local function close() app.modal = prev end
+    app.modal = {
+        outside = close,
+        draw = function()
+            T.fill({.02,.01,.03}, .72)
+            local w, h = 440, 330
+            local x0, y0 = T.W / 2 - w / 2, math.floor(T.H / 2 - h / 2)
+            T.panel(x0, y0, w, h, {gold = true})
+            T.text("Expedición en curso", x0, y0 + 22, "display", 32, T.gold, w, "center")
+            T.text("La partida no se detiene: tus compañeros siguen jugando.", x0 + 36, y0 + 72, "ui", 15, T.muted, w - 72, "center")
+            T.button(app, "cpm_go", "Seguir jugando", x0 + 70, y0 + 120, w - 140, 50, close, {style = "gold", size = 19})
+            T.button(app, "cpm_opts", "Ajustes", x0 + 70, y0 + 184, w - 140, 46, function()
+                close(); require("scenes.options").openOverlay(app)
+            end, {style = "ghost", size = 17, icon = "gear"})
+            T.button(app, "cpm_leave", "Abandonar", x0 + 70, y0 + 246, w - 140, 46, function() close(); onLeave() end, {style = "danger", size = 17})
+        end,
+    }
 end
 
 -- Pregunta de confirmación (abandonar la expedición).

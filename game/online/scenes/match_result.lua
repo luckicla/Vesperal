@@ -325,4 +325,9 @@ end
 
 S._state = function() return st end
 
+-- ¿Ganó el jugador? (lo usa online/music.lua: victoria = música de la expedición, derrota = la oscura). nil si aún no se sabe.
+function S.won()
+    return st and st.data and st.data.win
+end
+
 return S

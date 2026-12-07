@@ -933,7 +933,7 @@ function M.draw(S, app)
 
     -- reliquias y menú
     T.button(app, "cb_menu", "", 1222, 12, 44, 40, function()
-        CU.confirmLeave(app, function() S.leave() end)
+        CU.pauseMenu(app, function() CU.confirmLeave(app, function() S.leave() end) end)
     end, {style = "ghost", content = function(bx, by, bw, bh) T.icon("gear", bx + bw / 2, by + bh / 2 - 2, 15) end})
     local rx = 1196
     for i = #(v.me.relics or {}), 1, -1 do
