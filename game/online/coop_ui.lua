@@ -112,6 +112,27 @@ function CU.plate(app, x, y, w, h, tm, opts)
     return over, tx, nw
 end
 
+-- Pinta con pcall SIN dejar estado roto si falla a medias: un error dentro de una carta dejaba T.gDim/T.localScale
+-- multiplicados (no se reinician cada fotograma), la pila de push() sin su pop() y un recorte activo, y todo lo que se
+-- pintaba después (el combate siguiente incluido) salía oscuro, desplazado o recortado.
+function CU.safeDraw(fn, ...)
+    local oa, od, ol = T.gAlpha, T.gDim, T.localScale
+    local push, pop = g.push, g.pop
+    local depth = 0
+    g.push = function(...) depth = depth + 1; return push(...) end
+    g.pop = function(...) depth = depth - 1; return pop(...) end
+    local ok, err = pcall(fn, ...)
+    g.push, g.pop = push, pop
+    if not ok then
+        for _ = 1, depth do pcall(pop) end
+        T.gAlpha, T.gDim, T.localScale = oa, od, ol
+        pcall(g.setScissor)
+        pcall(g.setShader)
+        pcall(g.setBlendMode, "alpha")
+    end
+    return ok, err
+end
+
 -- Cartel de conexión (abajo a la izquierda): solo aparece si algo va mal.
 function CU.netNotice(app, client)
     if not client then return end

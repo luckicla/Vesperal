@@ -189,7 +189,7 @@ function M.draw(S, app, mv, res)
         local voted = S.votes[tm.user_id]
         local st, sc
         if tm.abandoned or tm.away then st = nil
-        elseif voted then st, sc = "Ha votado", T.green
+        elseif voted or res then st, sc = "Ha votado", T.green      -- al mostrar el resultado ya votaron todos (o el azar)
         elseif live then st, sc = "Pensando...", T.muted end
         CU.plate(app, gx + (i - 1) * (pw + gap), 560, pw, ph, tm, {mine = tm.user_id == v.you, statusText = st, statusColor = sc,
             pulse = voted ~= nil and live})

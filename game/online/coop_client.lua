@@ -28,22 +28,32 @@ local function now()
 end
 
 -- Los objetos JSON llegan con claves de texto: las que son números vuelven a ser números (carriles, columnas...).
+-- El motor del servidor (supabase/functions/_shared/lua/json.lua) escribe las claves numéricas de una tabla con huecos
+-- como "#n" (un carril 2 ocupado con el 1 libre llega como {"#2": {...}}) y pone «\» delante de las claves de texto que
+-- empiezan por «#», «$» o «\». Antes solo se entendía "2": con "#2" la criatura no se encontraba en lanes[2] y el
+-- tablero, los ataques y los caminos del mapa salían vacíos con el servidor real (el arnés no pasaba por el JSON).
+-- Los json.null de una lista también se quitan.
+local Json = require("online.json")
+local function numKey(k)
+    if type(k) ~= "string" or #k > 10 then return nil end
+    local n = k:match("^#?(%-?%d+)$")
+    return n and tonumber(n) or nil
+end
 local function normalize(v, depth)
-    if type(v) ~= "table" then return v end
+    if type(v) ~= "table" or v == Json.null then return v end
     depth = depth or 0
-    if depth > 14 then return v end
+    if depth > 16 then return v end
     local out
     for k, x in pairs(v) do
-        local nk = k
-        if type(k) == "string" and k:match("^%d+$") and #k < 9 then nk = tonumber(k) end
-        if nk ~= k then out = out or {}; out[nk] = normalize(x, depth + 1)
+        local nk = numKey(k)
+        if nk == nil and type(k) == "string" and k:sub(1, 1) == "\\" then nk = k:sub(2) end
+        if nk ~= nil and nk ~= k then out = out or {}; out[#out + 1] = {k, nk, normalize(x, depth + 1)}
+        elseif x == Json.null then out = out or {}; out[#out + 1] = {k, nil}
         else v[k] = normalize(x, depth + 1) end
     end
     if out then
-        for k, x in pairs(out) do v[k] = x end
-        for k in pairs(v) do
-            if type(k) == "string" and k:match("^%d+$") and #k < 9 then v[k] = nil end
-        end
+        for _, e in ipairs(out) do v[e[1]] = nil end
+        for _, e in ipairs(out) do if e[2] ~= nil then v[e[2]] = e[3] end end
     end
     return v
 end
