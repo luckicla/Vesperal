@@ -190,6 +190,7 @@ function O.install(app)
     app.onlineWheel = O.wheel
     app.onlineBlocks = O.blocks
     app.onlineDraw = function(a)
+        pcall(function() require("online.cosfx").liveDraw(a) end)   -- efecto de entrada/victoria equipado (encima de la escena)
         if O.noticesDraw then pcall(O.noticesDraw, a) end
         O.draw(a)
     end

@@ -39,7 +39,9 @@ Fase 2 (menú): menú online, sala previa, amigos, perfil y clasificación dentr
 | `scenes/ffa.lua`, `ffa_client.lua`, `modes.lua` | Modo todos contra todos y registro de modos (ver la sección más abajo). |
 | `shop.lua` | Modelo de la tienda online: `get_shop` + cosméticos míos, hora del servidor y cuentas atrás, `buy` (buy_offer / buy_item), `openPack` (open_pack_online), `equip`, `cosmeticsOf(ids)` (get_cosmetics, caché de 60 s). |
 | `cosmetics.lua` | Cosméticos de perfil: rutas y carga de `game/art/cosmeticos/<tipo>/<id>.png`, avatar con marco, dorso, emblema, fondo y ficha de perfil con vista previa. `Cos.EXPECTED` lista el arte que se espera. |
-| `scenes/shop.lua` | La tienda (carrusel de carteles, ofertas, cosméticos, lotes). Escena **`online_shop`** (ver abajo). |
+| `scenes/shop.lua` | La tienda: tira HORIZONTAL con 19 secciones (destacado, ofertas, lotes, temporada y 11 tipos de cosméticos), cabeceras pegadas, pestañas, minimapa y panel de detalle con vista previa. Se desplaza con rueda, arrastre, teclado y botones laterales, con inercia. Escena **`online_shop`** (ver abajo). |
+| `cosfx.lua` | Efectos de entrada y de victoria (recetas con `ui/fx.lua`), vista previa en la tienda, efecto en vivo (`Cosfx.entry/victory`, enganchado en `online/init.lua` y `scenes/match_result.lua`) y estilo de foil por defecto (`V.defaultFoil`). |
+| `cosdata.lua`, `../lang_en_tienda.lua` | Generados desde el catálogo 0026 del servidor: arte existente por id, lista de PNG propios esperados e inglés del catálogo y de la tienda. No editar a mano. |
 | `modes.lua` | Registro mínimo de accesos (`M.acceso`): solo «Tienda». Al fusionar con el `modes.lua` del menú online, quedarse con el del menú y copiarle ese bloque. |
 | `avatar_sync.lua` | La foto del juego (`perfil.png`) es la foto online: se sube al cambiarla, se borra al quitarla y se descarga en un ordenador sin foto (compara por hash; reintenta sin red). |
 | `overlay.lua` | Panel de amigos superpuesto (Shift derecho en cualquier pantalla de Vesperal Online; no existe en el juego normal): invitar a tu sala o crear una de duelo, unirse, solicitudes. |
@@ -314,20 +316,24 @@ modos o sustituirlo conservando esas funciones.
 
 - **Escena `online_shop`.** El archivo es `scenes/shop.lua`, pero ya existe la escena `shop` (tienda de las expediciones), así que
   `Online.SCENE_NAMES = {shop = "online_shop"}` la registra con otro nombre. Se abre con
-  `app:go("online_shop", {tab = "home" | "offers" | "frame" | "title" | "card_back" | "emblem" | "background" | "bundle", back = "online_menu"})`.
+  `app:go("online_shop", {tab = <id de sección>, select = <id de objeto>, back = "online_menu"})`. Secciones: `featured`, `daily`, `weekly`, `bundle`, `season`, `frame`, `title`, `card_back`, `poker_back`, `poker_deck`, `deck`, `emblem`, `background`, `nameplate`, `foil_style`, `entry_fx`, `win_fx`, `phrase`, `bazaar` (los antiguos `home`, `offers` y `bundle` siguen valiendo).
   El botón «Tienda» del menú online tiene que abrir **`online_shop`**, no `shop`.
-- **Qué hay.** Carrusel horizontal de carteles grandes con desplazamiento suave (arrastrar, flechas, rueda, avance solo cada 7 s),
-  ofertas del día y de la semana con cuenta atrás, lotes y cosméticos (marcos, títulos, dorsos, emblemas y fondos) con vista previa
-  sobre tu propio perfil. Comprar pide confirmación (`app:confirmBuy`) y termina con una animación; los cosméticos se equipan con `equip_cosmetic`.
+- **Qué hay.** Una tira horizontal larga con 19 secciones (Destacado con cartel grande, Ofertas del día y de la semana con cuenta atrás, Lotes, Temporada, Marcos,
+  Títulos, Dorsos de carta y de póker, Barajas de póker, Mazos, Emblemas, Fondos, Placas de nombre, Estilos de foil, Efectos de entrada y de victoria, Frases de sala y el cartel del Bazar). Tarjetas de varios tamaños;
+  se recorre con la rueda (la vertical también), arrastrando, con las flechas / Inicio / Fin / Re Pág / Av Pág / Tab y con los botones laterales, con inercia suave. Las cabeceras de sección quedan pegadas al borde izquierdo mientras su sección está a la vista;
+  las pestañas de arriba y el minimapa de abajo saltan a cada sección. El panel inferior enseña el objeto que tocas (o el seleccionado) puesto en tu perfil (dorsos, foil y efectos tienen su propia vista previa; los efectos se repiten solos y hay botón «Repetir»).
+  Los sobres no se venden en la tienda: solo hay carteles que llevan al Bazar. Comprar pide confirmación (`app:confirmBuy`) y termina con una animación «¡Es tuyo!» (con «Equipar ahora»); los cosméticos se equipan con `equip_cosmetic`. Fuera de temporada, el objeto sale atenuado y sin botón de compra.
+- **Efectos de partida.** `cosfx.lua`: el efecto de entrada equipado sale al sentarte a una partida (`Online.update`, al pasar a una escena de `MATCH_SCENES`) y el de victoria al ganar (`match_result`); el estilo de foil equipado es el predeterminado de tus cartas (`V.defaultFoil` en `ui/cardview.lua`). Con «sin animaciones» no se lanzan.
+- **Pruebas.** `tools/integra-test/t_tienda3.lua` (rueda, arrastre, teclado, pestañas, compra, equipar, lote, Bazar, inglés, sin sesión, efectos): `SRV=<repo servidor> texlua t_tienda3.lua [shots]`; el escaparate de prueba (`shopdata.lua`) sale de `get_shop()` de la migración 0026.
 - **Autoridad del servidor.** El cliente solo enseña lo que manda `get_shop()` y envía `expected_price`; el servidor cobra, entrega y
   responde `price_changed`/`not_in_offer` si algo cambió (la tienda se vuelve a leer sola). Oro, barajas y cosméticos se actualizan con lo que devuelve el servidor.
 - **Bazar online.** `scenes/bazaar.lua` admite `app:go("bazaar", {online = true, back = "online_shop", tab = "packs"})`: mismos sobres y
   la misma apertura 3D, pero el precio es el de hoy (con etiqueta de oferta) y el sobre lo abre el servidor (`open_pack_online`). Sin `online = true`
   el Bazar funciona exactamente igual que siempre (sigue usando `Sync.buyPack` si hay sesión).
-- **Arte.** No se dibuja nada por código. Cada cosmético busca `game/art/cosmeticos/<carpeta>/<id>.png` (`marcos`, `dorsos`, `emblemas`, `fondos`;
-  los títulos son solo texto) con el id sin el prefijo (`frame:oro_viejo` -> `marcos/oro_viejo.png`). Si falta el PNG:
+- **Arte.** No se dibuja nada por código. Cada cosmético busca `game/art/cosmeticos/<carpeta>/<id>.png` (`marcos`, `dorsos`, `dorsos_poker`, `placas`, `emblemas`, `fondos`;
+  títulos, frases, estilos de foil y efectos son texto o efectos del motor, sin PNG) con el id sin el prefijo (`frame:oro_viejo` -> `marcos/oro_viejo.png`). Si falta el PNG:
   marcos y dorsos enseñan el nombre y el borde de avatar / dorso de carta que ya existen; emblemas y fondos usan iconos y escenas que ya existen
-  (ver `Cos.EXISTING`). `Cos.EXPECTED` es la lista exacta de lo que falta por dibujar, con su descripción.
+  (ver `Cos.EXISTING`, generado en `cosdata.lua`). `Cos.EXPECTED` es la lista exacta de lo que falta por dibujar (83 PNG; la descripción de cada uno está en el documento de imágenes que se pide a ChatGPT).
   Formato: marcos cuadrados con el hueco central transparente (~76 %), dorsos 5:7, emblemas cuadrados, fondos 16:9.
 - **Perfil público.** Los cosméticos equipados de otros jugadores se leen con `Shop.cosmeticsOf(ids, cb)` (`get_cosmetics`, hasta 50 ids). Quien
   pinte un perfil o una sala (amigos, sala previa, partida) puede usar `Cos.avatar`, `Cos.cardBack`, `Cos.emblem` y `Cos.profileCard`.

@@ -111,7 +111,8 @@ def render(logfile, out, bg=(14, 9, 24)):
                         else:
                             layer.paste(src, (int(round(min(x0, x1, x2, x3))), int(round(min(y0, y1, y2, y3)))), src)
         if scissor:
-            m = Image.new("L", base.size, 0); ImageDraw.Draw(m).rectangle((scissor[0], scissor[1], scissor[2] - 1, scissor[3] - 1), fill=255)
+            m = Image.new("L", base.size, 0)
+            if scissor[2] > scissor[0] and scissor[3] > scissor[1]: ImageDraw.Draw(m).rectangle((scissor[0], scissor[1], scissor[2] - 1, scissor[3] - 1), fill=255)
             layer.putalpha(ImageChops.multiply(layer.getchannel("A"), m))
         if add:
             a = layer.getchannel("A")

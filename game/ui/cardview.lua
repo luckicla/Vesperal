@@ -1154,7 +1154,8 @@ end
 function V.foilStyle(id, forced)
     local pr = V.profile
     local fs = pr and type(pr.foilStyle) == "table" and pr.foilStyle or nil
-    return FX.styleOf(id, forced or (fs and fs[id]) or nil)
+    -- V.defaultFoil: estilo por defecto de tus cartas (cosmético «foil_style» de Vesperal Online; nil en el juego normal)
+    return FX.styleOf(id, forced or (fs and fs[id]) or (V.defaultFoil and V.defaultFoil()) or nil)
 end
 
 -- Ficha con marco propio de un mod: la misma composición que la carta completa (ilustración en el
