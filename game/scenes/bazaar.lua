@@ -45,6 +45,8 @@ end
 function S.enter(app, args)
     S.online = args and args.online == true or false
     S.back = S.online and args.back or nil
+    -- modo depuración con sesión: el oro se rellena en el servidor (solo cuentas de desarrollo; sin sesión no hace nada)
+    if app.online then pcall(function() require("online.debug_gold").refill(app, "shop") end) end
     if S.online then
         local Sh = onlineShop()
         if Sh then Sh.load(false) end

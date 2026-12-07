@@ -111,15 +111,31 @@ function T.newTag(cx, y, label)
 end
 -- Dibuja una imagen cubriendo (x, y, w, h) sin deformarla: recorta lo que sobra por los lados.
 local coverQuads = {}
+-- El trozo recortado se guarda por imagen y tamaño exacto del recorte (antes se redondeaba a píxeles enteros y dos
+-- rectángulos casi iguales compartían recorte, con una deformación de hasta 1 px).
+local nCoverQuads = 0
 function T.drawCover(img, x, y, w, h, a)
+    if w <= 0 or h <= 0 then return end
     local iw, ih = img:getDimensions()
     local sc = math.max(w / iw, h / ih)
-    local qw, qh = w / sc, h / sc
-    local key = tostring(img) .. "/" .. math.floor(qw) .. "x" .. math.floor(qh)
+    local qw, qh = math.min(iw, w / sc), math.min(ih, h / sc)
+    local key = string.format("%s/%.3f/%.3f", tostring(img), qw, qh)
     local q = coverQuads[key]
-    if not q then q = g.newQuad((iw - qw) / 2, (ih - qh) / 2, qw, qh, iw, ih); coverQuads[key] = q end
+    if not q then
+        if nCoverQuads > 512 then coverQuads, nCoverQuads = {}, 0 end
+        q = g.newQuad((iw - qw) / 2, (ih - qh) / 2, qw, qh, iw, ih)
+        coverQuads[key], nCoverQuads = q, nCoverQuads + 1
+    end
     T.color({1,1,1}, a)
     g.draw(img, q, x, y, 0, sc, sc)
+end
+-- Dibuja una imagen entera dentro de (x, y, w, h) sin deformarla (escala uniforme, centrada; sobra hueco a los lados).
+function T.drawContain(img, x, y, w, h, a)
+    if w <= 0 or h <= 0 then return end
+    local iw, ih = img:getDimensions()
+    local s = math.min(w / iw, h / ih)
+    T.color({1,1,1}, a)
+    g.draw(img, x + w / 2, y + h / 2, 0, s, s, iw / 2, ih / 2)
 end
 function T.forgetImage(path) imgCache[path] = nil end
 function T.image(path)

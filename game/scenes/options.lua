@@ -251,10 +251,19 @@ function S.draw(app)
             if S.secret >= 10 then
                 S.secret = 0
                 app.data.debug = not app.data.debug
+                -- con sesión online el oro es del servidor: no se guarda ni se restaura el local (se rellena allí, solo en
+                -- cuentas de desarrollo: online/debug_gold.lua)
+                local online = app.online and app.online.loggedIn and app.online.loggedIn()
                 if app.data.debug then app.data.oroAntes = app.data.oro end
-                if not app.data.debug and app.data.oroAntes then app.data.oro = app.data.oroAntes; app.data.oroAntes = nil end
+                if not app.data.debug and app.data.oroAntes then
+                    if not online then app.data.oro = app.data.oroAntes end
+                    app.data.oroAntes = nil
+                end
                 app:save(); app:play("rare")
                 app:notify(app.data.debug and "Modo depuración: oro infinito." or "Modo depuración desactivado.", T.gold)
+                if online and app.data.debug then
+                    pcall(function() require("online.debug_gold").refill(app, "toggle") end)
+                end
             end
         end)
         local tx = PX + 220

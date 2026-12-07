@@ -247,6 +247,7 @@ function Shop.buy(app, item, cb)
         if not ok then
             local _, code = Shop.errorText(err)
             if code == "price_changed" or code == "not_in_offer" or code == "not_available" then Shop.load(true) end
+            if code == "insufficient_gold" then pcall(function() require("online.debug_gold").refill(app, "buy") end) end
             if cb then pcall(cb, false, err) end
             return
         end
@@ -271,6 +272,7 @@ function Shop.buy(app, item, cb)
         pcall(function() app:save() end)
         Sync.pullSoon(1.5)
         Shop.load(true)
+        pcall(function() require("online.debug_gold").afterPurchase(app) end)
         if cb then pcall(cb, true, data) end
     end
     if useOffer then Api.buy_offer(item.id, price, done) else Api.buy_item(item.id, done) end
@@ -297,6 +299,7 @@ function Shop.openPack(app, pack, cb)
         if not ok then
             local _, code = Shop.errorText(err)
             if code == "price_changed" or code == "not_available" then Shop.load(true) end
+            if code == "insufficient_gold" then pcall(function() require("online.debug_gold").refill(app, "buy") end) end
             if cb then pcall(cb, nil, err) end
             return
         end
@@ -309,6 +312,7 @@ function Shop.openPack(app, pack, cb)
         pcall(function() app:save() end)
         Sync.pullSoon(2)
         Shop.load(true)
+        pcall(function() require("online.debug_gold").afterPurchase(app) end)
         if cb then pcall(cb, cards) end
     end)
 end

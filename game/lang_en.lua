@@ -1155,6 +1155,7 @@ return {
     ["Plata"] = "Silver",
     ["Modo depuración: oro infinito."] = "Debug mode: infinite gold.",
     ["Modo depuración desactivado."] = "Debug mode disabled.",
+    ["El oro infinito solo funciona en cuentas de desarrollo"] = "Infinite gold only works on developer accounts",
     ["Negro"] = "Black",
     ["Crea una copia de la carta de una criatura enemiga en tu lado de ese carril. Al estar ciego, no copia sus mejoras ni sus equipos."] = "Create a copy of an enemy creature's card on your side of that lane. Being blind, it doesn't copy its upgrades or equipment.",
     ["Abismo"] = "Abyss",
