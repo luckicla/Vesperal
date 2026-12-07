@@ -119,6 +119,8 @@ end
 
 local ERRORS = {
     not_your_turn = "No es tu turno.",
+    rotated = "¡Relevo! Esa jugada era de tu mesa anterior.",       -- relevos por reloj: la acción se preparó antes del giro
+    rotating = "¡Relevo! La jugada llegó tarde.",
     version_mismatch = "El estado cambió; se ha actualizado.",
     stale_action = "Esa carta ya no está ahí.",
     invalid_card = "Esa carta no existe.",

@@ -1,6 +1,8 @@
 -- Relevos con el MOTOR REAL del servidor (headless.lua) y la escena relay.lua: tu mesa se juega con match_duel +
 -- combat (el combate del juego). Comprueba que no hay errores, que el tablero del cliente coincide con el del
 -- servidor tras cada respuesta, el giro de silla (reseat) y las capturas.
+-- Relevo por reloj (view.timed): cuenta atrás con sonido, giro a mitad de turno con deslizamiento del tablero (y con
+-- fundido si motion está desactivado), giro sin cambiar de silla y el sello `relevo` de relay_client.lua.
 -- Uso: SRV=<repo del servidor> texlua t_relay.lua [shots]
 dofile("./lovestub.lua")
 dofile("./rec.lua")
@@ -28,6 +30,7 @@ for i, pair in ipairs({{spec(ME, "starter", 1), spec(FOE, "ember", 2)}, {spec(MA
 end
 local seat = {table = 0, side = "p"}      -- se cambia para probar el giro
 local round = 1
+local relevo, rotIn = 1, 20              -- relevo por reloj: número de giro y segundos que faltan
 local client = {match_id = "m-relay", version = 1, viewSeq = 0, events = {}, fails = 0}
 local function userAt(t, side) return J.decode(J.encode(duels[t + 1].state)).players[side].user_id end
 local function laneArr(m) local o = {false, false, false, false}; for k, u in pairs(m or {}) do local n = tonumber(k); if n then o[n] = u end end; return o end
@@ -44,7 +47,8 @@ local function rebuild()
     for _, sd in ipairs({"p", "e"}) do mv.sides[sd].lanes = laneArr(mv.sides[sd].lanes) end
     local teamHp = function(s) local n = 0; for _, t in ipairs(tables) do n = n + t[s].hp end return n end
     client.view = {v = 1, mode = "relay", you = ME, team = seat.side == "p" and 1 or 2, side = seat.side, over = false, win = "team_hp",
-        n = 2, round = round, max_rounds = 5, round_turns = 2, rules = {turn_seconds = 60}, tables = tables,
+        n = 2, round = round, max_rounds = 5, round_turns = 2, rules = {turn_seconds = 60, rotate_seconds = 25}, tables = tables,
+        timed = true, relevo = relevo, rot_every = 25, rot_in = rotIn, relevos_per_round = 3,
         teams = {{team = 1, name = nil, hp = teamHp("p"), hp_open = teamHp("p"), rounds_won = 0, members = {{user_id = ME, table = 0}, {user_id = MATE, table = 1}}, tables_alive = 2},
                  {team = 2, name = nil, hp = teamHp("e"), hp_open = teamHp("e"), rounds_won = 0, members = {{user_id = FOE, table = 0}, {user_id = FOE2, table = 1}}, tables_alive = 2}},
         my = {table = seat.table, side = seat.side, can_act = (mv.turn == seat.side), frozen = false, inherited = nil, view = mv}}
@@ -63,6 +67,7 @@ end
 function client:update() end
 function client:drain() local l = self.events; self.events = {}; return l end
 function client:remaining() return 42 end
+function client:rotIn() return rotIn end
 function client:pending() return false end
 local acts, rejected = 0, 0
 local function serverAct(t, uid, action)
@@ -156,15 +161,69 @@ for step = 1, 60 do
     if not ok then mismatches = mismatches + 1; print("desajuste: " .. err) end
     if step == 8 and shots then shot("integra-relevos") end
     if step == 20 then
-        -- giro: pasas a la silla «e» de la mesa 1 (heredas la partida de FOE2)
-        seat = {table = 1, side = "e"}; round = 2
+        -- cuenta atrás: los últimos 5 s suenan (un toque por segundo) y se dibuja el aviso
+        local s0 = app.sounds or 0
+        for k = 50, 0, -1 do rotIn = k / 10; frame(3) end
+        assert((app.sounds or 0) - s0 >= 5, "cuenta atrás sin sonido: " .. tostring((app.sounds or 0) - s0))
+        if shots then rotIn = 2.4; frame(1); shot("integra-relevos-cuenta") end
+        -- ¡relevo por reloj! pasas a la silla «e» de la mesa 1 (heredas la partida de FOE2), aunque fuera tu turno
+        local wasMine = client.view.my.can_act
+        seat = {table = 1, side = "e"}; relevo = 2; rotIn = 25
         -- (el servidor de relevos cambia quién se sienta en cada silla: la silla conserva su partida)
         duels[2].state.players.e.user_id, duels[1].state.players.p.user_id = ME, FOE2
-        rebuild(); frame(10)
+        rebuild(); frame(1)
+        local rs = Relay._state()
+        assert(rs.slide and rs.slide.moved and rs.mode == "table", "el giro se anima en tu mesa (deslizamiento)")
+        assert(MD._state().you ~= nil)
+        if shots then frame(8); shot("integra-relevos-desliza") end
+        frame(60)
+        assert(rs.slide == nil, "la animación termina")
         assert(client.view.my.table == 1)
-        if shots then frame(60); shot("integra-relevos-giro") end
+        print("giro a mitad de turno (era tu turno: " .. tostring(wasMine) .. ") -> mesa 2")
+        if shots then shot("integra-relevos-giro") end
+    end
+    if step == 34 then
+        -- otro relevo, sin animaciones de movimiento: fundido corto y de vuelta a la mesa 1 (silla «p»)
+        app.data.options.motion = false
+        seat = {table = 0, side = "p"}; relevo = 5; rotIn = 25
+        duels[2].state.players.e.user_id, duels[1].state.players.p.user_id = FOE2, ME
+        rebuild(); frame(1)
+        local rs = Relay._state()
+        assert(rs.slide and rs.slide.motion == false, "fundido sin movimiento " .. tostring(rs.mode) .. " " .. tostring(rs.manual) .. " " .. tostring(rs.relevo) .. " " .. tostring(rs.ov.rot))
+        frame(30)
+        assert(rs.slide == nil)
+        app.data.options.motion = true
+    end
+    if step == 27 then
+        -- relevo en el que tú no te mueves (con 4 jugadores gira un equipo): solo cambia el rival
+        relevo = 4; rotIn = 25
+        rebuild(); frame(1)
+        local rs = Relay._state()
+        assert(rs.slide and rs.slide.moved == false, "relevo sin moverte " .. tostring(rs.mode) .. " " .. tostring(rs.manual) .. " " .. tostring(rs.relevo) .. " " .. tostring(rs.slide))
+        frame(45)
+        assert(rs.slide == nil, "la animación del relevo sin moverte termina")
     end
     if duels[seat.table + 1].state.over then break end
+end
+-- sello del relevo en relay_client.lua: una acción preparada antes de un giro no llega a la mesa nueva
+do
+    local Api = require("online.api")
+    local C = require("online.relay_client")
+    local sent = {}
+    rawset(Api, "match_act", function(mid, ver, action, cb) sent[#sent + 1] = action; cb(true, {match = {version = ver + 1}}) end)
+    local c = C.new(app, {match_id = "m"})
+    c.view = {relevo = 5, timed = true, rot_in = 10}
+    c.recvT = app.t
+    assert(c:rotIn() == 10)
+    local got
+    c.acting = true                        -- hay otra acción en vuelo: esta queda en cola
+    c:act({type = "end_turn"}, function(ok, code) got = code end)
+    c:apply({view = {relevo = 6, timed = true, rot_in = 25}})     -- llega el giro
+    assert(got == "rotated", "la acción en cola se descarta al girar: " .. tostring(got))
+    c.acting = false
+    c:act({type = "end_turn"}, function(ok) got = ok end)
+    assert(#sent == 1 and sent[1].relevo == 6 and got == true, "la acción sale con el relevo actual")
+    print("sello de relevo: OK")
 end
 local errs = MD._state().errors
 print(string.format("relevos: acciones=%d rechazadas=%d comprobaciones=%d desajustes=%d errores=%d", acts, rejected, checks, mismatches, #errs))
