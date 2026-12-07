@@ -410,7 +410,7 @@ local function refreshFoe()
     local league = foeP.league or MU.leagueOf(foeP.rating).name
     local title = league .. " · " .. tostring(foeP.rating or 1000)
     if st.args.foeTitle then title = st.args.foeTitle(foeP) or title end      -- relevos: el equipo del rival
-    local portrait = MU.avatarPath(foeP.user_id, foeP.avatar_path)
+    local portrait = MU.avatarPath(foeP.user_id, foeP.avatar_path, foeP.avatar_art)
     if st.foeName ~= name then
         st.foeName = name
         -- el nombre de un jugador nunca se traduce: se registra como «ya traducido»
