@@ -99,7 +99,7 @@ local SPEC = {
     equip_cosmetic     = {"kind", "item_id", timeout = 12},
     get_cosmetics      = {"user_ids", retries = 1, timeout = 10},
     import_local_profile = {"collection", "gold", "decks", timeout = 20},   -- una sola vez por cuenta
-    debug_refill_gold  = {retries = 1, timeout = 12},   -- (0028) oro a 999999, solo cuentas de desarrollo; ver online/debug_gold.lua
+    debug_refill_gold  = {retries = 1, timeout = 12},   -- (0030) oro a 999999, solo cuentas de desarrollo; ver online/debug_gold.lua
     submit_offline_run = {"run_id", "rewards", retries = 2},   -- idempotente: el servidor descarta repetidos
     -- amigos
     friend_request     = {"user_id"},

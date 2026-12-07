@@ -3,7 +3,7 @@
 -- Sin sesión, el modo depuración (10 toques en la gema de Opciones > Perfil) pone el oro local a 999999 cada fotograma
 -- (main.lua), como siempre. Con sesión el oro es del servidor (wallets.gold): falsearlo en local solo hacía que las compras
 -- fallaran con «No tienes oro suficiente». Así que con sesión main.lua ya no lo toca y este módulo le pide al servidor que lo
--- rellene (RPC debug_refill_gold, migración 0028 de vesperal-online). El servidor solo lo hace para las cuentas de desarrollo;
+-- rellene (RPC debug_refill_gold, migración 0030 de vesperal-online). El servidor solo lo hace para las cuentas de desarrollo;
 -- a las demás les responde not_allowed y se avisa una vez.
 --
 --   DG.active(app)          ¿modo depuración con sesión?
