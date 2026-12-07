@@ -9,6 +9,7 @@ local Auth = require("online.auth")
 local Api = require("online.api")
 local Social = require("online.social")
 local FP = require("online.friendspanel")
+local PV = require("online.profileview")
 local Presence = require("online.presence")
 local Mode = require("appmode")
 local S = {}
@@ -39,7 +40,7 @@ local function ctxFor(app)
         room_id = room and room.id or nil,
         members = room and room.members or nil,
         onJoin = function(state) app:go("lobby", {state = state, back = S.back}) end,
-        onProfile = function(uid) app:go("profile", {user_id = uid, back = "friends", backArgs = {back = S.back}}) end,
+        onProfile = function(uid) PV.open(app, Social.find(uid) or {user_id = uid}, {full = true, backArgs = {back = S.back}}) end,
     }
 end
 

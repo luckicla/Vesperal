@@ -15,6 +15,7 @@ local Model = require("online.tourney_model")
 local Lay = require("online.tourney_layout")
 local D = require("online.tourney_draw")
 local Ls = require("online.tourney_lists")
+local PV = require("online.profileview")
 local W = require("online.tourney_ui")
 local g = love.graphics
 
@@ -245,7 +246,18 @@ local function applyTournament(app, data, first)
         S.dv.onChampion = function(uid) openChampion(S.app, uid) end
         S.dv.onClickNode = function(id)
             local nd = S.dv.layout and S.dv.layout.nodes[id]
-            if nd then D.focus(S.dv, nd, math.max(S.dv.cam.tz, 1.05)) end
+            if not nd then return end
+            -- con la partida ya de cerca, pulsar a un jugador abre su ficha (con sus cosméticos); si no, se acerca
+            local app = S.app
+            local m = D.findMatch(S.dv.display, id)
+            if m and S.dv.cam.z >= .9 and app then
+                local _, wy = D.toWorld(S.dv, app.mx, app.my)
+                local ry = wy - nd.y - D.STRIP
+                local side = (ry >= 0 and ry < D.ROW and "a") or (ry >= D.ROW and ry < 2 * D.ROW and "b") or nil
+                local uid = side and m[side]
+                if uid then PV.open(app, S.dv.players[uid] or {user_id = uid}); return end
+            end
+            D.focus(S.dv, nd, math.max(S.dv.cam.tz, 1.05))
         end
     end
     D.setPlayers(S.dv, data.players, me)
@@ -385,6 +397,7 @@ function openChampion(app, uid, instant)
                 T.text(place .. ".º", cx - 60, y0 - 34, "display", 24, place == 2 and {.86,.88,.94} or {.86,.62,.38}, 120, "center", k)
                 D.portrait(app, pl, cx - r, y0, r * 2, k, pu == me)
                 UI.userText(UI.fit(Model.nameOf(S.dv.players, pu), "ui", 16, 170), cx - 85, y0 + r * 2 + 10, "ui", 16, T.paper, 170, "center", k)
+                if k > .9 then PV.hit(app, pl or {user_id = pu}, cx - 85, y0, 170, r * 2 + 34) end
             end
             side(2, 360); side(3, 920)
             -- campeón
@@ -397,6 +410,7 @@ function openChampion(app, uid, instant)
             T.icon("crown", 640, py - 20 + bob, 26, T.gold, k)
             T.shadowText("CAMPEÓN", 0, 318, "display", 84, T.gold, 1280, "center", k)
             UI.userText(UI.fit(Model.nameOf(S.dv.players, uid), "display", 36, 700), 290, 410, "display", 36, T.paper, 700, "center", k)
+            if k > .9 then PV.hit(app, u or {user_id = uid}, 640 - size / 2, py, size, size) end
             -- premio
             local pot = (S.t and S.t.escrow_total) or 0
             local cfg = S.cfg or {}
@@ -882,6 +896,7 @@ local function drawMyCard(app, b, state)
         if opp then
             T.text("Rival", x + 18, y + 44, "ui", 13, T.muted, 50)
             UI.userText(UI.fit(Model.nameOf(S.dv.players, my.opponent), "ui", 15, 130), x + 56, y + 43, "ui", 15, T.paper)
+            PV.hit(app, opp, x + 52, y + 40, 140, 22)
         end
         local line
         local col = T.paper
@@ -938,6 +953,8 @@ local function drawBody(app, b)
     local r = S.rect
     local sub = S.sub
     local ctx = {players = S.dv.players, me = myUid()}
+    -- zona visible de las listas: fuera de ella no se pulsa a nadie (online/tourney_lists.lua abre su ficha)
+    ctx.clip = {x = r.x + 16, y = r.y + 12, w = r.w - 52, h = (680 - r.y) - 24}
     if sub == "bracket" or sub == "ko" then
         if sub == "ko" and not S.dv.layout then
             T.panel(r.x, r.y, r.w, r.h, {r = 10})
@@ -959,10 +976,8 @@ local function drawBody(app, b)
         Ls.update(app, S.listScroll, Ls.tableHeight(#rows) + 8, view.h, app.dt)
         U.scissorVirtual(view.x - 4, view.y - 4, view.w + 8, view.h + 8)
         local tw = math.min(view.w, 1000)
-        local n0 = #app.hits
-        g.push(); g.translate(0, -S.listScroll.y)
-        Ls.drawTable(app, ctx, rows, view.x + (view.w - tw) / 2, view.y, tw, {swiss = b.format == "swiss"})
-        g.pop()
+        -- (sin transformaciones: así las zonas pulsables de cada fila están donde se ven)
+        Ls.drawTable(app, ctx, rows, view.x + (view.w - tw) / 2, view.y - S.listScroll.y, tw, {swiss = b.format == "swiss"})
         g.setScissor()
         Ls.bar(app, S.listScroll, r.x + r.w - 32, view.y, view.h)
     elseif sub == "groups" then

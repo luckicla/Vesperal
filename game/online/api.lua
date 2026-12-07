@@ -85,6 +85,9 @@ local SPEC = {
     set_account_email  = {"email", "password"},   -- añade/cambia el correo (pide la contraseña); ver Auth.setEmail
     search_users       = {"prefix", "limit", retries = 1, timeout = 8},
     get_profile        = {"user_id", retries = 2},
+    -- perfil público (0035): lo ve todo el mundo; cosméticos equipados con su nombre y rareza, estadísticas públicas
+    get_public_profile  = {"user_id", "username", retries = 1, timeout = 10},
+    get_public_profiles = {"user_ids", retries = 1, timeout = 10},
     -- datos
     get_my_state       = {retries = 2, timeout = 20},
     save_settings      = {"data", retries = 2},

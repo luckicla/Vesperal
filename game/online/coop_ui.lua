@@ -22,10 +22,20 @@ function CU.setRoster(members)
             r.name = m.display_name or m.username or r.name
             r.username = m.username or r.username
             if m.avatar_path ~= r.avatar_path then r.avatar_path = m.avatar_path; r.img = nil end
+            r.display_name = m.display_name or r.display_name
+            if type(m.cosmetics) == "table" then r.cosmetics = m.cosmetics end
+            if m.frame_item ~= nil then r.frame_item = m.frame_item end
             CU.roster[uid] = r
             order[#order + 1] = uid
         end
     end
+end
+
+-- El jugador como fila del servidor (para abrir su ficha: online/profileview.lua).
+function CU.who(uid)
+    local r = CU.roster[uid] or {}
+    return {user_id = uid, username = r.username, display_name = r.display_name or r.name, avatar_path = r.avatar_path,
+        cosmetics = r.cosmetics, frame_item = r.frame_item}
 end
 
 function CU.name(uid, seat)
@@ -69,6 +79,12 @@ function CU.avatar(app, uid, x, y, size, alpha, hover, mine)
     T.rrect(x - 1, y - 1, size + 2, size + 2, 4, {.04,.02,.06}, a)
     if img then T.drawCover(img, x, y, size, size, a)
     else T.rrect(x, y, size, size, 3, T.panel2, a) end
+    -- el marco que lleva equipado (el tuyo, el de la Tienda)
+    pcall(function()
+        local Cos = require("online.cosmetics")
+        local frame = mine and require("online.shop").mine().frame or require("online.profileview").eqOf(CU.roster[uid]).frame
+        if size >= 28 then Cos.frameOver(frame, x, y, size, a) end
+    end)
 end
 
 -- Texto de plazo: «0:42».
@@ -109,6 +125,9 @@ function CU.plate(app, x, y, w, h, tm, opts)
     if opts.statusText then st, sc = opts.statusText, opts.statusColor or T.muted end
     if st then T.text(st, tx + 54, y + 41, "ui", 12, sc, nw - 54, "right", a) end
     if over and opts.tip then T.tooltip(app, opts.tip[1], opts.tip[2]) end
+    -- opts.profile: la placa entera abre su ficha; opts.profileAvatar: solo la foto (la placa hace otra cosa)
+    if opts.profile and tm.user_id then require("online.profileview").hit(app, CU.who(tm.user_id), x, y, w, h)
+    elseif opts.profileAvatar and tm.user_id then require("online.profileview").hit(app, CU.who(tm.user_id), x + 6, y + 5, av + 6, av + 6, {tip = false}) end
     return over, tx, nw
 end
 

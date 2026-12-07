@@ -19,6 +19,7 @@ local I = require("online.i18n")
 local Shop = require("online.shop")
 local Cos = require("online.cosmetics")
 local Cosfx = require("online.cosfx")
+local Lang = require("idioma")
 local g = love.graphics
 local S = {}
 
@@ -1365,5 +1366,8 @@ function S.mousereleased(app, x, y, b)
         app.clickHits(x, y)
     end
 end
+
+-- Miniatura de un objeto (la usa también el Inventario, online/scenes/inventory.lua).
+S.Thumb = function(...) return Thumb(...) end
 
 return S

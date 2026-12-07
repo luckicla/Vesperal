@@ -1080,6 +1080,10 @@ local function drawFoePanel()
     end
     local nx = FOE.x + FOE.size + 14
     drawName(i, nx, py + 28, "display", 20, T.paper, pw - (nx - px) - 12)
+    -- su nombre abre su ficha con sus cosméticos (el retrato no: es el objetivo de los hechizos)
+    if member(i) and not (st.sel or st.drag) then
+        require("online.profileview").hit(app, member(i), nx - 2, py + 26, pw - (nx - px) - 10, 28, {tip = false})
+    end
     T.bar(nx, py + 60, pw - (nx - px) - 14, 12, s.hp, s.max, {.85, .25, .25}, st.lag[i])
     T.text(tostring(math.max(0, s.hp)) .. " / " .. tostring(s.max), nx, py + 76, "num", 15, T.paper, pw - (nx - px) - 14)
     -- maná, mano, mazo
@@ -1549,6 +1553,9 @@ local function drawStandings()
         local asz = rowH - 18
         avatarBox(r.player, rx + 56, yy + 6, asz, 1, pos == 1 and T.gold or T.goldDk)
         drawName(r.player, rx + 56 + asz + 14, yy + (rowH - 6) / 2 - 11, "ui", 18, mine and BLUE or T.paper, 250)
+        if show > .9 and member(r.player) then
+            require("online.profileview").hit(app, member(r.player), rx + 52, yy + 2, asz + 280, rowH - 10)
+        end
         if mine then T.text("tú", rx + 56 + asz + 14 + math.min(250, nameWidth(r.player, "ui", 18)) + 8, yy + (rowH - 6) / 2 - 9, "ui", 13, BLUE) end
         T.icon("skull", x0 + w - 252, yy + (rowH - 6) / 2, 8, T.gold)
         T.text(tostring(r.kills), x0 + w - 240, yy + (rowH - 6) / 2 - 10, "num", 18, T.paper, 30)

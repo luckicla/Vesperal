@@ -86,7 +86,8 @@ local function ctxFor(app)
     local rid, members = myRoom()
     local ctx = {room_id = rid, members = members,
         onJoin = function(state) st.open, st.closing = false, nil; app:go("lobby", {state = state, back = "menu"}) end,
-        onProfile = function(uid) st.open, st.closing = false, nil; app:go("profile", {user_id = uid, back = "menu"}) end}
+        -- la ficha se abre encima de la pantalla actual (también en partida): no se sale de lo que estabas haciendo
+        onProfile = function(uid) st.open, st.closing = false, nil; require("online.profileview").open(app, Social().find(uid) or {user_id = uid}) end}
     if inMatch(app) then ctx.inviteOnly = true
     elseif not rid then ctx.onInviteNew = function(f) inviteNew(app, f, fp) end end
     return ctx

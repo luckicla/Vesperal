@@ -12,6 +12,9 @@ function M.load()
     done = true
     local ok, t = pcall(require, "lang_en_online_menu")
     if ok and type(t) == "table" then pcall(function() require("idioma").add("en", t) end) end
+    -- inventario y fichas de jugador (online/scenes/inventory.lua, online/profileview.lua)
+    local ok2, t2 = pcall(require, "lang_en_inventario")
+    if ok2 and type(t2) == "table" then pcall(function() require("idioma").add("en", t2) end) end
 end
 M.load()
 return M

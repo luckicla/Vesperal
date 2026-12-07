@@ -841,8 +841,12 @@ local function drawTeam(S, app, tb, opts)
                 app:play("tap")
             end
         end)
+        -- su foto abre su ficha (con sus cosméticos), salvo al pasar una carta
+        if not (F.passMode or F.drag) then
+            require("online.profileview").hit(app, CU.who(tm.user_id), COLX + 6, y + 5, PLATE_H - 10, PLATE_H - 10, {tip = false})
+        end
         if over then
-            T.tooltip(app, CU.name(tm.user_id, tm.seat), (mine and "Eres tú. " or "Pulsa para ver su mesa. ") .. "Vida " .. math.max(0, tm.hp or 0) .. "/" .. (tm.max or 0) ..
+            T.tooltip(app, CU.name(tm.user_id, tm.seat), (mine and "Eres tú. " or "Pulsa para ver su mesa; su foto, su perfil. ") .. "Vida " .. math.max(0, tm.hp or 0) .. "/" .. (tm.max or 0) ..
                 ((t2 and t2.dmg and t2.dmg > 0) and ("\nDaño al enemigo este combate: " .. t2.dmg) or ""))
         end
         y = y + PLATE_H + PLATE_GAP

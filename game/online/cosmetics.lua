@@ -219,15 +219,29 @@ end
 
 -- Avatar del jugador (foto de perfil o retrato por defecto, con el marco de píxeles del juego) y, encima,
 -- el marco cosmético si hay PNG. Devuelve true si se dibujó el marco cosmético.
-function Cos.avatar(app, x, y, size, frameId, a, hover)
-    local UI = require("online.ui")
-    UI.avatar(app, x, y, size, a, hover)
+-- who (opcional): otro jugador ({user_id|id, username, display_name, avatar_path}); se dibuja SU foto (online/avatars.lua).
+function Cos.avatar(app, x, y, size, frameId, a, hover, who)
+    local Auth = require("online.auth")
+    local wid = type(who) == "table" and (who.user_id or who.id) or nil
+    local art = who and who.avatar_art and require("online.match_ui").artAvatar(who.avatar_art)
+    if art then
+        require("online.match_ui").drawAvatar(app, art, x, y, size, a, hover)   -- rival automático: su retrato del juego
+    elseif who and wid ~= Auth.userId() then
+        require("online.avatars").draw(app, who, x, y, size, a, hover)
+    else
+        require("online.ui").avatar(app, x, y, size, a, hover)
+    end
+    return Cos.frameOver(frameId, x, y, size, a)
+end
+
+-- Solo el marco cosmético (sin el retrato) encima de un avatar ya dibujado en (x, y, size). true si había PNG.
+function Cos.frameOver(frameId, x, y, size, a)
     local img = frameId and Cos.image(frameId)
     if not img then return false end
     local full = size / Cos.FRAME_INNER
     local iw, ih = img:getDimensions()
     local s = full / math.max(iw, ih)
-    T.color({1,1,1}, a)
+    T.color({1,1,1}, a or 1)
     g.draw(img, x + size / 2, y + size / 2, 0, s, s, iw / 2, ih / 2)
     return true
 end
@@ -332,8 +346,8 @@ end
 
 -- Tarjeta de perfil: fondo, avatar con marco, placa y nombre, título, frase y emblema. `eq` = {frame, title, card_back, emblem,
 -- background, nameplate, phrase, ...} (ids); `itemOf` = función id -> item del catálogo (para el nombre del título y de la frase).
--- name: nombre ya recortado.
-function Cos.profileCard(app, x, y, w, h, eq, name, itemOf, a)
+-- name: nombre ya recortado. who (opcional): el jugador dueño de la tarjeta, para dibujar su foto (sin él, la tuya).
+function Cos.profileCard(app, x, y, w, h, eq, name, itemOf, a, who)
     a = a or 1
     eq = eq or {}
     local UI = require("online.ui")
@@ -349,7 +363,7 @@ function Cos.profileCard(app, x, y, w, h, eq, name, itemOf, a)
     end
     local size = math.min(h - 36, 92)
     local ax, ay = x + 20, y + (h - size) / 2 - 4
-    Cos.avatar(app, ax, ay, size, eq.frame, a)
+    Cos.avatar(app, ax, ay, size, eq.frame, a, nil, who)
     local tx = ax + size + 22
     local tw = x + w - 14 - tx
     local emb = eq.emblem and (Cos.image(eq.emblem) or "pending")   -- "pending": emblema sin imagen (se pone su icono)

@@ -254,6 +254,7 @@ function O.drawTable(app, st, view, ppl, tb, rc, mine, lift)
         local art, heroName = H.heroArt(ch.deck)
         if uid then
             H.portrait(ppl, uid, px, py, 17, team, art, ua * a)
+            if ua > .9 and st.pv then st.pv[#st.pv + 1] = {uid = uid, x = px - 20, y = ry + 4, w = 136, h = 40} end
         else
             -- silla vacía mientras viaja el retrato: no se dibuja nada (sin adornos inventados)
         end
@@ -303,6 +304,7 @@ function O.draw(app, st, view, ppl, onOpen)
         lift = 8 * ease(math.min(rotT / .5, (d - rotT) / .5))
     end
     local mineIdx = view.my and view.my.table
+    st.pv = {}
     for i, tb in ipairs(view.tables) do
         local mine = mineIdx == tb.idx
         O.drawTable(app, st, view, ppl, tb, rects[i], mine, lift)
@@ -311,6 +313,11 @@ function O.draw(app, st, view, ppl, onOpen)
         end
     end
     O.drawBench(app, st, view, ppl)
+    -- el retrato o el nombre de cada jugador abre su ficha con sus cosméticos (encima de la zona «abrir mesa»)
+    if not st.rot then
+        local PV = require("online.profileview")
+        for _, z in ipairs(st.pv) do PV.hit(app, H.who(ppl, z.uid), z.x, z.y, z.w, z.h) end
+    end
     if st.rot then O.drawRotation(app, st, view, ppl, rects) end
     X.draw(st.fx)
     X.drawBanners(st.fx)
@@ -333,6 +340,7 @@ function O.drawBench(app, st, view, ppl)
             local art = H.heroArt("starter")
             H.portrait(ppl, b.uid, px, py, 14, b.team, art, .9)
             UI.userText(UI.fit(H.name(ppl, b.uid), "ui", 11, 68), px - 34, py + 25, "ui", 11, T.muted, 68, "center")
+            if st.pv then st.pv[#st.pv + 1] = {uid = b.uid, x = px - 34, y = py - 16, w = 68, h = 56} end
         end
     end
 end

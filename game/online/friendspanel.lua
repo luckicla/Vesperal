@@ -18,6 +18,8 @@ local T = require("ui.theme")
 local U = require("ui.common")
 local Social = require("online.social")
 local Av = require("online.avatars")
+local Cos = require("online.cosmetics")
+local PV = require("online.profileview")
 local UI = require("online.ui")
 local Modes = require("online.modes")
 local Api = require("online.api")
@@ -346,7 +348,7 @@ function FP:confirmRemove(app, f)
 end
 
 function FP:openProfile(app, uid, ctx)
-    if ctx.onProfile then ctx.onProfile(uid) else app:go("profile", {user_id = uid, back = app.sceneName}) end
+    if ctx.onProfile then ctx.onProfile(uid) else require("online.profileview").open(app, Social.find(uid) or {user_id = uid}) end
 end
 
 -- Dibujo de una fila según su tipo.
@@ -397,7 +399,8 @@ function FP:drawItem(app, it, x, y, w, ctx, vp)
     end
     -- foto, nombre y estado
     local ax, ay = x + 10, y + 9
-    Av.draw(app, who, ax, ay, 44, 1, hover)
+    -- retrato con el marco equipado (friends_list / search_users traen `cosmetics`)
+    Cos.avatar(app, ax, ay, 44, PV.eqOf(who).frame, 1, hover, who)
     if it.kind == "friend" or it.kind == "result" then Av.dot(app, ax + 42, ay + 42, 5, kind) end
     local nameW = w - 68 - actionsWidth(acts) - 8
     UI.userText(UI.fit(Social.nameOf(who), "bold", 17, nameW), x + 68, y + 9, "bold", 17, T.paper, nameW)

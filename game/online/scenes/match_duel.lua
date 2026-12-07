@@ -19,6 +19,7 @@ local F = require("logic.fight")
 local Combat = require("scenes.combat")
 local MC = require("online.match_client")
 local MU = require("online.match_ui")
+local PV = require("online.profileview")
 local UI = require("online.ui")
 local Api = require("online.api")
 local Auth = require("online.auth")
@@ -853,6 +854,11 @@ function S.draw(app)
         return
     end
     Combat.draw(app)
+    -- el nombre del rival (arriba, a la izquierda de su retrato) abre su ficha con sus cosméticos; el retrato no, que es
+    -- un objetivo de las cartas
+    if st.foeP and st.foeP.user_id and not app.modal then
+        PV.hit(app, st.foeP, 300, 10, 220, 50, {tip = false})
+    end
     drawTimer(app)
     drawOverlay(app)
 end

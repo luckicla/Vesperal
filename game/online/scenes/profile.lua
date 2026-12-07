@@ -1,7 +1,8 @@
--- Mi cuenta (el perfil propio: foto que se sube a Storage, nombre, estadísticas online, cosméticos equipados, correo y
--- cerrar sesión; es el botón «Mi cuenta» del menú de Vesperal Online) o el perfil de otro jugador
--- (app:go("profile", {user_id = id, back = "friends"})). Escena «profile».
--- La tienda de cosméticos es otra pantalla («shop»); aquí solo se ve lo equipado.
+-- Mi cuenta (el perfil propio: foto que se sube a Storage, nombre, correo y cerrar sesión, y tu ficha pública con tus
+-- cosméticos y estadísticas; se abre desde el retrato de arriba a la izquierda del menú de Vesperal Online) o el perfil de
+-- otro jugador (app:go("profile", {user_id = id, back = "friends"})). Escena «profile».
+-- La ficha (tarjeta con fondo, marco, placa, emblema, título y frase; estadísticas; vitrina) es la misma que se abre al pulsar
+-- a cualquier jugador (online/profileview.lua). Se compra en la Tienda y se equipa en el Inventario.
 require("online.i18n")
 local T = require("ui.theme")
 local B = require("ui.backdrop")
@@ -16,6 +17,7 @@ local Modes = require("online.modes")
 local Err = require("online.errors")
 local I = require("online.i18n")
 local Presence = require("online.presence")
+local PV = require("online.profileview")
 local g = love.graphics
 local S = {}
 
@@ -41,15 +43,14 @@ local function load(app)
     S.loading, S.err = true, nil
     local uid = S.uid or Auth.userId()
     if not uid then S.loading = false; return end
-    Api.get_profile(uid, function(ok, data, err)
+    PV.fetch(uid, function(ok, data, err)
         S.loading = false
         if app.sceneName ~= "profile" then return end
         if ok then
-            if type(data) == "table" and data.id == nil and type(data[1]) == "table" then data = data[1] end
             S.data = data
             if isSelf() then Social.me = data end
         else S.err = Err.text(err, "No se pudo cargar el perfil.") end
-    end)
+    end, true)
 end
 
 function S.enter(app, args)
@@ -90,22 +91,6 @@ function S.update(app, dt)
     if S.msg and S.msgKind == "ok" and app.t - S.msgT > 4 and not S.uploading then S.msg = nil end
 end
 
--- Presentación de un id de cosmético ("frame:oro_viejo" -> "Oro viejo").
-local function prettyId(id)
-    if type(id) ~= "string" or id == "" then return nil end
-    local name = id:match("^[^:]*:(.*)$") or id
-    name = name:gsub("_", " ")
-    return name:sub(1, 1):upper() .. name:sub(2)
-end
-
-local function statBox(app, x, y, w, h, label, value, color)
-    T.rrect(x, y, w, h, 10, {.05,.03,.08}, .6)
-    T.rrect(x, y, w, h, 10, {.12,.09,.17}, .96)
-    T.rrect(x + .5, y + .5, w - 1, h - 1, 10, T.line, 1, "line")
-    T.text(label, x + 14, y + 10, "ui", 14, T.muted, w - 28)
-    UI.userText(UI.fit(tostring(value), "display", 34, w - 28), x + 14, y + 32, "display", 34, color or T.gold, w - 28)
-end
-
 local PX, PY, PW, PH = 110, 108, 1060, 572
 
 function S.draw(app)
@@ -130,10 +115,13 @@ function S.draw(app)
     local me = isSelf()
     -- columna izquierda: foto y nombre
     local lx, lw = PX + 40, 300
-    local size = 176
+    local size = 150
     local ax, ay = lx + (lw - size) / 2, py + 40
     local who = d or {username = Auth.username(), avatar_path = nil}
-    if me then UI.avatar(app, ax, ay, size, 1, 0) else Av.draw(app, who, ax, ay, size, 1, 0) end
+    -- retrato con el marco equipado
+    local frame = PV.eqOf(d or {}).frame
+    if me then frame = require("online.shop").mine().frame or frame end
+    require("online.cosmetics").avatar(app, ax, ay, size, frame, 1, 0, (not me) and who or nil)
     local name = Social.nameOf(d or {username = Auth.username()})
     UI.userText(UI.fit(name, "display", 32, lw), lx, ay + size + 26, "display", 32, T.gold, lw, "center")
     local uname = (d and d.username) or Auth.username()
@@ -226,9 +214,9 @@ function S.draw(app)
             end, {style = "ghost", size = 15, disabled = S.busy})
         end
     end
-    -- columna derecha
-    local rx = PX + 400
-    local rw = PW - 400 - 40
+    -- columna derecha: la ficha pública (la misma que ven los demás al pulsarte)
+    local rx = PX + 380
+    local rw = PW - 380 - 36
     if S.loading and not d then
         local dots = string.rep(".", math.floor(app.t * 2.5) % 4)
         T.text(I.tr("Cargando") .. dots, rx, py + 220, "ui", 20, T.muted, rw, "center")
@@ -236,49 +224,19 @@ function S.draw(app)
         T.text(S.err, rx, py + 200, "ui", 18, T.red, rw, "center")
         T.button(app, "pf_retry", "Reintentar", rx + rw / 2 - 100, py + 250, 200, 46, function() load(app) end, {style = "normal", size = 17})
     elseif d then
-        local st = d.stats or {}
-        T.text("Estadísticas en línea", rx, py + 34, "display", 26, T.gold, rw)
-        local wins, losses = tonumber(st.wins) or 0, tonumber(st.losses) or 0
-        local total = wins + losses
-        local pct = total > 0 and math.floor(wins * 100 / total + .5) or 0
-        local bw, bh, gap = (rw - 32) / 3, 90, 16
-        local y1 = py + 78
-        local league = st.league and I.tr(tostring(st.league)) or "-"
-        statBox(app, rx, y1, bw, bh, "Liga", league)
-        statBox(app, rx + bw + gap, y1, bw, bh, "Puntuación", tonumber(st.rating) or "-")
-        statBox(app, rx + 2 * (bw + gap), y1, bw, bh, "Partidas", total)
-        local y2 = y1 + bh + gap
-        statBox(app, rx, y2, bw, bh, "Victorias", wins, T.green)
-        statBox(app, rx + bw + gap, y2, bw, bh, "Derrotas", losses, T.red)
-        statBox(app, rx + 2 * (bw + gap), y2, bw, bh, "Victorias %", pct .. " %", T.paper)
-        -- cosméticos equipados (solo lectura)
-        local cy = y2 + bh + 30
-        T.text("Cosméticos equipados", rx, cy, "display", 26, T.gold, rw)
-        local eq = (me and Sync.cosmetics and Sync.cosmetics.equipped) or {}
-        local rows = {
-            {"Marco", d.frame_item}, {"Título", d.title_item},
-        }
+        T.text(me and "Así te ven los demás" or "Su ficha", rx, py + 26, "display", 24, T.gold, rw)
+        local prof = PV.merge(d, nil)
+        if me then prof.id, prof.user_id = Auth.userId(), Auth.userId() end
+        local sheetH = PH - 60 - 70 - (me and 60 or 0)
+        PV.drawSheet(app, prof, rx, py + 66, rw, sheetH)
         if me then
-            rows[#rows + 1] = {"Dorso de carta", eq.card_back}
-            rows[#rows + 1] = {"Emblema", eq.emblem}
-        end
-        local cw2 = (rw - 16) / 2
-        local ry = cy + 44
-        for i, r in ipairs(rows) do
-            local cx = rx + ((i - 1) % 2) * (cw2 + 16)
-            local yy = ry + math.floor((i - 1) / 2) * 54
-            T.rrect(cx, yy, cw2, 46, 8, {.12,.09,.17}, .96)
-            T.rrect(cx + .5, yy + .5, cw2 - 1, 45, 8, T.line, 1, "line")
-            T.text(r[1], cx + 14, yy + 13, "ui", 15, T.muted, 130)
-            local val = prettyId(r[2])
-            if val then UI.userText(UI.fit(val, "bold", 16, cw2 - 160), cx + 148, yy + 12, "bold", 16, T.gold, cw2 - 160)
-            else T.text("Ninguno", cx + 148, yy + 13, "ui", 15, T.faint, cw2 - 160) end
-        end
-        local hy = ry + math.ceil(#rows / 2) * 54 + 4
-        if me then
-            T.text("Se compran y se equipan en la Tienda.", rx, hy + 6, "ui", 14, T.muted, rw - 200)
+            local hy = py + 66 + sheetH + 16
+            T.text("Se compra en la Tienda y se equipa en el Inventario.", rx, hy + 12, "ui", 14, T.muted, rw - 400)
+            if Modes.hasScene("online_inventory") then
+                T.button(app, "pf_inv", "Inventario", rx + rw - 390, hy, 190, 42, function() app:go("online_inventory", {back = "profile"}) end, {style = "gold", size = 15, icon = "bag"})
+            end
             if Modes.hasScene("online_shop") then
-                T.button(app, "pf_shop", "Ir a la Tienda", rx + rw - 190, hy - 2, 190, 40, function() app:go("online_shop", {back = "profile"}) end, {style = "normal", size = 15, icon = "chest"})
+                T.button(app, "pf_shop", "Tienda", rx + rw - 190, hy, 190, 42, function() app:go("online_shop", {back = "profile"}) end, {style = "normal", size = 15, icon = "chest"})
             end
         end
     end
