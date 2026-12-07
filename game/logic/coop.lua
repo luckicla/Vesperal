@@ -295,7 +295,7 @@ local function applyBossEffect(state, ph, silent)
                     if u then
                         f.p.lanes[l] = nil
                         emit("bounce", {side = "p", lane = l, unit = u})
-                        local inst = {uid = u.uid, id = u.id, up = u.up}
+                        local inst = {uid = u.uid, id = u.id, up = u.up, ghost = u.ghost}
                         if C.byId[u.id].token ~= true then
                             if #f.p.hand < F.HAND then f.p.hand[#f.p.hand + 1] = inst
                             else f.p.discard[#f.p.discard + 1] = inst end

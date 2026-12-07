@@ -36,7 +36,7 @@ K.decks = {
         passive="Tienes 1 de maná máximo extra y puedes cambiar cartas de póker dos veces por turno.",
         pokerNote="+4 cartas de Eclipse en tu póker (más maná con tus bazas).",
         stats={ataque=3, defensa=2, poker=5, dificultad=4},
-        cards={"s4_1","s4_1","s4_2","s4_2","s4_4","s4_4","s4_5","s4_3","s1_3","s2_3","s1_1","s2_2","s4_22","s1_22"}},
+        cards={"s4_1","s4_1","s4_2","s4_2","s4_4","s4_4","s4_5","s4_3","s1_3","s2_3","s4_52","s4_58","s4_22","s1_22"}},
 }
 K.deckById = {}
 for _, d in ipairs(K.decks) do K.deckById[d.id] = d end
@@ -51,7 +51,7 @@ K.enemies = {
     {id="jardinero", act=1, kind="duel", name="Jardinero mudo", title="Poda lo que no florece", art="s3_2", hp=18, suit=3,
         deck={"s3_1","s3_1","s3_2","s3_2","s3_3","s2_2","s1_2","s1_1","s4_1"}},
     {id="acolita", act=1, kind="duel", name="Acólita del velo", title="Guarda la llave", art="s4_1", hp=16, suit=4,
-        deck={"s4_1","s4_1","s4_2","s4_4","s1_1","s2_1","s3_3","s4_4","s1_3"}},
+        deck={"s4_1","s4_1","s4_2","s4_4","s1_1","s2_1","s3_3","s4_4","s1_3","s4_53"}},
     {id="guardia", act=1, kind="elite", name="Guardián de sal", title="Élite · Juró no rendirse", art="s2_4", hp=24, suit=2,
         deck={"s2_4","s2_4","s2_2","s2_2","s2_1","s2_1","s2_5","s1_3","s4_4","s2_3"},
         passive="Empieza cada turno con 1 de escudo.", rule={turnShield=1}},
@@ -62,7 +62,7 @@ K.enemies = {
     {id="hada", act=2, kind="duel", name="Hada sin nombre", title="Baila entre la hojarasca", art="s3_3", hp=22, suit=3,
         deck={"s3_3","s3_3","s3_1","s3_2","s3_4","s3_5","s2_2","s1_3","s3_2","s3_4","s3_42"}},
     {id="cerrajero", act=2, kind="duel", name="Cerrajero de niebla", title="Abre lo que no existe", art="s4_2", hp=22, suit=4,
-        deck={"s4_2","s4_1","s4_1","s4_4","s4_4","s4_5","s1_3","s2_3","s4_3","s1_2","s4_41"}},
+        deck={"s4_2","s4_1","s4_1","s4_4","s4_4","s4_5","s1_3","s2_3","s4_3","s1_2","s4_41","s4_65"}},
     {id="fenix", act=2, kind="duel", name="Fénix menor", title="Aún aprende a arder", art="s1_3", hp=22, suit=1,
         deck={"s1_3","s1_3","s1_1","s1_2","s1_2","s1_5","s1_4","s4_4","s2_1","s1_1","s1_42"}},
     {id="nautilo", act=2, kind="duel", name="Nautilo antiguo", title="Cuenta las mareas", art="s2_2", hp=23, suit=2,
@@ -75,7 +75,7 @@ K.enemies = {
         passive="Empieza cada turno con 2 de escudo.", rule={turnShield=2}},
     -- Acto 3
     {id="ojo", act=3, kind="duel", name="El Ojo que no duerme", title="Te vio llegar", art="s4_5", hp=28, suit=4,
-        deck={"s4_5","s4_4","s4_4","s4_1","s4_1","s4_6","s4_3","s1_3","s2_3","s1_4","s4_2","s4_42"}},
+        deck={"s4_5","s4_4","s4_4","s4_1","s4_1","s4_6","s4_3","s1_3","s2_3","s1_4","s4_2","s4_42","s4_67"}},
     {id="golem", act=3, kind="duel", name="Golem de lava", title="Camina sobre brasas", art="s1_4", hp=29, suit=1,
         deck={"s1_4","s1_2","s1_2","s1_3","s1_1","s1_5","s3_4","s2_4","s1_1","s4_1","s2_1","s1_43"}},
     {id="rosa", act=3, kind="duel", name="Rosa negra", title="Florece en la noche", art="s3_5", hp=28, suit=3,
@@ -83,10 +83,10 @@ K.enemies = {
     {id="templo", act=3, kind="duel", name="Templo sumergido", title="Canta bajo el agua", art="s2_5", hp=28, suit=2,
         deck={"s2_4","s2_4","s2_5","s2_6","s2_2","s2_2","s2_3","s3_4","s4_4","s2_1","s1_3","s2_41"}},
     {id="devorasol", act=3, kind="elite", name="Devorasol", title="Élite · Hambre de luz", art="s4_6", hp=33, suit=4,
-        deck={"s4_6","s4_4","s4_4","s4_1","s4_1","s4_5","s4_2","s1_3","s3_4","s4_3","s2_1","s4_43"},
+        deck={"s4_6","s4_4","s4_4","s4_1","s4_1","s4_5","s4_2","s1_3","s3_4","s4_3","s2_1","s4_43","s4_89"},
         passive="Recupera 2 de vida al empezar su turno.", rule={turnHeal=2}},
     {id="reina", act=3, kind="boss", name="La Reina Velada", title="Dueña de la última mesa", art="s4_10", hp=38, suit=4,
-        deck={"s4_6","s4_4","s4_4","s4_5","s4_1","s4_10","s3_4","s2_4","s1_3","s4_2","s4_1","s2_1"},
+        deck={"s4_6","s4_4","s4_4","s4_5","s4_1","s4_10","s3_4","s2_4","s1_3","s4_2","s4_1","s2_1","s4_68"},
         passive="Sus criaturas entran con +1/+1.", rule={unitBuff=1}},
 }
 K.enemyById = {}
@@ -215,6 +215,10 @@ K.packs = {
     {id="foil", name="Sobre de foils", price=180, count=3, art="s4_7", suit=4, allFoil=true, artFallback="prisma",
         text="3 cartas · todas foil",
         odds={0, 0.7, 0.22, 0.08}, foil=1},
+    -- Solo cartas de la Casa de Eclipse (onlySuit): las «cartas sombrías» de la gran ampliación y las de siempre.
+    {id="sombras", name="Sobre de las sombras", price=130, count=5, art="s4_41", suit=4, onlySuit=4,
+        text="5 cartas de la Casa de Eclipse · al menos 1 Rara",
+        odds={0.45, 0.4, 0.11, 0.04}, guarantee=2},
     {id="abismo", name="Sobre del Abismo", price=150, count=4, art="s4_10", suit=2, set="abismo",
         text="4 cartas de la colección Ecos del Abismo (solo aquí)",
         odds={0.5, 0.37, 0.1, 0.03}, guarantee=2},

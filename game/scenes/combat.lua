@@ -268,6 +268,14 @@ local function onEvent(kind, d)
         X.float(fx, LANE_X[d.lane], ROW_Y[d.side] + 20, "¡Eco!", {.6,.85,1}, 24, {font="display"})
     elseif kind == "reveal" then
         X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 20, "Acecho", T.muted, 18, {font="ui"})
+    elseif kind == "tag" then
+        -- texto corto de un efecto (Augurio, Silenciada, -1/-1, ¡Combo!...) sobre una criatura o un retrato
+        if d.lane then
+            X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 30, d.text, T.violet, 22, {font="ui"})
+        else
+            local h = HERO[d.side]
+            if h then X.float(fx, h.x, h.y - 46, d.text, T.violet, 22, {font="ui"}) end
+        end
     elseif kind == "vengeance" then
         X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 40, "¡Venganza!", T.violet, 26, {font="display"})
     elseif kind == "stun" then

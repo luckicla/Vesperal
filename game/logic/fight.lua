@@ -114,7 +114,7 @@ local function newSide(f, key, hp, max, cards, pokerDeck, mods, rule)
     return {key=key, hp=hp, max=max, shield=0, mana=0, cap=0, turns=0,
         deck=deck, hand={}, discard={}, lanes={}, artifacts={},
         poker={deck=pd, hand={}, discard={}, swapsLeft=0, used=false, bonus=0, played=0},
-        mods=mods, rule=rule or {}, spellsThisTurn=0, rs={}}
+        mods=mods, rule=rule or {}, spellsThisTurn=0, playsThisTurn=0, capBonus=0, rs={}}
 end
 
 -- run: estado de la expedición; enemy: definición del rival.
@@ -242,7 +242,7 @@ function F.attackOf(f, side, lane)
     local a = u.atk
     for l = 1, F.LANES do
         local o = side.lanes[l]
-        if o and l ~= lane and C.byId[o.id].aura and C.byId[o.id].aura.atk then
+        if o and l ~= lane and not o.mute and C.byId[o.id].aura and C.byId[o.id].aura.atk then
             a = a + C.byId[o.id].aura.atk
         end
     end
@@ -259,7 +259,7 @@ local function auraSum(side, key)
     local n = 0
     for l = 1, F.LANES do
         local u = side.lanes[l]
-        if u then
+        if u and not u.mute then
             local a = C.byId[u.id].aura
             if a and a[key] then n = n + a[key] end
         end
@@ -330,15 +330,16 @@ local function kill(f, side, lane, reason)
     local u = side.lanes[lane]
     if not u then return end
     side.lanes[lane] = nil
-    if C.byId[u.id].token ~= true then side.discard[#side.discard+1] = {uid=u.uid, id=u.id, up=u.up} end
+    if C.byId[u.id].token ~= true and not u.ghost then side.discard[#side.discard+1] = {uid=u.uid, id=u.id, up=u.up} end
     E.emit("death", {side=side.key, lane=lane, unit=u})
     E.wait(.18)
     local d = C.byId[u.id].death
-    if d then trigger(f, side, lane, d, u) end
+    -- Silenciada: pierde también su efecto al morir
+    if d and not u.mute then trigger(f, side, lane, d, u) end
     -- Eco: la primera vez que muere vuelve a la mano de su dueño
     if u.kw.echo and not u.echoed and reason ~= "vengeance_skip" then
         if #side.discard > 0 and side.discard[#side.discard].uid == u.uid then table.remove(side.discard) end
-        side.hand[#side.hand+1] = {uid=newUid(f), id=u.id, up=u.up, echoed=true}
+        side.hand[#side.hand+1] = {uid=newUid(f), id=u.id, up=u.up, echoed=true, ghost=u.ghost}
         E.emit("echo", {side=side.key, lane=lane, unit=u})
         E.wait(.2)
     end
@@ -347,7 +348,7 @@ local function kill(f, side, lane, reason)
     if b and not side.lanes[lane] and not f.outcome then
         u.backup = nil
         E.wait(.15)
-        local nb = makeUnit(f, side, {id=b.id, up=b.up}, lane, true)
+        local nb = makeUnit(f, side, {id=b.id, up=b.up, ghost=b.ghost}, lane, true)
         nb.sick = false
         -- Testigo del relevo: el Refuerzo entra más fuerte
         if side.mods.relay and side.mods.relay > 0 then
@@ -415,12 +416,12 @@ end
 local function bounce(f, side, lane)
     local u = side.lanes[lane]
     if u and u.backup then
-        if C.byId[u.backup.id].token ~= true then side.discard[#side.discard+1] = {uid=newUid(f), id=u.backup.id, up=u.backup.up} end
+        if C.byId[u.backup.id].token ~= true and not u.backup.ghost then side.discard[#side.discard+1] = {uid=newUid(f), id=u.backup.id, up=u.backup.up} end
         u.backup = nil
     end
     if not u then return end
     side.lanes[lane] = nil
-    local inst = {uid=u.uid, id=u.id, up=u.up}
+    local inst = {uid=u.uid, id=u.id, up=u.up, ghost=u.ghost}
     E.emit("bounce", {side=side.key, lane=lane, unit=u})
     if C.byId[u.id].token == true then return end
     if #side.hand < F.HAND then side.hand[#side.hand+1] = inst
@@ -435,7 +436,7 @@ function makeUnit(f, side, inst, lane, fresh)
     local kw = {}
     for k, v in pairs(c.kw) do kw[k] = v end
     local u = {uid=fresh and newUid(f) or inst.uid, id=inst.id, up=inst.up, atk=a, hp=h, max=h,
-        kw=kw, sick=true, stun=false, aegis=kw.aegis or false, echoed=inst.echoed}
+        kw=kw, sick=true, stun=false, aegis=kw.aegis or false, echoed=inst.echoed, ghost=inst.ghost}
     side.lanes[lane] = u
     E.emit("summon", {side=side.key, lane=lane, unit=u})
     E.wait(.22)
@@ -474,6 +475,11 @@ end
 -- Efectos al entrar, al morir y al empezar el turno.
 trigger = function(f, side, lane, t, unit)
     if f.outcome then return end
+    -- varios efectos seguidos: {{"foresee",2},{"draw",1}}
+    if type(t[1]) == "table" then
+        for _, sub in ipairs(t) do trigger(f, side, lane, sub, unit) end
+        return
+    end
     local kind, n = t[1], t[2]
     local foe = other(f, side)
     if kind == "hero_damage" then
@@ -547,6 +553,8 @@ trigger = function(f, side, lane, t, unit)
             E.emit("bolt", {from={side=side.key, lane=lane}, to={side=foe.key, lane=bl}, suit=4}); E.wait(.25)
             kill(f, foe, bl)
         end
+    elseif F.eclipseTrigger(f, side, lane, t, unit) then
+        -- efectos de la Casa de Eclipse (más abajo)
     end
     E.wait(.15)
 end
@@ -600,7 +608,7 @@ function F.targets(f, side, hi)
         return out
     end
     if c.type == "artifact" and #side.artifacts >= F.ARTIFACTS then return {} end
-    if c.effect == "summon" then
+    if c.effect == "summon" or c.effect == "mirror_ally" then
         local free = false
         for l = 1, F.LANES do if not side.lanes[l] then free = true end end
         if not free then return {} end
@@ -629,7 +637,10 @@ function F.targets(f, side, hi)
             end
         end
     elseif t == "hand" then
-        for i, h in ipairs(side.hand) do if i ~= hi then out[#out+1] = {handUid=h.uid} end end
+        for i, h in ipairs(side.hand) do
+            -- Eco del vacío no puede copiar otro Eco (sería un bucle sin fin con las copias)
+            if i ~= hi and not (c.effect == "dup_hand" and C.byId[h.id].effect == "dup_hand") then out[#out+1] = {handUid=h.uid} end
+        end
     elseif t == "ally_unit" then
         for l = 1, F.LANES do if side.lanes[l] then out[#out+1] = {side=side.key, lane=l} end end
     elseif t == "any_unit" then
@@ -670,6 +681,342 @@ end
 function F.needsTarget(f, side, hi)
     local list = F.targets(f, side, hi)
     return #list > 0 and not list[1].none
+end
+
+-- Casa de Eclipse: Augurio, Silencio, Combo, Al desvelarse, Devorar, copias fugaces... ------------
+-- Augurio n: mira las n primeras cartas de tu mazo, robas la de más coste y las demás van al fondo.
+local function foresee(f, side, n)
+    if (n or 0) <= 0 or #side.hand >= F.HAND then return false end
+    if #side.deck == 0 then
+        if #side.discard == 0 then return false end
+        side.deck, side.discard = side.discard, {}
+        shuffle(side.deck)
+        E.emit("reshuffle", {side=side.key})
+    end
+    local top = #side.deck
+    local k = math.min(n, top)
+    local best, bi = -1, top
+    for i = top, top - k + 1, -1 do
+        local inst = side.deck[i]
+        local cost = C.cost(inst.id, inst.up)
+        if cost > best then best, bi = cost, i end
+    end
+    local pick = table.remove(side.deck, bi)
+    -- las otras cartas vistas bajan al fondo del mazo (el fondo es el índice 1), en el mismo orden
+    local rest = {}
+    for _ = 1, k - 1 do rest[#rest+1] = table.remove(side.deck) end
+    for i = 1, #rest do table.insert(side.deck, 1, rest[i]) end
+    side.hand[#side.hand+1] = pick
+    E.emit("tag", {side=side.key, hero=true, text="Augurio " .. k})
+    E.emit("draw", {side=side.key, inst=pick}); E.wait(.12)
+    return true
+end
+F.foresee = foresee
+
+-- Silencio: la criatura pierde sus palabras clave, su Égida y sus efectos (al morir, cada turno y aura).
+local function silence(f, side, lane)
+    local u = side.lanes[lane]
+    if not u then return end
+    u.mute = true
+    u.kw = {}
+    u.aegis = false
+    E.emit("tag", {side=side.key, lane=lane, text="Silenciada"})
+end
+
+-- -n/-n (no es daño: atraviesa la Égida). Si su salud llega a 0, muere.
+local function weaken(f, side, lane, n)
+    local u = side.lanes[lane]
+    if not u or n <= 0 then return end
+    u.atk = math.max(0, u.atk - n)
+    u.max = math.max(0, u.max - n)
+    u.hp = u.hp - n
+    E.emit("tag", {side=side.key, lane=lane, text="-" .. n .. "/-" .. n})
+    if u.hp <= 0 then kill(f, side, lane) end
+end
+
+local function freeLane(side, near)
+    if near then
+        for d = 1, F.LANES do
+            for _, l in ipairs({near - d, near + d}) do
+                if l >= 1 and l <= F.LANES and not side.lanes[l] then return l end
+            end
+        end
+    end
+    for l = 1, F.LANES do if not side.lanes[l] then return l end end
+    return nil
+end
+F.freeLane = freeLane
+
+-- Copia sin mejoras ni equipos de una criatura, en el carril libre más cercano (no repite su «al entrar»).
+local function mirrorUnit(f, side, id, near)
+    local l = freeLane(side, near)
+    if not l then return nil end
+    return makeUnit(f, side, {id=id, up=false}, l, true)
+end
+
+-- Tu otra criatura más débil (primero las fichas), para Devorar.
+local function weakestAlly(f, side, lane)
+    local best, bl
+    for l = 1, F.LANES do
+        local u = side.lanes[l]
+        if u and l ~= lane then
+            local v = F.attackOf(f, side, l) * 1.2 + u.hp * .6 + C.byId[u.id].cost * .5 + (C.byId[u.id].token == true and -3 or 0)
+            if not best or v < best then best, bl = v, l end
+        end
+    end
+    return bl
+end
+F.weakestAlly = weakestAlly
+
+-- Las n últimas criaturas de tu descarte vuelven a tu mano.
+local function recall(f, side, n)
+    local got = 0
+    for i = #side.discard, 1, -1 do
+        if got >= n or #side.hand >= F.HAND then break end
+        local inst = side.discard[i]
+        local c = C.byId[inst.id]
+        if c and c.type == "unit" then
+            table.remove(side.discard, i)
+            side.hand[#side.hand+1] = {uid=inst.uid, id=inst.id, up=inst.up}
+            E.emit("draw", {side=side.key, inst=side.hand[#side.hand]}); E.wait(.12)
+            got = got + 1
+        end
+    end
+    if got > 0 then E.emit("tag", {side=side.key, hero=true, text="Recuerdo"}) end
+    return got
+end
+
+-- Robas la primera carta del mazo del rival (si tu mano está llena, va a tu descarte).
+local function pilfer(f, side, n)
+    local foe = other(f, side)
+    for _ = 1, n do
+        if #foe.deck == 0 then
+            if #foe.discard == 0 then return end
+            foe.deck, foe.discard = foe.discard, {}
+            shuffle(foe.deck)
+            E.emit("reshuffle", {side=foe.key})
+        end
+        local inst = table.remove(foe.deck)
+        local mine = {uid=inst.uid, id=inst.id, up=inst.up, ghost=inst.ghost}
+        E.emit("bolt", {from={hero=foe.key}, to={hero=side.key}, suit=4}); E.wait(.2)
+        if #side.hand < F.HAND then
+            side.hand[#side.hand+1] = mine
+            E.emit("draw", {side=side.key, inst=mine}); E.wait(.12)
+        elseif not mine.ghost then side.discard[#side.discard+1] = mine end
+        E.emit("tag", {side=side.key, hero=true, text="¡Robada!"})
+    end
+end
+
+-- El rival descarta n cartas al azar de su mano.
+local function discardEnemy(f, side, n)
+    local foe = other(f, side)
+    for _ = 1, n do
+        if #foe.hand == 0 then return end
+        local i = F.random(#foe.hand)
+        local inst = table.remove(foe.hand, i)
+        if not inst.ghost then foe.discard[#foe.discard+1] = inst end
+        E.emit("bolt", {from={hand=side.key}, to={hero=foe.key}, suit=4}); E.wait(.2)
+        E.emit("tag", {side=foe.key, hero=true, text="Descarta"})
+    end
+end
+
+-- Te quedas la criatura del carril «from» del rival, tal cual, en tu carril «dest».
+local function takeUnit(f, side, from, dest)
+    local foe = other(f, side)
+    local u = foe.lanes[from]
+    if not u or not dest or side.lanes[dest] then return false end
+    foe.lanes[from] = nil
+    E.emit("bounce", {side=foe.key, lane=from, unit=u, silent=true})
+    E.wait(.2)
+    u.sick = true
+    u.stun = false
+    side.lanes[dest] = u
+    E.emit("summon", {side=side.key, lane=dest, unit=u})
+    E.wait(.3)
+    return true
+end
+
+-- Al fondo del mazo de su dueño (las fichas y copias fugaces desaparecen; el Refuerzo va al descarte).
+local function tuck(f, side, lane)
+    local u = side.lanes[lane]
+    if not u then return end
+    if u.backup then
+        if C.byId[u.backup.id].token ~= true and not u.backup.ghost then side.discard[#side.discard+1] = {uid=newUid(f), id=u.backup.id, up=u.backup.up} end
+        u.backup = nil
+    end
+    side.lanes[lane] = nil
+    E.emit("bounce", {side=side.key, lane=lane, unit=u})
+    E.emit("tag", {side=side.key, lane=lane, text="Al fondo del mazo"})
+    if C.byId[u.id].token == true or u.ghost then return end
+    table.insert(side.deck, 1, {uid=u.uid, id=u.id, up=u.up})
+end
+
+local function stunUnit(f, side, lane)
+    local u = side.lanes[lane]
+    if u then u.stun = true; E.emit("stun", {side=side.key, lane=lane}) end
+end
+
+-- Efectos de criatura y artefacto (al entrar, al morir, cada turno, combo, al desvelarse) de la Casa de Eclipse.
+-- Devuelve true si conoce el efecto.
+function F.eclipseTrigger(f, side, lane, t, unit)
+    local kind, n = t[1], t[2] or 0
+    local foe = other(f, side)
+    local from = lane and {side=side.key, lane=lane} or {hand=side.key}
+    if kind == "foresee" then foresee(f, side, n)
+    elseif kind == "silence_front" then
+        if lane and foe.lanes[lane] then
+            E.emit("bolt", {from=from, to={side=foe.key, lane=lane}, suit=4}); E.wait(.25)
+            silence(f, foe, lane)
+        end
+    elseif kind == "silence_enemy_units" then
+        E.emit("wave", {side=foe.key, suit=4}); E.wait(.25)
+        for l = 1, F.LANES do silence(f, foe, l) end
+    elseif kind == "weaken_front" then
+        if lane and foe.lanes[lane] then
+            E.emit("bolt", {from=from, to={side=foe.key, lane=lane}, suit=4}); E.wait(.25)
+            weaken(f, foe, lane, n)
+        end
+    elseif kind == "devour" then
+        local me = lane and side.lanes[lane]
+        local vl = me and weakestAlly(f, side, lane)
+        if vl then
+            local v = side.lanes[vl]
+            local a, h = math.max(0, v.atk), math.max(0, v.hp)
+            E.emit("bolt", {from={side=side.key, lane=vl}, to={side=side.key, lane=lane}, suit=4}); E.wait(.25)
+            E.emit("tag", {side=side.key, lane=lane, text="Devora"})
+            kill(f, side, vl, "devour")
+            if side.lanes[lane] == me then buff(f, side, lane, a, h) end
+        end
+    elseif kind == "recall" then recall(f, side, n)
+    elseif kind == "pilfer" then pilfer(f, side, n)
+    elseif kind == "discard_enemy" then discardEnemy(f, side, n)
+    elseif kind == "draw_to" then
+        while #side.hand < n and F.draw(f, side) do end
+    elseif kind == "buff_self" then
+        if lane and side.lanes[lane] then buff(f, side, lane, n, n) end
+    elseif kind == "buff_per_ally" then
+        if lane and side.lanes[lane] then
+            local k = 0
+            for l = 1, F.LANES do if l ~= lane and side.lanes[l] then k = k + 1 end end
+            if k > 0 then buff(f, side, lane, n * k, n * k) end
+        end
+    elseif kind == "mirror_self" then
+        if unit then mirrorUnit(f, side, unit.id, lane) end
+    elseif kind == "stun_strongest" then
+        local best, bl = -1, nil
+        for l = 1, F.LANES do
+            local u = foe.lanes[l]
+            if u and not u.stun and F.attackOf(f, foe, l) > best then best, bl = F.attackOf(f, foe, l), l end
+        end
+        if bl then
+            E.emit("bolt", {from=from, to={side=foe.key, lane=bl}, suit=4}); E.wait(.25)
+            stunUnit(f, foe, bl)
+        end
+    elseif kind == "stealth_allies" then
+        for l = 1, F.LANES do
+            local u = side.lanes[l]
+            if u and not u.kw.stealth then u.kw.stealth = true; E.emit("tag", {side=side.key, lane=l, text="Acecho"}) end
+        end
+    elseif kind == "steal_front" then
+        if lane and foe.lanes[lane] then
+            local dest = freeLane(side, lane)
+            if dest then
+                E.emit("bolt", {from=from, to={side=foe.key, lane=lane}, suit=4}); E.wait(.25)
+                takeUnit(f, side, lane, dest)
+            end
+        end
+    elseif kind == "ramp" then
+        side.capBonus = (side.capBonus or 0) + n
+        side.cap = side.cap + n
+        E.emit("tag", {side=side.key, hero=true, text="+" .. n .. " maná máximo"})
+    else
+        return false
+    end
+    return true
+end
+
+-- Hechizos de la Casa de Eclipse.
+function F.eclipseSpell(f, side, inst, target)
+    local c = C.byId[inst.id]
+    local v = C.value(inst.id, inst.up) or 0
+    local foe = other(f, side)
+    local e = c.effect
+    local tside = target and target.side and (target.side == "p" and f.p or f.e)
+    local function boltTo() E.emit("bolt", {from={hand=side.key}, to={side=target.side, lane=target.lane}, suit=4}); E.wait(.3) end
+    if e == "foresee" then foresee(f, side, v)
+    elseif e == "weaken" then boltTo(); weaken(f, tside, target.lane, v)
+    elseif e == "silence" then boltTo(); silence(f, tside, target.lane)
+    elseif e == "silence_stun" then
+        boltTo(); silence(f, tside, target.lane); stunUnit(f, tside, target.lane)
+    elseif e == "veil" then
+        local u = tside.lanes[target.lane]
+        if u then
+            u.aegis = true
+            u.kw.stealth = true
+            E.emit("tag", {side=target.side, lane=target.lane, text="Égida · Acecho"})
+        end
+    elseif e == "recall" then recall(f, side, v)
+    elseif e == "sacrifice_draw" then
+        if tside.lanes[target.lane] then
+            boltTo()
+            kill(f, tside, target.lane)
+            for _ = 1, v do F.draw(f, side) end
+        end
+    elseif e == "discard_enemy" then discardEnemy(f, side, v)
+    elseif e == "tuck" then boltTo(); tuck(f, tside, target.lane)
+    elseif e == "mirror_ally" then
+        local u = side.lanes[target.lane]
+        if u then
+            E.emit("bolt", {from={hand=side.key}, to={side=side.key, lane=target.lane}, suit=4}); E.wait(.3)
+            mirrorUnit(f, side, u.id, target.lane)
+        end
+    elseif e == "ramp" then F.eclipseTrigger(f, side, nil, {"ramp", 1})
+    elseif e == "dup_hand" then
+        local src
+        for _, h in ipairs(side.hand) do if h.uid == target.handUid then src = h end end
+        if src and #side.hand < F.HAND then
+            local copy = {uid=newUid(f), id=src.id, up=src.up, ghost=true}
+            side.hand[#side.hand+1] = copy
+            E.emit("tag", {side=side.key, hero=true, text="Copia fugaz"})
+            E.emit("draw", {side=side.key, inst=copy}); E.wait(.12)
+        end
+    elseif e == "vanish" then
+        if tside.lanes[target.lane] then
+            bounce(f, tside, target.lane)
+            F.draw(f, side)
+        end
+    elseif e == "shadow_mana" then
+        local k = 0
+        for l = 1, F.LANES do if side.lanes[l] then k = k + 1 end end
+        if k > 0 then side.mana = side.mana + k; E.emit("mana", {side=side.key, n=k}) end
+    elseif e == "life_draw" then
+        -- el pacto con el Fiador nunca te mata
+        local lost = math.min(3, math.max(0, side.hp - 1))
+        if lost > 0 then
+            side.hp = side.hp - lost
+            E.emit("hero_damage", {side=side.key, n=lost, soak=0}); E.wait(.2)
+            checkFaceDown(f, side)
+        end
+        for _ = 1, v do F.draw(f, side) end
+    elseif e == "eclipse_small" then
+        E.emit("wave", {side="all", suit=4}); E.wait(.35)
+        for _, s2 in ipairs({foe, side}) do
+            for l = 1, F.LANES do
+                if s2.lanes[l] and F.attackOf(f, s2, l) <= v then kill(f, s2, l) end
+            end
+        end
+    elseif e == "stun_all" then
+        E.emit("wave", {side=foe.key, suit=4}); E.wait(.25)
+        for l = 1, F.LANES do stunUnit(f, foe, l) end
+    elseif e == "hand_damage" then
+        local n = #side.hand
+        E.emit("bolt", {from={hand=side.key}, to={hero=foe.key}, suit=4, big=n >= 5}); E.wait(.3)
+        hitHero(f, foe, n)
+    elseif e == "eclipse_total" then
+        E.emit("wave", {side=foe.key, suit=4}); E.wait(.4)
+        for l = 1, F.LANES do kill(f, foe, l) end
+        for l = 1, F.LANES do stunUnit(f, side, l) end
+    end
 end
 
 -- Jugar cartas -----------------------------------------------------------
@@ -815,6 +1162,8 @@ local function spell(f, side, inst, target)
             kill(f, tside, target.lane)
             heal(f, side, hp)
         end
+    else
+        F.eclipseSpell(f, side, inst, target)
     end
 end
 
@@ -826,6 +1175,8 @@ function F.play(f, side, hi, target)
     if cost > side.mana then return false, "No tienes maná suficiente." end
     table.remove(side.hand, hi)
     local c = C.byId[inst.id]
+    -- Combo: ya has jugado otra carta en este turno (solo en tu turno)
+    local combo = c.combo and f.active == side.key and (side.playsThisTurn or 0) > 0
     side.mana = side.mana - cost
     if c.type == "spell" then side.spellsThisTurn = side.spellsThisTurn + 1 end
     if side.key == "p" then f.played = f.played or {}; f.played[inst.id] = (f.played[inst.id] or 0) + 1 end   -- estadísticas
@@ -834,11 +1185,15 @@ function F.play(f, side, hi, target)
         E.wait(.18)
         local u = makeUnit(f, side, inst, target.lane)
         if c.enter then trigger(f, side, target.lane, c.enter, u) end
+        if combo and not f.outcome then
+            E.emit("tag", {side=side.key, lane=target.lane, text="¡Combo!"})
+            trigger(f, side, side.lanes[target.lane] == u and target.lane or nil, c.combo, u)
+        end
     elseif c.type == "reinforce" then
         E.wait(.3)
         local u = side.lanes[target.lane]
         if u then
-            u.backup = {id=inst.id, up=inst.up}
+            u.backup = {id=inst.id, up=inst.up, ghost=inst.ghost}
             E.emit("reinforce", {side=side.key, lane=target.lane, inst=inst})
             E.wait(.3)
         end
@@ -849,6 +1204,8 @@ function F.play(f, side, hi, target)
         E.wait(.3)
     elseif c.type == "equip" then
         E.wait(.3)
+        -- al descarte antes del aviso: así el contador del descarte de la vista online coincide con el evento
+        if not inst.ghost then side.discard[#side.discard+1] = inst end
         local u = side.lanes[target.lane]
         if u then
             local a, h, kw = C.equipOf(inst.id, inst.up)
@@ -858,11 +1215,15 @@ function F.play(f, side, hi, target)
             u.equips[#u.equips+1] = inst.id
             E.emit("equip", {side=side.key, lane=target.lane, inst=inst})
         end
-        side.discard[#side.discard+1] = inst
     else
         E.wait(.45)
         spell(f, side, inst, target)
-        if c.once then
+        if combo and not f.outcome then
+            E.emit("tag", {side=side.key, hero=true, text="¡Combo!"})
+            trigger(f, side, nil, c.combo, nil)
+        end
+        -- las copias fugaces (Eco del vacío) se desvanecen igual que las de un solo uso
+        if c.once or inst.ghost then
             E.emit("burn", {side=side.key, inst=inst})
             E.wait(1.2)
         else
@@ -874,6 +1235,7 @@ function F.play(f, side, hi, target)
             if F.draw(f, side) then relicFx(side, "centinela", {msg="Robas 1 carta", hero=true}) end
         end
     end
+    side.playsThisTurn = (side.playsThisTurn or 0) + 1
     F.check(f)
     return true
 end
@@ -1110,7 +1472,8 @@ function F.startTurn(f, side)
     f.active = side.key
     side.shield = 0
     side.spellsThisTurn = 0
-    side.cap = math.min(8, side.turns + 1) + side.mods.startCap
+    side.playsThisTurn = 0
+    side.cap = math.min(8, side.turns + 1) + side.mods.startCap + (side.capBonus or 0)
     side.mana = side.cap
     -- Frasco de Vesper: el maná guardado del turno anterior
     local carry = side.rs and side.rs.carry or 0
@@ -1153,7 +1516,7 @@ function F.startTurn(f, side)
     end
     for l = 1, F.LANES do
         local u = side.lanes[l]
-        if u and C.byId[u.id].turn then trigger(f, side, l, C.byId[u.id].turn, u) end
+        if u and not u.mute and C.byId[u.id].turn then trigger(f, side, l, C.byId[u.id].turn, u) end
     end
     for _, ar in ipairs(side.artifacts) do
         local tr = C.byId[ar.id].turn
@@ -1184,7 +1547,19 @@ local function attack(f, side, lane)
     if u.sick and not u.kw.haste then return end
     local atk = F.attackOf(f, side, lane)
     if atk <= 0 then return end
-    if u.kw.stealth then u.kw.stealth = nil; E.emit("reveal", {side=side.key, lane=lane}) end
+    if u.kw.stealth then
+        u.kw.stealth = nil
+        E.emit("reveal", {side=side.key, lane=lane})
+        -- Al desvelarse: efecto de la carta al salir del Acecho
+        local uv = C.byId[u.id].unveil
+        if uv and not u.mute then
+            E.emit("tag", {side=side.key, lane=lane, text="Se desvela"})
+            trigger(f, side, lane, uv, u)
+            if f.outcome or side.lanes[lane] ~= u then return end
+            atk = F.attackOf(f, side, lane)
+            if atk <= 0 then return end
+        end
+    end
     local foe = other(f, side)
     local def = foe.lanes[lane]
     if u.kw.flying or not def then
@@ -1283,6 +1658,187 @@ local function unitValue(f, side, l)
     return F.attackOf(f, side, l) * 1.2 + u.hp * .6 + C.byId[u.id].cost * .5
 end
 
+-- IA para la Casa de Eclipse ---------------------------------------------------------
+-- Valor de quitarle las habilidades a una criatura (Silencio).
+local function silenceValue(f, side, l)
+    local u = side.lanes[l]
+    if not u or u.mute then return 0 end
+    local c = C.byId[u.id]
+    local s = u.aegis and 1.2 or 0
+    for k in pairs(u.kw) do s = s + (k == "deadly" and 1.6 or k == "drain" and 1 or k == "flying" and 1 or .7) end
+    if c.turn then s = s + 2 end
+    if c.aura then s = s + 1.8 end
+    if c.death then s = s + 1.2 end
+    return s
+end
+F.silenceValue = silenceValue
+
+local LEGACY = {hero_damage=true, damage_front=true, damage_enemy_units=true, shield=true, heal=true, draw=true,
+    stun_enemy_units=true, buff_random_ally=true, bounce_front=true, buff_others=true, summon=true, mana=true,
+    damage_random_enemy=true, stun_front=true, tsunami=true, aegis_others=true, drain_hero=true, destroy_strongest=true}
+
+-- Valor de un efecto de criatura (lane = carril donde quedará la criatura). all=false: ignora los efectos
+-- antiguos (la IA ya los valoraba a su manera y así no cambia cómo juega las cartas de siempre).
+local function trigValue(f, side, t, lane, all, selfA, selfH)
+    if not t then return 0 end
+    if type(t[1]) == "table" then
+        local s = 0
+        for _, sub in ipairs(t) do s = s + trigValue(f, side, sub, lane, true, selfA, selfH) end
+        return s
+    end
+    local kind, n = t[1], t[2] or 0
+    if LEGACY[kind] and not all then return 0 end
+    local foe = other(f, side)
+    local room = F.HAND - (#side.hand - 1)
+    local others = 0
+    for l = 1, F.LANES do if side.lanes[l] and l ~= lane then others = others + 1 end end
+    if kind == "foresee" then return room > 0 and 1.3 + n * .15 or 0
+    elseif kind == "draw" then return math.min(n, room) * 1.2
+    elseif kind == "draw_to" then return math.max(0, math.min(n - (#side.hand - 1), room)) * 1.2
+    elseif kind == "pilfer" then return (#foe.deck + #foe.discard > 0) and math.min(n, room + 1) * 1.3 or 0
+    elseif kind == "discard_enemy" then return math.min(n, #foe.hand) * 1.2
+    elseif kind == "recall" then
+        local k = 0
+        for _, inst in ipairs(side.discard) do if C.byId[inst.id].type == "unit" then k = k + 1 end end
+        return math.min(n, k, room) * 1.5
+    elseif kind == "silence_front" then return lane and silenceValue(f, foe, lane) or 0
+    elseif kind == "silence_enemy_units" then
+        local s = 0
+        for l = 1, F.LANES do s = s + silenceValue(f, foe, l) end
+        return s
+    elseif kind == "weaken_front" then
+        local u = lane and foe.lanes[lane]
+        if not u then return 0 end
+        if u.hp <= n then return 2 + unitValue(f, foe, lane) end
+        return n * .9
+    elseif kind == "devour" then
+        local vl = weakestAlly(f, side, lane)
+        if not vl then return 0 end
+        local v = side.lanes[vl]
+        return (math.max(0, v.atk) + math.max(0, v.hp)) * .55 - unitValue(f, side, vl) * .6 + (C.byId[v.id].death and 1.5 or 0)
+    elseif kind == "buff_self" then return n * 1.6
+    elseif kind == "buff_per_ally" then return others * n * 1.6
+    elseif kind == "mirror_self" then
+        local free = 0
+        for l = 1, F.LANES do if not side.lanes[l] and l ~= lane then free = free + 1 end end
+        return free > 0 and ((selfA or 0) + (selfH or 0) * .6 + 1) or 0
+    elseif kind == "summon" then
+        local free = 0
+        for l = 1, F.LANES do if not side.lanes[l] and l ~= lane then free = free + 1 end end
+        return (free > 0 or others > 0 or lane) and n * 1.5 or 0
+    elseif kind == "stun_enemy_units" then
+        local s = 0
+        for l = 1, F.LANES do if foe.lanes[l] then s = s + F.attackOf(f, foe, l) * .6 end end
+        return s
+    elseif kind == "stun_strongest" then return 2
+    elseif kind == "stealth_allies" then return others * .8 + .5
+    elseif kind == "steal_front" then return 3
+    elseif kind == "ramp" then return math.max(.5, 4 - side.turns * .4)
+    elseif kind == "mana" then return n * .5
+    elseif kind == "heal" then return math.min(n, side.max - side.hp) * .5
+    end
+    return 0
+end
+F.trigValue = trigValue
+
+-- Puntos extra de una criatura de Eclipse por sus efectos nuevos (al entrar, combo, al desvelarse, al morir, cada turno).
+local function eclipseUnitBonus(f, side, inst, t, c)
+    local a, h = C.stats(inst.id, inst.up)
+    local s = trigValue(f, side, c.enter, t.lane, false, a, h)
+    if c.combo and f.active == side.key and (side.playsThisTurn or 0) > 0 then
+        s = s + trigValue(f, side, c.combo, t.lane, true, a, h)
+    elseif c.combo then
+        s = s + .3
+    end
+    if c.unveil and c.kw.stealth then s = s + trigValue(f, side, c.unveil, t.lane, true, a, h) * .6 + .4 end
+    if c.death then s = s + trigValue(f, side, c.death, t.lane, false, a, h) * .5 end
+    if c.turn then s = s + trigValue(f, side, c.turn, t.lane, false, a, h) * 1.5 end
+    return s
+end
+
+-- Puntuación de los hechizos nuevos de Eclipse (nil si no es uno de ellos).
+local function eclipseSpellScore(f, side, inst, t, c, v, cost)
+    local e = c.effect
+    local foe = other(f, side)
+    local tside = t.side and (t.side == "p" and f.p or f.e)
+    local u = tside and tside.lanes[t.lane]
+    local room = F.HAND - (#side.hand - 1)
+    local s
+    if e == "foresee" then s = room > 0 and 1.1 + v * .2 or -1
+    elseif e == "weaken" then
+        if u.hp <= v then s = 2 + unitValue(f, tside, t.lane)
+        else s = v * .8 + math.min(v, u.atk) * .3 end
+    elseif e == "silence" then s = silenceValue(f, tside, t.lane) - .6
+    elseif e == "silence_stun" then
+        s = silenceValue(f, tside, t.lane) + (u.stun and 0 or F.attackOf(f, tside, t.lane) * .5) - .3
+    elseif e == "veil" then
+        if u.aegis and u.kw.stealth then return -1 end
+        local threat = foe.lanes[t.lane] and F.attackOf(f, foe, t.lane) or 0
+        s = .6 + unitValue(f, side, t.lane) * .2 + (threat >= u.hp and not u.aegis and 1.5 or 0)
+        if f.active ~= side.key and threat >= u.hp and not u.aegis then s = s + unitValue(f, side, t.lane) * .4 end
+    elseif e == "recall" then
+        local k = 0
+        for _, inst2 in ipairs(side.discard) do if C.byId[inst2.id].type == "unit" then k = k + 1 end end
+        k = math.min(k, v, room)
+        s = k > 0 and k * 1.6 or -2
+    elseif e == "sacrifice_draw" then
+        local c2 = C.byId[u.id]
+        s = math.min(v, room) * 1.2 + (c2.death and not u.mute and 2 or 0) + (u.backup and 1 or 0) - unitValue(f, side, t.lane) * .6
+        if c2.token == true then s = s + 1 end
+    elseif e == "discard_enemy" then
+        s = #foe.hand > 0 and math.min(v, #foe.hand) * 1.3 or -1
+    elseif e == "tuck" then s = 2.5 + unitValue(f, tside, t.lane) * 1.1
+    elseif e == "mirror_ally" then s = unitValue(f, side, t.lane) * .8 - .5
+    elseif e == "ramp" then s = math.max(.5, 4.5 - side.turns * .45)
+    elseif e == "dup_hand" then
+        local src
+        for _, h in ipairs(side.hand) do if h.uid == t.handUid then src = h end end
+        if not src or C.byId[src.id].effect == "dup_hand" or room <= 0 then return -2 end
+        local k = C.cost(src.id, src.up)
+        -- vale más si la copia se puede jugar pronto
+        s = .5 + k * .4 - (k > side.mana - cost + 2 and 1 or 0)
+    elseif e == "vanish" then
+        local threat = foe.lanes[t.lane] and F.attackOf(f, foe, t.lane) or 0
+        if f.active ~= side.key and threat >= u.hp and not u.aegis then s = 1.2 + unitValue(f, side, t.lane) * .5
+        else s = -1 end
+    elseif e == "shadow_mana" then
+        local k = 0
+        for l = 1, F.LANES do if side.lanes[l] then k = k + 1 end end
+        s = -1
+        for _, other2 in ipairs(side.hand) do
+            if other2 ~= inst and k > 0 then
+                local oc = F.costOf(f, side, other2)
+                if oc > side.mana - cost and oc <= side.mana - cost + k then s = 2.5 end
+            end
+        end
+    elseif e == "life_draw" then s = side.hp > 12 and math.min(v, room) * 1.2 - 1 or -2
+    elseif e == "eclipse_small" then
+        s = -1.5
+        for l = 1, F.LANES do
+            if foe.lanes[l] and F.attackOf(f, foe, l) <= v then s = s + 1.5 + unitValue(f, foe, l) * .6 end
+            if side.lanes[l] and F.attackOf(f, side, l) <= v then s = s - unitValue(f, side, l) * .9 end
+        end
+    elseif e == "stun_all" then
+        s = -1
+        for l = 1, F.LANES do
+            local fu = foe.lanes[l]
+            if fu and not fu.stun then s = s + F.attackOf(f, foe, l) * .6 end
+        end
+    elseif e == "hand_damage" then
+        local n = #side.hand - 1
+        if n >= foe.hp + foe.shield then return 100 end
+        s = n * .7 - .5
+    elseif e == "eclipse_total" then
+        s = -3
+        for l = 1, F.LANES do
+            s = s + unitValue(f, foe, l) * .9
+            if side.lanes[l] then s = s - F.attackOf(f, side, l) * .3 end
+        end
+    end
+    if s and c.combo and f.active == side.key and (side.playsThisTurn or 0) > 0 then s = s + trigValue(f, side, c.combo, nil, true) end
+    return s
+end
+
 local function scorePlay(f, side, inst, t)
     local c = C.byId[inst.id]
     local foe = other(f, side)
@@ -1324,6 +1880,7 @@ local function scorePlay(f, side, inst, t)
         if c.enter and c.enter[1] == "stun_front" and opp then s = s + 1.5 end
         if c.death and c.death[1] == "damage_enemy_units" then s = s + 1 end
         if c.turn and c.turn[1] == "damage_enemy_units" then s = s + 2 end
+        s = s + eclipseUnitBonus(f, side, inst, t, c)
         return s
     end
     local e = c.effect
@@ -1401,6 +1958,8 @@ local function scorePlay(f, side, inst, t)
         return n * 1.5 - .5
     elseif e == "poker_mult" then return side.poker.used and -2 or 2.5
     end
+    local es = eclipseSpellScore(f, side, inst, t, c, v or 0, cost)
+    if es then return es end
     return 0
 end
 F.scorePlay = scorePlay

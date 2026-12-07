@@ -83,7 +83,8 @@ end
 -- ¿Esta carta puede salir en este sobre? (los sobres de mods filtran por su lista «cards»)
 local function packOk(pack, c)
     if pack.mod then return pack.cardSet and pack.cardSet[c.id] == true end
-    return pack.set == c.set
+    -- onlySuit: sobres de una sola Casa (el de las sombras solo trae cartas de Eclipse)
+    return pack.set == c.set and (not pack.onlySuit or c.suit == pack.onlySuit)
 end
 
 -- Contenido del sobre ---------------------------------------------------------

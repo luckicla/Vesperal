@@ -1177,7 +1177,7 @@ local function drawStyledToken(id, up, card, st, im, tint, rar)
     local ink = st.textColor
     local line, kind, size2, col = kw, "bold", 20, ink or T.gold
     if kw == "" then
-        line = card.death and "Al morir" or card.turn and "Cada turno" or card.aura and "Aura" or ""
+        line = card.death and "Al morir" or card.turn and "Cada turno" or card.aura and "Aura" or card.combo and "Combo" or ""
         kind, size2, col = "ui", 19, ink or T.muted
     end
     if line ~= "" then
@@ -1222,7 +1222,7 @@ local function drawToken(id, up)
     local kw = C.keywordLine(id)
     if kw ~= "" then T.text(kw, 70, 268, "bold", 20, T.gold, W - 140, "center")
     else
-        local tag = card.death and "Al morir" or card.turn and "Cada turno" or card.aura and "Aura"
+        local tag = card.death and "Al morir" or card.turn and "Cada turno" or card.aura and "Aura" or card.combo and "Combo"
         if tag then T.text(tag, 70, 268, "ui", 19, T.muted, W - 140, "center") end
     end
     T.suitIcon(card.suit, W / 2, 316, 12, tint, .8)
@@ -1536,6 +1536,8 @@ function V.keywordHelp(id, x, y, w, extra, maxY)
     for _, k in ipairs(C.keywordOrder) do
         if card.kw[k] then items[#items+1] = C.keywords[k] end
     end
+    -- términos de la Casa de Eclipse (Augurio, Combo, Silencio...)
+    for _, k in ipairs(card.terms or {}) do if C.terms and C.terms[k] then items[#items+1] = C.terms[k] end end
     for _, e in ipairs(extra or {}) do items[#items+1] = e end
     if card.instant then table.insert(items, 1, C.keywords.instant) end
     if card.type == "reinforce" then table.insert(items, 1, C.keywords.reinforce) end

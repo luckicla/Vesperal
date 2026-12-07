@@ -65,6 +65,14 @@ function S.draw(app)
         local n, lh = T.lines(kw.text, "body", 15, 320)
         ky = ky + 30 + n * lh
     end
+    -- términos de la Casa de Eclipse
+    for _, k in ipairs(C.termOrder or {}) do
+        local tm = C.terms[k]
+        T.text(tm.name, 900, ky, "ui", 17, T.gold)
+        T.text(tm.text, 900, ky + 22, "body", 15, T.paper, 320)
+        local n, lh = T.lines(tm.text, "body", 15, 320)
+        ky = ky + 30 + n * lh
+    end
     T.text("Aturdida: no ataca en su próximo turno.", 900, ky, "body", 15, T.muted, 320)
     T.text("Escudo: absorbe daño hasta tu siguiente turno.", 900, ky + 40, "body", 15, T.muted, 320)
     love.graphics.setScissor()
