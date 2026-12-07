@@ -33,10 +33,14 @@ local ONLINE_SCENES = {"login", "online_menu", "lobby", "friends", "profile", "l
 local EXPED = {menu = 1, newrun = 1, map = 1, combat = 1, reward = 1, shop = 1, rest = 1, event = 1, summary = 1, cashout = 1, stats = 1}
 
 local authCb
-local function boot(env)
+-- build: contenido simulado de game/build_mode.lua ("online" / "offline"); nil = el archivo no existe (juego normal).
+local function boot(env, build)
     for k in pairs(package.loaded) do
-        if k:match("^online") or k:match("^scenes") or k == "main" or k == "idioma" or k == "appmode" then package.loaded[k] = nil end
+        if k:match("^online") or k:match("^scenes") or k == "main" or k == "idioma" or k == "appmode" or k == "build_mode" or k == "version" then
+            package.loaded[k] = nil
+        end
     end
+    package.preload.build_mode = build and function() return build end or nil
     ENV = env
     calls = {title = {}, icon = {}, images = {}}
     authCb = nil
@@ -228,6 +232,45 @@ app = boot({VESPERAL_START = "otra", VESPERAL_SESSION_FILE = false})
 check(app.mode == "offline" and app.sceneName == "menu", "VESPERAL_START con otro valor: juego normal (" .. tostring(app.sceneName) .. ")")
 app = boot({VESPERAL_START = "", VESPERAL_SESSION_FILE = false})
 check(app.mode == "offline" and app.sceneName == "menu", "VESPERAL_START vacia: juego normal (" .. tostring(app.sceneName) .. ")")
+
+------------------------------------------------------------------------------------------------------------------------
+print("-- build_mode.lua (Vesperal Online como compilación aparte)")
+local Ver = dofile(ROOT .. "version.lua")
+local OVer = dofile(ROOT .. "online_version.lua")
+check(Ver ~= OVer, "version.lua y online_version.lua son independientes (" .. Ver .. " / " .. OVer .. ")")
+local cases = {
+    {"build online, sin variable", {VESPERAL_START = false}, "online", "online"},
+    {"build online, variable online", {VESPERAL_START = "online"}, "online", "online"},
+    {"build offline, sin variable", {VESPERAL_START = false}, "offline", "offline"},
+    {"sin build_mode, sin variable", {VESPERAL_START = false}, nil, "offline"},
+    {"sin build_mode, variable online", {VESPERAL_START = "online"}, nil, "online"},
+    {"sin build_mode, variable rara", {VESPERAL_START = "otra"}, nil, "offline"},
+}
+for _, c in ipairs(cases) do
+    local a = boot(c[2], c[3])
+    local isOn = c[4] == "online"
+    check(a.mode == c[4], c[1] .. ": app.mode = " .. c[4] .. " (" .. tostring(a.mode) .. ")")
+    check(a.version == (isOn and OVer or Ver), c[1] .. ": versión que se ve = " .. (isOn and "online_version" or "version") .. " (" .. tostring(a.version) .. ")")
+    check(a.sceneName == (isOn and "login" or "menu"), c[1] .. ": escena inicial (" .. tostring(a.sceneName) .. ")")
+    check((calls.title[1] == "Vesperal Online") == isOn, c[1] .. ": título de ventana " .. (isOn and "Vesperal Online" or "sin cambios"))
+end
+-- la compilación online no monta el update/Vesperal.love (es del juego normal y la carpeta de guardado es compartida)
+local SAVE = "./save"
+local function updateMounted(bm)
+    os.execute("mkdir -p " .. SAVE .. "/update")
+    local f = assert(io.open(SAVE .. "/update/Vesperal.love", "wb")); f:write("PK"); f:close()
+    if bm then f = assert(io.open(SAVE .. "/build_mode.lua", "wb")); f:write('return "' .. bm .. '"\n'); f:close() end
+    local mounted = false
+    local origMount = love.filesystem.mount
+    love.filesystem.mount = function(p) if p == "update/Vesperal.love" then mounted = true end; return false end
+    boot({VESPERAL_START = false}, bm)
+    love.filesystem.mount = origMount
+    os.remove(SAVE .. "/update/Vesperal.love"); os.remove(SAVE .. "/build_mode.lua")
+    return mounted
+end
+check(updateMounted(nil) == true, "juego normal: sigue intentando montar update/Vesperal.love (arranque heredado)")
+check(updateMounted("offline") == true, "build offline: igual que el juego normal con update/Vesperal.love")
+check(updateMounted("online") == false, "Vesperal Online: no toca update/Vesperal.love del juego normal")
 
 check(#errs == 0, "ninguna escena falla al actualizarse ni al dibujarse" .. (errs[1] and (": " .. errs[1]) or ""))
 

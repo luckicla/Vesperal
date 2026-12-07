@@ -17,7 +17,10 @@ if not _VESPERAL_BOOT then
         end
         return false
     end
-    if fs.getInfo(UPD) then
+    -- La compilación de Vesperal Online (build_mode.lua = "online") no usa este mecanismo: la actualiza el launcher, y el
+    -- update/Vesperal.love que haya en la carpeta de guardado (compartida) es del juego normal.
+    local bm = fs.getInfo("build_mode.lua") and fs.read("build_mode.lua") or ""
+    if fs.getInfo(UPD) and not bm:find('"online"', 1, true) then
         local base = ver(fs.read("version.lua"))
         if pcall(fs.mount, UPD, "", false) and fs.getInfo("main.lua") then
             local upd = ver(fs.read("version.lua"))
@@ -250,6 +253,7 @@ function love.load()
         if not (okOn and scenes.online_menu and scenes.login) then
             -- no se pudo cargar la capa online: se abre el juego normal en lugar de quedarse sin pantalla
             app.mode = "offline"
+            app.version = Mode.version("offline")
             loadScenes()
         end
     end
@@ -658,7 +662,7 @@ function app:clearProfileImage()
     self:notify("Retrato por defecto restaurado.", T.gold)
 end
 -- Aviso de actualizaciones: en segundo plano pregunta a GitHub por la última versión publicada.
-app.version = (function() local ok, v = pcall(require, "version"); return ok and v or "0" end)()
+app.version = Mode.version(app.mode)   -- online_version.lua en Vesperal Online, version.lua en el juego normal
 local function newer(a, b)   -- ¿a es más nueva que b? (formato 1.2.3)
     local function parts(v) local t = {}; for n in tostring(v):gmatch("%d+") do t[#t + 1] = tonumber(n) end; return t end
     local pa, pb = parts(a), parts(b)

@@ -1,0 +1,147 @@
+name: Release Vesperal Online
+# Vesperal Online se publica APARTE del juego normal: tag online-v<versión>, versión en game/online_version.lua.
+# Mismo código y misma identidad de guardado (arcana-medianoche, así comparten los datos personales), pero la compilación
+# lleva game/build_mode.lua = "online" (generado aquí, nunca en el repositorio) y su propio nombre, icono y archivos.
+# La release NO es la «latest» del repositorio (make_latest: false): /releases/latest sigue siendo el juego normal.
+
+on:
+  push:
+    branches: [main]
+    paths: ["game/online_version.lua"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-online
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    outputs:
+      v: ${{ steps.ver.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: ver
+        run: |
+          V=$(sed -n 's/^return "\(.*\)"/\1/p' game/online_version.lua)
+          [ -n "$V" ] || { echo "game/online_version.lua no tiene versión"; exit 1; }
+          echo "v=$V" >> "$GITHUB_OUTPUT"
+
+      - name: .love (modo online)
+        run: |
+          echo 'return "online"' > game/build_mode.lua
+          mkdir -p build
+          cd game && zip -9 -q -r ../build/Vesperal-Online.love . -x "*.DS_Store"
+
+      - name: Icono de Vesperal Online
+        run: |
+          pip install -q pillow
+          python3 -c "
+          from PIL import Image
+          im = Image.open('game/art/vesperal-online-icon.png').convert('RGBA')
+          im.save('build/vesperal-online.ico', sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])
+          "
+
+      - name: Windows
+        run: |
+          cd build
+          curl -sSL -o love.zip https://github.com/love2d/love/releases/download/11.5/love-11.5-win64.zip
+          unzip -q love.zip
+          sudo apt-get update -qq && sudo apt-get install -y -qq wine > /dev/null || true
+          curl -sSL -o rcedit.exe https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe
+          WINEDEBUG=-all timeout 300 wine rcedit.exe love-11.5-win64/love.exe --set-icon vesperal-online.ico \
+            --set-version-string ProductName "Vesperal Online" --set-version-string FileDescription "Vesperal Online" \
+            --set-version-string CompanyName luckicla || echo "sin icono en el exe"
+          mkdir -p Vesperal-Online
+          cat love-11.5-win64/love.exe Vesperal-Online.love > Vesperal-Online/Vesperal-Online.exe
+          cp love-11.5-win64/*.dll Vesperal-Online/
+          cp love-11.5-win64/license.txt Vesperal-Online/Licencias-LOVE.txt
+          cp ../game/README.txt Vesperal-Online/LEEME.txt
+          zip -9 -q -r Vesperal-Online-Windows.zip Vesperal-Online
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: online-windows
+          path: build/Vesperal-Online-Windows.zip
+
+  mac-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: .love (modo online)
+        run: |
+          echo 'return "online"' > game/build_mode.lua
+          cd game && zip -9 -q -r ../Vesperal-Online.love . -x "*.DS_Store"
+
+      - name: Linux (AppImage)
+        run: |
+          curl -sSL -o love.AppImage https://github.com/love2d/love/releases/download/11.5/love-11.5-x86_64.AppImage
+          curl -sSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x love.AppImage appimagetool
+          ./love.AppImage --appimage-extract > /dev/null
+          cat squashfs-root/bin/love Vesperal-Online.love > love-fused
+          mv love-fused squashfs-root/bin/love && chmod +x squashfs-root/bin/love
+          sed -i 's/^Name=.*/Name=Vesperal Online/' squashfs-root/*.desktop || true
+          pip install -q pillow
+          for f in squashfs-root/*.png; do
+            [ -f "$f" ] && python3 -c "from PIL import Image; im=Image.open('$f'); Image.open('game/art/vesperal-online-icon.png').convert('RGBA').resize(im.size, Image.NEAREST).save('$f')" || true
+          done
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run squashfs-root Vesperal-Online-Linux.AppImage > /dev/null
+
+      - name: Mac
+        run: |
+          curl -sSL -o love-mac.zip https://github.com/love2d/love/releases/download/11.5/love-11.5-macos.zip
+          unzip -q love-mac.zip
+          mv love.app Vesperal-Online.app
+          cp Vesperal-Online.love Vesperal-Online.app/Contents/Resources/
+          python3 - <<'PY'
+          import plistlib
+          p = "Vesperal-Online.app/Contents/Info.plist"
+          d = plistlib.load(open(p, "rb"))
+          d["CFBundleIdentifier"] = "io.github.luckicla.vesperal.online"
+          d["CFBundleName"] = "Vesperal Online"
+          d["CFBundleDisplayName"] = "Vesperal Online"
+          d.pop("UTExportedTypeDeclarations", None)
+          d.pop("CFBundleDocumentTypes", None)
+          plistlib.dump(d, open(p, "wb"))
+          PY
+          python3 -c "
+          from PIL import Image
+          import glob
+          im = Image.open('game/art/vesperal-online-icon.png').convert('RGBA').resize((1024, 1024), Image.NEAREST)
+          for f in glob.glob('Vesperal-Online.app/Contents/Resources/*.icns'):
+              im.save(f, format='ICNS')
+          " || true
+          zip -9 -q -y -r Vesperal-Online-Mac.zip Vesperal-Online.app
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: online-maclinux
+          path: |
+            Vesperal-Online-Linux.AppImage
+            Vesperal-Online-Mac.zip
+
+  publish:
+    needs: [windows, mac-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: online-v${{ needs.windows.outputs.v }}
+          name: Vesperal Online ${{ needs.windows.outputs.v }}
+          body: |
+            Vesperal Online ${{ needs.windows.outputs.v }}. Se instala y se actualiza desde Vesperal Launcher, aparte del juego normal.
+            Comparte los datos personales con Vesperal (misma carpeta de guardado y misma cuenta).
+          target_commitish: ${{ github.sha }}
+          files: dist/*
+          # NO es la «latest» del repositorio: /releases/latest sigue siendo el juego normal (v<versión>)
+          make_latest: "false"

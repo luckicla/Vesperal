@@ -184,6 +184,8 @@ local function drawBase(app, k)
     T.button(app, "om_acc", logged and "Mi cuenta" or "Iniciar sesión", 592, 656, 190, 44,
         function() app:go("login", {back = "online_menu"}) end, {style = "ghost", size = 16})
     T.button(app, "om_quit", "Salir del juego", T.W - 52 - 210, 656, 210, 44, function() S.askQuit(app) end, {style = "ghost", size = 16})
+    -- versión de Vesperal Online (online_version.lua), abajo a la derecha bajo «Salir del juego»
+    T.text("v" .. (app.version or "?"), T.W - 52 - 210, 703, "ui", 12, T.faint, 210, "right")
     T.gAlpha = old
     UI.chip(app)
 end

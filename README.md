@@ -40,6 +40,17 @@ Los mods siguen el formato de [MODS.md](MODS.md). El taller para diseñar mods v
 
 En Windows, Mac y Linux el juego se actualiza solo: al abrirlo busca la última versión, la descarga y se aplica al reiniciar.
 
+## Publicar una versión
+
+Vesperal y Vesperal Online se publican **por separado** (comparten el código y los datos personales, no las versiones):
+
+| Qué | Qué se cambia en `main` | Release que sale |
+|---|---|---|
+| Vesperal (juego normal) | `game/version.lua` | `v<versión>` (Windows, instalador, Mac, Linux, Android, `Vesperal.love`), marcada como la última |
+| Vesperal Online | `game/online_version.lua` | `online-v<versión>` (`Vesperal-Online-Windows.zip`, `Vesperal-Online-Mac.zip`, `Vesperal-Online-Linux.AppImage`), nunca marcada como la última |
+
+La release de Vesperal Online no se enlaza desde `/releases/latest`: esa dirección es siempre el juego normal. El launcher instala y actualiza cada uno con su ficha. Detalles en [ONLINE.md](ONLINE.md).
+
 ---
 
 Un juego de **luckicla** · Hecho con [LÖVE](https://love2d.org)

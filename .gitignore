@@ -6,3 +6,4 @@ build/
 *.exe
 .DS_Store
 Thumbs.db
+game/build_mode.lua
