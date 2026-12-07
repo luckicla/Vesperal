@@ -3,6 +3,12 @@
 -- Dos equipos y una mesa de duelo 1 contra 1 por pareja. Tras cada ronda las mesas rotan y cada jugador continúa
 -- la partida que dejó su compañero (hereda tablero, mano, maná, vida, mazo y póker de esa silla).
 --
+-- Relevo por reloj (view.timed, norma rotate_seconds): el SERVIDOR gira a todos cada view.rot_every s aunque estés a
+-- mitad de turno; aquí solo se anima. Los últimos WARN_S segundos hay cuenta atrás con pulso y sonido; al girar, tu
+-- tablero se desliza fuera y entra el de tu mesa nueva mientras tu retrato viaja por la fila de mesas (sin
+-- animaciones de movimiento: un fundido corto). Lo que estuvieras haciendo (arrastrar, elegir objetivo, cambiar
+-- póker) se cancela al cambiar de silla; una jugada en vuelo la confirma o la descarta el servidor (relay_client.lua).
+--
 -- Pantallas:
 --   * tu mesa a pantalla completa: es el MISMO combate del juego (scenes/combat.lua) a través de la escena de duelo
 --     online (scenes/match_duel.lua) con el adaptador online/relay_duel.lua; alrededor solo cambia el panel del reloj
@@ -33,6 +39,12 @@ local S = {}
 local st
 
 local function ease(t) t = math.max(0, math.min(1, t)); return 1 - (1 - t) ^ 3 end
+local function easeIn(t) t = math.max(0, math.min(1, t)); return t * t * t end
+
+-- Relevo por reloj (animación del giro en tu mesa)
+local WARN_S = 5                  -- segundos de cuenta atrás visible antes del giro
+local SLIDE_OUT, SLIDE_IN = .45, .6   -- el tablero viejo sale y el nuevo entra (s)
+local FADE_OUT, FADE_IN = .2, .25     -- sin movimiento: fundido corto
 
 local REASON = {
     team_hp = "Más vida total del equipo al caer la última mesa",
@@ -52,7 +64,7 @@ function S.enter(app, args)
         args = args, back = args.back or "menu", room_id = args.room_id, room = args.room, match_id = args.match_id,
         t0 = app.t, mode = nil, manual = false, modeT = app.t, round = nil, ppl = {}, ov = O.new(app),
         view = nil, viewSeq = 0, noticeAt = nil, inherit = nil, result = nil, resultAt = nil, left = false, fetching = false,
-        retry = 0, lastKey = nil, bet = 0,
+        retry = 0, lastKey = nil, bet = 0, relevo = nil, slide = nil, tick = nil,
     }
     -- la sala previa pasa {mode, room, members, state, match_id, room_id, back}; state = lo que devuelve room_state
     local members = args.members or (args.state and args.state.members)
@@ -108,9 +120,37 @@ local function setMode(app, mode)
     st.mode, st.modeT = mode, app.t
 end
 
+-- ¿Se anima el giro dentro de tu mesa (deslizamiento) en vez de en la vista general? Solo con el reloj, si estabas
+-- jugando tu mesa y sigues sentado después.
+local function slideable(app, prevView, view)
+    return view.timed and not view.over and st.mode == "table" and st.rd ~= nil and not st.manual
+        and prevView ~= nil and prevView.my ~= nil and view.my ~= nil and not view.my.frozen
+end
+
+-- Empieza la animación del relevo en tu mesa. El cambio de tablero (reseat) se hace a mitad, en S.update.
+local function startSlide(app, prevView, view)
+    local from, to = prevView.my.table, view.my.table
+    local moved = from ~= to or prevView.my.side ~= view.my.side
+    local dir = (to > from) and 1 or -1           -- a una mesa de número mayor, el tablero se va por la izquierda
+    local motion = app.data.options.motion
+    st.slide = {t0 = app.t, from = from, to = to, moved = moved, dir = dir, motion = motion, swapped = not moved,
+        out = motion and SLIDE_OUT or FADE_OUT, inn = motion and SLIDE_IN or FADE_IN, team = view.team == 2 and 2 or 1}
+    local sub
+    if moved then
+        sub = "Mesa " .. (to + 1)
+        local inh = view.my.inherited
+        if inh and inh.from_user then sub = sub .. " · De " .. H.name(st.ppl, inh.from_user) end
+    else
+        sub = "Sigues en la mesa " .. (to + 1) .. " · Rival nuevo"
+    end
+    X.banner(st.ov.fx, "¡Relevo!", sub, T.gold, 1.3)
+    pcall(function() app:play(moved and "whoosh" or "turn") end)
+    if not moved then S.syncDuel(app, view) end      -- misma silla: el tablero no cambia (solo el rival)
+end
+
 function S.onView(app, view)
     local prevView = st.view
-    local prevRound = st.round
+    local prevRound = st.relevo
     local prevKey = st.lastKey
     local my = view.my
     local key = my and (tostring(my.table) .. my.side .. view.round) or "none" .. view.round
@@ -123,16 +163,21 @@ function S.onView(app, view)
     end end
     -- cambio de silla o de ronda: empieza de cero con la mesa que heredas
     st.lastKey = key
-    S.syncDuel(app, view)
+    -- relevo = número de giro (en el relevo clásico, igual que la ronda; estados antiguos: la ronda)
+    local rk = view.relevo or view.round
+    local rotated = prevRound ~= nil and rk > prevRound
+    local slide = rotated and slideable(app, prevView, view)
+    -- mientras el tablero viejo sale, el duelo no cambia (se cambia de silla a mitad de la animación)
+    if not slide and not (st.slide and not st.slide.swapped) then S.syncDuel(app, view) end
     if prevRound == nil then
-        st.round = view.round
+        st.relevo, st.round = rk, view.round
         st.mode = chooseMode(app, view)
         st.modeT = app.t - 1
-    elseif view.round > prevRound then
-        -- ¡rotación! se pasa a la vista general y las mesas giran
-        st.round = view.round
-        st.manual = false
-        local sub = "Ronda " .. view.round
+    elseif rotated then
+        local newRound = view.round > (st.round or view.round)
+        st.relevo, st.round = rk, view.round
+        local sub = view.timed and ("Relevo " .. rk) or ("Ronda " .. view.round)
+        if view.timed and newRound then sub = "Ronda " .. view.round end
         if prevView and view.win == "rounds" then
             for ti = 1, 2 do
                 if view.teams[ti].rounds_won > (prevView.teams[ti].rounds_won or 0) then
@@ -140,9 +185,21 @@ function S.onView(app, view)
                 end
             end
         end
-        if O.startRotation(st.ov, app, view, sub) then setMode(app, "overview"); st.rotWait = true
-        else st.mode = chooseMode(app, view) end
-        if my and my.inherited then st.inherit = {from = my.inherited.from_user, at = nil, round = view.round, table = my.table} end
+        if slide then
+            -- relevo por reloj jugando tu mesa: el tablero se desliza a la mesa nueva (sin pasar por la vista general)
+            startSlide(app, prevView, view)
+            if my and my.inherited and st.slide.moved then
+                st.inherit = {from = my.inherited.from_user, at = nil, round = view.round, table = my.table, compact = true}
+            end
+        else
+            -- ¡rotación! se pasa a la vista general y las mesas giran (con el reloj, en versión rápida)
+            st.manual = false
+            if O.startRotation(st.ov, app, view, sub, view.timed) then setMode(app, "overview"); st.rotWait = true
+            else st.mode = chooseMode(app, view) end
+            if my and my.inherited then
+                st.inherit = {from = my.inherited.from_user, at = nil, round = view.round, table = my.table, compact = view.timed}
+            end
+        end
     elseif not st.rotWait and not st.manual then
         setMode(app, chooseMode(app, view))
     end
@@ -164,9 +221,16 @@ local function setPanel(app, x, y, w)
     if not view or not view.my then return end
     local my = view.my
     local tb = view.tables[my.table + 1] or {turns = {}}
-    local quota = view.round_turns or 2
-    local turn = math.min(((tb.turns or {})[my.side] or 0) + 1, quota)
-    T.text("Mesa " .. (my.table + 1) .. " · Turno " .. turn .. " de " .. quota, x + 16, y + 3, "ui", 14, T.paper, w - 120, "left")
+    if view.timed then
+        -- relevo por reloj: lo que falta para el próximo giro (en rojo los últimos segundos)
+        local rem = st.client.rotIn and st.client:rotIn() or nil
+        local warn = rem ~= nil and rem <= WARN_S
+        T.text("Mesa " .. (my.table + 1) .. " · Relevo " .. H.clock(rem), x + 16, y + 3, "ui", 14, warn and T.red or T.paper, w - 120, "left")
+    else
+        local quota = view.round_turns or 2
+        local turn = math.min(((tb.turns or {})[my.side] or 0) + 1, quota)
+        T.text("Mesa " .. (my.table + 1) .. " · Turno " .. turn .. " de " .. quota, x + 16, y + 3, "ui", 14, T.paper, w - 120, "left")
+    end
     local mine = view.team == 2 and 2 or 1
     local a, b
     if view.win == "rounds" then a, b = view.teams[mine].rounds_won, view.teams[3 - mine].rounds_won
@@ -192,7 +256,8 @@ function S.syncDuel(app, view)
 end
 
 -- eventos de la partida (no de una mesa concreta) aunque lleven `table`
-local PUBLIC = {table_closed = true, table_done = true, rotate = true, round_end = true, round_start = true, match_end = true, relay_start = true}
+local PUBLIC = {table_closed = true, table_done = true, rotate = true, round_end = true, round_start = true, match_end = true, relay_start = true,
+    relevo_end = true}
 
 local function relayEvent(app, ev)
     local k, d = ev.kind, ev.data or {}
@@ -227,7 +292,8 @@ function S.update(app, dt)
             local d = ev.data or {}
             if PUBLIC[ev.kind] then
                 relayEvent(app, {kind = ev.kind, data = d})
-            elseif d.table ~= nil and mine ~= nil and d.table == mine and st.rd then
+            elseif d.table ~= nil and mine ~= nil and d.table == mine and st.rd and not (st.slide and not st.slide.swapped) then
+                -- (mientras sale el tablero viejo no se anima nada: al cambiar de silla se toma la vista entera)
                 st.rd:push(ev)
             end
         end
@@ -240,9 +306,36 @@ function S.update(app, dt)
         setMode(app, mode)
         if mode == "table" and st.inherit then st.inherit.at = app.t end
     end
+    -- relevo por reloj: a mitad del deslizamiento se cambia de silla; al acabar, la mesa nueva queda lista
+    local sl = st.slide
+    if sl then
+        local t = app.t - sl.t0
+        if not sl.swapped and t >= sl.out then
+            sl.swapped = true
+            if st.view then S.syncDuel(app, st.view) end
+        end
+        if sl.motion and sl.moved and not sl.landed and t >= sl.out + sl.inn * .7 then
+            sl.landed = true
+            pcall(function() app:play("turn") end)
+        end
+        if t >= sl.out + sl.inn + .15 then st.slide = nil end
+    end
+    S.countdown(app)
     if st.rd then MD.update(app, dt) end
     -- la notificación de herencia se enciende al ver la mesa
-    if st.inherit and not st.inherit.at and st.mode == "table" and not st.ov.rot then st.inherit.at = app.t end
+    if st.inherit and not st.inherit.at and st.mode == "table" and not st.ov.rot and not st.slide then st.inherit.at = app.t end
+end
+
+-- Cuenta atrás del relevo por reloj: un toque por segundo los últimos WARN_S segundos (cada vez más agudo).
+function S.countdown(app)
+    local view = st.view
+    local rem = view and not view.over and st.client.rotIn and st.client:rotIn() or nil
+    if not rem or rem > WARN_S or st.slide or st.ov.rot then st.tick = nil; return end
+    local n = math.ceil(rem)
+    if n >= 1 and n ~= st.tick then
+        st.tick = n
+        pcall(function() app:play(n == 1 and "ding" or "tap", 1 + (WARN_S - n) * .07) end)
+    end
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -299,9 +392,24 @@ local function drawInherit(app, view)
     local inh = st.inherit
     if not inh or not inh.at then return end
     local t = app.t - inh.at
-    local dur = 5
+    local dur = inh.compact and 2.6 or 5
     if t > dur then st.inherit = nil; return end
     local k = math.min(ease(t / .4), ease((dur - t) / .5))
+    if inh.compact then
+        -- relevo por reloj: aviso breve arriba, sin tapar el tablero (cada pocos segundos hay uno)
+        local name = H.name(st.ppl, inh.from)
+        local head = "Heredas la partida de "
+        local hw = T.width(head, "ui", 16)
+        local nm = UI.fit(name, "ui", 16, 220)
+        local pw = hw + UI.userWidth(nm, "ui", 16) + 92
+        local px, py = T.W / 2 - pw / 2, 74 - (1 - k) * 16
+        T.panel(px, py, pw, 46, {r = 10, gold = true, alpha = .95 * k})
+        local art = H.heroArt(view.tables[(inh.table or 0) + 1] and view.tables[inh.table + 1][view.my and view.my.side or "p"].deck)
+        H.portrait(st.ppl, inh.from, px + 30, py + 23, 15, view.team == 2 and 2 or 1, art, k)
+        T.text(head, px + 56, py + 13, "ui", 16, T.gold, hw + 4, "left", k)
+        UI.userText(nm, px + 56 + hw, py + 13, "ui", 16, T.paper, pw - hw - 60, "left", k)
+        return
+    end
     local pw, ph = 560, 150
     local px, py = 303, 250 - (1 - k) * 20
     T.panel(px, py, pw, ph, {gold = true, alpha = .97 * k})
@@ -335,13 +443,21 @@ local function drawOverviewHud(app, view)
     if view.over then msg = "Partida terminada"
     elseif view.my and view.my.frozen then msg = "Tu mesa ya ha jugado esta ronda"
     elseif view.my then msg = "Estás en la mesa " .. (view.my.table + 1)
+    elseif view.timed then msg = "Estás en el banquillo"
     else msg = "Estás en el banquillo esta ronda" end
     T.text(msg, 56, 52, "ui", 14, T.paper, 240)
     local sub
     if view.over then sub = ""
     elseif view.my and view.my.frozen then sub = "Girarán cuando acaben todas"
     elseif view.my then sub = "Pulsa tu mesa para jugar"
+    elseif view.timed then sub = "Entrarás en el próximo relevo si hay sitio"
     else sub = "Entrarás al girar si hay sitio" end
+    -- relevo por reloj: cuánto falta para el próximo giro
+    local rem = view.timed and not view.over and c.rotIn and c:rotIn() or nil
+    if rem then
+        local warn = rem <= WARN_S
+        T.text("Relevo " .. H.clock(rem), 56, 22, "num", 17, warn and T.red or T.muted, 238, "right")
+    end
     T.text(sub, 56, 74, "ui", 12, T.muted, 240)
     -- botón para volver a la mesa
     if view.my and not view.over then
@@ -368,16 +484,110 @@ function S.draw(app)
     local old = T.gAlpha
     T.gAlpha = old * k
     local ctx = {view = view, my = view.my, ppl = st.ppl, client = st.client}
-    if tableMode then
+    if tableMode and st.slide then
+        S.drawSlide(app, view)
+    elseif tableMode then
         MD.draw(app)          -- el combate del juego tal cual (fondo, mesa, mano, póker, botones y reloj)
+        X.draw(st.ov.fx)
+        X.drawBanners(st.ov.fx)
     else
         O.draw(app, st.ov, view, st.ppl, function(idx) st.manual = true; setMode(app, "table") end)
         drawOverviewHud(app, view)
     end
     T.gAlpha = old
-    if not st.ov.rot then drawInherit(app, view) end
+    S.drawCountdown(app, view)
+    if not st.ov.rot and not st.slide then drawInherit(app, view) end
     if st.result and view.over then drawResult(app, view) end
     drawConnection(app)
+end
+
+-- Relevo por reloj: tu tablero sale hacia un lado y entra el de la mesa nueva por el otro; arriba, la fila de mesas
+-- con tu retrato viajando de la vieja a la nueva. Sin movimiento (opciones): fundido corto, sin viaje.
+function S.drawSlide(app, view)
+    local sl = st.slide
+    local t = app.t - sl.t0
+    local old = T.gAlpha
+    local dx, a = 0, 1
+    if not sl.moved then
+        a = 1
+    elseif not sl.swapped or t < sl.out then
+        local k = t / sl.out
+        if sl.motion then dx, a = -sl.dir * T.W * easeIn(k), 1 - .6 * k else a = 1 - k end
+    else
+        local k = (t - sl.out) / sl.inn
+        if sl.motion then dx, a = sl.dir * T.W * (1 - ease(k)), .4 + .6 * ease(k) else a = ease(k) end
+    end
+    B.draw(app, "combat", .3)
+    g.push()
+    g.translate(math.floor(dx), 0)
+    T.gAlpha = old * math.max(0, math.min(1, a))
+    MD.draw(app)
+    g.pop()
+    T.gAlpha = old
+    app.hits = {}                  -- durante el giro no se puede pulsar nada del tablero
+    -- fila de mesas con tu retrato viajando
+    if sl.moved and sl.motion then
+        local n = #view.tables
+        local cw, gap = 74, 10
+        local total = n * cw + (n - 1) * gap
+        local x0, y0 = T.W / 2 - total / 2, 14
+        local dur = sl.out + sl.inn
+        local fade = math.min(ease(t / .2), ease((dur + .15 - t) / .25))
+        T.panel(x0 - 14, y0 - 6, total + 28, 52, {r = 10, fill = {.06,.045,.09}, alpha = .92 * fade})
+        for i = 1, n do
+            local tb = view.tables[i]
+            local cx = x0 + (i - 1) * (cw + gap)
+            local hot = (i - 1) == sl.to and t >= dur * .7
+            T.rrect(cx, y0, cw, 40, 7, tb.open and {.12,.09,.16} or {.05,.04,.06}, .95 * fade)
+            T.rrect(cx + .5, y0 + .5, cw - 1, 39, 7, hot and T.gold or {.36,.30,.44}, (hot and .9 or .5) * fade, "line")
+            T.text(tostring(i), cx, y0 + 9, "display", 20, tb.open and (hot and T.gold or T.muted) or T.faint, cw, "center", fade)
+        end
+        local function chip(idx) return x0 + idx * (cw + gap) + cw / 2, y0 + 20 end
+        local sx, sy = chip(sl.from)
+        local ex, ey = chip(sl.to)
+        local k = ease((t - .08) / (dur * .78))
+        local x = sx + (ex - sx) * k
+        local y = sy + (ey - sy) * k + 30 * math.sin(k * math.pi)       -- arco hacia abajo, sobre el tablero
+        local sc = 1 + .35 * math.sin(k * math.pi)
+        local col = sl.team == 1 and {.4,.8,.95} or {1,.45,.4}
+        T.glow(x, y, 34 * sc, col, .4 * fade)
+        local me = Auth.userId()
+        local art = H.heroArt(view.my and view.tables[view.my.table + 1] and view.tables[view.my.table + 1][view.my.side].deck or "starter")
+        H.portrait(st.ppl, me, x, y, 15 * sc, sl.team, art, fade)
+    end
+    X.draw(st.ov.fx)
+    X.drawBanners(st.ov.fx)
+end
+
+-- Cuenta atrás del relevo: los últimos WARN_S segundos, un número grande que late arriba y un marco que pulsa en el
+-- borde de la pantalla; a cero, «¡Relevo!» hasta que el servidor gira (manda su reloj, no el nuestro).
+function S.drawCountdown(app, view)
+    if st.slide or st.ov.rot or view.over or st.result then return end
+    local rem = st.client.rotIn and st.client:rotIn() or nil
+    if not rem or rem > WARN_S then return end
+    local motion = app.data.options.motion
+    local n = math.ceil(rem)
+    local frac = rem - math.floor(rem)                -- 1 -> 0 dentro de cada segundo
+    local beat = motion and (frac > .75 and (frac - .75) * 4 or 0) or 0
+    local urgent = 1 - rem / WARN_S
+    -- marco que pulsa
+    local p = motion and (.5 + .5 * math.sin(app.t * 9)) or .6
+    g.setLineWidth(6)
+    T.rrect(T.X0 + 4, T.Y0 + 4, (T.X1 - T.X0) - 8, (T.Y1 - T.Y0) - 8, 14, n <= 2 and T.red or T.gold, (.12 + .30 * urgent) * p, "line")
+    g.setLineWidth(1)
+    -- número (o «¡Relevo!» a cero)
+    local cx = st.mode == "table" and 577 or T.W / 2
+    local w, h = 230, 70
+    local x, y = cx - w / 2, st.mode == "table" and 8 or 112
+    T.panel(x, y, w, h, {r = 12, fill = {.06,.04,.08}, border = n <= 2 and T.red or T.goldDk, alpha = .94})
+    if rem <= 0.05 then
+        local a = motion and (.7 + .3 * math.sin(app.t * 12)) or 1
+        T.shadowText("¡Relevo!", x, y + 14, "display", 36, T.gold, w, "center", a)
+        return
+    end
+    T.text("Relevo en", x + 18, y + 24, "ui", 17, T.muted, 110, "left")
+    local size = 44 + 4 * math.floor(3 * beat + .5)          -- latido (tamaños de 4 en 4: pocas fuentes distintas)
+    T.shadowText(tostring(n), x + 120, y + 35 - size * .55, "display", size, n <= 2 and T.red or T.gold, 90, "center")
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -386,12 +596,14 @@ end
 function S.mousepressed(app, x, y, b)
     local view = st.view
     if not view or st.result then return false end
+    if st.slide then return true end              -- relevo en marcha: el tablero no responde
     if st.mode == "table" and view.my and st.rd then return MD.mousepressed(app, x, y, b) end
     return false
 end
 
 function S.mousereleased(app, x, y, b)
     local view = st.view
+    if st.slide then return end
     if view and st.mode == "table" and view.my and st.rd then MD.mousereleased(app, x, y, b) end
 end
 
@@ -411,5 +623,8 @@ function S.keypressed(app, key)
     if (key == "return" or key == "space") and view.over then S.leave(app); return true end
     return false
 end
+
+-- Para las pruebas (tools/integra-test/t_relay.lua).
+S._state = function() return st end
 
 return S

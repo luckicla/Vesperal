@@ -7,6 +7,12 @@
 --   c:drain()               -- eventos nuevos (de tu mesa y de la partida) desde la última vez
 --   c:act({type = "end_turn"}, function(ok, code) end)    -- acción en tu mesa (reintenta si cambió la versión)
 --   c:remaining(i)          -- segundos que le quedan a la mesa i (0-based) según el último sondeo
+--   c:rotIn()               -- relevo por reloj: segundos hasta el próximo giro (nil en el relevo clásico)
+--
+-- Relevo por reloj: el servidor gira a todos cada `view.rot_every` s aunque estés a mitad de turno. Cada acción sale
+-- con el número de relevo (`relevo`) en el que se preparó: si entretanto ha habido giro, se descarta aquí (o la
+-- descarta el servidor con `rotated`/`rotating`) y su aviso recibe (false, "rotated"). Así nunca se juega en la mesa
+-- nueva una carta pensada para la anterior.
 --
 -- Todo es asíncrono y pasa por api.lua (Api.match_poll / Api.match_act). El cliente nunca decide resultados.
 local Api = require("online.api")
@@ -29,6 +35,22 @@ function C.new(app, opts)
 end
 
 -- Aplica una respuesta de poll/act (también la de un conflicto de versión, que trae la vista actual).
+local function relevoOf(view) return view and (view.relevo or view.round) or nil end
+
+-- Tras un giro: las acciones en cola eran de la mesa anterior; se descartan avisando a quien las pidió.
+function C:dropStale()
+    local cur = relevoOf(self.view)
+    local keep = {}
+    for _, job in ipairs(self.queue) do
+        if job.relevo ~= nil and cur ~= nil and job.relevo ~= cur then
+            if job.cb then pcall(job.cb, false, "rotated") end
+        else
+            keep[#keep + 1] = job
+        end
+    end
+    self.queue = keep
+end
+
 function C:apply(data)
     if type(data) ~= "table" then return false end
     local m = data.match
@@ -44,9 +66,11 @@ function C:apply(data)
     end
     if data.last_seq and data.last_seq > self.since then self.since = data.last_seq end
     if type(data.view) == "table" then
+        local before = relevoOf(self.view)
         self.view = data.view
         self.recvT = now(self.app)
         self.viewSeq = self.viewSeq + 1
+        if before ~= nil and relevoOf(self.view) ~= before then self:dropStale() end
     end
     return true
 end
@@ -80,6 +104,11 @@ end
 function C:pump()
     if self.acting or self.busy or #self.queue == 0 then return end
     local job = table.remove(self.queue, 1)
+    local cur = relevoOf(self.view)
+    if job.relevo ~= nil and cur ~= nil and job.relevo ~= cur then         -- se preparó antes del último giro
+        if job.cb then pcall(job.cb, false, "rotated") end
+        return self:pump()
+    end
     self.acting = true
     local function try(n)
         Api.match_act(self.match_id, self.version, job.action, function(ok, data, err)
@@ -91,7 +120,10 @@ function C:pump()
                 if #self.queue > 0 then self:pump() end
                 return
             end
-            if code == "version_mismatch" and n < MAX_RETRY then return try(n + 1) end     -- otro jugador se nos adelantó
+            -- otro jugador se nos adelantó: se reintenta con la versión nueva, salvo que entretanto haya girado
+            local moved = job.relevo ~= nil and relevoOf(self.view) ~= nil and relevoOf(self.view) ~= job.relevo
+            if moved then code = "rotated" end
+            if code == "version_mismatch" and n < MAX_RETRY then return try(n + 1) end
             self.acting = false
             self.err = code
             if job.cb then pcall(job.cb, false, code or "network") end
@@ -103,7 +135,12 @@ end
 
 -- Envía una acción de tu mesa. Se encolan: salen de una en una, con la versión más reciente.
 function C:act(action, cb)
-    self.queue[#self.queue + 1] = {action = action, cb = cb}
+    -- sello del relevo en el que se prepara (copia: no se toca la tabla de quien llama)
+    local stamp = relevoOf(self.view)
+    local a = {}
+    for k, v in pairs(action) do a[k] = v end
+    if stamp ~= nil then a.relevo = stamp end
+    self.queue[#self.queue + 1] = {action = a, cb = cb, relevo = stamp}
     if not self.acting and not self.busy then self:pump() end
 end
 
@@ -119,6 +156,13 @@ function C:remaining(i)
     local t = v and v.tables and v.tables[i + 1]
     if not t or t.deadline_in == nil then return nil end
     return math.max(0, t.deadline_in - (now(self.app) - self.recvT))
+end
+
+-- Relevo por reloj: segundos hasta el próximo giro según el último sondeo (nil si la partida no va por reloj).
+function C:rotIn()
+    local v = self.view
+    if not v or not v.timed or v.rot_in == nil or v.over then return nil end
+    return math.max(0, v.rot_in - (now(self.app) - self.recvT))
 end
 
 -- Indica si hay acciones sin confirmar (para atenuar los botones).

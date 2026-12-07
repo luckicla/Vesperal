@@ -52,8 +52,12 @@ M.FIELDS = {
     format       = {label = "Formato", options = {{"single_elim", "Eliminación directa"}, {"double_elim", "Doble eliminación"},
                     {"round_robin", "Todos contra todos"}, {"swiss", "Suizo"}, {"groups_then_elim", "Grupos y eliminatoria"}}, default = "single_elim"},
     seeding      = {label = "Sembrado", options = {{"random", "Al azar"}, {"rating", "Por puntuación"}}, default = "random"},
-    -- relevos (servidor: 0020_relay.sql)
-    round_turns  = {label = "Turnos por ronda", options = {{1, "1 turno"}, {2, "2 turnos"}, {3, "3 turnos"}, {4, "4 turnos"}}, default = 2},
+    -- relevos (servidor: 0020_relay.sql y 0029_relevos_reloj.sql). rotate_seconds: cada cuánto giran todos a la vez
+    -- (0 = el relevo clásico: cuando todas las mesas acaban sus turnos); round_turns solo cuenta en el clásico.
+    rotate_seconds = {label = "Relevo", options = {{0, "Al acabar los turnos"}, {15, "15 s"}, {20, "20 s"}, {25, "25 s"}, {30, "30 s"},
+                    {45, "45 s"}, {60, "60 s"}, {90, "90 s"}}, default = 25},
+    round_turns  = {label = "Turnos por ronda", options = {{1, "1 turno"}, {2, "2 turnos"}, {3, "3 turnos"}, {4, "4 turnos"}}, default = 2,
+                    when = function(r) return (r.rotate_seconds or 25) == 0 end},
     rotation     = {label = "Rotación", options = {{"auto", "Automática"}, {"fixed", "Giro fijo"}, {"random", "Al azar"}}, default = "auto"},
     -- todos contra todos (servidor: 0021_ffa.sql; reglas en logic/ffa.lua)
     guard_pct    = {label = "Guardia", options = range(20, 100, 10, "%d %%"), default = 40},
@@ -110,11 +114,11 @@ local DEFAULTS = {
     },
     relay = {
         label = "Relevos", icon = "swap", min = 4, max = 12,
-        desc = "Dos equipos, varias mesas de duelo. Tras cada ronda giras a la mesa de tu compañero y sigues su partida.",
+        desc = "Dos equipos, varias mesas de duelo. Cada pocos segundos, ¡relevo!: todos giran a la vez y sigues la partida de tu compañero.",
         players = {min = 4, max = 12, default = 4, step = 2, perTeam = true},
         entries = {"create", "join"}, scene = {"relay", "online_relay"},
-        rules = {win = "team_hp", rounds = 5, team_hp = 80, round_turns = 2, rotation = "auto", turn_seconds = 90},
-        fields = with({"win", "rounds", "team_hp", "round_turns", "rotation"}),
+        rules = {win = "team_hp", rounds = 5, team_hp = 80, rotate_seconds = 25, round_turns = 2, rotation = "auto", turn_seconds = 90},
+        fields = with({"win", "rounds", "team_hp", "rotate_seconds", "round_turns", "rotation"}),
     },
     ffa = {
         label = "Todos contra todos", icon = "skull", min = 3, max = 8,
