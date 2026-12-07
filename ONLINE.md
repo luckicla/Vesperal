@@ -59,7 +59,7 @@ Todas con RLS. "Lectura propia" significa `auth.uid() = user_id`.
 | `match_events` | `match_id`, `seq`, `for_user` (null = todos), `data` (jsonb) | Edge Function `match` |
 | `tournaments` | `id`, `room_id`, `format`, `seeding`, `bracket` (jsonb), `round` | Edge Function `tournament` |
 | `escrow` | `room_id`, `user_id`, `amount` | RPC (apuestas) |
-| `shop_items` | `id`, `kind` (`pack`/`deck`/`poker_deck`/`card_back`/`frame`/`title`/`emblem`), `price`, `data`, `art` | administrador |
+| `shop_items` | `id`, `kind` (`pack`/`deck`/`poker_deck`/`bundle`/`card_back`/`frame`/`title`/`emblem`/`background`/`poker_back`/`foil_style`/`nameplate`/`entry_fx`/`win_fx`/`phrase`), `price`, `data`, `art` | administrador |
 | `shop_rotation` | `day`, `items` (jsonb: escaparate, ofertas, carteles) | tarea programada |
 | `offline_runs` | `user_id`, `run_id`, `rewards`, `at` | RPC `submit_offline_run` |
 
@@ -118,7 +118,7 @@ Comunes a todos los modos: `bet` (0 = sin apuesta; se reparte al ganador o al eq
   - Buscador con autocompletado mientras escribes; solicitudes entrantes y salientes.
   - Lista con foto y estado en directo (en el launcher, jugando al normal, online, en sala, en partida).
   - Botones Invitar, Unirse a su partida, Perfil y Quitar; avisos de invitación con Aceptar o Rechazar.
-- `shop`: Tienda online en horizontal, llamativa (carteles, ofertas del día, cosméticos de perfil, dorsos, marcos y títulos). El Bazar de siempre sigue siendo la tienda del juego, y con sesión compra a través del servidor.
+- `online_shop` (`online/scenes/shop.lua`): Tienda online en una tira HORIZONTAL larga por secciones (Destacado, Ofertas del día y de la semana, Lotes, Temporada, Marcos, Títulos, Dorsos de carta y de póker, Barajas, Mazos, Emblemas, Fondos, Placas de nombre, Estilos de foil, Efectos de entrada y de victoria, Frases de sala y Bazar). Se desplaza con la rueda (la vertical vale), arrastrando, con las flechas, Inicio/Fin, Re Pág/Av Pág, Tab y los botones laterales, con inercia; las cabeceras de sección se quedan pegadas al borde; pestañas y minimapa saltan de sección. Debajo, el panel de detalle enseña lo que tocas puesto en tu perfil (o el efecto en marcha), con precio y acción: comprar con confirmación y animación, equipar o quitar. Los sobres no se venden aquí: solo hay carteles que llevan al Bazar, que sigue siendo la tienda del juego (con sesión compra a través del servidor). Efectos de entrada/victoria: `online/cosfx.lua` (solo con `ui/fx.lua`). Datos de arte e inglés generados: `online/cosdata.lua`, `lang_en_tienda.lua`.
 - `profile`: foto (se sube a Storage), marco, título y estadísticas online.
 - Partidas: reutilizan `scenes/combat.lua` con un "conductor" de red (`game/online/driver.lua`). Las acciones se envían al servidor y los eventos que vuelven se animan como los del combate local.
 

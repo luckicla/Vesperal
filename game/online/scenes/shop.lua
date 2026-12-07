@@ -1,52 +1,82 @@
 -- Tienda online (escena «online_shop»; el archivo se llama shop.lua y se registra con otro nombre para no pisar la
--- tienda de las expediciones, escena «shop»). Abre con app:go("online_shop", {tab = "home", back = "menu"}).
+-- tienda de las expediciones, escena «shop»). Abre con app:go("online_shop", {tab = "featured", back = "menu", select = id}).
 --
--- Horizontal y llamativa: carrusel de carteles grandes que se desplazan con suavidad (arrastrar, flechas, rueda o solos),
--- ofertas del día y de la semana con cuenta atrás, lotes y cosméticos de perfil (marcos, títulos, dorsos, emblemas y
--- fondos) con vista previa sobre tu propio perfil. Todo se compra con oro en el servidor (Shop.buy) y se equipa con
--- Shop.equip. Los sobres se abren en el Bazar (modo online). Solo arte que ya existe en game/art y, si está, el pack
--- de cosméticos de game/art/cosmeticos/ (ver online/cosmetics.lua): nada se dibuja por código.
+-- Una tira HORIZONTAL larga por secciones (Destacado, Ofertas del día y de la semana, Lotes, Temporada, Marcos, Títulos, Dorsos de
+-- carta y de póker, Barajas, Emblemas, Fondos, Placas, Foil, Entradas, Victorias y Frases) que se desplaza con la rueda (la vertical
+-- vale), arrastrando, con las flechas y con los botones laterales, con inercia suave. Las cabeceras de sección se quedan pegadas al
+-- borde izquierdo mientras su sección está a la vista. Pestañas y minimapa saltan a cada sección. Debajo, el panel de detalle enseña
+-- el objeto que tocas (o el seleccionado) puesto en tu perfil, con su precio y la acción: comprar con confirmación y animación,
+-- equipar o quitar. Los sobres NO se venden aquí: solo hay carteles que llevan al Bazar.
+-- Todo se compra con oro en el servidor (Shop.buy) y se equipa con Shop.equip. Solo arte que ya existe en game/art y, si está, el
+-- pack de cosméticos de game/art/cosmeticos/ (ver online/cosmetics.lua): nada se dibuja por código.
 local T = require("ui.theme")
 local B = require("ui.backdrop")
 local U = require("ui.common")
 local X = require("ui.fx")
-local C = require("data.cards")
 local Auth = require("online.auth")
 local UI = require("online.ui")
+local I = require("online.i18n")
 local Shop = require("online.shop")
 local Cos = require("online.cosmetics")
+local Cosfx = require("online.cosfx")
 local g = love.graphics
 local S = {}
 
 pcall(function() require("online.presence").registerScene("online_shop", "online", "En la tienda") end)
 
-local PAD = 56                       -- margen lateral
-local RIGHT = T.W - PAD              -- 1224
-local TAB_Y = 100
-local BW, BH, BY = 840, 280, 160     -- carteles
-local STEP = BW + 28
-local OFFER_W, OFFER_H = 378, 156    -- ficha de oferta
-local CARD_W, CARD_H = 232, 480      -- ficha de cosmético
-local BUNDLE_W, BUNDLE_H = 380, 500
+-- ---------------------------------------------------------------------------------------------
+-- Medidas (coordenadas virtuales 1280 x 720)
+-- ---------------------------------------------------------------------------------------------
+local PAD = 64                      -- inicio de la tira (los botones laterales viven en los márgenes)
+local VW = 1152                     -- ancho visible de la tira
+local RIGHT = PAD + VW              -- 1216
+local TAB_Y, TAB_H = 96, 34
+local HDR_Y = 140                   -- fila de cabeceras de sección
+local ROW_Y, CH = 178, 280          -- tarjetas
+local CLIP_Y0, CLIP_Y1 = 136, ROW_Y + CH + 8
+local MAP_Y = ROW_Y + CH + 14       -- minimapa
+local DOCK = {x = 56, y = 496, w = 1168, h = 216}
+local GAP, SEC_GAP = 14, 46
+local TALL_W = 176
 
-local TABS = {
-    {id = "home", label = "Destacados"},
-    {id = "offers", label = "Ofertas"},
-    {id = "frame", label = "Marcos", kind = "frame"},
-    {id = "title", label = "Títulos", kind = "title"},
-    {id = "card_back", label = "Dorsos", kind = "card_back"},
-    {id = "emblem", label = "Emblemas", kind = "emblem"},
-    {id = "background", label = "Fondos", kind = "background"},
-    {id = "bundle", label = "Lotes", kind = "bundle"},
+-- Secciones, en el orden de la tira. kind = tipo del servidor; layout = forma de las tarjetas.
+local SECS = {
+    {id = "featured", label = "Destacado", tab = "Destacado", layout = "featured"},
+    {id = "daily", label = "Ofertas del día", tab = "Hoy", layout = "tall", ends = "daily_ends", offers = "daily"},
+    {id = "weekly", label = "Ofertas de la semana", tab = "Semana", layout = "tall", ends = "weekly_ends", offers = "weekly"},
+    {id = "bundle", label = "Lotes", tab = "Lotes", layout = "bundle", kind = "bundle"},
+    {id = "season", label = "Temporada", tab = "Temporada", layout = "bundle", kind = "bundle", season = true},
+    {id = "frame", label = "Marcos", tab = "Marcos", layout = "tall", kind = "frame"},
+    {id = "title", label = "Títulos", tab = "Títulos", layout = "rows", rows = 3, cw = 232, kind = "title", style = "title"},
+    {id = "card_back", label = "Dorsos de carta", tab = "Dorsos", layout = "tall", kind = "card_back"},
+    {id = "poker_back", label = "Dorsos de póker", tab = "Póker", layout = "tall", kind = "poker_back"},
+    {id = "poker_deck", label = "Barajas de póker", tab = "Barajas", layout = "tall", kind = "poker_deck"},
+    {id = "deck", label = "Mazos de duelo", tab = "Mazos", layout = "tall", kind = "deck"},
+    {id = "emblem", label = "Emblemas", tab = "Emblemas", layout = "rows", rows = 2, cw = 134, kind = "emblem", style = "emblem"},
+    {id = "background", label = "Fondos de perfil", tab = "Fondos", layout = "rows", rows = 2, cw = 250, kind = "background", style = "wide"},
+    {id = "nameplate", label = "Placas de nombre", tab = "Placas", layout = "rows", rows = 2, cw = 272, kind = "nameplate", style = "plate"},
+    {id = "foil_style", label = "Estilos de foil", tab = "Foil", layout = "tall", kind = "foil_style"},
+    {id = "entry_fx", label = "Efectos de entrada", tab = "Entradas", layout = "tall", kind = "entry_fx"},
+    {id = "win_fx", label = "Efectos de victoria", tab = "Victorias", layout = "tall", kind = "win_fx"},
+    {id = "phrase", label = "Frases de sala", tab = "Frases", layout = "rows", rows = 2, cw = 262, kind = "phrase", style = "phrase"},
+    {id = "bazaar", label = "Bazar", tab = "Bazar", layout = "bazaar"},
 }
-local TAB_BY_ID = {}
-for _, tb in ipairs(TABS) do TAB_BY_ID[tb.id] = tb end
+local SEC_BY_ID = {}
+for _, d in ipairs(SECS) do SEC_BY_ID[d.id] = d end
+local OLD_TAB = {home = "featured", offers = "daily", bundle = "bundle"}
 
-local BANNER_BG = {daily = "bazaar", weekly = "menu", bundle = "reward", pack = "opening", cosmetics = "album"}
+local KIND_LABEL = {pack = "Sobre", deck = "Mazo", poker_deck = "Baraja de póker", bundle = "Lote"}
+local function kindLabel(kind) return Cos.LABEL1[kind] or KIND_LABEL[kind] or "" end
+local SEASON_NAME = {invierno = "Invierno", primavera = "Primavera", verano = "Verano", otono = "Otoño"}
+local SEASON_MONTHS = {invierno = "De diciembre a febrero", primavera = "De marzo a mayo", verano = "De junio a agosto", otono = "De septiembre a noviembre"}
 
+-- ---------------------------------------------------------------------------------------------
+-- Utilidades
+-- ---------------------------------------------------------------------------------------------
 local function ease(t) t = math.max(0, math.min(1, t)); return 1 - (1 - t) ^ 3 end
 local function motion(app) return app.data.options.motion ~= false end
-local function now(app) return app.t end
+local function tr(s) return require("idioma").tr(s) end
+local function clamp(v, a, b) return math.max(a, math.min(b, v)) end
 
 -- Interpolación suave de un valor guardado por clave (hover, etc.)
 local hv = {}
@@ -57,11 +87,7 @@ local function hover(app, key, on, speed)
     return v
 end
 
-local function overRect(app, x, y, w, h)
-    return T.inside(x, y, w, h, app.mx, app.my) and not app.blockHover and not app.modal
-end
-
--- Recorta las zonas clicables añadidas desde el índice n al rectángulo [x0, x1] (lo que hay fuera del recorte no se pulsa).
+-- Recorta las zonas clicables añadidas desde el índice n al rectángulo [x0, x1] (lo que hay fuera no se pulsa).
 local function clipHits(app, n, x0, x1)
     for i = #app.hits, n + 1, -1 do
         local h = app.hits[i]
@@ -70,13 +96,49 @@ local function clipHits(app, n, x0, x1)
     end
 end
 
-local function shortOf(id) return Cos.short(id) end
+local function inStrip(x, y) return x >= PAD and x <= RIGHT and y >= CLIP_Y0 and y <= CLIP_Y1 end
 
-local function isCosmetic(kind) return Cos.DIR[kind] ~= nil or kind == "title" end
+-- Quita el último carácter UTF-8
+local function chop(s)
+    s = s:sub(1, -2)
+    while #s > 0 and s:byte(#s) >= 0x80 and s:byte(#s) < 0xC0 do s = s:sub(1, -2) end
+    if #s > 0 and s:byte(#s) >= 0xC0 then s = s:sub(1, -2) end
+    return s
+end
+-- Texto traducido que cabe en maxLines líneas de ancho w (se acorta con "..." si hace falta). Devuelve texto, nº de líneas.
+local function fitText(s, kind, size, w, maxLines)
+    s = tr(tostring(s or ""))
+    local n = T.lines(s, kind, size, w)
+    if n <= maxLines then return s, n end
+    while #s > 1 do
+        s = chop(s)
+        local t = s .. "..."
+        if T.lines(t, kind, size, w) <= maxLines then return t, maxLines end
+    end
+    return s, 1
+end
+-- Texto de una sola línea que cabe en w (reduce el cuerpo hasta minSize y luego acorta).
+local function oneLine(s, kind, size, w, minSize)
+    s = tr(tostring(s or ""))
+    local sz = size
+    while sz > (minSize or 11) and T.width(s, kind, sz) > w do sz = sz - 1 end
+    if T.width(s, kind, sz) > w then
+        while #s > 1 and T.width(s .. "...", kind, sz) > w do s = chop(s) end
+        s = s .. "..."
+    end
+    return s, sz
+end
 
--- ---------------------------------------------------------------------------------------------
--- Piezas
--- ---------------------------------------------------------------------------------------------
+local function itemName(it) return it and it.data and it.data.name or (it and Cos.short(it.id)) or "" end
+local function priceOf(it) return tonumber(it.price_today) or tonumber(it.price) or 0 end
+local function sumOf(it)   -- precio de catálogo de lo que lleva un lote
+    local t = 0
+    for _, c in ipairs(it.contents or {}) do
+        local ci = Shop.item(c.id)
+        t = t + (ci and tonumber(ci.price) or 0)
+    end
+    return t
+end
 local function containImage(img, x, y, w, h, a, rot)
     local iw, ih = img:getDimensions()
     local s = math.min(w / iw, h / ih)
@@ -84,24 +146,45 @@ local function containImage(img, x, y, w, h, a, rot)
     g.draw(img, x + w / 2, y + h / 2, rot or 0, s, s, iw / 2, ih / 2)
 end
 
-local function itemName(it) return it and it.data and it.data.name or (it and shortOf(it.id)) or "" end
-
 local function badge(x, y, pct, a, w)
-    w = w or 54
+    w = w or 52
     T.rrect(x, y, w, 22, 6, {.78,.18,.22}, a)
     T.rrect(x + .5, y + .5, w - 1, 21, 6, {1,.62,.50}, .45 * a, "line")
     T.text("-" .. pct .. "%", x, y + 2, "bold", 14, {1,.96,.9}, w, "center", a)
 end
+local function chip(x, y, label, col, a, w)
+    local sz = 12
+    local lw = w or (T.width(label, "bold", sz) + 14)
+    T.rrect(x, y, lw, 18, 5, {.05,.03,.09}, .86 * a)
+    T.rrect(x + .5, y + .5, lw - 1, 17, 5, col, .8 * a, "line")
+    T.text(label, x, y + 2, "bold", sz, col, lw, "center", a)
+    return lw
+end
+
+-- Marca de una tarjeta (descuento, o «Nuevo» si no hay descuento), alineada a la derecha en rx. No se dibuja si no cabe en maxw.
+local function markSlot(it, rx, y, a, maxw, mode)   -- mode: "discount" (solo descuento) o nil (descuento o «Nuevo»)
+    local pct = tonumber(it.percent) or 0
+    if pct > 0 and it.kind ~= "bundle" and not it.owned and Shop.available(it) then
+        local w = 46
+        if maxw and w > maxw then return end
+        badge(rx - w, y - 2, pct, a, w)
+    elseif mode ~= "discount" and Shop.isNew(it) then
+        local label = tr("Nuevo")
+        local w = T.width(label, "bold", 12) + 14
+        if maxw and w > maxw then return end
+        chip(rx - w, y, label, T.gold, a, w)
+    end
+end
 
 -- Precio de hoy con moneda; si hay descuento, el de antes tachado. Devuelve el ancho usado.
 local function priceRow(it, x, y, size, a, color)
-    local pt = tonumber(it.price_today) or tonumber(it.price) or 0
+    local pt = priceOf(it)
     local base = tonumber(it.price) or pt
     T.icon("coin", x + size * .5, y + size * .55, size * .5, T.gold, a)
     local s = tostring(pt)
     T.text(s, x + size + 4, y, "bold", size, color or T.gold, nil, nil, a)
     local used = size + 4 + T.width(s, "bold", size)
-    if pt < base then
+    if pt < base and it.kind ~= "bundle" then
         local old = tostring(base)
         local osz = math.max(12, math.floor(size * .7))
         local ow = T.width(old, "ui", osz)
@@ -114,14 +197,62 @@ local function priceRow(it, x, y, size, a, color)
     return used
 end
 
--- Marco de ficha con borde del color de la rareza.
+-- ---------------------------------------------------------------------------------------------
+-- Estado de un objeto
+-- ---------------------------------------------------------------------------------------------
+-- "pack" | "owned" | "equipped" | "locked" (no se vende ahora) | "buy"
+local function stateOf(it)
+    if it.kind == "pack" then return "pack" end
+    if it.owned then
+        if Cos.isCosmetic(it.kind) and Shop.mine()[it.kind] == it.id then return "equipped" end
+        return "owned"
+    end
+    if not Shop.available(it) then return "locked" end
+    return "buy"
+end
+
+local function toast(app, text, color) app:notify(text, color or T.gold) end
+
+local function equip(app, kind, id)
+    Shop.equip(app, kind, id, function(ok, err)
+        if ok then
+            app:play("chord")
+            local it = id and Shop.item(id)
+            if id then toast(app, I.tr("Equipado:") .. " " .. tr(itemName(it)), T.gold) else toast(app, I.tr("Quitado."), T.gold) end
+            S.flash[id or ("k_" .. kind)] = app.t
+        else
+            toast(app, (Shop.errorText(err)), T.red)
+            app:play("error")
+        end
+    end)
+end
+
+-- Cosméticos equipados con la vista previa aplicada.
+local function previewEq(it)
+    local eq = {}
+    for k, v in pairs(Shop.mine()) do eq[k] = v end
+    if it then
+        if it.kind == "bundle" then
+            for _, c in ipairs(it.contents or {}) do
+                local kind = Cos.kindOf(c.id)
+                if kind and Cos.isCosmetic(kind) then eq[kind] = c.id end
+            end
+        elseif Cos.isCosmetic(it.kind) then
+            eq[it.kind] = it.id
+        end
+    end
+    return eq
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Vista previa de un objeto dentro de (x, y, w, h)
+-- ---------------------------------------------------------------------------------------------
 local function box(x, y, w, h, it, a)
-    local col = it and Cos.rarityColor(it) or T.line
+    local col = it and it.data and it.data.rarity and Cos.rarityColor(it) or T.line
     T.rrect(x, y, w, h, 8, {.045,.03,.075}, a)
     T.rrect(x + .5, y + .5, w - 1, h - 1, 8, col, .55 * a, "line")
 end
 
--- Vista previa de un objeto dentro de (x, y, w, h): sobre, baraja, marco sobre tu foto, título, dorso, emblema, fondo o lote.
 local Thumb
 function Thumb(app, it, x, y, w, h, a, nested)
     a = a or 1
@@ -129,7 +260,7 @@ function Thumb(app, it, x, y, w, h, a, nested)
     if not nested then box(x, y, w, h, it, a) end
     local k = it.kind
     local cx, cy = x + w / 2, y + h / 2
-    local sh = shortOf(it.id)
+    local sh = Cos.short(it.id)
     if k == "pack" then
         local img = T.image("art/sobres/" .. sh .. ".png")
         if img then containImage(img, x + 8, y + 8, w - 16, h - 16, a) end
@@ -137,22 +268,40 @@ function Thumb(app, it, x, y, w, h, a, nested)
         local img = T.image("art/barajas/" .. sh .. "_frente.png")
         if img then containImage(img, x + 6, y + 6, w - 12, h - 12, a) end
     elseif k == "frame" then
-        local size = math.min(w, h) * .56
+        local size = math.min(w, h) * .58
         Cos.avatar(app, cx - size / 2, cy - size / 2, size, it.id, a)
     elseif k == "title" then
-        local name = itemName(it)
-        local sz = w < 120 and 13 or 17
-        local nb, lh = T.lines(name, "ui", sz, w - 28)
-        if nb > 3 then sz = 12; nb, lh = T.lines(name, "ui", sz, w - 28) end
-        local th = nb * lh
-        T.rrect(x + 8, cy - th / 2 - 9, w - 16, th + 18, 6, {.10,.07,.16}, a)
-        T.rrect(x + 8.5, cy - th / 2 - 8.5, w - 17, th + 17, 6, T.goldDk, .8 * a, "line")
-        T.text(name, x + 14, cy - th / 2, "ui", sz, Cos.suitColor(it) or T.gold, w - 28, "center", a)
+        local nm, sz = oneLine(itemName(it), "ui", w < 120 and 13 or 17, w - 36, 11)
+        T.rrect(x + 8, cy - 15, w - 16, 30, 6, {.10,.07,.16}, a)
+        T.rrect(x + 8.5, cy - 14.5, w - 17, 29, 6, T.goldDk, .8 * a, "line")
+        T.text(nm, x + 18, cy - sz * .62, "ui", sz, Cos.suitColor(it) or T.gold, w - 36, "center", a)
+    elseif k == "phrase" then
+        local txt, n = fitText("«" .. itemName(it) .. "»", "ui", 14, w - 28, 3)
+        local lh = T.font("ui", 14):getHeight()
+        T.text(txt, x + 14, cy - n * lh / 2, "ui", 14, T.paper, w - 28, "center", a)
     elseif k == "card_back" then
-        local cw = math.min(w * .7, (h - 20) * 5 / 7)
+        local cw = math.min(w * .7, (h - 16) * 5 / 7)
         Cos.cardBack(it.id, cx, cy, cw, a)
+    elseif k == "poker_back" then
+        local cw = math.min(w * .7, (h - 16) * 7 / 10)
+        Cos.pokerBack(it.id, cx, cy, cw, a)
+    elseif k == "foil_style" then
+        Cos.foilCard(sh, cx, cy, math.min(w * .62, (h - 14) * 5 / 7), a)
     elseif k == "emblem" then
         Cos.emblem(it.id, cx, cy, math.min(w, h) * .32, a)
+    elseif k == "nameplate" then
+        Cos.nameplate(it.id, x + 8, cy - math.min(h - 16, (w - 16) / 4) / 2, w - 16, math.min(h - 16, (w - 16) / 4), a,
+            Cos.rarityColor(it), Auth.username() or "...", math.min(20, (w - 16) / 4 * .42))
+    elseif k == "entry_fx" or k == "win_fx" then
+        local r = Cosfx.recipe(it.id)
+        local col = r and r.color or T.gold
+        T.glow(cx, cy, math.min(w, h) * .6, col, .32 * a)
+        T.icon(r and r.icon or "star", cx, cy, math.min(w, h) * .2, nil, a)
+        for i = 1, 6 do
+            local an = app.t * .9 + i * math.pi / 3
+            local rr = math.min(w, h) * (.30 + .04 * math.sin(app.t * 2 + i))
+            T.star(cx + math.cos(an) * rr, cy + math.sin(an) * rr * .85, 3 + (i % 2) * 2, col, .75 * a)
+        end
     elseif k == "background" then
         local bw = w - 16
         local bh = bw * 9 / 16
@@ -175,43 +324,21 @@ function Thumb(app, it, x, y, w, h, a, nested)
     end
 end
 
--- Estado de un objeto para el jugador: "pack" | "owned" | "equipped" | "buy"
-local function stateOf(it)
-    if it.kind == "pack" then return "pack" end
-    if it.owned then
-        if isCosmetic(it.kind) and Shop.mine()[it.kind] == it.id then return "equipped" end
-        return "owned"
-    end
-    return "buy"
-end
-
-local function toast(app, text, color)
-    app:notify(text, color or T.gold)
-end
-
-local function equip(app, kind, id)
-    Shop.equip(app, kind, id, function(ok, err)
-        if ok then
-            app:play("chord")
-            local it = id and Shop.item(id)
-            toast(app, id and ("Equipado: " .. itemName(it)) or "Quitado.", T.gold)
-        else
-            toast(app, (Shop.errorText(err)), T.red)
-            app:play("error")
-        end
-    end)
-end
-
+-- ---------------------------------------------------------------------------------------------
+-- Acciones: comprar con confirmación y animación, equipar, quitar, ir al Bazar
+-- ---------------------------------------------------------------------------------------------
 -- Ventana de «¡Es tuyo!» con su animación (usa el modal del juego para bloquear lo de detrás).
 local function reveal(app, it)
     local t0 = app.t
     local kind = it.kind
-    local cosmetic = isCosmetic(kind)
+    local cosmetic = Cos.isCosmetic(kind) or kind == "bundle"
     local function close() app.modal = nil end
     app:play("rare")
     app.pulseTime = app.t
     X.burst(S.fx, T.W / 2, 330, T.gold, 70, 340, 1.2, 6)
     X.confetti(S.fx, 30, T.W / 2 - 180, T.W / 2 + 180, 150)
+    S.flash[it.id] = app.t
+    local single = Cos.isCosmetic(kind)
     app.modal = {
         outside = close,
         draw = function()
@@ -225,13 +352,15 @@ local function reveal(app, it)
             T.text("¡Es tuyo!", px, py + 22, "display", 34, T.gold, w, "center")
             T.glow(T.W / 2, py + 170, 130 + 10 * math.sin(app.t * 3), T.gold, .35)
             Thumb(app, it, T.W / 2 - 110, py + 74, 220, 192, 1)
-            local name = itemName(it)
+            local name = fitText(itemName(it), "ui", 22, w - 60, 2)
             local nb, lh = T.lines(name, "ui", 22, w - 60)
             T.text(name, px + 30, py + 280, "ui", 22, T.paper, w - 60, "center")
-            local col, rname = Cos.rarityColor(it)
-            T.text(rname, px + 30, py + 284 + nb * lh, "ui", 14, col, w - 60, "center")
+            if it.data and it.data.rarity then
+                local col, rname = Cos.rarityColor(it)
+                T.text(rname, px + 30, py + 284 + nb * lh, "ui", 14, col, w - 60, "center")
+            end
             local by = py + h - 74
-            if cosmetic then
+            if single then
                 local bw = (w - 60 - 12) / 2
                 T.button(app, "rv_equip", "Equipar ahora", px + 30, by, bw, 52, function()
                     close(); equip(app, kind, it.id)
@@ -249,8 +378,7 @@ end
 local function doBuy(app, it)
     Shop.buy(app, it, function(ok, res)
         if ok then
-            local obj = Shop.item(it.id) or it
-            reveal(app, obj)
+            reveal(app, Shop.item(it.id) or it)
         else
             toast(app, (Shop.errorText(res)), T.red)
             app:play("error")
@@ -259,542 +387,776 @@ local function doBuy(app, it)
 end
 
 local function confirm(app, it)
-    local pt = tonumber(it.price_today) or tonumber(it.price) or 0
-    if app.data.oro < pt then toast(app, "No tienes oro suficiente.", T.red); app:play("error"); return end
-    app:confirmBuy(itemName(it), pt .. " oro", function() doBuy(app, it) end)
+    local pt = priceOf(it)
+    if app.data.oro < pt then toast(app, I.tr("No tienes oro suficiente."), T.red); app:play("error"); return end
+    app:confirmBuy(tr(itemName(it)), pt .. " " .. tr("oro"), function() doBuy(app, it) end)
 end
 
--- Botón principal de una ficha según el estado.
-local function actionButton(app, it, id, x, y, w, h, size)
+local function toBazaar(app) app:go("bazaar", {online = true, back = "online_shop", tab = "packs"}) end
+
+-- Acción principal de un objeto: etiqueta, función (nil = desactivada) y estilo del botón.
+local function primary(app, it)
     local st = stateOf(it)
-    size = size or 16
-    if st == "pack" then
-        T.button(app, id, "Ir al Bazar", x, y, w, h, function()
-            app:go("bazaar", {online = true, back = "online_shop", tab = "packs"})
-        end, {style = "normal", size = size})
-    elseif st == "equipped" then
-        T.button(app, id, "Quitar", x, y, w, h, function() equip(app, it.kind, nil) end, {style = "ghost", size = size})
-    elseif st == "owned" then
-        if isCosmetic(it.kind) then
-            T.button(app, id, "Equipar", x, y, w, h, function() equip(app, it.kind, it.id) end, {style = "gold", size = size})
-        else
-            T.button(app, id, "Ya es tuya", x, y, w, h, nil, {style = "ghost", size = size})
-        end
-    else
-        local pt = tonumber(it.price_today) or tonumber(it.price) or 0
-        local can = app.data.oro >= pt
-        T.button(app, id, "Comprar", x, y, w, h, can and function() confirm(app, it) end or nil,
-            {style = can and "gold" or "normal", size = size})
-    end
-end
-
--- Etiqueta de tipo de objeto
-local KIND_LABEL = {pack = "Sobre", deck = "Baraja", poker_deck = "Baraja de póker", frame = "Marco", title = "Título",
-    card_back = "Dorso", emblem = "Emblema", background = "Fondo", bundle = "Lote"}
-
--- Ficha de oferta (del día / de la semana): vista previa, nombre, tipo, precio con descuento y botón.
-local function offerCard(app, it, x, y, w, h, id)
-    local over = overRect(app, x, y, w, h)
-    local lift = -hover(app, id, over, 12) * 3
-    y = y + lift
-    T.panel(x, y, w, h, {r = 10, gold = over})
-    local tw = math.min(120, math.floor((h - 28) * .8))
-    Thumb(app, it, x + 14, y + 14, tw, h - 28, 1)
-    local tx = x + 14 + tw + 16
-    local cw = x + w - 14 - tx
-    local name = itemName(it)
-    local nb, lh = T.lines(name, "ui", 19, cw)
-    if nb > 2 then nb = 2 end
-    T.text(name, tx, y + 12, "ui", 19, T.paper, cw)
-    T.text(KIND_LABEL[it.kind] or "", tx, y + 12 + 2 * lh + 2, "ui", 13, T.muted, cw)
-    local py = y + h - 14 - 32 - 8 - 24
-    local used = priceRow(it, tx, py, 20, 1)
-    local pct = tonumber(it.percent) or 0
-    if pct > 0 and tx + used + 8 + 54 <= x + w - 14 then badge(x + w - 14 - 54, py + 1, pct, 1) end
-    actionButton(app, it, id .. "_b", tx, y + h - 14 - 32, cw, 32, 15)
-end
-
--- ---------------------------------------------------------------------------------------------
--- Carteles
--- ---------------------------------------------------------------------------------------------
-local function buildBanners()
-    local out = {}
-    local data = Shop.data or {}
-    for _, b in ipairs(data.banners or {}) do
-        local kind = b.kind
-        local target = b.target and Shop.item(b.target)
-        local ok = true
-        if kind == "bundle" or kind == "pack" then ok = target ~= nil end
-        if kind == "daily" then ok = #Shop.offers("daily") > 0 end
-        if kind == "weekly" then ok = #Shop.offers("weekly") > 0 end
-        if ok then out[#out + 1] = {kind = kind, target = target, ends = b.ends_at} end
-    end
-    if #out == 0 and Shop.data then out[1] = {kind = "cosmetics"} end
-    return out
-end
-
-local function maxPercent(list)
-    local m = 0
-    for _, it in ipairs(list) do m = math.max(m, tonumber(it.percent) or 0) end
-    return m
-end
-
-local function bannerInfo(b)
-    local d = Shop.data or {}
-    if b.kind == "daily" then
-        return {kicker = "Solo hoy", title = "Ofertas del día", ends = d.daily_ends, cta = "Ver ofertas",
-            sub = "Descuentos en sobres, barajas y cosméticos de perfil. Cambian cada día."}
-    elseif b.kind == "weekly" then
-        return {kicker = "Esta semana", title = "Ofertas de la semana", ends = d.weekly_ends, cta = "Ver ofertas",
-            sub = "Barajas y cosméticos rebajados hasta el domingo."}
-    elseif b.kind == "bundle" and b.target then
-        return {kicker = "Lote destacado", title = itemName(b.target), sub = b.target.data and b.target.data.text or "",
-            ends = b.ends or d.weekly_ends, cta = "Ver el lote", price = b.target}
-    elseif b.kind == "pack" and b.target then
-        return {kicker = "Sobre del día", title = itemName(b.target), sub = b.target.data and b.target.data.text or "",
-            ends = b.ends or d.daily_ends, cta = "Ir al Bazar", price = b.target}
-    end
-    return {kicker = "Tu perfil", title = "Cosméticos de perfil", cta = "Ver cosméticos",
-        sub = "Marcos, títulos, dorsos, emblemas y fondos para que te reconozcan en la mesa."}
-end
-
-local function bannerAction(app, b)
-    if b.kind == "daily" or b.kind == "weekly" then S.setTab(app, "offers")
-    elseif b.kind == "bundle" then
-        S.setTab(app, "bundle")
-        if b.target then S.sel.bundle = b.target.id end
-    elseif b.kind == "pack" then app:go("bazaar", {online = true, back = "online_shop", tab = "packs"})
-    else S.setTab(app, "frame") end
-end
-
-local function bannerArt(app, b, x, y, w, h, a)
-    -- zona del arte: la parte derecha del cartel
-    local ax, aw = x + w - 366, 346
-    if b.kind == "pack" and b.target then
-        local img = T.image("art/sobres/" .. shortOf(b.target.id) .. ".png")
-        local cx, cy = ax + aw / 2 - 40, y + h / 2
-        T.glow(cx, cy, 170, T.gold, .45 * a)
-        if img then containImage(img, cx - 90, y + 12, 180, h - 24, a, -.07) end
-        local pct = tonumber(b.target.percent) or 0
-        if pct > 0 then badge(ax + aw - 70, y + 24, pct, a, 62) end
-    elseif b.kind == "daily" or b.kind == "weekly" then
-        local list = Shop.offers(b.kind)
-        local n = math.min(3, #list)
-        local cw, gap = 104, 12
-        local total = n * cw + (n - 1) * gap
-        local sx = ax + (aw - total) / 2
-        for i = 1, n do
-            local it = list[i]
-            local cx = sx + (i - 1) * (cw + gap)
-            Thumb(app, it, cx, y + 26, cw, 150, a)
-            local pct = tonumber(it.percent) or 0
-            if pct > 0 then badge(cx + (cw - 54) / 2, y + 186, pct, a) end
-            local pt = tostring(tonumber(it.price_today) or tonumber(it.price) or 0)
-            local pw = 18 + 4 + T.width(pt, "bold", 16)
-            T.icon("coin", cx + (cw - pw) / 2 + 9, y + 222 + 9, 8, T.gold, a)
-            T.text(pt, cx + (cw - pw) / 2 + 22, y + 222, "bold", 16, T.gold, nil, nil, a)
-        end
-    elseif b.kind == "bundle" and b.target then
-        local list = {}
-        for _, c in ipairs(b.target.contents or {}) do
-            local ci = Shop.item(c.id)
-            if ci then list[#list + 1] = ci end
-        end
-        local cw, gap = 104, 12
-        for i = 1, math.min(5, #list) do
-            local row = i <= 3 and 0 or 1
-            local inRow = row == 0 and math.min(3, #list) or (math.min(5, #list) - 3)
-            local idx = row == 0 and i or (i - 3)
-            local total = inRow * cw + (inRow - 1) * gap
-            local cx = ax + (aw - total) / 2 + (idx - 1) * (cw + gap)
-            Thumb(app, list[i], cx, y + 22 + row * (cw + gap + 8), cw, cw, a)
-        end
-    else
-        local eq = Shop.mine()
-        Cos.profileCard(app, ax, y + 44, aw, 192, eq, Auth.username(), Shop.item, a)
-    end
-end
-
-local function drawBanner(app, b, x, y, focus, center)
-    local info = bannerInfo(b)
-    local a = .5 + .5 * focus
-    local old = T.gAlpha
-    T.gAlpha = old * a
-    -- borde y fondo (ilustración del juego recortada al cartel)
-    T.rrect(x - 3, y - 3, BW + 6, BH + 6, 10, center and T.goldDk or {.30,.24,.38}, 1)
-    local bg = T.image("art/fondos/" .. (BANNER_BG[b.kind] or "bazaar") .. ".png")
-    local o1, o2, o3, o4 = Cos.clip(math.max(x, PAD), y, math.min(x + BW, RIGHT) - math.max(x, PAD), BH)
-    if bg then T.drawCover(bg, x, y, BW, BH, 1) else T.rrect(x, y, BW, BH, 0, {.07,.05,.11}, 1) end
-    -- velo a la izquierda para que se lea el texto
-    for i = 0, 19 do
-        T.color({.03,.02,.06}, .86 * (1 - i / 20) ^ 1.25)
-        g.rectangle("fill", x + i * 26, y, 26, BH)
-    end
-    T.vgrad(x, y, BW, 46, {0,0,0}, .35)
-    Cos.unclip(o1, o2, o3, o4)
-    if center then
-        g.setLineWidth(2)
-        T.rrect(x + 5, y + 5, BW - 10, BH - 10, 8, T.gold, .35, "line")
-        g.setLineWidth(1)
-    end
-    -- texto
-    local tx, tw = x + 36, 420
-    T.spaced(info.kicker, tx, y + 22, "ui", 14, T.gold, tw, "left", .3)
-    local size = 34
-    local nb, lh = T.lines(info.title, "display", size, tw)
-    if nb > 2 then size = 28; nb, lh = T.lines(info.title, "display", size, tw) end
-    nb = math.min(nb, 2)
-    T.text(info.title, tx, y + 44, "display", size, T.paper, tw)
-    local sy = y + 44 + nb * lh + 6
-    if info.sub and info.sub ~= "" then T.text(info.sub, tx, sy, "ui", 16, T.paper, tw, nil, .9) end
-    -- cuenta atrás y precio
-    if info.ends then
-        local lbl = "Termina en"
-        T.text(lbl, tx, y + 168, "ui", 14, T.muted)
-        T.text(Shop.formatLeft(Shop.secondsLeft(info.ends)), tx + T.width(lbl, "ui", 14) + 10, y + 166, "bold", 18, T.gold)
-    end
-    if info.price then
-        local used = priceRow(info.price, tx, y + 190, 22, 1)
-        local pct = tonumber(info.price.percent) or 0
-        if pct > 0 then badge(tx + used + 14, y + 192, pct, 1) end
-    end
-    bannerArt(app, b, x, y, BW, BH, 1)
-    T.gAlpha = old
-end
-
-local function setTab(app, id)
-    if S.tab == id then return end
-    S.tab = id
-    S.tabT0 = app.t
-    S.hovered = nil
-end
-S.setTab = setTab
-
-local function drawCarousel(app)
-    local list = S.banners
-    local n = #list
-    if n == 0 then return end
-    -- movimiento
-    if S.drag then
-        if love.mouse.isDown(1) then
-            local dx = app.mx - S.drag.x0
-            if math.abs(dx) > 8 then S.drag.moved = true end
-            if S.drag.moved then S.pos = S.drag.pos0 - dx / STEP end
-        end
-    elseif motion(app) then
-        S.pos = S.pos + (S.cur - S.pos) * math.min(1, app.dt * 7)
-    else
-        S.pos = S.cur
-    end
-    local order = {}
-    for i = 0, n - 1 do
-        local off = ((i - S.pos + n / 2) % n) - n / 2
-        order[#order + 1] = {i = i, off = off}
-    end
-    -- los lejanos primero, el centro encima
-    table.sort(order, function(p, q) return math.abs(p.off) > math.abs(q.off) end)
-    local centerIdx = ((math.floor(S.pos + .5)) % n)
-    for _, o in ipairs(order) do
-        local x = T.W / 2 + o.off * STEP - BW / 2
-        if x + BW > PAD - 4 and x < RIGHT + 4 then
-            local focus = math.max(0, 1 - math.abs(o.off))
-            drawBanner(app, list[o.i + 1], x, BY, focus, o.i == centerIdx)
-            local vx0, vx1 = math.max(x, PAD), math.min(x + BW, RIGHT)
-            local isCenter = o.i == centerIdx
-            local b = list[o.i + 1]
-            T.hit(app, vx0, BY, vx1 - vx0, BH, function()
-                if isCenter then bannerAction(app, b) else S.cur = math.floor(S.pos + .5) + math.floor(o.off + (o.off >= 0 and .5 or -.5)); S.auto = 0 end
-            end)
-            if isCenter then
-                -- botón del cartel (encima de la zona clicable del cartel)
-                local info = bannerInfo(b)
-                local n0 = #app.hits
-                T.button(app, "bn_cta", info.cta, x + 36, BY + BH - 54, 210, 42, function() bannerAction(app, b) end,
-                    {style = "gold", size = 17, pulse = true})
-                clipHits(app, n0, PAD, RIGHT)
-            end
-        end
-    end
-    -- flechas y puntos
-    local cy = BY + BH + 18
-    local dots = n
-    local dw = dots * 22
-    local dx0 = T.W / 2 - dw / 2
-    T.button(app, "bn_prev", "<", T.W / 2 - dw / 2 - 66, cy - 17, 48, 34, function() S.cur = math.floor(S.pos + .5) - 1; S.auto = 0 end, {style = "ghost", size = 18})
-    T.button(app, "bn_next", ">", T.W / 2 + dw / 2 + 18, cy - 17, 48, 34, function() S.cur = math.floor(S.pos + .5) + 1; S.auto = 0 end, {style = "ghost", size = 18})
-    for i = 0, n - 1 do
-        local on = i == centerIdx
-        local k = hover(app, "dot" .. i, on, 10)
-        local w = 10 + 12 * k
-        local x = dx0 + i * 22 + 11 - w / 2
-        T.rrect(x, cy - 4, w, 8, 4, T.mix(T.faint, T.gold, k), .5 + .5 * k)
-        T.hit(app, dx0 + i * 22, cy - 11, 22, 22, function()
-            S.cur = math.floor(S.pos + .5) + (((i - centerIdx + n / 2) % n) - n / 2); S.auto = 0
-        end)
-    end
-end
-
--- ---------------------------------------------------------------------------------------------
--- Pestañas
--- ---------------------------------------------------------------------------------------------
-local function drawTabs(app)
-    local x = PAD
-    for _, tb in ipairs(TABS) do
-        local w = T.width(tb.label, "ui", 16) + 34
-        local sel = S.tab == tb.id
-        T.button(app, "tab_" .. tb.id, tb.label, x, TAB_Y, w, 40, function() setTab(app, tb.id) end,
-            {selected = sel, style = sel and "normal" or "ghost", size = 16})
-        x = x + w + 8
-    end
-end
-
-local function sectionHeader(app, label, ends, y)
-    T.text(label, PAD, y, "display", 24, T.gold)
-    if ends then
-        local lbl = "Cambian en"
-        local ts = Shop.formatLeft(Shop.secondsLeft(ends))
-        local tw = T.width(ts, "bold", 20)
-        local lw = T.width(lbl, "ui", 15)
-        T.text(ts, RIGHT - tw, y + 4, "bold", 20, T.gold)
-        T.text(lbl, RIGHT - tw - 10 - lw, y + 7, "ui", 15, T.muted)
-    end
-end
-
-local function drawHome(app)
-    drawCarousel(app)
-    local y0 = BY + BH + 56
-    sectionHeader(app, "Ofertas del día", Shop.data.daily_ends, y0)
-    local list = Shop.offers("daily")
-    local gap = (RIGHT - PAD - 3 * OFFER_W) / 2
-    for i, it in ipairs(list) do
-        if i > 3 then break end
-        offerCard(app, it, PAD + (i - 1) * (OFFER_W + gap), y0 + 34, OFFER_W, OFFER_H, "hd" .. i)
-    end
-end
-
-local function drawOffers(app)
-    local gap = (RIGHT - PAD - 3 * OFFER_W) / 2
-    sectionHeader(app, "Ofertas del día", Shop.data.daily_ends, BY + 4)
-    for i, it in ipairs(Shop.offers("daily")) do
-        if i > 3 then break end
-        offerCard(app, it, PAD + (i - 1) * (OFFER_W + gap), BY + 40, OFFER_W, OFFER_H, "od" .. i)
-    end
-    local y2 = BY + 40 + OFFER_H + 34
-    sectionHeader(app, "Ofertas de la semana", Shop.data.weekly_ends, y2)
-    for i, it in ipairs(Shop.offers("weekly")) do
-        if i > 3 then break end
-        offerCard(app, it, PAD + (i - 1) * (OFFER_W + gap), y2 + 36, OFFER_W, OFFER_H, "ow" .. i)
-    end
-    T.text("Las ofertas del día cambian a medianoche (hora del servidor) y las de la semana, cada lunes.",
-        PAD, y2 + 36 + OFFER_H + 14, "ui", 14, T.muted, RIGHT - PAD)
-end
-
--- Estantería horizontal: fichas con desplazamiento (rueda, arrastre o barra). drawItem(app, it, x, y, w, h, idx)
-local function shelf(app, key, list, x0, x1, y, itemW, itemH, gap, drawItem)
-    local sc = S.scroll[key]
-    if not sc then sc = {x = 0, target = 0}; S.scroll[key] = sc end
-    S.sc = sc
-    S.shelfZone = {x0, y - 6, x1, y + itemH + 10}
-    U.hscrollMove(app, sc)
-    local content = #list * (itemW + gap) - gap
-    local view = x1 - x0
-    local off = U.hscroll(app, sc, content, view)
-    local start = 0
-    if content < view then start = 0 end
-    local o1, o2, o3, o4 = Cos.clip(x0 - 4, y - 8, view + 8, itemH + 24)
-    for i, it in ipairs(list) do
-        local ix = x0 + (i - 1) * (itemW + gap) - off + start
-        if ix + itemW > x0 - 4 and ix < x1 + 4 then
-            local n0 = #app.hits
-            drawItem(app, it, ix, y, itemW, itemH, i)
-            clipHits(app, n0, x0, x1)
-        end
-    end
-    Cos.unclip(o1, o2, o3, o4)
-    if (sc.max or 0) > 0 then U.hscrollBar(app, sc, x0 + view / 2 - 150, y + itemH + 16, 300) end
-end
-
-local function rarityLine(it, x, y, w, a)
-    local col, rname = Cos.rarityColor(it)
-    T.text(rname, x, y, "ui", 13, col, w, nil, a)
-    local kl = KIND_LABEL[it.kind] or ""
-    T.text(kl, x, y, "ui", 13, T.muted, w, "right", a)
-end
-
--- Ficha grande de un cosmético o baraja en la estantería.
-local function cosmeticCard(app, it, x, y, w, h, idx)
-    local over = overRect(app, x, y, w, h)
-    local inView = T.inside(S.shelfZone[1], S.shelfZone[2], S.shelfZone[3] - S.shelfZone[1], S.shelfZone[4] - S.shelfZone[2], app.mx, app.my)
-    over = over and inView
-    local k = hover(app, "cc" .. it.id, over, 12)
-    local selected = S.sel[S.tab] == it.id
-    y = y - k * 4
-    T.panel(x, y, w, h, {r = 10, gold = selected or over, border = selected and T.gold or nil})
-    Thumb(app, it, x + 10, y + 10, w - 20, 220, 1)
-    rarityLine(it, x + 14, y + 240, w - 28, 1)
-    local name = itemName(it)
-    local nb, lh = T.lines(name, "ui", 19, w - 28)
-    T.text(name, x + 14, y + 262, "ui", 19, T.paper, w - 28)
-    local text = it.data and it.data.text or ""
-    if text ~= "" then T.text(text, x + 14, y + 262 + math.min(nb, 2) * lh + 6, "body", 14, T.muted, w - 28) end
-    local st = stateOf(it)
-    local by = y + h - 14 - 44
-    -- la zona de la ficha se registra antes que el botón: el botón (que va encima) gana al pulsar
-    T.hit(app, x, y, w, h, function() S.sel[S.tab] = it.id end)
-    if st == "buy" then
-        priceRow(it, x + 14, by - 34, 22, 1)
-        local pct = tonumber(it.percent) or 0
-        if pct > 0 then badge(x + w - 14 - 54, by - 33, pct, 1) end
-    elseif st == "equipped" then
-        T.text("Equipado", x + 14, by - 30, "ui", 17, T.green, w - 28)
-    elseif st == "owned" then
-        T.text("Tuyo", x + 14, by - 30, "ui", 17, T.green, w - 28)
-    end
-    actionButton(app, it, "cb" .. it.id, x + 14, by, w - 28, 44, 17)
-    if over then S.hovered = it.id end
-end
-
--- Cosméticos equipados con la vista previa aplicada.
-local function previewEq(it)
-    local eq = {}
-    for k, v in pairs(Shop.mine()) do eq[k] = v end
-    if it then
-        if it.kind == "bundle" then
-            for _, c in ipairs(it.contents or {}) do
-                local kind = Cos.kindOf(c.id)
-                if kind and Cos.DIR[kind] or kind == "title" then eq[kind] = c.id end
-            end
-        elseif isCosmetic(it.kind) then
-            eq[it.kind] = it.id
-        end
-    end
-    return eq
-end
-
-local SLOT_ORDER = {"frame", "title", "card_back", "emblem", "background"}
-
-local function drawPreviewPanel(app, it)
-    local x, y, w, h = PAD, BY, 330, 536
-    T.panel(x, y, w, h, {gold = true})
-    T.text("Vista previa", x + 20, y + 14, "display", 22, T.gold)
-    local eq = previewEq(it)
-    Cos.profileCard(app, x + 18, y + 56, w - 36, 160, eq, Auth.username(), Shop.item, 1)
-    -- dorso de carta
-    local cw = 100
-    Cos.cardBack(eq.card_back, x + 18 + cw / 2 + 4, y + 232 + 72, cw, 1)
-    local tx, tw = x + 18 + cw + 24, w - 36 - cw - 24
-    if it then
-        T.text(KIND_LABEL[it.kind] or "", tx, y + 236, "ui", 13, T.muted, tw)
-        local name = itemName(it)
-        local nb, lh = T.lines(name, "ui", 19, tw)
-        T.text(name, tx, y + 254, "ui", 19, T.paper, tw)
-        local col, rname = Cos.rarityColor(it)
-        T.text(rname, tx, y + 254 + math.min(nb, 3) * lh + 4, "ui", 14, col, tw)
-        local st = stateOf(it)
-        local sy = y + 254 + math.min(nb, 3) * lh + 26
-        if st == "equipped" then T.text("Equipado", tx, sy, "ui", 15, T.green, tw)
-        elseif st == "owned" then T.text("Tuyo", tx, sy, "ui", 15, T.green, tw) end
-    else
-        T.text("Pulsa un objeto para verlo aplicado a tu perfil.", tx, y + 240, "ui", 15, T.muted, tw)
-    end
-    -- lo equipado ahora
-    local ly = y + 392
-    T.text("Equipado ahora", x + 20, ly, "ui", 14, T.gold, w - 40)
-    local mine = Shop.mine()
-    for i, kind in ipairs(SLOT_ORDER) do
-        local ry = ly + 22 + (i - 1) * 22
-        T.text(Cos.LABEL1[kind], x + 20, ry, "ui", 13, T.muted, 86)
-        local id = mine[kind]
-        if id then
-            T.text(itemName(Shop.item(id)) ~= "" and itemName(Shop.item(id)) or shortOf(id), x + 110, ry, "ui", 14, T.paper, w - 130)
-        else
-            T.text("Nada", x + 110, ry, "ui", 14, T.faint, w - 130)
-        end
-    end
-end
-
-local function drawCategory(app, tb)
-    local list = Shop.list(tb.kind)
-    local it = S.hovered and Shop.item(S.hovered) or (S.sel[S.tab] and Shop.item(S.sel[S.tab])) or nil
-    S.hovered = nil
-    drawPreviewPanel(app, it)
-    local x0, x1 = PAD + 330 + 20, RIGHT
-    if #list == 0 then
-        T.text("No hay objetos de este tipo ahora mismo.", x0, BY + 120, "ui", 18, T.muted, x1 - x0, "center")
-        return
-    end
-    shelf(app, S.tab, list, x0, x1, BY + 4, CARD_W, CARD_H - 10, 16, cosmeticCard)
-end
-
--- Ficha de lote: tu perfil con el lote puesto, contenido y precio.
-local function bundleCard(app, it, x, y, w, h, idx)
-    local over = overRect(app, x, y, w, h) and T.inside(S.shelfZone[1], S.shelfZone[2], S.shelfZone[3] - S.shelfZone[1], S.shelfZone[4] - S.shelfZone[2], app.mx, app.my)
-    local k = hover(app, "bc" .. it.id, over, 12)
-    y = y - k * 4
-    T.panel(x, y, w, h, {r = 10, gold = over or S.sel.bundle == it.id})
-    T.hit(app, x, y, w, h, function() S.sel.bundle = it.id end)
-    T.text(itemName(it), x + 16, y + 12, "display", 22, T.gold, w - 32)
-    local text = it.data and it.data.text or ""
-    T.text(text, x + 16, y + 44, "ui", 14, T.muted, w - 32)
-    Cos.profileCard(app, x + 16, y + 86, w - 32, 140, previewEq(it), Auth.username(), Shop.item, 1)
-    -- contenido
-    local ry = y + 238
-    for i, c in ipairs(it.contents or {}) do
-        local ci = Shop.item(c.id)
-        local yy = ry + (i - 1) * 32
-        T.text(Cos.LABEL1[Cos.kindOf(c.id)] or "", x + 16, yy + 4, "ui", 13, T.muted, 84)
-        T.text(ci and itemName(ci) or shortOf(c.id), x + 104, yy + 3, "ui", 15, c.owned and T.faint or T.paper, w - 104 - 16 - 56)
-        if c.owned then T.text("Tuyo", x + w - 16 - 56, yy + 4, "ui", 13, T.green, 56, "right")
-        else T.text("Nuevo", x + w - 16 - 56, yy + 4, "ui", 13, T.gold, 56, "right") end
-    end
-    local py = y + h - 14 - 46 - 34
-    if it.owned then
-        T.text("Lote completo", x + 16, py + 4, "ui", 17, T.green, w - 32)
-    else
-        local used = priceRow(it, x + 16, py, 22, 1)
-        local missing = false
-        for _, c in ipairs(it.contents or {}) do if c.owned then missing = true end end
-        if missing then T.text("Se descuenta lo que ya tienes", x + 16 + used + 12, py + 4, "ui", 12, T.muted, w - 32 - used - 12) end
-    end
-    local st = it.owned and "owned" or "buy"
-    local pt = tonumber(it.price_today) or tonumber(it.price) or 0
-    local can = app.data.oro >= pt
+    if st == "pack" then return "Ir al Bazar", function() toBazaar(app) end, "normal" end
+    if st == "equipped" then return "Quitar", function() equip(app, it.kind, nil) end, "ghost" end
     if st == "owned" then
-        T.button(app, "bb" .. it.id, "Lote completo", x + 16, y + h - 14 - 46, w - 32, 46, nil, {style = "ghost", size = 17})
+        if Cos.isCosmetic(it.kind) then return "Equipar", function() equip(app, it.kind, it.id) end, "gold" end
+        if it.kind == "bundle" then return "Lote completo", nil, "ghost" end
+        return "Ya la tienes", nil, "ghost"
+    end
+    if st == "locked" then return "Fuera de temporada", nil, "ghost" end
+    local can = app.data.oro >= priceOf(it)
+    return it.kind == "bundle" and "Comprar el lote" or "Comprar", can and function() confirm(app, it) end or nil, can and "gold" or "normal"
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Diseño de la tira
+-- ---------------------------------------------------------------------------------------------
+local function isSeasonBundle(it) return it.data and it.data.season ~= nil end
+
+local function sectionItems(def)
+    if def.offers then
+        local out = {}
+        for _, it in ipairs(Shop.offers(def.offers)) do out[#out + 1] = it end
+        return out
+    end
+    if def.kind == "bundle" then
+        local out = {}
+        local feat = Shop.data and Shop.data.bundle
+        local cur = Shop.seasonKey()
+        for _, it in ipairs(Shop.list("bundle", true)) do
+            if def.season == isSeasonBundle(it) or (not def.season and not isSeasonBundle(it)) then out[#out + 1] = it end
+        end
+        table.sort(out, function(a, b)
+            if def.season then
+                local ca, cb = Shop.seasonOf(a) == cur, Shop.seasonOf(b) == cur
+                if ca ~= cb then return ca end
+            else
+                if (a.id == feat) ~= (b.id == feat) then return a.id == feat end
+            end
+            if (a.price or 0) ~= (b.price or 0) then return (a.price or 0) < (b.price or 0) end
+            return tostring(a.id) < tostring(b.id)
+        end)
+        return out
+    end
+    if def.kind then return Shop.list(def.kind, true) end
+    return {}
+end
+
+local function packOfTheDay()
+    for _, it in ipairs(Shop.offers("daily")) do if it.kind == "pack" then return it end end
+    return nil
+end
+
+-- Construye las celdas de una sección. Devuelve celdas (con x relativo a la sección) y el ancho.
+local function layoutSection(def)
+    local cells, w = {}, 0
+    local function add(c) cells[#cells + 1] = c; w = math.max(w, c.x + c.w) end
+    if def.layout == "featured" then
+        local x = 0
+        local feat = Shop.data and Shop.item(Shop.data.bundle or "")
+        if feat then add({it = feat, x = x, y = 0, w = 560, h = CH, style = "poster"}); x = x + 560 + GAP end
+        for _, it in ipairs(Shop.featured()) do
+            add({it = it, x = x, y = 0, w = TALL_W, h = CH, style = "tall", tag = "Destacado"}); x = x + TALL_W + GAP
+        end
+        local pk = packOfTheDay()
+        add({it = pk, x = x, y = 0, w = 330, h = CH, style = "bazaar", kicker = "Sobre del día"})
+        return cells, w, (feat ~= nil) or #Shop.featured() > 0
+    elseif def.layout == "bazaar" then
+        add({x = 0, y = 0, w = 460, h = CH, style = "bazaar", kicker = "En el Bazar", big = true})
+        return cells, w, true
+    end
+    local items = sectionItems(def)
+    if #items == 0 and not (def.offers == "daily" and packOfTheDay()) then return cells, 0, false end
+    if def.layout == "tall" then
+        local x = 0
+        if def.offers == "daily" then
+            local pk = packOfTheDay()
+            if pk then add({it = pk, x = x, y = 0, w = 250, h = CH, style = "bazaar", kicker = "Sobre del día"}); x = x + 250 + GAP end
+        end
+        for _, it in ipairs(items) do
+            if it.kind ~= "pack" then add({it = it, x = x, y = 0, w = TALL_W, h = CH, style = "tall"}); x = x + TALL_W + GAP end
+        end
+    elseif def.layout == "bundle" then
+        for i, it in ipairs(items) do add({it = it, x = (i - 1) * (300 + GAP), y = 0, w = 300, h = CH, style = "bundle"}) end
+    else   -- rows: columnas de varias filas
+        local rows = def.rows
+        local rh = (CH - (rows - 1) * GAP) / rows
+        for i, it in ipairs(items) do
+            local col, row = math.floor((i - 1) / rows), (i - 1) % rows
+            add({it = it, x = col * (def.cw + GAP), y = row * (rh + GAP), w = def.cw, h = rh, style = def.style})
+        end
+    end
+    return cells, w, #cells > 0
+end
+
+local function buildLayout()
+    local secs, x = {}, 0
+    for _, def in ipairs(SECS) do
+        local cells, w, ok = layoutSection(def)
+        if ok and #cells > 0 then
+            for _, c in ipairs(cells) do c.ax = x + c.x end
+            secs[#secs + 1] = {def = def, x = x, w = w, cells = cells}
+            x = x + w + SEC_GAP
+        end
+    end
+    S.secs = secs
+    S.total = math.max(0, x - SEC_GAP)
+    S.layoutAt = Shop.loadedAt
+    -- pestañas
+    S.tabs = {}
+    for i, sec in ipairs(secs) do
+        if sec.def.tab then S.tabs[#S.tabs + 1] = {label = sec.def.tab, sec = i, id = sec.def.id} end
+    end
+    S.pos = clamp(S.pos or 0, 0, math.max(0, S.total - VW))
+    S.target = clamp(S.target or S.pos, 0, math.max(0, S.total - VW))
+end
+
+local function maxScroll() return math.max(0, (S.total or 0) - VW) end
+local function setTarget(v) S.target = clamp(v, 0, maxScroll()) end
+local function jumpSection(i)
+    local sec = S.secs[i]
+    if sec then setTarget(sec.x - 2) end
+end
+local function secIndexOf(id)
+    for i, sec in ipairs(S.secs or {}) do if sec.def.id == id then return i end end
+end
+local function activeSection()
+    local idx = 1
+    for i, sec in ipairs(S.secs) do if sec.x <= S.pos + 70 then idx = i end end
+    if S.pos >= maxScroll() - 2 and #S.secs > 1 then idx = #S.secs end
+    return idx
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Tarjetas
+-- ---------------------------------------------------------------------------------------------
+-- Prepara una tarjeta: zona clicable, hover, selección y brillo de compra. Devuelve over, selected, y (con elevación).
+local function prep(app, c, x, y)
+    local it = c.it
+    local over = S.dragging == nil and inStrip(app.mx, app.my) and not app.blockHover and not app.modal
+        and T.inside(x, y, c.w, c.h, app.mx, app.my)
+    local k = hover(app, "c" .. it.id, over, 12)
+    local sel = S.sel == it.id
+    T.hit(app, x, y, c.w, c.h, function() S.sel = it.id; S.selAt = app.t end)
+    if over then S.hovered = it.id end
+    return over, sel, y - k * 3
+end
+
+local function flashOver(app, id, x, y, w, h)
+    local t0 = S.flash[id]
+    if not t0 then return end
+    local k = (app.t - t0) / .9
+    if k >= 1 then S.flash[id] = nil; return end
+    local mode = g.getBlendMode()
+    g.setBlendMode("add")
+    T.rrect(x, y, w, h, 10, T.gold, .5 * (1 - k))
+    g.setBlendMode(mode)
+end
+
+-- Estado de abajo de una tarjeta: precio (con descuento), «Tuyo», «Equipado» o fuera de temporada. Devuelve el ancho usado.
+local function statusLine(it, x, y, w, size, a)
+    local st = stateOf(it)
+    if st == "equipped" then T.text("Equipado", x, y, "ui", size, T.green, w, nil, a)
+    elseif st == "owned" then T.text("Tuyo", x, y, "ui", size, T.green, w, nil, a)
+    elseif st == "locked" then
+        local s = it.data and it.data.season
+        T.text(s and SEASON_NAME[s] and "Fuera de temporada" or "No disponible", x, y, "ui", math.max(12, size - 3), T.muted, w, nil, a)
     else
-        T.button(app, "bb" .. it.id, "Comprar el lote", x + 16, y + h - 14 - 46, w - 32, 46, can and function() confirm(app, it) end or nil,
-            {style = can and "gold" or "normal", size = 17})
+        return priceRow(it, x, y, size, a)
+    end
+    return w
+end
+
+local function drawRarity(it, x, y, w, size, a, align)
+    if it.data and it.data.rarity then
+        local col, rname = Cos.rarityColor(it)
+        T.text(rname, x, y, "ui", size, col, w, align or "left", a)
+    elseif it.data and it.data.style then
+        T.text(it.data.style, x, y, "ui", size, Cos.suitColor(it) or T.muted, w, align or "left", a)
     end
 end
 
-local function drawBundles(app)
-    local list = Shop.list("bundle")
-    if #list == 0 then
-        T.text("No hay lotes ahora mismo.", PAD, BY + 120, "ui", 18, T.muted, RIGHT - PAD, "center")
+local function drawTall(app, c, x, y)
+    local it = c.it
+    local over, sel, yy = prep(app, c, x, y)
+    local w, h = c.w, c.h
+    T.panel(x, yy, w, h, {r = 10, gold = sel or over, border = sel and T.gold or nil})
+    local dim = (stateOf(it) == "locked") and .55 or 1
+    Thumb(app, it, x + 8, yy + 8, w - 16, 150, dim)
+    local nm = fitText(itemName(it), "ui", 16, w - 20, 2)
+    T.text(nm, x + 10, yy + 164, "ui", 16, T.paper, w - 20, nil, dim)
+    -- línea de rareza: a la derecha «Nuevo»
+    local rarityW = 0
+    if it.data and it.data.rarity then
+        local _, rname = Cos.rarityColor(it)
+        rarityW = T.width(rname, "ui", 13)
+    elseif it.data and it.data.style then
+        rarityW = T.width(it.data.style, "ui", 13)
+    end
+    drawRarity(it, x + 10, yy + 206, w - 20, 13, dim)
+    if Shop.isNew(it) then
+        local label = tr("Nuevo")
+        local cw = T.width(label, "bold", 12) + 14
+        if rarityW + cw + 8 <= w - 20 then chip(x + w - 10 - cw, yy + 205, label, T.gold, dim, cw) end
+    end
+    -- línea de precio: a la derecha el descuento
+    local used = statusLine(it, x + 10, yy + 240, w - 20, 18, dim)
+    if stateOf(it) == "buy" then markSlot(it, x + w - 10, yy + 241, dim, w - 20 - used - 8, "discount") end
+    flashOver(app, it.id, x, yy, w, h)
+end
+
+-- Fila de abajo de una tarjeta apaisada: estado/precio a la izquierda, rareza a la derecha y, entre medias, la marca (descuento o «Nuevo»).
+local function bottomRow(it, x, y, w, size, dim, withRarity)
+    local used = statusLine(it, x, y, w, size, dim)
+    local rw = 0
+    if withRarity and it.data and it.data.rarity then
+        local _, rname = Cos.rarityColor(it)
+        rw = T.width(rname, "ui", 13)
+        drawRarity(it, x + w - rw, y + 2, rw + 2, 13, dim, "right")
+    end
+    if stateOf(it) == "buy" or Shop.isNew(it) then
+        local free = w - used - rw - 16
+        markSlot(it, x + w - rw - (rw > 0 and 10 or 0), y + 1, dim, free)
+    end
+end
+
+local function drawRows(app, c, x, y)
+    local it, st = c.it, c.style
+    local over, sel, yy = prep(app, c, x, y)
+    local w, h = c.w, c.h
+    T.panel(x, yy, w, h, {r = 8, gold = sel or over, border = sel and T.gold or nil})
+    local dim = (stateOf(it) == "locked") and .55 or 1
+    if st == "wide" then
+        local o1, o2, o3, o4 = Cos.clip(x + 6, yy + 6, w - 12, h - 12)
+        Cos.background(it.id, x + 6, yy + 6, w - 12, h - 12, dim)
+        T.vgrad(x + 6, yy + h * .45, w - 12, h * .55 - 6, {.02,.01,.04}, .86 * dim)
+        Cos.unclip(o1, o2, o3, o4)
+        local nm, nsz = oneLine(itemName(it), "ui", 15, w - 24, 12)
+        T.shadowText(nm, x + 12, yy + h - 48, "ui", nsz, T.paper, w - 24, nil, dim)
+        bottomRow(it, x + 12, yy + h - 26, w - 24, 16, dim, false)
+    elseif st == "emblem" then
+        box(x + 8, yy + 8, w - 16, 76, it, dim)
+        Cos.emblem(it.id, x + w / 2, yy + 46, 26, dim)
+        bottomRow(it, x + 10, yy + 92, w - 20, 16, dim, false)
+        local nm, nsz = oneLine(itemName(it), "ui", 11, w - 20, 10)
+        T.text(nm, x + 10, yy + 114, "ui", nsz, T.muted, w - 20, nil, dim)
+    elseif st == "plate" then
+        local ph = (w - 16) / 4
+        Cos.nameplate(it.id, x + 8, yy + 8, w - 16, ph, dim, it.data and it.data.rarity and (Cos.rarityColor(it)) or nil,
+            Auth.username() or "...", 17)
+        local nm, nsz = oneLine(itemName(it), "ui", 13, w - 24, 11)
+        T.text(nm, x + 12, yy + 8 + ph + 5, "ui", nsz, T.muted, w - 24, nil, dim)
+        bottomRow(it, x + 12, yy + h - 28, w - 24, 16, dim, true)
+    elseif st == "phrase" then
+        local bh = h - 8 - 36
+        T.rrect(x + 8, yy + 8, w - 16, bh, 6, {.10,.07,.16}, dim)
+        T.rrect(x + 8.5, yy + 8.5, w - 17, bh - 1, 6, T.goldDk, .8 * dim, "line")
+        local txt, n = fitText("«" .. itemName(it) .. "»", "ui", 15, w - 40, 3)
+        local lh = T.font("ui", 15):getHeight()
+        T.text(txt, x + 20, yy + 8 + (bh - n * lh) / 2, "ui", 15, T.paper, w - 40, "center", dim)
+        bottomRow(it, x + 12, yy + h - 28, w - 24, 16, dim, true)
+    else   -- title
+        local nm, sz = oneLine(itemName(it), "ui", 17, w - 36, 11)
+        T.rrect(x + 8, yy + 8, w - 16, 34, 6, {.10,.07,.16}, dim)
+        T.rrect(x + 8.5, yy + 8.5, w - 17, 33, 6, T.goldDk, .8 * dim, "line")
+        T.text(nm, x + 18, yy + 25 - sz * .62, "ui", sz, Cos.suitColor(it) or T.gold, w - 36, "center", dim)
+        bottomRow(it, x + 12, yy + h - 28, w - 24, 16, dim, true)
+    end
+    flashOver(app, it.id, x, yy, w, h)
+end
+
+local function drawBundle(app, c, x, y)
+    local it = c.it
+    local over, sel, yy = prep(app, c, x, y)
+    local w, h = c.w, c.h
+    T.panel(x, yy, w, h, {r = 10, gold = sel or over, border = sel and T.gold or nil})
+    local locked = stateOf(it) == "locked"
+    local dim = locked and .6 or 1
+    local nm, nsz = oneLine(itemName(it), "display", 21, w - 28 - (Shop.isNew(it) and 64 or 0), 15)
+    T.text(nm, x + 14, yy + 10, "display", nsz, T.gold, w - 28, nil, dim)
+    local season = Shop.seasonOf(it)
+    local sub = season and SEASON_NAME[season] and (tr(SEASON_NAME[season]) .. " · " .. tr(SEASON_MONTHS[season])) or (it.data and it.data.text) or ""
+    local subT = fitText(sub, "ui", 13, w - 28, 2)
+    T.text(subT, x + 14, yy + 40, "ui", 13, T.muted, w - 28, nil, dim)
+    -- contenido: hasta 6 miniaturas
+    local list = {}
+    for _, ct in ipairs(it.contents or {}) do
+        local ci = Shop.item(ct.id)
+        if ci then list[#list + 1] = {item = ci, owned = ct.owned} end
+    end
+    local cols, gx = 3, 8
+    local cw = (w - 28 - gx * (cols - 1)) / cols
+    local chh = 66
+    for i = 1, math.min(6, #list) do
+        local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
+        local tx, ty = x + 14 + col * (cw + gx), yy + 80 + row * (chh + 8)
+        Thumb(app, list[i].item, tx, ty, cw, chh, list[i].owned and .45 * dim or dim)
+    end
+    -- precio y ahorro
+    local py = yy + h - 56
+    if it.owned then
+        T.text("Lote completo", x + 14, py + 4, "ui", 17, T.green, w - 28, nil, dim)
+    elseif locked then
+        T.text("Fuera de temporada", x + 14, py + 4, "ui", 15, T.muted, w - 28, nil, dim)
+    else
+        local used = priceRow(it, x + 14, py, 22, dim)
+        local save = sumOf(it) - priceOf(it)
+        if save > 0 then
+            T.text(I.f("Ahorras %d", save), x + 14, py + 28, "ui", 13, T.green, w - 28, nil, dim)
+        end
+    end
+    if Shop.isNew(it) then chip(x + w - 66, yy + 12, tr("Nuevo"), T.gold, dim) end
+    flashOver(app, it.id, x, yy, w, h)
+end
+
+-- Carteles ------------------------------------------------------------------------------------
+local function posterBack(x, y, w, h, art, a)
+    T.rrect(x - 3, y - 3, w + 6, h + 6, 10, T.goldDk, a)
+    local bg = T.image("art/fondos/" .. art .. ".png")
+    local o1, o2, o3, o4 = Cos.clip(x, y, w, h)
+    if bg then T.drawCover(bg, x, y, w, h, a) else T.rrect(x, y, w, h, 0, {.07,.05,.11}, a) end
+    for i = 0, 19 do
+        T.color({.03,.02,.06}, .88 * (1 - i / 20) ^ 1.2 * a)
+        g.rectangle("fill", x + i * (w * .06), y, w * .06 + 1, h)
+    end
+    T.vgrad(x, y, w, 42, {0,0,0}, .35 * a)
+    Cos.unclip(o1, o2, o3, o4)
+    g.setLineWidth(2)
+    T.rrect(x + 5, y + 5, w - 10, h - 10, 8, T.gold, .3 * a, "line")
+    g.setLineWidth(1)
+end
+
+local function drawPoster(app, c, x, y)
+    local it = c.it
+    local over, sel, yy = prep(app, c, x, y)
+    local w, h = c.w, c.h
+    posterBack(x, yy, w, h, "reward", 1)
+    if sel then g.setLineWidth(3); T.rrect(x - 3, yy - 3, w + 6, h + 6, 10, T.gold, 1, "line"); g.setLineWidth(1) end
+    local tx, tw = x + 28, 250
+    T.spaced(tr(it.kind == "bundle" and "Lote destacado" or "Destacado"), tx, yy + 20, "ui", 13, T.gold, tw, "left", .3)
+    local nm2, n2 = fitText(itemName(it), "display", 28, tw, 2)
+    T.text(nm2, tx, yy + 42, "display", 28, T.paper, tw)
+    local lh = T.font("display", 28):getHeight()
+    local sub = fitText(it.data and it.data.text or "", "ui", 14, tw, 3)
+    T.text(sub, tx, yy + 46 + n2 * lh, "ui", 14, T.paper, tw, nil, .9)
+    local left = Shop.secondsLeft(Shop.data and Shop.data.weekly_ends)
+    if left then
+        T.text("Termina en", tx, yy + 152, "ui", 13, T.muted)
+        T.text(Shop.formatLeft(left), tx + T.width("Termina en", "ui", 13) + 8, yy + 150, "bold", 17, T.gold)
+    end
+    if not it.owned then
+        local used = priceRow(it, tx, yy + 176, 22, 1)
+        local save = sumOf(it) - priceOf(it)
+        if save > 0 then T.text(I.f("Ahorras %d", save), tx + used + 12, yy + 181, "ui", 13, T.green) end
+    else
+        T.text("Lote completo", tx, yy + 178, "ui", 17, T.green)
+    end
+    local label, fn, style = primary(app, it)
+    T.button(app, "cta_" .. it.id, label, tx, yy + h - 56, 200, 42, fn or function() S.sel = it.id end, {style = fn and style or "ghost", size = 16, pulse = fn ~= nil and style == "gold"})
+    -- derecha: tu perfil con el lote puesto
+    Cos.profileCard(app, x + w - 266, yy + 26, 240, 150, previewEq(it), Auth.username(), Shop.item, 1)
+    local n = #(it.contents or {})
+    T.text(I.f("%d objetos en el lote", n), x + w - 266, yy + 186, "ui", 13, T.muted, 240, "center")
+    flashOver(app, it.id, x, yy, w, h)
+end
+
+-- Cartel del Bazar (sobres): lleva al Bazar. Con `it` (el sobre del día) enseña su arte y su descuento.
+-- Dos formas: estrecha (c.big nil: 250-330 px, arte en el centro) y ancha (460 px, texto a la izquierda y arte a la derecha).
+local function drawBazaarSign(app, c, x, y)
+    local it = c.it
+    local w, h = c.w, c.h
+    local over = S.dragging == nil and inStrip(app.mx, app.my) and not app.blockHover and not app.modal and T.inside(x, y, w, h, app.mx, app.my)
+    local yy = y - hover(app, "bz" .. x .. (c.kicker or ""), over, 12) * 3
+    posterBack(x, yy, w, h, "opening", 1)
+    local tx = x + 24
+    local img = it and T.image("art/sobres/" .. Cos.short(it.id) .. ".png")
+    T.spaced(tr(c.kicker or "En el Bazar"), tx, yy + 16, "ui", 13, T.gold, w - 48, "left", .3)
+    if c.big then
+        local tw = 190
+        if it then
+            local nm2 = fitText(itemName(it), "display", 28, tw, 3)
+            T.text(nm2, tx, yy + 40, "display", 28, T.paper, tw)
+            local pct = tonumber(it.percent) or 0
+            local py = yy + 168
+            local used = priceRow(it, tx, py, 22, 1)
+            if pct > 0 then badge(tx + used + 10, py + 1, pct, 1, 46) end
+            local left = Shop.secondsLeft(Shop.data and Shop.data.daily_ends)
+            if left then
+                T.text("Termina en", tx, py + 32, "ui", 12, T.muted)
+                T.text(Shop.formatLeft(left), tx + T.width("Termina en", "ui", 12) + 8, py + 30, "bold", 15, T.gold)
+            end
+            local ax = x + w - 120
+            T.glow(ax, yy + h / 2 - 20, 120, T.gold, .35)
+            if img then containImage(img, ax - 90, yy + 26, 180, h - 100, 1, -.06) end
+        else
+            T.text("Sobres y barajas de cartas", tx, yy + 40, "display", 26, T.paper, tw)
+            T.text("Los sobres se compran en el Bazar con tu oro.", tx, yy + 150, "ui", 14, T.paper, tw, nil, .9)
+            for i, nmx in ipairs({"vela", "forja", "eclipse"}) do
+                local pk = T.image("art/sobres/" .. nmx .. ".png")
+                if pk then containImage(pk, x + w - 20 - 208 + (i - 1) * 62, yy + 36 + (i - 2) ^ 2 * 10, 84, 150, 1, (i - 2) * .12) end
+            end
+        end
+        T.button(app, "bz_go" .. x, "Ir al Bazar", tx, yy + h - 56, 190, 42, function() toBazaar(app) end,
+            {style = "gold", size = 16, icon = "bag", pulse = true})
         return
     end
-    -- el lote destacado primero
-    local feat = Shop.data and Shop.data.bundle
-    table.sort(list, function(a, b)
-        if (a.id == feat) ~= (b.id == feat) then return a.id == feat end
-        return tostring(a.id) < tostring(b.id)
-    end)
-    shelf(app, "bundle", list, PAD, RIGHT, BY + 4, BUNDLE_W, BUNDLE_H, 14, bundleCard)
+    -- estrecha
+    local tw = w - 48
+    if it then
+        local nm2 = fitText(itemName(it), "display", 20, tw, 2)
+        T.text(nm2, tx, yy + 38, "display", 20, T.paper, tw)
+        T.glow(x + w / 2, yy + 120, 90, T.gold, .3)
+        if img then containImage(img, x + w / 2 - 42, yy + 84, 84, 92, 1, -.05) end
+        local pct = tonumber(it.percent) or 0
+        local py = yy + 182
+        local used = priceRow(it, tx, py, 20, 1)
+        if pct > 0 and used + 10 + 46 <= tw then badge(tx + used + 10, py, pct, 1, 46) end
+        local left = Shop.secondsLeft(Shop.data and Shop.data.daily_ends)
+        if left then
+            T.text("Termina en", tx, py + 27, "ui", 12, T.muted)
+            T.text(Shop.formatLeft(left), tx + T.width("Termina en", "ui", 12) + 8, py + 25, "bold", 14, T.gold)
+        end
+    else
+        T.text("Sobres y barajas de cartas", tx, yy + 38, "display", 20, T.paper, tw)
+        T.text("Los sobres se compran en el Bazar con tu oro.", tx, yy + 100, "ui", 13, T.paper, tw, nil, .9)
+    end
+    T.button(app, "bz_go" .. x, "Ir al Bazar", tx, yy + h - 48, tw, 38, function() toBazaar(app) end,
+        {style = "gold", size = 15, icon = "bag"})
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Dibujo de la tira
+-- ---------------------------------------------------------------------------------------------
+local function drawCell(app, c, sx)
+    local y = ROW_Y + c.y
+    if c.style == "poster" then drawPoster(app, c, sx, y)
+    elseif c.style == "bazaar" then drawBazaarSign(app, c, sx, y)
+    elseif c.style == "bundle" then drawBundle(app, c, sx, y)
+    elseif c.style == "tall" then drawTall(app, c, sx, y)
+    else drawRows(app, c, sx, y) end
+end
+
+local function drawHeaders(app)
+    for i, sec in ipairs(S.secs) do
+        local sx = PAD + sec.x - S.pos
+        local ex = sx + sec.w
+        if ex > PAD and sx < RIGHT then
+            local def = sec.def
+            local label = tr(def.label)
+            local lw = T.width(label, "display", 22)
+            local extra, ew = nil, 0
+            if def.ends and Shop.data then
+                local t = Shop.formatLeft(Shop.secondsLeft(Shop.data[def.ends]))
+                extra = {I.tr("Cambian en"), t}
+                ew = T.width(extra[1], "ui", 13) + 8 + T.width(extra[2], "bold", 16)
+            elseif def.id == "season" then
+                extra = {nil, tr(SEASON_NAME[Shop.seasonKey() or ""] or "")}
+                ew = T.width(extra[2], "ui", 15)
+            end
+            local function place()
+                local hw = lw + (extra and (16 + ew) or 0)
+                -- pegada al borde izquierdo mientras su sección está a la vista; la siguiente la empuja
+                local hx = math.max(sx, PAD)
+                hx = math.min(hx, ex - hw - 8)
+                hx = math.max(hx, sx)
+                return hw, hx
+            end
+            local hw, hx = place()
+            if extra and hx + hw > RIGHT - 4 then extra, ew = nil, 0; hw, hx = place() end   -- la cuenta atrás solo si cabe entera
+            T.rrect(hx - 8, HDR_Y - 2, hw + 16, 32, 8, {.04,.02,.07}, .8)
+            T.text(label, hx, HDR_Y, "display", 22, T.gold)
+            if extra then
+                local ex0 = hx + lw + 16
+                if extra[1] then
+                    T.text(extra[1], ex0, HDR_Y + 6, "ui", 13, T.muted)
+                    T.text(extra[2], ex0 + T.width(extra[1], "ui", 13) + 8, HDR_Y + 3, "bold", 16, T.gold)
+                else
+                    T.text(extra[2], ex0, HDR_Y + 5, "ui", 15, T.paper)
+                end
+            end
+            -- filete de la sección
+            local lx0, lx1 = hx + hw + 14, ex - 4
+            if lx1 > lx0 then
+                T.color(T.goldDk, .6)
+                g.rectangle("fill", math.max(lx0, PAD), HDR_Y + 14, math.min(lx1, RIGHT) - math.max(lx0, PAD), 2)
+            end
+            -- separador entre secciones
+            if i > 1 then
+                T.color(T.goldDk, .35)
+                g.rectangle("fill", sx - SEC_GAP / 2, ROW_Y + 8, 2, CH - 16)
+            end
+        end
+    end
+end
+
+local function drawStrip(app)
+    S.hovered = nil
+    local o1, o2, o3, o4 = Cos.clip(PAD, CLIP_Y0, VW, CLIP_Y1 - CLIP_Y0)
+    drawHeaders(app)
+    for _, sec in ipairs(S.secs) do
+        local sx0 = PAD + sec.x - S.pos
+        if sx0 < RIGHT + 30 and sx0 + sec.w > PAD - 30 then
+            for _, c in ipairs(sec.cells) do
+                local sx = PAD + c.ax - S.pos
+                if sx + c.w > PAD - 6 and sx < RIGHT + 6 then
+                    local n0 = #app.hits
+                    drawCell(app, c, sx)
+                    clipHits(app, n0, PAD, RIGHT)
+                end
+            end
+        end
+    end
+    -- bordes que se funden
+    for i = 0, 7 do
+        T.color({.02,.01,.04}, .5 * (1 - i / 8) ^ 1.4)
+        g.rectangle("fill", PAD + i * 3, CLIP_Y0, 3, CLIP_Y1 - CLIP_Y0)
+        g.rectangle("fill", RIGHT - (i + 1) * 3, CLIP_Y0, 3, CLIP_Y1 - CLIP_Y0)
+    end
+    Cos.unclip(o1, o2, o3, o4)
+end
+
+-- Botones laterales y minimapa
+local function drawNav(app)
+    local cy = ROW_Y + CH / 2 - 26
+    local pos, mx = S.target or S.pos, maxScroll()
+    T.button(app, "st_prev", "<", 10, cy, 46, 52, pos > 1 and function() setTarget((S.target or S.pos) - 480) end or nil, {style = "ghost", size = 22})
+    T.button(app, "st_next", ">", 1224, cy, 46, 52, pos < mx - 1 and function() setTarget((S.target or S.pos) + 480) end or nil, {style = "ghost", size = 22})
+    -- minimapa: una pastilla por sección, proporcional a su ancho
+    local x0, w = PAD, VW
+    local total = math.max(1, S.total)
+    T.rrect(x0 - 2, MAP_Y - 2, w + 4, 12, 4, {.03,.02,.05}, .85)
+    local act = activeSection()
+    for i, sec in ipairs(S.secs) do
+        local a = x0 + sec.x / total * w
+        local b = x0 + (sec.x + sec.w) / total * w
+        T.rrect(a + 1, MAP_Y, math.max(2, b - a - 2), 8, 2, i == act and T.gold or T.goldDk, i == act and .75 or .35)
+    end
+    local vx = x0 + (S.pos / total) * w
+    local vw = math.min(w, VW / total * w)
+    g.setLineWidth(2)
+    T.rrect(vx, MAP_Y - 2, vw, 12, 4, T.paper, .95, "line")
+    g.setLineWidth(1)
+    T.hit(app, x0, MAP_Y - 4, w, 16, function() setTarget((app.mx - x0) / w * total - VW / 2) end)
+end
+
+-- Pestañas: saltos rápidos a cada sección (con su propio desplazamiento si no caben)
+local function drawTabs(app)
+    local act = activeSection()
+    local tabs = S.tabs
+    local sizes, total = {}, 0
+    for i, tb in ipairs(tabs) do
+        sizes[i] = T.width(tb.label, "ui", 14) + 22
+        total = total + sizes[i] + 5
+    end
+    total = total - 5
+    -- pestaña activa: la última cuya sección ya empezó
+    local actTab = 1
+    for i, tb in ipairs(tabs) do if tb.sec <= act then actTab = i end end
+    local over = total > VW
+    S.tabMax = math.max(0, total - VW)
+    -- el desplazamiento de las pestañas sigue a la activa
+    local tx = 0
+    for i = 1, actTab - 1 do tx = tx + sizes[i] + 5 end
+    local want = clamp(tx + sizes[actTab] / 2 - VW / 2, 0, S.tabMax)
+    if motion(app) then S.tabX = (S.tabX or want) + (want - (S.tabX or want)) * math.min(1, app.dt * 8) else S.tabX = want end
+    local o1, o2, o3, o4 = Cos.clip(PAD - 4, TAB_Y - 6, VW + 8, TAB_H + 12)
+    local x = PAD - (S.tabX or 0)
+    for i, tb in ipairs(tabs) do
+        local n0 = #app.hits
+        if x + sizes[i] > PAD - 4 and x < RIGHT + 4 then
+            local sel = i == actTab
+            T.button(app, "tab_" .. tb.id, tb.label, x, TAB_Y, sizes[i], TAB_H, function() jumpSection(tb.sec) end,
+                {selected = sel, style = sel and "normal" or "ghost", size = 14})
+            clipHits(app, n0, PAD, RIGHT)
+        end
+        x = x + sizes[i] + 5
+    end
+    Cos.unclip(o1, o2, o3, o4)
+    if over then
+        T.button(app, "tab_prev", "<", 14, TAB_Y, 38, TAB_H, function() jumpSection(math.max(1, act - 1)) end, {style = "ghost", size = 16})
+        T.button(app, "tab_next", ">", 1228, TAB_Y, 38, TAB_H, function() jumpSection(math.min(#S.secs, act + 1)) end, {style = "ghost", size = 16})
+    end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Panel de detalle (vista previa, texto y acción)
+-- ---------------------------------------------------------------------------------------------
+local function drawStage(app, it, x, y, w, h)
+    local k = it.kind
+    local mine = Shop.mine()
+    if k == "card_back" or k == "poker_back" or k == "foil_style" then
+        T.rrect(x, y, w, h, 8, {.045,.03,.075}, 1)
+        T.rrect(x + .5, y + .5, w - 1, h - 1, 8, Cos.rarityColor(it), .5, "line")
+        local nowId = mine[k]
+        local small, big = h * .5, h * .82
+        local cx0 = x + w * .27
+        -- lo que llevas ahora
+        local lbl = (k == "foil_style") and "Tus cartas ahora" or "Ahora llevas"
+        T.text(lbl, x + 10, y + 8, "ui", 12, T.muted, w * .4, "center")
+        if k == "card_back" then Cos.cardBack(nowId, cx0 + 10, y + h * .56, small * 5 / 7 * 1.15, .85)
+        elseif k == "poker_back" then Cos.pokerBack(nowId, cx0 + 10, y + h * .56, small * 7 / 10 * 1.15, .85)
+        else
+            local cur = nowId and nowId:match(":(%a+)$")
+            Cos.foilCard(cur or "foil", cx0 + 10, y + h * .56, small * 5 / 7 * 1.15, .85)
+        end
+        T.icon("swap", x + w * .5, y + h * .55, 12, T.gold, .8)
+        local cx1 = x + w * .74
+        T.text("Nuevo", x + w * .55, y + 8, "ui", 12, T.gold, w * .4, "center")
+        T.glow(cx1, y + h * .55, big * .6, Cos.rarityColor(it), .25)
+        if k == "card_back" then Cos.cardBack(it.id, cx1, y + h * .55, big * 5 / 7)
+        elseif k == "poker_back" then Cos.pokerBack(it.id, cx1, y + h * .55, big * 7 / 10)
+        else Cos.foilCard(Cos.short(it.id), cx1, y + h * .55, big * 5 / 7 * .98) end
+    elseif k == "entry_fx" or k == "win_fx" then
+        T.rrect(x - 2, y - 2, w + 4, h + 4, 8, {.30,.24,.38}, 1)
+        T.rrect(x, y, w, h, 0, {.05,.03,.08}, 1)
+        T.vgrad(x, y + h * .4, w, h * .6, {.20,.12,.30}, .55)
+        local o1, o2, o3, o4 = Cos.clip(x, y, w, h)
+        if k == "win_fx" then
+            T.text("¡Victoria!", x, y + 30, "display", 34, T.gold, w, "center")
+        else
+            T.text("Tu sitio en la mesa", x, y + 14, "ui", 14, T.muted, w, "center")
+        end
+        Cos.avatar(app, x + w / 2 - 36, y + h - 96, 72, mine.frame, 1)
+        Cosfx.draw(S.cfx)
+        Cos.unclip(o1, o2, o3, o4)
+        T.button(app, "st_replay", "Repetir", x + w - 96, y + 8, 88, 28, function() S.stageT0 = nil end, {style = "ghost", size = 13})
+    elseif k == "deck" or k == "poker_deck" then
+        T.rrect(x, y, w, h, 8, {.045,.03,.075}, 1)
+        T.rrect(x + .5, y + .5, w - 1, h - 1, 8, T.line, .8, "line")
+        Thumb(app, it, x + 8, y + 8, w - 16, h - 16, 1, true)
+    else
+        Cos.profileCard(app, x, y, w, h, previewEq(it), Auth.username(), Shop.item, 1)
+    end
+end
+
+local function drawDock(app)
+    local it = (S.hovered and Shop.item(S.hovered)) or (S.sel and Shop.item(S.sel)) or nil
+    local d = DOCK
+    T.panel(d.x, d.y, d.w, d.h, {gold = true})
+    if not it then
+        T.text("Pulsa un objeto para verlo aplicado a tu perfil.", d.x + 20, d.y + 90, "ui", 17, T.muted, d.w - 40, "center")
+        return
+    end
+    -- efecto de entrada / victoria: se lanza al cambiar de objeto y se repite
+    if it.kind == "entry_fx" or it.kind == "win_fx" then
+        if S.stageId ~= it.id or not S.stageT0 then
+            S.stageId, S.stageT0 = it.id, app.t
+            S.cfx.q, S.cfx.fx = {}, X.new(app)
+            Cosfx.play(S.cfx, it.id, {x = d.x + 16, y = d.y + 16, w = 392, h = 184}, true)
+        elseif not Cosfx.busy(S.cfx) and app.t - (S.stageEnd or app.t) > .7 then
+            Cosfx.play(S.cfx, it.id, {x = d.x + 16, y = d.y + 16, w = 392, h = 184}, true)
+            S.stageEnd = nil
+        end
+        if Cosfx.busy(S.cfx) then S.stageEnd = nil elseif not S.stageEnd then S.stageEnd = app.t end
+    else
+        S.stageId = nil
+    end
+    local sx, sy, sw, sh = d.x + 16, d.y + 16, 392, 184
+    drawStage(app, it, sx, sy, sw, sh)
+    -- texto
+    local ix, iw = d.x + 428, 392
+    local nm, nsz = oneLine(itemName(it), "display", 24, iw - 70, 16)
+    T.text(nm, ix, d.y + 14, "display", nsz, T.gold, iw)
+    local sub = kindLabel(it.kind)
+    T.text(sub, ix, d.y + 46, "ui", 14, T.muted, 200)
+    if it.data and it.data.rarity then
+        local col, rname = Cos.rarityColor(it)
+        T.text(rname, ix + T.width(sub, "ui", 14) + 12, d.y + 46, "ui", 14, col, 150)
+    elseif it.data and it.data.style then
+        T.text(it.data.style, ix + T.width(sub, "ui", 14) + 12, d.y + 46, "ui", 14, Cos.suitColor(it) or T.muted, 200)
+    end
+    if Shop.isNew(it) then chip(ix + iw - 56, d.y + 16, tr("Nuevo"), T.gold, 1, 56) end
+    local body = it.data and (it.data.text or it.data.summary or it.data.perk) or ""
+    local ty = d.y + 68
+    if it.kind == "bundle" then
+        local bt = fitText(body, "ui", 14, iw, 2)
+        T.text(bt, ix, ty, "ui", 14, T.paper, iw)
+        local ry = ty + 40
+        for i, ct in ipairs(it.contents or {}) do
+            if i > 6 then break end
+            local ci = Shop.item(ct.id)
+            local yy = ry + (i - 1) * 17
+            T.text(kindLabel(Cos.kindOf(ct.id)), ix, yy + 1, "ui", 12, T.muted, 90)
+            local cn, csz = oneLine(ci and itemName(ci) or Cos.short(ct.id), "ui", 13, iw - 90 - 60, 11)
+            T.text(cn, ix + 94, yy, "ui", csz, ct.owned and T.faint or T.paper, iw - 150)
+            if ct.owned then T.text("Tuyo", ix + iw - 56, yy + 1, "ui", 12, T.green, 56, "right")
+            else T.text("Nuevo", ix + iw - 56, yy + 1, "ui", 12, T.gold, 56, "right") end
+        end
+    else
+        local bt, nb = fitText(body, "ui", 14, iw, 4)
+        T.text(bt, ix, ty, "ui", 14, T.paper, iw)
+        local extra = nil
+        if it.kind == "deck" and it.data then extra = it.data.passive end
+        if extra then
+            local et = fitText(extra, "ui", 13, iw, 2)
+            T.text(et, ix, ty + nb * 18 + 8, "ui", 13, T.muted, iw)
+        end
+        -- lo que llevas puesto de este tipo
+        if Cos.isCosmetic(it.kind) then
+            local cur = Shop.mine()[it.kind]
+            local ly = d.y + d.h - 44
+            T.text(I.tr("Equipado ahora"), ix, ly, "ui", 12, T.gold, iw)
+            local cn = cur and itemName(Shop.item(cur)) or ""
+            if cur and cn == "" then cn = Cos.short(cur) end
+            T.text(cur and fitText(cn, "ui", 14, iw, 1) or I.tr("Nada"), ix, ly + 16, "ui", 14, cur and T.paper or T.faint, iw)
+        elseif it.kind == "deck" or it.kind == "poker_deck" then
+            -- nada más
+        end
+    end
+    -- acción
+    local ax, aw = d.x + 842, 310
+    local st = stateOf(it)
+    local pct = tonumber(it.percent) or 0
+    if st == "buy" or st == "locked" then
+        local used = priceRow(it, ax, d.y + 20, 30, 1)
+        if pct > 0 and ax + used + 10 + 52 <= ax + aw then badge(ax + used + 10, d.y + 25, pct, 1) end
+    elseif st == "equipped" then T.text("Equipado", ax, d.y + 22, "display", 26, T.green, aw)
+    elseif st == "owned" then T.text("Tuyo", ax, d.y + 22, "display", 26, T.green, aw)
+    elseif st == "pack" then priceRow(it, ax, d.y + 20, 30, 1) end
+    -- cuenta atrás de la oferta
+    local scope = it.scope
+    if st == "buy" and scope and Shop.data then
+        local left = Shop.secondsLeft(Shop.data[scope == "weekly" and "weekly_ends" or "daily_ends"])
+        if left then
+            T.text("Termina en", ax, d.y + 64, "ui", 13, T.muted)
+            T.text(Shop.formatLeft(left), ax + T.width("Termina en", "ui", 13) + 8, d.y + 62, "bold", 16, T.gold)
+        end
+    elseif st == "locked" then
+        local s = Shop.seasonOf(it)
+        T.text(s and SEASON_MONTHS[s] or "No disponible", ax, d.y + 64, "ui", 13, T.muted, aw)
+    end
+    if st == "buy" then
+        local pt = priceOf(it)
+        if app.data.oro < pt then
+            T.text(I.f("Te faltan %d de oro", pt - app.data.oro), ax, d.y + 92, "ui", 14, T.red, aw)
+        else
+            T.text(I.f("Tienes %d de oro", app.data.oro), ax, d.y + 92, "ui", 14, T.muted, aw)
+        end
+    end
+    local label, fn, style = primary(app, it)
+    T.button(app, "dock_act", label, ax, d.y + d.h - 74, aw, 54, fn, {style = style, size = 19, pulse = fn ~= nil and style == "gold"})
+    flashOver(app, it.id, d.x, d.y, d.w, d.h)
 end
 
 -- ---------------------------------------------------------------------------------------------
 -- Escena
 -- ---------------------------------------------------------------------------------------------
+local TAB_ALIAS = {frame = "frame", title = "title", card_back = "card_back", emblem = "emblem", background = "background"}
+
 function S.enter(app, args)
     args = args or {}
     S.back = args.back or "menu"
-    S.tab = TAB_BY_ID[args.tab or ""] and args.tab or "home"
-    S.tabT0, S.t0 = app.t, app.t
-    S.pos, S.cur, S.auto, S.drag = 0, 0, 0, nil
-    S.scroll, S.sel, S.hovered = {}, {}, nil
-    S.banners, S.bannersAt = {}, nil
+    S.t0 = app.t
+    S.pos, S.target, S.vel, S.drag, S.dragging = 0, 0, 0, nil, nil
+    S.secs, S.total, S.tabs, S.layoutAt = {}, 0, {}, nil
+    S.sel, S.hovered, S.flash = args.select, nil, {}
+    S.pendingTab = OLD_TAB[args.tab or ""] or args.tab
     S.fx = X.new(app)
+    S.cfx = Cosfx.new(app)
+    S.stageId, S.stageT0, S.stageEnd = nil, nil, nil
     S.reloadAt = nil
+    S.tabX = nil
     Shop.load(true)
 end
 
@@ -820,19 +1182,47 @@ local function drawGate(app)
     end
 end
 
+-- Objeto seleccionado por defecto: el primero destacado
+local function defaultSelection()
+    local feat = Shop.data and Shop.item(Shop.data.bundle or "")
+    if feat then return feat.id end
+    local f = Shop.featured()[1]
+    if f then return f.id end
+    local first = S.secs[1] and S.secs[1].cells[1]
+    return first and first.it and first.it.id or nil
+end
+
 function S.update(app, dt)
     X.update(S.fx, dt)
+    if S.cfx then Cosfx.update(S.cfx, dt) end
     if not Shop.data then return end
-    -- carteles
-    if S.bannersAt ~= Shop.loadedAt then
-        S.banners = buildBanners()
-        S.bannersAt = Shop.loadedAt
-        if S.cur >= #S.banners and #S.banners > 0 then S.cur = S.cur % #S.banners; S.pos = S.cur end
+    if S.layoutAt ~= Shop.loadedAt then
+        buildLayout()
+        if not S.sel or not Shop.item(S.sel) then S.sel = defaultSelection() end
+        if S.pendingTab then
+            local i = secIndexOf(S.pendingTab)
+            if i then jumpSection(i); S.pos = S.target end
+            S.pendingTab = nil
+        end
     end
-    if S.tab == "home" and #S.banners > 1 and not S.drag and not app.modal then
-        local over = overRect(app, PAD, BY, RIGHT - PAD, BH)
-        if not over then S.auto = S.auto + dt end
-        if S.auto > 7 then S.auto = 0; S.cur = math.floor(S.pos + .5) + 1 end
+    -- arrastre con el ratón (o el dedo)
+    local d = S.drag
+    if d then
+        if love.mouse.isDown(1) then
+            local dx = app.mx - d.x0
+            if math.abs(dx) > 7 then d.moved = true end
+            if d.moved then
+                S.dragging = true
+                S.pos = clamp(d.pos0 - dx, 0, maxScroll()); S.target = S.pos
+                d.s[#d.s + 1] = {t = app.t, x = app.mx}
+                while #d.s > 1 and app.t - d.s[1].t > .2 do table.remove(d.s, 1) end
+            end
+        end
+    elseif motion(app) then
+        local diff = (S.target or S.pos) - S.pos
+        if math.abs(diff) < .4 then S.pos = S.target else S.pos = S.pos + diff * (1 - math.exp(-dt * 9)) end
+    else
+        S.pos = S.target or S.pos
     end
     -- las cuentas atrás llegan a cero: se vuelve a leer lo de hoy
     local left = Shop.secondsLeft(Shop.data.daily_ends)
@@ -861,16 +1251,13 @@ function S.draw(app)
         T.gAlpha = old
         return
     end
+    if S.layoutAt ~= Shop.loadedAt then buildLayout() end
     drawTabs(app)
-    -- contenido con un pequeño fundido al cambiar de pestaña
-    local tk = motion(app) and ease((app.t - S.tabT0) / .28) or 1
-    T.gAlpha = old * k * tk
     g.push()
-    g.translate(0, (1 - tk) * 14)
-    if S.tab == "home" then drawHome(app)
-    elseif S.tab == "offers" then drawOffers(app)
-    elseif S.tab == "bundle" then drawBundles(app)
-    else drawCategory(app, TAB_BY_ID[S.tab]) end
+    g.translate(0, (1 - k) * 12)
+    drawStrip(app)
+    drawNav(app)
+    drawDock(app)
     g.pop()
     T.gAlpha = old
     if not app.modal then
@@ -879,58 +1266,63 @@ function S.draw(app)
     end
 end
 
+-- Teclado: flechas, inicio/fin, Re Pág / Av Pág, Tab y Mayús+Tab saltan de sección, Intro actúa sobre el objeto elegido
 function S.keypressed(app, key)
     if key == "escape" then app:go(backTarget()); return true end
-    if S.tab == "home" and #S.banners > 1 then
-        if key == "left" then S.cur = math.floor(S.pos + .5) - 1; S.auto = 0; return true end
-        if key == "right" then S.cur = math.floor(S.pos + .5) + 1; S.auto = 0; return true end
+    if not Shop.data then return end
+    local base = S.target or S.pos
+    if key == "left" then setTarget(base - 230); return true end
+    if key == "right" then setTarget(base + 230); return true end
+    if key == "pageup" then setTarget(base - VW * .8); return true end
+    if key == "pagedown" then setTarget(base + VW * .8); return true end
+    if key == "home" then setTarget(0); return true end
+    if key == "end" then setTarget(maxScroll()); return true end
+    if key == "tab" then
+        local shift = love.keyboard.isDown("lshift") or love.keyboard.isDown("rshift")
+        local act = activeSection()
+        local i = shift and math.max(1, act - 1) or math.min(#S.secs, act + 1)
+        if not shift and S.secs[act] and S.secs[act].x < S.pos - 4 then i = act + 1 end
+        jumpSection(i); return true
     end
-end
-
-function S.wheelmoved(app, dx, dy)
-    if S.tab == "home" then
-        if (S.wheelAt or -9) + .25 < app.t and #S.banners > 1 then
-            S.wheelAt = app.t
-            S.cur = math.floor(S.pos + .5) + ((dy + dx) < 0 and 1 or -1)
-            S.auto = 0
+    if key == "return" or key == "kpenter" then
+        local it = S.sel and Shop.item(S.sel)
+        if it then
+            local _, fn = primary(app, it)
+            if fn then fn() end
         end
         return true
     end
-    local sc = S.scroll and S.scroll[S.tab]
-    if sc and (sc.max or 0) > 0 then
-        sc.target = (sc.target or 0) - (dy + dx) * 120
-        return true
-    end
+end
+
+-- La rueda (la vertical también) desplaza la tira en horizontal con inercia
+function S.wheelmoved(app, dx, dy)
+    if not Shop.data then return end
+    setTarget((S.target or S.pos) - (dy + dx) * 150)
+    return true
 end
 
 function S.mousepressed(app, x, y, b)
-    if b ~= 1 then return nil end
-    if S.tab == "home" and #S.banners > 1 and T.inside(PAD, BY, RIGHT - PAD, BH, x, y) then
-        S.drag = {x0 = x, pos0 = S.pos, moved = false}
+    if b ~= 1 or not Shop.data then return nil end
+    if inStrip(x, y) and y < MAP_Y - 4 then
+        S.drag = {x0 = x, pos0 = S.pos, moved = false, s = {{t = app.t, x = x}}}
         return true
-    end
-    local sc = S.scroll and S.scroll[S.tab]
-    if sc and (sc.max or 0) > 0 and S.shelfZone and S.tab ~= "home" and S.tab ~= "offers" then
-        return U.hscrollPress(sc, x, y, S.shelfZone[2], S.shelfZone[4])
     end
 end
 
 function S.mousereleased(app, x, y, b)
     if b ~= 1 then return end
     local d = S.drag
-    if d then
-        S.drag = nil
-        local dx = x - d.x0
-        if d.moved then
-            S.cur = math.floor(d.pos0 + .5) + (dx < -40 and 1 or dx > 40 and -1 or 0)
-            S.auto = 0
-        else
-            app.clickHits(x, y)
-        end
-        return
+    if not d then return end
+    S.drag, S.dragging = nil, nil
+    if d.moved then
+        -- inercia: velocidad de los últimos 0,2 s
+        local a, z = d.s[1], d.s[#d.s]
+        local v = 0
+        if z and a and z.t - a.t > .02 then v = -(z.x - a.x) / (z.t - a.t) end
+        S.target = clamp(S.pos + v * .28, 0, maxScroll())
+    else
+        app.clickHits(x, y)
     end
-    local sc = S.scroll and S.scroll[S.tab]
-    if sc and sc.drag then U.hscrollRelease(app, sc, x, y) end
 end
 
 return S

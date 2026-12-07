@@ -1,82 +1,55 @@
--- Cosméticos de perfil de Vesperal Online: marcos de avatar, títulos, dorsos de carta, emblemas y fondos.
+-- Cosméticos de Vesperal Online: marcos de avatar, títulos, dorsos de carta y de póker, emblemas, fondos de perfil, placas de
+-- nombre, estilos de foil, efectos de entrada y de victoria y frases de sala.
 --
 -- El CATÁLOGO vive en el servidor (shop_items: id "frame:brasas", nombre, texto, rareza, precio). Aquí solo está
 -- cómo se DIBUJA cada tipo y de dónde sale su imagen:
 --   game/art/cosmeticos/<carpeta>/<id>.png   (<id> = el id sin el prefijo: "frame:brasas" -> marcos/brasas.png)
---   marcos/    PNG cuadrado con el hueco central transparente (se dibuja sobre el avatar)
---   dorsos/    PNG vertical 5:7 (el reverso completo de la carta)
---   emblemas/  PNG cuadrado, fondo transparente
---   fondos/    PNG 16:9
---   (los títulos no llevan imagen: son texto)
--- NO se inventa ningún sprite: si el PNG de un cosmético no existe, la ficha se dibuja con el nombre y un marco
--- que ya existe en el juego. Solo los emblemas y los fondos que coinciden con un dibujo ya presente en
--- game/art (iconos de palo, escenas) lo usan mientras llegue el arte propio.
+--   marcos/        PNG cuadrado con el hueco central transparente (se dibuja sobre el avatar)
+--   dorsos/        PNG vertical 5:7 (el reverso completo de la carta)
+--   dorsos_poker/  PNG vertical 7:10 (el reverso de una carta de póker)
+--   emblemas/      PNG cuadrado, fondo transparente
+--   fondos/        PNG 16:9
+--   placas/        PNG 4:1, fondo transparente (el nombre del jugador va encima)
+--   (títulos y frases son texto; los estilos de foil se ven con una carta del juego; los efectos de entrada y de victoria se
+--    componen con ui/fx.lua: ver online/cosfx.lua)
+-- NO se inventa ningún sprite: si el PNG de un cosmético no existe, la ficha se dibuja con el nombre y un marco que ya existe
+-- en el juego. Los emblemas y los fondos que coinciden con un dibujo ya presente en game/art (iconos, reliquias, escenas)
+-- lo usan mientras llegue el arte propio (online/cosdata.lua, generado del catálogo).
 local T = require("ui.theme")
 local V = require("ui.cardview")
 local C = require("data.cards")
+local Data = require("online.cosdata")
 local g = love.graphics
+
+-- Inglés del catálogo y de la tienda (no pisa el juego normal: son frases propias)
+pcall(function() require("idioma").add("en", require("lang_en_tienda")) end)
 
 local Cos = {}
 
-Cos.KINDS = {"frame", "title", "card_back", "emblem", "background"}
-Cos.DIR = {frame = "marcos", card_back = "dorsos", emblem = "emblemas", background = "fondos"}
-Cos.LABEL = {frame = "Marcos", title = "Títulos", card_back = "Dorsos", emblem = "Emblemas", background = "Fondos"}
-Cos.LABEL1 = {frame = "Marco", title = "Título", card_back = "Dorso", emblem = "Emblema", background = "Fondo"}
+Cos.KINDS = {"frame", "title", "card_back", "emblem", "background", "poker_back", "foil_style", "nameplate", "entry_fx", "win_fx", "phrase"}
+Cos.IS = {}
+for _, k in ipairs(Cos.KINDS) do Cos.IS[k] = true end
+Cos.DIR = {frame = "marcos", card_back = "dorsos", poker_back = "dorsos_poker", emblem = "emblemas", background = "fondos", nameplate = "placas"}
+Cos.LABEL = {frame = "Marcos", title = "Títulos", card_back = "Dorsos", emblem = "Emblemas", background = "Fondos",
+    poker_back = "Dorsos de póker", foil_style = "Estilos de foil", nameplate = "Placas", entry_fx = "Entradas", win_fx = "Victorias", phrase = "Frases"}
+Cos.LABEL1 = {frame = "Marco", title = "Título", card_back = "Dorso", emblem = "Emblema", background = "Fondo",
+    poker_back = "Dorso de póker", foil_style = "Estilo de foil", nameplate = "Placa", entry_fx = "Entrada", win_fx = "Victoria", phrase = "Frase"}
 -- Proporción (ancho/alto) del PNG esperado, para pedirlo a ChatGPT y para dibujarlo
-Cos.ASPECT = {frame = 1, card_back = 5 / 7, emblem = 1, background = 16 / 9}
+Cos.ASPECT = {frame = 1, card_back = 5 / 7, poker_back = 7 / 10, emblem = 1, background = 16 / 9, nameplate = 4}
 -- El hueco del marco ocupa esta fracción del PNG: el marco se dibuja a tamaño del avatar / FRAME_INNER
 Cos.FRAME_INNER = .76
 
 -- Arte que YA existe en el juego y coincide con el cosmético (id -> ruta). Se usa solo si falta el PNG propio.
-Cos.EXISTING = {
-    ["emblem:llama"] = "art/iconos/palo_ascuas.png",
-    ["emblem:gota"] = "art/iconos/palo_marea.png",
-    ["emblem:hoja"] = "art/iconos/palo_zarza.png",
-    ["emblem:luna_negra"] = "art/iconos/palo_eclipse.png",
-    ["emblem:yunque"] = "art/iconos/yunque.png",
-    ["emblem:calavera"] = "art/iconos/skull.png",
-    ["emblem:estrella"] = "art/iconos/star.png",
-    ["emblem:corona"] = "art/iconos/crown.png",
-    ["background:tienda_velas"] = "art/fondos/bazaar.png",
-    ["background:carro_gitano"] = "art/fondos/shop.png",
-    ["background:torre_luna"] = "art/fondos/menu.png",
-    ["background:biblioteca"] = "art/fondos/album.png",
-    ["background:archivo_marino"] = "art/fondos/event.png",
-    ["background:tesoro"] = "art/fondos/reward.png",
-}
+Cos.EXISTING = Data.existing
 
--- Todos los archivos propios que se esperan (para el informe y para comprobar qué falta).
--- {tipo, id corto, descripción para pedirla}
-Cos.EXPECTED = {
-    {"frame", "brasas", "marco de avatar con brasas y ascuas encendidas, tonos rojo y naranja"},
-    {"frame", "espuma", "marco de avatar de olas y espuma de mar, tonos azul y nácar"},
-    {"frame", "espinas", "marco de avatar de zarzas con espinas y florecillas de plata, tonos verdes"},
-    {"frame", "umbral", "marco de avatar de sombra con lunas, tonos violeta y negro"},
-    {"frame", "oro_viejo", "marco de avatar de filigrana dorada de baraja antigua"},
-    {"frame", "vidriera", "marco de avatar de vidriera de colores con cristales"},
-    {"frame", "cartomante", "marco de avatar con cartas, velas y un ojo, estilo cartomante"},
-    {"frame", "arcano", "marco de avatar con símbolos de los arcanos del tarot girando, dorado y violeta"},
-    {"card_back", "brasas", "dorso de carta de ascuas sobre ceniza oscura, filetes dorados"},
-    {"card_back", "marea", "dorso de carta de nácar y espuma, filetes dorados"},
-    {"card_back", "zarza", "dorso de carta de hojas y espinas entrelazadas, filetes dorados"},
-    {"card_back", "eclipse", "dorso de carta con luna negra y corona de luz, filetes dorados"},
-    {"card_back", "tarot_dorado", "dorso de carta de tarot en oro con simetría ornamental"},
-    {"card_back", "constelaciones", "dorso de carta con un cielo estrellado y constelaciones"},
-    {"emblem", "llama", "emblema pequeño: llama (opcional: ya se usa el icono de Ascuas)"},
-    {"emblem", "gota", "emblema pequeño: gota (opcional: ya se usa el icono de Marea)"},
-    {"emblem", "hoja", "emblema pequeño: hoja (opcional: ya se usa el icono de Zarza)"},
-    {"emblem", "luna_negra", "emblema pequeño: luna negra (opcional: ya se usa el icono de Eclipse)"},
-    {"emblem", "yunque", "emblema pequeño: yunque (opcional)"},
-    {"emblem", "calavera", "emblema pequeño: calavera (opcional)"},
-    {"emblem", "estrella", "emblema pequeño: estrella de cuatro puntas (opcional)"},
-    {"emblem", "corona", "emblema pequeño: corona (opcional)"},
-    {"background", "tienda_velas", "fondo de perfil 16:9: puesto del mercader con lámparas (opcional: ya se usa la escena del Bazar)"},
-    {"background", "carro_gitano", "fondo de perfil 16:9: carromato en el bosque bajo la luna (opcional)"},
-    {"background", "torre_luna", "fondo de perfil 16:9: torre con escalera de caracol y luna (opcional)"},
-    {"background", "biblioteca", "fondo de perfil 16:9: biblioteca con sillones y globo (opcional)"},
-    {"background", "archivo_marino", "fondo de perfil 16:9: biblioteca sumergida (opcional)"},
-    {"background", "tesoro", "fondo de perfil 16:9: cofre del tesoro abierto (opcional)"},
-}
+-- Todos los archivos propios que se esperan: {tipo, id corto, descripción corta}. La lista completa con descripciones visuales
+-- para ChatGPT está en la entrega de la Tienda 3 (tienda3-imagenes.md).
+Cos.EXPECTED = {}
+for _, e in ipairs(Data.expected) do
+    Cos.EXPECTED[#Cos.EXPECTED + 1] = {e[1], e[2], string.format("%dx%d%s", e[3], e[4], e[5] and "" or " (opcional)")}
+end
+
+function Cos.isCosmetic(kind) return Cos.IS[kind] == true end
 
 function Cos.short(id)
     id = tostring(id or "")
@@ -179,14 +152,15 @@ function Cos.avatar(app, x, y, size, frameId, a, hover)
 end
 
 -- Dorso de carta centrado en (cx, cy) con ancho w. Sin PNG propio: el dorso que ya tiene el juego.
-function Cos.cardBack(id, cx, cy, w, a, o)
+-- aspect (alto/ancho): 7/5 en las cartas del juego y 10/7 en las de póker.
+local function backWith(id, cx, cy, w, a, o, aspect)
     a = a or 1
     local img = id and Cos.image(id)
     if not img then
         V.back(cx, cy, w, {alpha = a, shadow = (o and o.shadow) ~= false})
         return false
     end
-    local h = w * 7 / 5
+    local h = w * aspect
     local x, y = cx - w / 2, cy - h / 2
     local r = math.max(4, w * .07)
     T.rrect(x + 3, y + 6, w, h, r, {0,0,0}, .35 * a)
@@ -197,6 +171,42 @@ function Cos.cardBack(id, cx, cy, w, a, o)
     T.rrect(x + 1.5, y + 1.5, w - 3, h - 3, r, T.gold, .85 * a, "line")
     g.setLineWidth(1)
     return true
+end
+function Cos.cardBack(id, cx, cy, w, a, o) return backWith(id, cx, cy, w, a, o, 7 / 5) end
+-- Dorso de una carta de póker (7:10). Sin PNG propio se enseña el dorso del juego (no hay otro).
+function Cos.pokerBack(id, cx, cy, w, a, o) return backWith(id, cx, cy, w, a, o, 10 / 7) end
+
+-- Placa de nombre: el PNG (4:1) cubriendo el rectángulo, o una placa de interfaz del color de la rareza si aún no hay arte.
+-- Devuelve true si se dibujó el PNG. Con `label` escribe el nombre encima (alineado a la izquierda con un margen).
+function Cos.nameplate(id, x, y, w, h, a, color, label, size)
+    a = a or 1
+    local img = id and Cos.image(id)
+    local o1, o2, o3, o4 = Cos.clip(x, y, w, h)
+    if img then
+        T.drawCover(img, x, y, w, h, a)
+    else
+        T.rrect(x, y, w, h, 6, {.10,.07,.16}, a)
+        T.vgrad(x, y, w, h, color or T.goldDk, .22 * a)
+    end
+    Cos.unclip(o1, o2, o3, o4)
+    if not img then
+        g.setLineWidth(2)
+        T.rrect(x + 1, y + 1, w - 2, h - 2, 6, color or T.goldDk, .8 * a, "line")
+        g.setLineWidth(1)
+    end
+    if label then T.text(label, x + 14, y + (h - (size or 20) * 1.25) / 2, "display", size or 20, T.paper, w - 28, "left", a) end
+    return img ~= nil and img ~= false
+end
+
+-- Carta del juego con foil, para ver un estilo de foil (foilStyle = "foil" | "holo" | "poly" | "eclipse").
+Cos.FOIL_SAMPLE = "s4_6"
+function Cos.foilCard(style, cx, cy, w, a, flip)
+    local id = Cos.FOIL_SAMPLE
+    if not C.byId[id] then
+        for _, c in ipairs(C.list or {}) do if c.id then id = c.id; break end end
+    end
+    local ok = pcall(V.card, id, false, cx, cy, w, {foil = true, foilStyle = style, alpha = a or 1, prio = true, shadow = true})
+    return ok
 end
 
 -- Emblema centrado en (cx, cy) con radio r.
@@ -219,8 +229,9 @@ function Cos.nameOf(id, item)
     return Cos.short(id):gsub("_", " ")
 end
 
--- Tarjeta de perfil: fondo, avatar con marco, nombre, título y emblema. `eq` = {frame, title, card_back, emblem, background}
--- (ids); `items` = función id -> item del catálogo (para el nombre del título). name: nombre ya recortado.
+-- Tarjeta de perfil: fondo, avatar con marco, placa y nombre, título, frase y emblema. `eq` = {frame, title, card_back, emblem,
+-- background, nameplate, phrase, ...} (ids); `itemOf` = función id -> item del catálogo (para el nombre del título y de la frase).
+-- name: nombre ya recortado.
 function Cos.profileCard(app, x, y, w, h, eq, name, itemOf, a)
     a = a or 1
     eq = eq or {}
@@ -237,15 +248,36 @@ function Cos.profileCard(app, x, y, w, h, eq, name, itemOf, a)
     local tw = x + w - 14 - tx
     local emb = eq.emblem and Cos.image(eq.emblem)
     local er = 15
+    -- con placa: el nombre va dentro de ella; sin placa, como siempre
+    local ny, ty = ay + 6, ay + 40
     local nameW = emb and (tw - er * 2 - 8) or tw
-    UI.userText(UI.fit(name or "...", "display", 22, nameW), tx, ay + 6, "display", 22, T.paper, nameW)
-    if emb then Cos.emblem(eq.emblem, tx + nameW + 8 + er, ay + 6 + 14, er, a) end
+    local nx = tx
+    if eq.nameplate then
+        local pw, ph = math.min(tw + 10, 252), 56
+        local pit = itemOf and itemOf(eq.nameplate)
+        Cos.nameplate(eq.nameplate, tx - 10, ay - 6, pw, ph, a, pit and Cos.rarityColor(pit) or nil)
+        nx, ny = tx + 4, ay - 6 + (ph - 28) / 2
+        nameW = pw - 28 - (emb and er * 2 + 4 or 0)
+        ty = ay - 6 + ph + 4
+    end
+    UI.userText(UI.fit(name or "...", "display", 22, nameW), nx, ny, "display", 22, T.paper, nameW)
+    if emb then
+        local ex = eq.nameplate and (tx - 10 + math.min(tw + 10, 252) - 12 - er) or (tx + nameW + 8 + er)
+        Cos.emblem(eq.emblem, ex, ny + 14, er, a)
+    end
     if eq.title then
         local it = itemOf and itemOf(eq.title)
         local col = Cos.suitColor(it) or T.gold
-        T.text(Cos.nameOf(eq.title, it), tx, ay + 40, "ui", 15, col, tw)
+        T.text(Cos.nameOf(eq.title, it), tx, ty, "ui", 15, col, tw)
     else
-        T.text("Sin título", tx, ay + 40, "ui", 15, T.faint, tw)
+        T.text("Sin título", tx, ty, "ui", 15, T.faint, tw)
+    end
+    if eq.phrase then
+        local it = itemOf and itemOf(eq.phrase)
+        local txt = require("idioma").tr(Cos.nameOf(eq.phrase, it))
+        if y + h - (ty + 22) >= 18 then
+            T.text("«" .. txt .. "»", tx, ty + 21, "ui", 13, T.muted, tw, nil, a)
+        end
     end
 end
 

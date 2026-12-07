@@ -123,6 +123,7 @@ function S.update(app, dt)
         if d.win and app.data.options.motion then
             X.shockwave(app, 640, 150, 1.2)
         end
+        if d.win then pcall(function() require("online.cosfx").victory(app) end) end   -- tu efecto de victoria equipado
     end
     -- tictac del contador y subida de liga
     if d.rating and t > 1.3 then

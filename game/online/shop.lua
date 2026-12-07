@@ -7,9 +7,12 @@
 --   Shop.secondsLeft(iso)           segundos hasta una fecha del servidor (cuenta atrás con el reloj del servidor)
 --   Shop.buy(app, item, cb)         compra con oro (buy_offer si es oferta o lote; buy_item si no)
 --   Shop.equip(app, kind, id, cb)   equipa (id nil = quitar)
---   Shop.mine()                     {frame, title, card_back, emblem, background} equipados por mí
+--   Shop.mine()                     cosméticos equipados por mí: {frame, title, card_back, emblem, background, poker_back, foil_style,
+--                                   nameplate, entry_fx, win_fx, phrase}
 --   Shop.cosmeticsOf(ids, cb)       cosméticos equipados de otros jugadores (perfil público), con caché de 60 s
+--   Shop.featured()                 los 3 destacados de la semana (objetos) · Shop.seasonKey() · Shop.isNew(it) · Shop.available(it)
 local Api = require("online.api")
+local Cos = require("online.cosmetics")
 local Auth = require("online.auth")
 local Sync = require("online.sync")
 local J = require("online.json")
@@ -127,15 +130,15 @@ end
 
 function Shop.item(id) return Shop.byId[id] end
 
--- Objetos de un tipo ("frame", "bundle"...). Las ofertas primero, luego por precio.
-function Shop.list(kind)
+-- Objetos de un tipo ("frame", "bundle"...). Las ofertas primero (salvo plain = true), luego por precio.
+function Shop.list(kind, plain)
     local out = {}
     for _, it in ipairs(Shop.data and Shop.data.items or {}) do
         if it.kind == kind then out[#out + 1] = it end
     end
     table.sort(out, function(a, b)
         local pa, pb = (a.percent or 0) > 0 and 1 or 0, (b.percent or 0) > 0 and 1 or 0
-        if pa ~= pb then return pa > pb end
+        if pa ~= pb and not plain then return pa > pb end
         if (a.price or 0) ~= (b.price or 0) then return (a.price or 0) < (b.price or 0) end
         return tostring(a.id) < tostring(b.id)
     end)
@@ -164,8 +167,43 @@ end
 function Shop.mine()
     if Shop.mineData then return Shop.mineData end
     local eq = Sync.cosmetics and Sync.cosmetics.equipped or {}
-    return {frame = eq.frame, title = eq.title, card_back = eq.card_back, emblem = eq.emblem, background = eq.background}
+    local out = {}
+    for _, k in ipairs(Cos.KINDS) do out[k] = eq[k] end
+    return out
 end
+
+-- Los 3 destacados de la semana que manda el servidor (get_shop().featured), como objetos del catálogo.
+function Shop.featured()
+    local out = {}
+    for _, id in ipairs(Shop.data and Shop.data.featured or {}) do
+        local it = Shop.byId[id]
+        if it then out[#out + 1] = it end
+    end
+    return out
+end
+
+-- Temporada del servidor: "invierno" | "primavera" | "verano" | "otono" (nil si aún no se sabe).
+function Shop.seasonKey()
+    local s = Shop.data and Shop.data.season
+    return type(s) == "table" and s.key or nil
+end
+
+-- ¿Se vende ahora? (el servidor lo calcula: temporadas y objetos limitados)
+function Shop.available(it)
+    return it ~= nil and it.available ~= false
+end
+
+-- ¿Es una novedad? (data.since = fecha de alta; se marca «Nuevo» durante 21 días de la hora del servidor)
+function Shop.isNew(it)
+    local since = it and it.data and it.data.since
+    if type(since) ~= "string" then return false end
+    local t, now = Shop.parseTime(since .. "T00:00:00Z"), Shop.serverNow()
+    if not t or not now then return false end
+    return now >= t and now - t < 21 * 86400
+end
+
+-- Temporada de un objeto (data.season) o nil
+function Shop.seasonOf(it) return it and it.data and it.data.season or nil end
 
 function Shop.owns(it)
     if not it then return false end

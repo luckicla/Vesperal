@@ -118,13 +118,20 @@ end
 function Online.update(dt)
     local app = Online.app
     local isOnline = Mode.online()
-    if app and isOnline then pcall(require("online.overlay").update, app, dt) end
+    if app and isOnline then
+        pcall(require("online.overlay").update, app, dt)
+        pcall(function() require("online.cosfx").liveUpdate(app, dt) end)   -- efectos de entrada y de victoria que has equipado
+    end
     if not Online.active then return end
     -- toda escena de partida deja la presencia «en partida» al salir (aunque salga por un camino propio)
     local sn = app and app.sceneName
     if sn ~= Online.lastScene then
         if Online.MATCH_SCENES[Online.lastScene or ""] and not Online.MATCH_SCENES[sn or ""] then
             pcall(function() require("online.presence").clear() end)
+        end
+        -- al sentarte a la partida sale tu efecto de entrada (cosmético equipado)
+        if isOnline and Online.MATCH_SCENES[sn or ""] and not Online.MATCH_SCENES[Online.lastScene or ""] then
+            pcall(function() require("online.cosfx").entry(app) end)
         end
         Online.lastScene = sn
     end
