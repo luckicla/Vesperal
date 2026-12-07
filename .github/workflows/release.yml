@@ -1,4 +1,5 @@
 name: Release
+# Vesperal (juego normal): tag v<version>, versión en game/version.lua. Vesperal Online tiene su propio flujo (release-online.yml, tag online-v<versión>).
 
 on:
   push:
@@ -23,7 +24,7 @@ jobs:
       - name: .love
         run: |
           mkdir -p build
-          cd game && zip -9 -q -r ../build/Vesperal.love . -x "*.DS_Store"
+          cd game && zip -9 -q -r ../build/Vesperal.love . -x "*.DS_Store" -x "build_mode.lua"
 
       - name: Windows
         run: |
@@ -80,7 +81,7 @@ jobs:
           pip install -q pillow
           V=${{ needs.windows.outputs.v }}
           mkdir -p la/app/src/embed/assets
-          cd game && zip -9 -q -r ../la/app/src/embed/assets/game.love . -x "*.DS_Store" && cd ..
+          cd game && zip -9 -q -r ../la/app/src/embed/assets/game.love . -x "*.DS_Store" -x "build_mode.lua" && cd ..
           cd la
           sed -i 's/^app.name_byte_array=.*/#&/' gradle.properties
           sed -i 's/^#\?app.name=.*/app.name=Vesperal/' gradle.properties
@@ -123,7 +124,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: .love
-        run: cd game && zip -9 -q -r ../Vesperal.love . -x "*.DS_Store"
+        run: cd game && zip -9 -q -r ../Vesperal.love . -x "*.DS_Store" -x "build_mode.lua"
 
       - name: Linux (AppImage)
         run: |
@@ -188,3 +189,5 @@ jobs:
           target_commitish: ${{ github.sha }}
           files: dist/*
           generate_release_notes: true
+          # siempre la última del juego normal: /releases/latest (web, builds antiguas, descargas directas) nunca es una online-v
+          make_latest: true
