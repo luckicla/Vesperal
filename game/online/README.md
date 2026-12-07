@@ -8,7 +8,7 @@ Fase 2 (menú): menú online, sala previa, amigos, perfil y clasificación dentr
 
 | Archivo | Para qué |
 |---|---|
-| `build.lua` | `ONLINE_BUILD` (false = juego normal; true = arranca en la escena `online_menu`). |
+| `build.lua` | `ONLINE_BUILD` (marca de compilación; el modo lo decide `appmode.lua`). |
 | `config.lua` | `URL` y `ANON_KEY` (clave **publishable** `sb_publishable_...`, pública y no JWT; ya rellenas con el proyecto de Vesperal Online) y lectura de `VESPERAL_SUPABASE_URL` / `VESPERAL_SUPABASE_KEY`. La clave va solo en la cabecera `apikey`; `Authorization: Bearer` lleva únicamente el `access_token` del usuario. La secreta (`sb_secret_...`) jamás va en el juego (se rechaza). El acceso es con nombre de usuario (o correo) y contraseña: sin OAuth. Vacías = todo lo online queda apagado. |
 | `json.lua` | `decode` (usa el de `mods.lua`), `encode`, `null`, `array({})`, `try(texto)`. |
 | `net.lua` | HTTPS asíncrono con cola, reintentos y tiempos máximos. |
@@ -18,11 +18,11 @@ Fase 2 (menú): menú online, sala previa, amigos, perfil y clasificación dentr
 | `sync.lua` | Sincronización con el juego normal (estado, cola de pendientes, compras del Bazar, expediciones). |
 | `ui.lua` | Avatar, punto de estado, ficha de conexión (`UI.chip`, solo en las pantallas de Vesperal Online) y texto de usuario sin traducir. |
 | `scenes/login.lua` | Pantalla de login. |
-| `scenes/online_menu.lua` | Menú online: JUGAR grande, selector de modo, Tienda / Amigos / Perfil / Clasificación. |
+| `mainmenu.lua` | Menú de Vesperal Online: es `scenes/menu.lua` (el del juego) con su columna online: Jugar, Bazar, Tienda, Álbum, Amigos, Clasificación, Mi cuenta, Opciones y Salir; logotipo `art/ui/logo_online.png`. Escena `menu`. |
 | `scenes/lobby.lua` | Sala previa común a todos los modos (jugadores, normas, código, invitar, expulsar, cuenta atrás). |
 | `scenes/friends.lua`, `scenes/profile.lua`, `scenes/leaderboard.lua` | Amigos, perfil (propio o ajeno) y clasificación. |
 | `modes.lua` | Registro de modos (una tabla modo -> definición) y de normas editables. Ver «Modos». |
-| `modepanel.lua` | Panel de JUGAR: crear sala, unirse con código y partida rápida (cola). |
+| `modepanel.lua` | Selector de modos de Jugar, desplegado en la columna del menú: modos, y por modo crear sala, unirse con código y partida rápida. |
 | `social.lua` | Estado social compartido: amigos, solicitudes, invitaciones, búsqueda, sala actual. |
 | `friendspanel.lua` | Panel de amigos reutilizable (búsqueda, lista, solicitudes, invitar). |
 | `notices.lua` | Avisos de invitación (con Aceptar / Rechazar) sobre cualquier pantalla. |
@@ -31,16 +31,15 @@ Fase 2 (menú): menú online, sala previa, amigos, perfil y clasificación dentr
 | `../lang_en_online_menu.lua` | Inglés de todo lo anterior (se carga con `Lang.add`). |
 | `match_client.lua`, `match_ui.lua` | Cliente de partida reutilizable (sondeo, acciones, reconexión, plazo) y piezas de interfaz de partida (ligas, fotos, textos de error). |
 | `scenes/match_duel.lua`, `match_result.lua`, `ranked_queue.lua`, `duel.lua` | Duelo y clasificatoria 1 contra 1: partida, resultado y cola. |
-| `scenes/login.lua`, `scenes/online_menu.lua` | Escenas actuales. |
+| `scenes/login.lua` | Escena actual. |
 | `scenes/coop_game.lua` (alias `scenes/coop.lua`) | Partida cooperativa (ver «Modo cooperativo»). |
 | `coop_client.lua`, `coop_ui.lua`, `coop_map.lua`, `coop_fight.lua`, `coop_stop.lua` | Cliente de red de la partida, piezas comunes, mapa con voto, combate y paradas (botín, hoguera, tienda, suceso, final). |
 | `modes.lua` | Registro de modos. **Versión mínima de la rama o2-coop**: al fusionar, quedarse con el del menú online. |
-| `scenes/login.lua`, `scenes/online_menu.lua`, `scenes/relay.lua` | Escenas actuales (relevos: ver «Modo relevos»). |
+| `scenes/login.lua`, `scenes/relay.lua` | Escenas actuales (relevos: ver «Modo relevos»). |
 | `scenes/ffa.lua`, `ffa_client.lua`, `modes.lua` | Modo todos contra todos y registro de modos (ver la sección más abajo). |
 | `shop.lua` | Modelo de la tienda online: `get_shop` + cosméticos míos, hora del servidor y cuentas atrás, `buy` (buy_offer / buy_item), `openPack` (open_pack_online), `equip`, `cosmeticsOf(ids)` (get_cosmetics, caché de 60 s). |
 | `cosmetics.lua` | Cosméticos de perfil: rutas y carga de `game/art/cosmeticos/<tipo>/<id>.png`, avatar con marco, dorso, emblema, fondo y ficha de perfil con vista previa. `Cos.EXPECTED` lista el arte que se espera. |
 | `scenes/shop.lua` | La tienda (carrusel de carteles, ofertas, cosméticos, lotes). Escena **`online_shop`** (ver abajo). |
-| `modes.lua` | Registro mínimo de accesos (`M.acceso`): solo «Tienda». Al fusionar con el `modes.lua` del menú online, quedarse con el del menú y copiarle ese bloque. |
 | `avatar_sync.lua` | La foto del juego (`perfil.png`) es la foto online: se sube al cambiarla, se borra al quitarla y se descarga en un ordenador sin foto (compara por hash; reintenta sin red). |
 | `overlay.lua` | Panel de amigos superpuesto (Shift derecho en cualquier pantalla de Vesperal Online; no existe en el juego normal): invitar a tu sala o crear una de duelo, unirse, solicitudes. |
 | `init.lua` | `require("online")`: registro de escenas y arranque. |
@@ -135,7 +134,7 @@ Automática: el juego normal envía `where = "offline"` con un texto según la e
 local Presence = require("online.presence")
 -- al entrar en la pantalla (o registrándola una vez en el arranque):
 Presence.registerScene("lobby", "lobby", "En una sala")            -- where fijo
-Presence.registerScene("online_menu", "online", function(app) return "En el menú online" end)
+Presence.registerScene("friends", "online", function(app) return "Mirando sus amigos" end)
 -- o, en partida, con la sala:
 Presence.set("match", "En una partida", room_id)   -- se envía enseguida si cambió
 Presence.clear()                                    -- al salir: vuelve a lo automático
@@ -234,7 +233,7 @@ reconcilia con la vista del servidor cuando acaba cada animación. Otro modo de 
 ## Modo cooperativo
 
 Escena `coop_game` (también registrada como `coop`, que es el nombre que busca el `modes.lua` del menú). La abre la sala
-previa con `app:go("coop_game", {match_id, room | room_id, members | state.members, back = "online_menu"})`.
+previa con `app:go("coop_game", {match_id, room | room_id, members | state.members, back = "menu"})`.
 
 - **Red** (`coop_client.lua`): un solo cliente por partida. `poll {since}` cada 1,1 s (2,2 s tras un rato sin cambios, 5 s si
   la ventana no tiene foco) y `act {version, action}` con cola de una acción; el servidor manda la vista ya hecha para
@@ -284,7 +283,7 @@ Partida de 3 a 8 jugadores: `scenes/ffa.lua` (pantalla), `ffa_client.lua` (adapt
 de modos). Las reglas están en `game/logic/ffa.lua` (el mismo archivo lo usa el servidor, ver `supabase/README.md`).
 
 - **Abrir la partida** (lo hace la sala cuando `room_start` crea la partida de un `ffa`):
-  `Modes.open(app, "ffa", {match_id = ..., room_id = ..., members = {{user_id, username, display_name, avatar_path}, ...}, back = "online_menu"})`.
+  `Modes.open(app, "ffa", {match_id = ..., room_id = ..., members = {{user_id, username, display_name, avatar_path}, ...}, back = "menu"})`.
   Sin `members`, la escena los pide con `Api.room_state(room_id)`; las fotos se bajan con `Api.avatar_download` (si falta, retrato por defecto).
 - **Cliente** (`ffa_client.lua`): `Client.new(match_id)`; `c:update(dt)` consulta cada 1 s (nunca dos a la vez, con espera creciente
   tras un fallo de red); `c:send(action, cb)` manda una acción con la versión actual (`cb(ok, code, mensaje)`; en un 409 aplica solo la
@@ -314,7 +313,7 @@ modos o sustituirlo conservando esas funciones.
 
 - **Escena `online_shop`.** El archivo es `scenes/shop.lua`, pero ya existe la escena `shop` (tienda de las expediciones), así que
   `Online.SCENE_NAMES = {shop = "online_shop"}` la registra con otro nombre. Se abre con
-  `app:go("online_shop", {tab = "home" | "offers" | "frame" | "title" | "card_back" | "emblem" | "background" | "bundle", back = "online_menu"})`.
+  `app:go("online_shop", {tab = "home" | "offers" | "frame" | "title" | "card_back" | "emblem" | "background" | "bundle", back = "menu"})`.
   El botón «Tienda» del menú online tiene que abrir **`online_shop`**, no `shop`.
 - **Qué hay.** Carrusel horizontal de carteles grandes con desplazamiento suave (arrastrar, flechas, rueda, avance solo cada 7 s),
   ofertas del día y de la semana con cuenta atrás, lotes y cosméticos (marcos, títulos, dorsos, emblemas y fondos) con vista previa
@@ -346,10 +345,11 @@ modos o sustituirlo conservando esas funciones.
 
 ## Modos: cómo engancharse
 
-El menú online, la sala previa y la cola leen todo de `online/modes.lua`. Cada modo (`duel`, `ranked`, `coop`,
+El selector de modos del menú, la sala previa y la cola leen todo de `online/modes.lua`. Cada modo (`duel`, `ranked`, `coop`,
 `relay`, `ffa`, `tournament`) tiene ya su definición (nombre, descripción, icono existente, límites de jugadores,
 qué abre: crear sala / código / cola, normas por defecto y qué normas edita el anfitrión). Un modo sin escena
-registrada sale como «En preparación» y JUGAR queda desactivado: no hay que tocar nada para ocultarlo.
+que no se puede cargar sale con su botón desactivado y el error queda en `Online.errors`, en la consola y en
+`online_errores.log` (carpeta de guardado). No existe el rótulo «En preparación».
 
 **Para activar un modo** (tu escena de partida):
 
@@ -358,7 +358,7 @@ registrada sale como «En preparación» y JUGAR queda desactivado: no hay que t
    `tournament` (también valen los alias `online_<modo>`). Con otro nombre:
    `require("online.modes").define("coop", {scene = "mi_escena"})`.
 3. La sala previa te abre con `app:go(nombre, args)`, `args = {mode, room, members, state, match_id, tournament_id,
-   my_match_id, room_id, back = "online_menu"}`; `state` es lo que devuelve `room_state` (ya en `playing`;
+   my_match_id, room_id, back = "menu"}`; `state` es lo que devuelve `room_state` (ya en `playing`;
    el servidor ha cobrado el escrow en `room_start`). La cola de Ranked y Duelo llega igual (sala ya en `playing`).
 4. Presencia: la sala previa deja `Presence.set("match", ...)` puesto al empezar. Al salir de tu escena (final,
    abandono, error) llama a `require("online.presence").clear()` y vuelve con `app:go(args.back)`; no hay gancho
@@ -407,7 +407,7 @@ para presentarse, público o privado), sala de inscripción (listo, código, emp
 | `i18n_torneos.lua` + `../lang_en_torneos.lua` | Inglés (se registra solo con `Lang.add`). |
 | `modes.lua` | Registro de modos MÍNIMO de esta rama (solo `tournament`); al fusionar vale el del menú (ver abajo). |
 
-Se abre con `app:go("tournament")` (lista) o `app:go("tournament", {room_id = ..., tournament_id = ..., back = "online_menu"})`
+Se abre con `app:go("tournament")` (lista) o `app:go("tournament", {room_id = ..., tournament_id = ..., back = "menu"})`
 (la sala previa del menú lo hace con `Modes.open`, que pasa `state.tournament_id`). RPC usadas (por `Api.rpc`, sin tocar `api.lua`):
 `tournament_list_open`, `tournament_mine`, `tournament_create`, `tournament_join`, `tournament_start`, `tournament_get`,
 `tournament_checkin`, `room_state`, `room_set_ready`, `room_leave` y la Edge Function `tournament` (`Api.tournament_advance`).
@@ -427,7 +427,7 @@ que exista de `duel`, `online_duel`, `match_duel` (con `Online.hasScene`; si no 
 
     app:go(<escena de duelo>, {mode = "duel", match_id = M, my_match_id = M, tournament = true, tournament_id = T,
         tournament_room = R, opponent = <user_id del rival>, back = "tournament",
-        back_args = {tournament_id = T, room_id = R, back = "online_menu"}})
+        back_args = {tournament_id = T, room_id = R, back = "menu"}})
 
 Al terminar la partida, la escena de duelo debe volver con `app:go(args.back, args.back_args)`: el torneo se reanuda solo, el
 cuadro se actualiza con animación y el ganador sigue (o se enseña la pantalla de campeón). Si el jugador no entra antes de `show_by`
@@ -441,4 +441,5 @@ sustituye por un degradado). Los cuadros de ejemplo salen de `node tools/torneos
 
 ## Compilación Vesperal Online
 
-Poner `ONLINE_BUILD = true` en `build.lua`: el juego arranca en `online_menu` (menú online con JUGAR y los modos) y la ventana se titula «Vesperal Online».
+El launcher abre el juego con `VESPERAL_START=online` (`appmode.lua`): arranca en el menú (`menu`, el del juego con la columna de
+`mainmenu.lua`) o en el inicio de sesión, y la ventana se titula «Vesperal Online».

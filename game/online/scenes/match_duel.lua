@@ -10,7 +10,7 @@
 --   * Siempre eres el lado «p» (abajo): si en el servidor eres «e», se da la vuelta a todo al recibirlo y al enviarlo.
 --   * Tras reproducir todo se compara con la vista autoritativa del servidor (reconcilia): el cliente nunca decide nada.
 --
--- Abrir:  app:go("match_duel", {match_id = ..., room_id = ..., mode = "duel" | "ranked", back = "online_menu"})
+-- Abrir:  app:go("match_duel", {match_id = ..., room_id = ..., mode = "duel" | "ranked", back = "menu"})
 --   (también como escena «duel», el nombre que busca el registro de modos). Sin match_id se busca la partida activa.
 local T = require("ui.theme")
 local B = require("ui.backdrop")
@@ -448,7 +448,7 @@ local function finish()
     local sr = seriesInfo()
     if not res then
         st.app:notify("La partida se anuló. No se ha tocado tu puntuación ni tu oro.", T.gold)
-        leave(st.args.back or "online_menu", st.args.back_args)
+        leave(st.args.back or "menu", st.args.back_args)
         return
     end
     pcall(function() require("online.sync").pullSoon(.6) end)
@@ -469,7 +469,7 @@ local function fatalModal(code)
             T.panel(x0, y0, w, h, {gold = true})
             T.text("No se puede abrir la partida", x0 + 20, y0 + 24, "display", 28, T.gold, w - 40, "center")
             T.text(text, x0 + 30, y0 + 84, "ui", 17, T.paper, w - 60, "center")
-            T.button(app, "md_fatal", "Volver", x0 + 130, y0 + h - 70, w - 260, 48, function() leave(st.args.back or "online_menu", st.args.back_args) end,
+            T.button(app, "md_fatal", "Volver", x0 + 130, y0 + h - 70, w - 260, 48, function() leave(st.args.back or "menu", st.args.back_args) end,
                 {style = "gold", size = 19})
         end,
     }

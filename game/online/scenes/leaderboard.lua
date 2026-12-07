@@ -15,7 +15,7 @@ local g = love.graphics
 local S = {}
 
 S.rows, S.loading, S.err = nil, false, nil
-S.back, S.t0 = "online_menu", 0
+S.back, S.t0 = "menu", 0
 S.scroll, S.target, S.drag = 0, 0, nil
 S.vp = nil
 
@@ -39,8 +39,8 @@ end
 
 function S.enter(app, args)
     args = args or {}
-    S.back = args.back or "online_menu"
-    if S.back == "leaderboard" then S.back = "online_menu" end
+    S.back = args.back or "menu"
+    if S.back == "leaderboard" then S.back = "menu" end
     S.t0 = app.t
     S.rows, S.err, S.scroll, S.target, S.drag = nil, nil, 0, 0, nil
     S.loading = false
@@ -48,7 +48,7 @@ function S.enter(app, args)
     if Auth.loggedIn() then load(app) end
 end
 
-local function leave(app) app:go(S.back or "online_menu") end
+local function leave(app) app:go(S.back or "menu") end
 
 function S.update(app, dt)
     S.scroll = S.scroll + (S.target - S.scroll) * math.min(1, dt * 14)

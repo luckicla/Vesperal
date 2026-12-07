@@ -1,6 +1,6 @@
 -- Partida «todos contra todos» (3-8 jugadores). El servidor manda; esta escena solo pinta la vista y envía acciones.
 --
---   app:go("ffa", {match_id = "...", room_id = "...", members = {...}, back = "online_menu"})
+--   app:go("ffa", {match_id = "...", room_id = "...", members = {...}, back = "menu"})
 --
 -- Disposición (1280 x 720, todo reutiliza el aspecto del combate):
 --   * Arriba, una ficha por rival (retrato, nombre, vida, mano y sus 4 carriles resumidos). Pulsa una para elegir A QUIÉN
@@ -680,7 +680,7 @@ function S.enter(a, params)
     params = params or {}
     st = {
         client = params.client or Client.new(params.match_id),
-        back = params.back or "online_menu",
+        back = params.back or "menu",
         room_id = params.room_id,
         members = {}, avatars = {},
         aim = nil, aimT = -10, sel = nil, drag = nil, press = nil, swapSel = {},
@@ -1762,7 +1762,7 @@ end
 function S.leave()
     app.modal = nil
     pcall(function() require("online.presence").clear() end)
-    app:go(st and st.back or "online_menu")
+    app:go(st and st.back or "menu")
 end
 
 -- Entrada ---------------------------------------------------------------------------------------------------------------

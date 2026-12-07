@@ -1,5 +1,5 @@
 -- Amigos: buscador con autocompletado, solicitudes, lista con estado en directo, invitar y unirse a su sala.
--- Escena «friends»; se abre con app:go("friends", {back = "online_menu"}). El contenido es el panel reutilizable
+-- Escena «friends»; se abre con app:go("friends", {back = "menu"}). El contenido es el panel reutilizable
 -- online/friendspanel.lua (el mismo que usa la sala previa como panel lateral).
 require("online.i18n")
 local T = require("ui.theme")
@@ -14,7 +14,7 @@ local Mode = require("appmode")
 local S = {}
 
 local panel = FP.new("fr")
-S.back = "online_menu"
+S.back = "menu"
 S.t0 = 0
 
 local function ease(t) t = math.max(0, math.min(1, t)); return 1 - (1 - t) ^ 3 end

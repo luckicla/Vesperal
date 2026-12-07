@@ -1,7 +1,7 @@
 -- Inicio de sesión: pestañas «Entrar» (nombre de usuario o correo + contraseña) y «Crear cuenta» (nombre + contraseña,
 -- correo opcional plegado), elección de nombre para cuentas de correo sin nombre (claim_username), añadir un correo
 -- a una cuenta que no lo tiene y panel de la cuenta (cerrar sesión). Con launcher no hace falta: la sesión llega sola.
--- Escena «login»; se abre con app:go("login", {back = "online_menu"}).
+-- Escena «login»; se abre con app:go("login", {back = "menu"}).
 local utf8 = require("utf8")
 local T = require("ui.theme")
 local B = require("ui.backdrop")
@@ -19,7 +19,7 @@ S.f = {who = "", password = "", password2 = "", name = "", mail = "", username =
 S.mode, S.focus, S.busy, S.msg, S.msgKind, S.show = "login", nil, false, nil, "err", false
 S.showMail = false         -- «Añadir correo (opcional)» desplegado en Crear cuenta
 S.nameStatus, S.nameDue, S.nameSeq = "idle", nil, 0   -- comprobación en vivo del nombre al crear cuenta
-S.back = "online_menu"
+S.back = "menu"
 S.rects, S.fa = {}, {}
 S.t0, S.modeT0 = 0, 0
 
@@ -68,8 +68,12 @@ function S.enter(app, args)
     S.busy, S.msg, S.show, S.focus = false, nil, false, nil
     S.f.password, S.f.password2 = "", ""
     S.showMail, S.nameStatus, S.nameDue = false, "idle", nil
+    S.direct = false
     if not Config.ok() then S.mode = "unconfigured"
-    elseif Auth.loggedIn() then S.mode = Auth.username() and "account" or "username"
+    elseif Auth.loggedIn() then
+        -- «Añadir correo» desde Mi cuenta (escena profile): el formulario directamente y, al guardarlo, de vuelta allí
+        S.direct = args.mode == "addemail" and Auth.username() ~= nil
+        S.mode = S.direct and "addemail" or (Auth.username() and "account" or "username")
     else S.mode = args.mode or "login" end
     setFocus(app, FIRST[S.mode])
 end
@@ -202,7 +206,7 @@ local function submit(app)
             app:notify("Correo guardado. Ya puedes recuperar la contraseña con él.", T.gold)
             app:play("confirm")
             S.f.password, S.f.mail = "", ""
-            setMode(app, "account")
+            if S.direct then leave(app) else setMode(app, "account") end
         end)
     elseif S.mode == "username" then
         local n = f.username

@@ -250,7 +250,7 @@ function love.load()
     local okOn, On = pcall(require, "online")
     if app.mode == "online" then
         if okOn then pcall(On.registerScenes, scenes) end
-        if not (okOn and scenes.online_menu and scenes.login) then
+        if not (okOn and scenes.menu and scenes.login) then
             -- no se pudo cargar la capa online: se abre el juego normal en lugar de quedarse sin pantalla
             app.mode = "offline"
             app.version = Mode.version("offline")
@@ -264,7 +264,7 @@ function love.load()
         -- el launcher abre la ficha de Vesperal Online: menú online (o inicio de sesión online)
         local okS, n, a = pcall(On.requestedStart, scenes)
         if okS and n and scenes[n] then startName, startArgs = n, a end
-        if not startName then startName = "online_menu" end
+        if not startName then startName = "menu" end
     end
     app:switch(startName or "menu", startArgs)
     -- las actualizaciones ya no se buscan desde el juego: las hace el launcher

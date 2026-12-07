@@ -5,13 +5,14 @@
 -- en cualquier otro caso (juego normal, exe abierto a mano, Android) es «offline».
 --   offline: ninguna pantalla ni botón del online; por debajo solo la sincronización silenciosa de los datos personales
 --            y la presencia «juego normal».
---   online:  otro juego: ventana «Vesperal Online», arranca en el menú online (o el inicio de sesión) y no tiene
---            expediciones ni el menú normal; «Volver» y «Salir» cierran el juego. Su versión es online_version.lua.
+--   online:  otro juego: ventana «Vesperal Online», arranca en el menú (o el inicio de sesión) y no tiene expediciones.
+--            El menú es el mismo del juego (scenes/menu.lua) con su columna propia (online/mainmenu.lua); «Salir» cierra
+--            el juego. Su versión es online_version.lua.
 -- main.lua guarda el valor en app.mode; el resto lo lee con Mode.get() / Mode.online().
 local M = {}
 
--- Escenas de las expediciones y del menú normal: en el modo online ni se registran (no se puede llegar a ellas).
-M.EXPEDITION = {menu = true, newrun = true, map = true, combat = true, reward = true, shop = true, rest = true,
+-- Escenas de las expediciones: en el modo online ni se registran (no se puede llegar a ellas).
+M.EXPEDITION = {newrun = true, map = true, combat = true, reward = true, shop = true, rest = true,
     event = true, summary = true, cashout = true, stats = true}
 
 -- Valor de game/build_mode.lua ("online" / "offline"), o nil si no existe (el juego normal no lo lleva).
@@ -46,7 +47,7 @@ end
 function M.online() return M.get() == "online" end
 function M.offline() return M.get() ~= "online" end
 
--- Pantalla de inicio de cada juego (adonde lleva «Volver»).
-function M.home(mode) return (mode or M.get()) == "online" and "online_menu" or "menu" end
+-- Pantalla de inicio de cada juego (adonde lleva «Volver»): el menú, en los dos (en Vesperal Online, con su columna).
+function M.home() return "menu" end
 
 return M

@@ -1,5 +1,5 @@
 -- Tienda online (escena «online_shop»; el archivo se llama shop.lua y se registra con otro nombre para no pisar la
--- tienda de las expediciones, escena «shop»). Abre con app:go("online_shop", {tab = "home", back = "online_menu"}).
+-- tienda de las expediciones, escena «shop»). Abre con app:go("online_shop", {tab = "home", back = "menu"}).
 --
 -- Horizontal y llamativa: carrusel de carteles grandes que se desplazan con suavidad (arrastrar, flechas, rueda o solos),
 -- ofertas del día y de la semana con cuenta atrás, lotes y cosméticos de perfil (marcos, títulos, dorsos, emblemas y
@@ -787,7 +787,7 @@ end
 -- ---------------------------------------------------------------------------------------------
 function S.enter(app, args)
     args = args or {}
-    S.back = args.back or "online_menu"
+    S.back = args.back or "menu"
     S.tab = TAB_BY_ID[args.tab or ""] and args.tab or "home"
     S.tabT0, S.t0 = app.t, app.t
     S.pos, S.cur, S.auto, S.drag = 0, 0, 0, nil
@@ -798,7 +798,7 @@ function S.enter(app, args)
     Shop.load(true)
 end
 
-local function backTarget() return S.back or "online_menu" end
+local function backTarget() return S.back or "menu" end
 
 local function drawGate(app)
     local w, h = 560, 220

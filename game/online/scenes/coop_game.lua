@@ -1,10 +1,10 @@
 -- Expedición cooperativa (2-4 jugadores). Una sola escena que reparte el dibujo según la fase del servidor:
 --   mapa (voto de ruta) -> combate -> botín / hoguera / mercader / suceso -> mapa ... -> final.
--- Se abre desde la sala con:  app:go("coop_game", {match_id = "...", room_id = "...", members = {...}, back = "online_menu"})
+-- Se abre desde la sala con:  app:go("coop_game", {match_id = "...", room_id = "...", members = {...}, back = "menu"})
 --   match_id : partida del servidor (obligatorio)
 --   room_id  : sala (para traer nombres y fotos de los compañeros si no se pasa `members`)
 --   members  : opcional, lista de room_state().members {user_id, username, display_name, avatar_path}
---   back     : escena a la que volver al terminar (por defecto «online_menu»)
+--   back     : escena a la que volver al terminar (por defecto «menu»)
 -- El cliente no decide nada: manda acciones y pinta la vista que devuelve el servidor (ver online/coop_client.lua).
 local T = require("ui.theme")
 local B = require("ui.backdrop")
@@ -44,7 +44,7 @@ function S.enter(app, args)
     args = args or {}
     S.app = app
     S.args = args
-    S.back = args.back or "online_menu"
+    S.back = args.back or "menu"
     S.client = args.client or Client.new(args.match_id)
     S.view = nil
     S.phaseKey = nil

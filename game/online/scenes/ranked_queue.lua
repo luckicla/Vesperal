@@ -1,7 +1,7 @@
 -- Búsqueda de rival (clasificatoria o partida rápida): entra en la cola, espera con una pantalla animada, y al
 -- encontrar rival abre la partida. Se puede cancelar en cualquier momento.
 --
---   app:go("ranked_queue", {mode = "ranked" | "duel", back = "online_menu"})
+--   app:go("ranked_queue", {mode = "ranked" | "duel", back = "menu"})
 local T = require("ui.theme")
 local B = require("ui.backdrop")
 local Api = require("online.api")
@@ -79,7 +79,7 @@ end
 
 function S.enter(app, args)
     args = args or {}
-    st = {app = app, mode = args.mode or "ranked", back = args.back or "online_menu", t0 = app.t, phase = "joining",
+    st = {app = app, mode = args.mode or "ranked", back = args.back or "menu", t0 = app.t, phase = "joining",
         poll = 0, rating = nil, window = nil}
     Presence.set("online", "Buscando partida")
     join(app)

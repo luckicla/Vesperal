@@ -12,7 +12,7 @@
 --   * marcador de equipos según la condición de victoria (relay_hud.lua);
 --   * aviso «heredas esta partida» y pantalla de resultado.
 --
--- Llegada: app:go("relay", {room_id = ..., match_id = ..., room = <room_state opcional>, back = "online_menu"}).
+-- Llegada: app:go("relay", {room_id = ..., match_id = ..., room = <room_state opcional>, back = "menu"}).
 -- Todo el trato con el servidor pasa por relay_client.lua (api.lua); aquí nada decide resultados.
 local T = require("ui.theme")
 local V = require("ui.cardview")
@@ -49,7 +49,7 @@ local REASON = {
 function S.enter(app, args)
     args = args or {}
     st = {
-        args = args, back = args.back or "online_menu", room_id = args.room_id, room = args.room, match_id = args.match_id,
+        args = args, back = args.back or "menu", room_id = args.room_id, room = args.room, match_id = args.match_id,
         t0 = app.t, mode = nil, manual = false, modeT = app.t, round = nil, ppl = {}, ov = O.new(app),
         view = nil, viewSeq = 0, noticeAt = nil, inherit = nil, result = nil, resultAt = nil, left = false, fetching = false,
         retry = 0, lastKey = nil, bet = 0,

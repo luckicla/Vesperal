@@ -149,13 +149,13 @@ eq(a.opponent, S.t.my.opponent, "rival")
 
 -- sin escena de duelo en la rama: no se presenta y avisa
 H.reset()
-package.loaded["online"].SCENES = {"login", "online_menu", "tournament"}
+package.loaded["online"].SCENES = {"login", "tournament"}
 playAt("single_elim", 8, 2)
 script.tournament_checkin = {ok = true}
 H.press("tw_enter")
 eq(#H.callsOf("tournament_checkin"), 0, "sin duelo no hay checkin")
 ok(app.lastNotice and app.lastNotice:find("duelo"), "avisa de que no hay pantalla de duelo")
-package.loaded["online"].SCENES = {"login", "online_menu", "tournament", "duel"}
+package.loaded["online"].SCENES = {"login", "tournament", "duel"}
 
 -- 5. Avance automático y animación -------------------------------------------------------------------------------------------
 for _, case in ipairs({{"single_elim", 8}, {"double_elim", 8}, {"double_elim", 11}, {"groups_then_elim", 8}, {"swiss", 8}, {"round_robin", 6}}) do

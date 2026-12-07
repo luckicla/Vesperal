@@ -53,7 +53,7 @@ local function accept(app, t)
         if ok and type(state) == "table" and (state.room or state[1]) then
             state = state.room and state or state[1]
             dismiss(t, app)
-            app:go("lobby", {state = state, back = app.sceneName ~= "lobby" and app.sceneName or "online_menu"})
+            app:go("lobby", {state = state, back = app.sceneName ~= "lobby" and app.sceneName or "menu"})
         else
             t.msg, t.msgT = msg or "No se pudo entrar en la sala.", app.t
         end

@@ -1,16 +1,18 @@
--- Registro de modos online: UNA tabla modo -> definición. El menú online, la sala previa y la cola leen de aquí.
+-- Registro de modos online: UNA tabla modo -> definición. El selector de modos del menú (online/modepanel.lua), la sala
+-- previa y la cola leen de aquí.
 --
 -- Para enganchar un modo (ver README.md, «Modos»):
 --   1. Crea tu escena de partida en scenes/<nombre>.lua y añade <nombre> a Online.SCENES (init.lua).
 --   2. Si el nombre es el de la lista de abajo (duel, coop, relay, ffa, tournament) no hay que hacer nada más:
---      el modo pasa solo de «En preparación» a jugable en cuanto la escena existe. Si usas otro nombre:
+--      el modo es jugable en cuanto la escena se carga (si no se carga, el error queda en Online.errors y en
+--      online_errores.log, y su botón sale desactivado). Si usas otro nombre:
 --          require("online.modes").define("coop", {scene = "mi_escena_coop"})      -- una línea
 --   3. Para añadir normas propias del modo a la sala previa:
 --          local M = require("online.modes")
 --          M.field("mi_norma", {label = "Mi norma", options = {{1, "Uno"}, {2, "Dos"}}, default = 1})
 --          M.define("relay", {fields = {"win", "rounds", "mi_norma"}})   -- (la lista sustituye a la anterior)
 --   La sala previa abre tu escena con app:go(scene, args); args = {mode, room, members, state, match_id,
---   tournament_id, my_match_id, back = "online_menu"} (state = lo que devuelve room_state).
+--   tournament_id, my_match_id, back = "menu"} (state = lo que devuelve room_state; «menu» es el menú de Vesperal Online).
 require("online.i18n")
 local M = {}
 
@@ -176,14 +178,14 @@ M.hasScene = hasScene
 -- Nombre de la escena de partida registrada para el modo (o nil).
 function M.sceneName(def)
     if type(def) == "string" then def = M.defs[def] end
-    if not def or def.soon then return nil end
+    if not def then return nil end
     local s = def.scene
     if type(s) == "string" then return hasScene(s) and s or nil end
     if type(s) == "table" then for _, n in ipairs(s) do if hasScene(n) then return n end end end
     return nil
 end
 
--- ¿Se puede jugar (hay escena registrada y el modo no está marcado «en preparación»)?
+-- ¿Se puede jugar (su escena de partida se ha cargado y está registrada)?
 function M.available(def)
     return M.sceneName(def) ~= nil
 end
@@ -196,7 +198,7 @@ function M.open(app, state, back)
     local name = M.sceneName(mode)
     if not name then return false end
     app:go(name, {mode = mode, room = room, members = state.members, state = state, match_id = state.match_id,
-        tournament_id = state.tournament_id, my_match_id = state.my_match_id, room_id = room.id, back = back or "online_menu"})
+        tournament_id = state.tournament_id, my_match_id = state.my_match_id, room_id = room.id, back = back or "menu"})
     return true
 end
 
@@ -215,18 +217,5 @@ function M.maxPlayers(id, n)
 end
 
 M.copy = copy
-
--- Accesos del menú online que no son modos de juego (tarjetas o botones propios). scene = escena que abren.
--- Ojo: la Tienda online se registra como «online_shop»; «shop» es la tienda de las expediciones del juego normal.
-M.accesos = {}
-M.orderAccesos = {}
-
-function M.acceso(id, def)
-    if not M.accesos[id] then M.orderAccesos[#M.orderAccesos + 1] = id end
-    M.accesos[id] = def
-    return def
-end
-
-M.acceso("shop", {label = "Tienda", icon = "bag", scene = "online_shop"})
 
 return M
