@@ -21,6 +21,7 @@
 -- Llegada: app:go("relay", {room_id = ..., match_id = ..., room = <room_state opcional>, back = "menu"}).
 -- Todo el trato con el servidor pasa por relay_client.lua (api.lua); aquí nada decide resultados.
 local T = require("ui.theme")
+local W = require("online.waitscreen")
 local V = require("ui.cardview")
 local B = require("ui.backdrop")
 local X = require("ui.fx")
@@ -476,8 +477,9 @@ function S.draw(app)
     local tableMode = st.mode == "table" and view and view.my and st.rd
     if not tableMode then B.draw(app, "menu", .30) end
     if not view then
-        T.text("Preparando la partida...", 0, 320, "display", 34, T.gold, T.W, "center")
-        T.text(st.client.err and "Reintentando..." or "Esperando al servidor", 0, 372, "ui", 17, T.muted, T.W, "center")
+        W.block(app, {x = T.W / 2, y = 240, logo = W.logo("relay"), text = "Esperando jugadores",
+            secs = app.t - st.t0, t = app.t - st.t0})
+        if st.client.err then T.text("Reintentando...", 0, 420, "ui", 17, T.muted, T.W, "center") end
         drawConnection(app)
         return
     end

@@ -2,6 +2,7 @@
 -- Cada jugador elige lo suyo a la vez (cartas, tienda) y los turnos de reliquia se reparten por orden.
 -- Reutiliza las composiciones del juego: reward.lua, rest.lua, shop.lua, event.lua y ui/cardpick.lua.
 local T = require("ui.theme")
+local WS = require("online.waitscreen")
 local V = require("ui.cardview")
 local B = require("ui.backdrop")
 local U = require("ui.common")
@@ -321,7 +322,12 @@ function M.rest(S, app)
         CU.readyRow(app, S, wx, 612, 36, who)
         local pend = 0
         for _, tm in ipairs(v.team) do if not who[tm.user_id] and not tm.away and not tm.abandoned then pend = pend + 1 end end
-        T.text(pend > 0 and "Esperando a los demás junto al fuego..." or "Todos listos", 0, 676, "ui", 15, T.muted, T.W, "center")
+        if pend > 0 then
+            WS.block(app, {x = T.W / 2, y = 676, compact = true, text = "Esperando a los compañeros", logo = WS.logo("coop"),
+                secs = WS.elapsed(app, "coop_fire"), size = 15})
+        else
+            T.text("Todos listos", 0, 676, "ui", 15, T.muted, T.W, "center")
+        end
     elseif r.dream then
         ps.dreamPk = ps.dreamPk or CP.new(app)
         CP.draw(app, ps.dreamPk, {cards = r.dream, y = 402, dy = 146, cw = 168, gap = 230, noSkip = true, fx = ps.fx, taken = ps.dreamTaken,

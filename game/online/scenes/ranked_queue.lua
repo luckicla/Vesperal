@@ -8,6 +8,7 @@ local Api = require("online.api")
 local Auth = require("online.auth")
 local MU = require("online.match_ui")
 local Presence = require("online.presence")
+local W = require("online.waitscreen")
 
 local S = {}
 local st = nil
@@ -131,66 +132,6 @@ local function waited(app)
     return app.t - st.t0
 end
 
--- Animación de espera: un cubito blanco pequeño (rejilla de 7x7 píxeles) que se va rellenando de color de fuera hacia dentro,
--- anillo a anillo; al completarse da una vuelta (flip) hacia un lado, abajo, el otro lado o arriba, y la cara nueva empieza
--- blanca y se rellena con otro color del juego (violeta de Eclipse, naranja de Ascuas, oro, turquesa de Marea, verde de Zarza).
-local CUBE_COLS = {
-    {.66,.42,.96}, {1.00,.56,.22}, {.98,.80,.34}, {.36,.80,.86}, {.52,.86,.42}, {.86,.30,.52},
-}
-local CUBE_N = 7                                       -- píxeles por lado (anillos: 4)
-local CUBE_FILL, CUBE_HOLD, CUBE_FLIP = 1.25, .18, .32 -- segundos rellenando, quieto lleno y girando
-local CUBE_DIRS = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}}   -- derecha, abajo, izquierda, arriba
-
-local function drawCube(cx, cy, size, t, motion)
-    local g = love.graphics
-    local cycle = CUBE_FILL + CUBE_HOLD + CUBE_FLIP
-    local n = motion and math.floor(t / cycle) or 0
-    local p = motion and (t % cycle) or CUBE_FILL * .6
-    local col = CUBE_COLS[n % #CUBE_COLS + 1]
-    local rings = math.ceil(CUBE_N / 2)
-    local fillP = math.min(1, p / CUBE_FILL)
-    local filledRings = math.floor(fillP * rings + .0001)
-    local flip = p > CUBE_FILL + CUBE_HOLD and (p - CUBE_FILL - CUBE_HOLD) / CUBE_FLIP or 0
-    local dir = CUBE_DIRS[n % #CUBE_DIRS + 1]
-    -- durante la vuelta: primera mitad la cara llena se aplasta hacia el lado del giro; segunda mitad aparece la cara nueva
-    -- (blanca) desde el lado contrario
-    local sx, sy, ox, oy = 1, 1, 0, 0
-    local face = "full"
-    if flip > 0 then
-        local h = flip < .5 and (1 - flip * 2) or (flip * 2 - 1)
-        h = h * h * (3 - 2 * h)
-        local sgn = flip < .5 and 1 or -1
-        if dir[1] ~= 0 then sx = math.max(.08, h); ox = dir[1] * sgn * (1 - h) * size * .5
-        else sy = math.max(.08, h); oy = dir[2] * sgn * (1 - h) * size * .5 end
-        face = flip < .5 and "full" or "blank"
-    end
-    local px = size / CUBE_N
-    local w, hgt = size * sx, size * sy
-    local x0, y0 = math.floor(cx + ox - w / 2 + .5), math.floor(cy + oy - hgt / 2 + .5)
-    local cw, ch = w / CUBE_N, hgt / CUBE_N
-    -- sombra suave y borde
-    T.color({0,0,0}, .35); g.rectangle("fill", x0 + 2, y0 + 3, math.ceil(w), math.ceil(hgt))
-    for i = 0, CUBE_N - 1 do
-        for j = 0, CUBE_N - 1 do
-            local ring = math.min(i, j, CUBE_N - 1 - i, CUBE_N - 1 - j)   -- 0 = borde, sube hacia el centro
-            local c
-            if face == "blank" then c = {.94,.92,.98}
-            elseif face == "full" and flip > 0 then c = col
-            elseif ring < filledRings then c = col
-            else c = {.94,.92,.98} end
-            -- un poco de relieve: borde exterior algo más oscuro, centro algo más claro
-            local lit = ring == 0 and .82 or (ring >= rings - 1 and 1.08 or 1)
-            T.color({math.min(1, c[1] * lit), math.min(1, c[2] * lit), math.min(1, c[3] * lit)}, 1)
-            g.rectangle("fill", math.floor(x0 + i * cw + .5), math.floor(y0 + j * ch + .5),
-                math.max(1, math.floor(x0 + (i + 1) * cw + .5) - math.floor(x0 + i * cw + .5)),
-                math.max(1, math.floor(y0 + (j + 1) * ch + .5) - math.floor(y0 + j * ch + .5)))
-        end
-    end
-    -- brillo de la arista superior
-    T.color({1,1,1}, .35); g.rectangle("fill", x0, y0, math.ceil(w), math.max(1, math.floor(ch * .5)))
-    T.color({1,1,1}, 1)
-end
-
 function S.draw(app)
     B.draw(app, "menu", .25)
     if not st then return end
@@ -198,7 +139,7 @@ function S.draw(app)
     local k = motion and ease((app.t - st.t0) / .4) or 1
     local old = T.gAlpha
     T.gAlpha = old * k
-    local PW, PH = 560, 260
+    local PW, PH = 560, 280
     local px, py = (T.W - PW) / 2, (T.H - PH) / 2 - 20 - (1 - k) * 18
     T.panel(px, py, PW, PH, {gold = true})
     local found = st.phase == "found"
@@ -209,19 +150,9 @@ function S.draw(app)
         T.text(st.resume and "Reabriendo tu partida" or "Rival encontrado", px, py + 76, "display", 36, T.green, PW, "center")
         T.text("Preparando el duelo", px, py + 128, "ui", 16, T.muted, PW, "center")
     else
-        -- «Buscando rival» con el cubo al lado (el conjunto centrado) y el tiempo debajo
-        local label = "Buscando rival"
-        local fs = 34
-        local tw = T.font("display", fs):getWidth(require("idioma").tr(label))
-        local cubeS = 28
-        local gap = 18
-        local total = tw + gap + cubeS
-        local lx = math.floor(px + PW / 2 - total / 2)
-        local ly = py + 52
-        T.text(label, lx, ly, "display", fs, T.paper, tw + 8, "left")
-        drawCube(lx + tw + gap + cubeS / 2, ly + fs * .58, cubeS, app.t - (st.t0 or 0), motion)
-        local w = math.floor(waited(app))
-        T.text(MU.clock(w), px, ly + 64, "num", 30, T.gold, PW, "center")
+        -- bloque común de espera: logo del modo, «Buscando rival» con el cubo y el tiempo debajo
+        W.block(app, {x = px + PW / 2, y = py + 22, logo = W.logo(st.mode), text = "Buscando rival",
+            secs = waited(app), t = app.t - (st.t0 or 0)})
         T.button(app, "rq_cancel", "Cancelar", px + 180, py + PH - 72, PW - 360, 44, function() leaveQueue(app) end,
             {style = "danger", size = 17})
     end

@@ -7,6 +7,7 @@
 --   (No hay chat: el servidor no tiene ningún RPC para ello.)
 require("online.i18n")
 local T = require("ui.theme")
+local WS = require("online.waitscreen")
 local B = require("ui.backdrop")
 local U = require("ui.common")
 local Auth = require("online.auth")
@@ -631,8 +632,14 @@ local function drawBottom(app)
         if m and m.ready then text, col = "Esperando a que el anfitrión empiece.", T.muted
         else text, col = "Pulsa «Estoy listo» cuando quieras jugar.", T.muted end
     end
-    local n, lhh = T.lines(text, "ui", 15, zw)
-    T.text(text, zx, by + 6 + (54 - math.min(n, 2) * lhh) / 2, "ui", 15, col, zw, "center")
+    if col == T.muted and text:sub(1, 9) == "Esperando" then
+        -- espera (a que estén listos / a que el anfitrión empiece): bloque común compacto
+        WS.block(app, {x = zx + zw / 2, y = by + 6 + 17, compact = true, text = text, logo = WS.logo(room().mode),
+            secs = WS.elapsed(app, "lobby" .. tostring(room().id) .. text), maxw = zw, size = 15})
+    else
+        local n, lhh = T.lines(text, "ui", 15, zw)
+        T.text(text, zx, by + 6 + (54 - math.min(n, 2) * lhh) / 2, "ui", 15, col, zw, "center")
+    end
     -- listo / empezar
     local bx, bw = 876, 364
     if isHost() then

@@ -7,6 +7,7 @@
 --   back     : escena a la que volver al terminar (por defecto «menu»)
 -- El cliente no decide nada: manda acciones y pinta la vista que devuelve el servidor (ver online/coop_client.lua).
 local T = require("ui.theme")
+local W = require("online.waitscreen")
 local B = require("ui.backdrop")
 local X = require("ui.fx")
 local CU = require("online.coop_ui")
@@ -172,10 +173,9 @@ end
 
 local function loading(app)
     B.draw(app, "map", .3)
-    local dots = string.rep(".", 1 + math.floor(app.t * 2) % 3)
-    T.shadowText("Expedición conjunta", 0, 270, "display", 44, T.gold, T.W, "center")
-    T.text(S.client.status == "ok" and "Cargando la partida" or "Conectando con la expedición" .. dots, 0, 340, "ui", 19, T.muted, T.W, "center")
-    T.button(app, "cp_leave", "Volver", T.W / 2 - 80, 400, 160, 44, function() S.exit() end, {style = "ghost", size = 16})
+    local el = W.elapsed(app, "coop")
+    W.block(app, {x = T.W / 2, y = 200, logo = W.logo("coop"), text = "Esperando compañeros", secs = el, t = el})
+    T.button(app, "cp_leave", "Volver", T.W / 2 - 80, 440, 160, 44, function() S.exit() end, {style = "ghost", size = 16})
 end
 
 function S.draw(app)
