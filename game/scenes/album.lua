@@ -194,7 +194,10 @@ function S.draw(app)
             cell.c, cell.s, cell.rot = c, s, rot
             cell.gx, cell.gy, cell.gw = U.cardRaise(x, y + dy, w, s, .14, 8, 44, GRID_Y0 + 2, 870, GRID_Y1 - 2)
             if over then hovered = c end
-            T.hit(app, x - w/2, math.max(GRID_Y0, y - w * .7), w, math.min(GRID_Y1, y + w * .7) - math.max(GRID_Y0, y - w * .7), function() S.sel = c.id; if R.owned(app.data, c.id) then S.openCardView(app, c.id, x, y, w) end end)
+            T.hit(app, x - w/2, math.max(GRID_Y0, y - w * .7), w, math.min(GRID_Y1, y + w * .7) - math.max(GRID_Y0, y - w * .7), function()
+                if R.owned(app.data, c.id) then S.clickCard(app, c.id, function() S.openCardView(app, c.id, x, y, w) end)
+                else S.sel = c.id end
+            end)
         end
     end
     -- la carta bajo el ratón se dibuja la última: queda por encima de sus vecinas (todo, con el
@@ -300,7 +303,7 @@ function S.drawMazo(app)
             if over then hovered, hx, hy, hw = c.id, cell.gx, cell.gy, cell.gw end
             local ox, oy, ow = x, y, w
             T.hit(app, x - w/2, math.max(GRID_Y0, y - w * .7), w, math.min(GRID_Y1, y + w * .7) - math.max(GRID_Y0, y - w * .7), function()
-                S.openCardView(app, c.id, ox, oy, ow)
+                S.clickCard(app, c.id, function() S.openCardView(app, c.id, ox, oy, ow) end)
             end)
         end
     end
@@ -492,6 +495,22 @@ local function versionsOf(d, id, styles)
     return out
 end
 S.versionsOf = versionsOf
+
+-- Clic en una carta de la rejilla: un clic la selecciona (y se ve en el panel); doble clic (dos clics seguidos en la misma
+-- carta en menos de 0,4 s) abre la vista grande.
+local DOUBLE_T = .4
+local function clickCard(app, id, open)
+    local lc = S.lastClick
+    if lc and lc.id == id and app.t - lc.t <= DOUBLE_T then
+        S.lastClick = nil
+        open()
+    else
+        S.lastClick = {id = id, t = app.t}
+        S.sel = id
+        app:play("tap")
+    end
+end
+S.clickCard = clickCard
 
 function S.openCardView(app, id, ox, oy, ow)
     local d = Mz.data(app)       -- el mazo de este modo (la colección se lee igual en los dos)
