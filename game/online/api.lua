@@ -149,6 +149,8 @@ local SPEC = {
     match_result       = {"match_id", retries = 2, timeout = 8},
 }
 Api.SPEC = SPEC
+Api.BEFORE_PLAY = {room_create = true, room_join = true, room_set_ready = true, room_start = true, room_set_loadout = true,
+    queue_join = true}
 
 for name, spec in pairs(SPEC) do
     Api[name] = function(...)
@@ -163,7 +165,10 @@ for name, spec in pairs(SPEC) do
         for i, pname in ipairs(spec) do
             if i <= last and args[i] ~= nil then body[pname] = args[i] end
         end
-        Api.rpc(name, body, cb, {retries = spec.retries, timeout = spec.timeout})
+        local function go() Api.rpc(name, body, cb, {retries = spec.retries, timeout = spec.timeout}) end
+        -- antes de entrar en una partida o sala, lo pendiente (el mazo recién editado) llega primero al servidor:
+        -- si no, el servidor validaba el mazo viejo («Tu mazo no vale» con el mazo de antes)
+        if Api.BEFORE_PLAY[name] and Api.beforePlay then Api.beforePlay(go) else go() end
     end
 end
 

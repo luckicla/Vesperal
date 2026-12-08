@@ -335,4 +335,6 @@ return {
     ["La expedición"] = "The expedition",
     ["Mejor de %d"] = "Best of %d",
     ["Torneo"] = "Tournament",
+    ["El servidor no ha aceptado tu mazo online."] = "The server didn't accept your online deck.",
+    ["Quitadas del mazo online (no las tienes):"] = "Removed from your online deck (you don't own them):",
 }

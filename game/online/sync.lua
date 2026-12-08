@@ -15,6 +15,8 @@
 --     yendo en inventory.decks.mazo / save_inventory. Colección, oro, ajustes, foto y barajas compradas son compartidos.
 local Auth = require("online.auth")
 local Api = require("online.api")
+-- (los textos de online se cargan solo al usarlos: el juego normal no debe cargar sus diccionarios)
+local I = setmetatable({}, {__index = function(_, k) return require("online.i18n")[k] end})
 
 local Sync = {}
 local Json_array = require("online.json").array
@@ -162,9 +164,18 @@ local function sendNext(done)
         if ok then
             remove()
             if it.kind == "run" then Sync.needPull = true end
+            if it.kind == "online_decks" then Sync.onlineSaved(data) end
             return sendNext(done)
         end
-        if definitive(err) then remove(); return sendNext(done) end
+        if definitive(err) then
+            remove()
+            -- el servidor no aceptó el mazo online: avisar (antes se perdía en silencio y al reiniciar volvía el viejo)
+            if it.kind == "online_decks" and app and app.notify then
+                local T = require("ui.theme")
+                pcall(app.notify, app, I.tr("El servidor no ha aceptado tu mazo online."), T.red)
+            end
+            return sendNext(done)
+        end
         done(false, err)
     end
     if it.kind == "run" then Api.submit_offline_run(it.run_id, it.rewards, handle)
@@ -179,14 +190,22 @@ local function sendNext(done)
     else remove(); sendNext(done) end
 end
 
+local flushWaiters = {}
 function Sync.flush(cb)
-    if flushing then if cb then cb(false, {code = "busy"}) end; return end
+    -- ya enviando: se espera a que termine ese envío (y luego se manda lo que quede)
+    if flushing then
+        if cb then flushWaiters[#flushWaiters + 1] = function() Sync.flush(cb) end end
+        return
+    end
     if #mine() == 0 then if cb then cb(true) end; return end
     if not Api.available() then if cb then cb(false, {code = "unavailable"}) end; return end
     flushing = true
     sendNext(function(ok, err)
         flushing = false
         if cb then pcall(cb, ok, err) end
+        local ws = flushWaiters
+        flushWaiters = {}
+        for _, f in ipairs(ws) do f() end
     end)
 end
 
@@ -599,7 +618,7 @@ function Sync.onSave(data)
     if s1 ~= sigSettings or s2 ~= sigInventory or s3 ~= sigOnline then dirtyAt = 0 end
 end
 
-local function pushLocalChanges()
+local function pushLocalChanges(cb)
     local d = app and app.data
     if not d then return end
     local s1, s2, s3 = signatures(d)
@@ -617,12 +636,45 @@ local function pushLocalChanges()
         if on then enqueue("online_decks", {decks = on}) end
     end
     dirtyAt = nil
-    Sync.flush()
+    Sync.flush(cb)
 end
 
 -- Ciclo ----------------------------------------------------------------------------------------
+-- Respuesta de save_online_decks: el mazo que el servidor ha guardado de verdad. Si ha quitado cartas (las que no te
+-- cuenta como tuyas), el mazo local pasa a ser el del servidor y se avisa de cuáles.
+function Sync.onlineSaved(data)
+    data = unwrap(data)
+    if type(data) ~= "table" or not app or not app.data then return end
+    local d = app.data
+    applyOnline(d, {online = data})
+    sigOnline = select(3, signatures(d))
+    local dropped = type(data.dropped) == "table" and data.dropped or {}
+    if #dropped > 0 and app.notify then
+        local C = require("data.cards")
+        local names = {}
+        for i, id in ipairs(dropped) do
+            if i > 4 then names[#names + 1] = "..."; break end
+            names[#names + 1] = (C.byId[id] and I.tr(C.byId[id].name)) or tostring(id)
+        end
+        local T = require("ui.theme")
+        pcall(app.notify, app, I.tr("Quitadas del mazo online (no las tienes):") .. " " .. table.concat(names, ", "), T.red)
+    end
+end
+
+-- Sube ya lo que haya cambiado (sin esperar los 4 s) y llama a cb cuando la cola se haya enviado (o no se pueda).
+function Sync.pushNow(cb)
+    local function after() if cb then pcall(cb) end end
+    if app and app.data and Auth.loggedIn() then
+        local s1, s2, s3 = signatures(app.data)
+        if s1 ~= sigSettings or s2 ~= sigInventory or s3 ~= sigOnline then return pushLocalChanges(after) end
+    end
+    if Sync.pending() == 0 then return after() end
+    Sync.flush(after)
+end
+
 function Sync.init(appRef)
     app = appRef
+    Api.beforePlay = function(go) Sync.pushNow(go) end
     loadQueue()
     sigSettings, sigInventory, sigOnline = signatures(app.data)
     Auth.on(function(ev)
