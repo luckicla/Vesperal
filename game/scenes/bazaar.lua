@@ -1903,7 +1903,7 @@ local function drawPackHold(app, o)
         end
         local lx, ly = toLocalCanon(e, o.W, o.H, b, tearOffset(o, gs, b, Ls, Lp))
         pts[#pts+1] = {lx, ly}
-        sheetLine(p, pts, 1, 3)
+        -- (sin línea blanca sobre el rasgón: solo se ve el sobre abierto)
         -- luz que se cuela por el rasgón: crece con lo rasgado y toma el color de lo mejor que hay dentro
         if cov > .03 then
             local function scr(q)
@@ -2001,12 +2001,10 @@ local function drawTear(app, o, t)
     if behind then drawCardsInPack(app, o, t, jx, jy) end
     pcB.x, pcB.y = pcB.x + jx, pcB.y + jy
     drawSheet(pcB)
-    if pcB.edgeLine and pcB.alpha > .05 then sheetLine(pcB, pcB.edgeLine, .8, 2.5) end
     pcB.x, pcB.y = pcB.x - jx, pcB.y - jy
     if not behind then drawCardsInPack(app, o, t) end
     drawCut(app, o, t, bcol, best, birid, jx, jy)
     drawSheet(pcS)
-    if pcS.edgeLine and pcS.alpha > .05 then sheetLine(pcS, pcS.edgeLine, .8, 2.5) end
 end
 
 -- Dibujo: mazo de cartas ---------------------------------------------------------------
