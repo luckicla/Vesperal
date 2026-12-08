@@ -608,9 +608,50 @@ local function resolveFoe(S, a, foe)
     return idx
 end
 
+-- Mesa de a contra b (como la de frame, sin tocar nada) para consultar las reglas (F.undoTop)
+local function peekFrame(S, a, b, fn)
+    local sa, sb = S.sides[a], S.sides[b]
+    if not sa or not sb then return nil end
+    local ka, kb = sa.key, sb.key
+    local h, mx = sb.hp, sb.max
+    sa.key, sb.key = "p", "e"
+    -- igual que frame: con el tope de daño por turno, el rival juega con vida «virtual»
+    if guardLeft(S, b) < h then sb.hp, sb.max = M.BIG, M.BIG end
+    local f = {uid = S.uid, round = 1, active = "p", enemyId = "ffa", difficulty = "Normal", first = "p", p = sa, e = sb}
+    local ok, r = pcall(fn, f, sa)
+    sa.key, sb.key = ka, kb
+    sb.hp, sb.max = h, mx
+    return ok and r or nil
+end
+
+-- La carta que el jugador a puede devolver a la mano ahora ({uid, kind, lane} o nil)
+function M.undoInfo(S, a)
+    local sa = S.sides[a]
+    local st = sa and sa.undo
+    local top = st and st[#st]
+    if not top or not top.foe or S.active ~= a then return nil end
+    return peekFrame(S, a, top.foe, function(f, s)
+        local e = F.undoTop(f, s)
+        return e and {uid = e.uid, kind = e.kind, lane = e.lane} or nil
+    end)
+end
+
 local function applyAction(S, a, act)
     local sa = S.sides[a]
     local t = act.type
+    if t == "undo" then
+        -- devolver a la mano la última carta jugada este turno (regla en fight.lua: F.undo), en la mesa contra el
+        -- mismo rival al que se jugó
+        local st = sa.undo
+        local top = st and st[#st]
+        if not top or not top.foe or not S.players[top.foe] or not S.players[top.foe].alive then
+            sa.undo = nil
+            return false, "illegal:No hay ninguna carta que devolver."
+        end
+        local ok, why = frame(S, a, top.foe, function(f, s) return F.undo(f, s, type(act.uid) == "number" and act.uid or nil) end)
+        if not ok then return false, "illegal:" .. tostring(why) end
+        return true
+    end
     local foe, err = resolveFoe(S, a, act.foe)
     if not foe then return false, err end
     if S.players[a].focus ~= foe then
@@ -625,6 +666,8 @@ local function applyAction(S, a, act)
         local target = cleanTarget(act.target)
         local ok, why = frame(S, a, foe, function(f, s) return F.play(f, s, act.index, target) end)
         if not ok then return false, "illegal:" .. tostring(why) end
+        local st = sa.undo
+        if st and st[#st] and st[#st].uid == inst.uid then st[#st].foe = foe end
         return true
     elseif t == "poker_swap" then
         local idx, seen = {}, {}
@@ -745,6 +788,7 @@ local function sideView(S, i, viewer)
     if mine then
         v.hand = copy(s.hand)
         v.poker.hand = copy(p.hand)
+        v.undo = M.undoInfo(S, i) or false
         if #p.hand > 0 then
             local ok, res = pcall(F.pokerResult, {}, s)
             if ok then v.poker.result = copy(res) end

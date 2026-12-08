@@ -62,6 +62,8 @@ local function applyPriv(d)
     p.poker.canRevert = d.revert and true or false
     p.poker.prevHand = d.revert and {} or nil
     p.poker.nextMult = d.nmult
+    -- carta que se puede devolver a la mano (deshacer): {uid, kind, lane}; la valida el servidor al pedirlo
+    p.undoInfo = type(d.undo) == "table" and d.undo or nil
 end
 
 local function resetFight()
@@ -150,7 +152,8 @@ local function applyView(v)
                 side.poker.canRevert = pk.canRevert and true or false
                 side.poker.prevHand = pk.canRevert and {} or nil
                 side.poker.nextMult = pk.nextMult
-                st.priv = {hand = side.hand, phand = side.poker.hand, revert = pk.canRevert, nmult = pk.nextMult}
+                side.undoInfo = type(sv.undo) == "table" and sv.undo or nil
+                st.priv = {hand = side.hand, phand = side.poker.hand, revert = pk.canRevert, nmult = pk.nextMult, undo = sv.undo}
             else
                 setFoeHand(sv.handCount or 0)
             end
@@ -622,6 +625,7 @@ function driver.play(hi, target)
     send({type = "play", index = hi, uid = inst.uid, target = orientTarget(target)})
 end
 function driver.swap(idx) send({type = "poker_swap", idx = idx}) end
+function driver.undo(uid) send({type = "undo", uid = uid}) end
 function driver.revert() send({type = "poker_revert"}) end
 function driver.pokerPlay() send({type = "poker_play"}) end
 function driver.endTurn() send({type = "end_turn"}) end

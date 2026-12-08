@@ -418,6 +418,30 @@ local function onEvent(kind, d)
             X.flashScreen(fx, T.gold, .35)
             app.pulseTime = app.t
         end
+    elseif kind == "undo" then
+        -- una carta jugada este turno vuelve a la mano (deshacer): sale de la mesa con un destello azul
+        local x, y = 577, 300
+        if d.lane then x, y = LANE_X[d.lane], ROW_Y[d.side] end
+        if d.kind == "artifact" then
+            x, y = d.side == "p" and 152 or 340, d.side == "p" and 518 or 108
+            for i, ar in ipairs(view.undoArts or {}) do if ar == d.inst.uid then x = x + (i - 1) * 40 end end
+        end
+        if d.kind == "equip" or d.kind == "reinforce" then y = y - 30 end
+        X.burst(fx, x, y, T.blue, 18, 170, .55, 5)
+        X.ring(fx, x, y, 70, T.blue, .4)
+        X.float(fx, x, y - 40, "A la mano", T.blue, 22, {font="ui"})
+        if (d.mana or 0) > 0 then
+            local mx, my = d.side == "p" and 210 or 700, d.side == "p" and 650 or 80
+            X.float(fx, mx, my, "+" .. d.mana .. " maná", T.violet, 24, {font="ui"})
+        end
+        if d.side == "p" then
+            local v = visOf(d.inst.uid, x, y, 1)
+            v.x, v.y, v.s, v.flash = x, y, 1, .8
+        else
+            view.undoFly = view.undoFly or {}
+            view.undoFly[#view.undoFly + 1] = {inst=d.inst, x=x, y=y, t0=app.t}
+        end
+        app:play("whoosh")
     elseif kind == "reshuffle" then
         if d.side == "p" then X.float(fx, 60, 660, "Barajas", T.muted, 18, {font="ui"}) end
     end
@@ -480,6 +504,15 @@ local function doPokerPlay()
     view.swapSel = {}
     if D then D.pokerPlay(); return end
     runAction(function() F.pokerPlay(f, f.p) end)
+end
+-- Deshacer: devuelve a la mano la última carta jugada este turno (doble clic sobre ella en la mesa)
+local function doUndo(uid)
+    view.sel = nil
+    if D then if D.undo then D.undo(uid) end; return end
+    runAction(function()
+        local ok, why = F.undo(f, f.p, uid)
+        if not ok then view.msg = {text=why, t=app.t}; app:play("error") end
+    end)
 end
 local function doEndTurn()
     view.sel = nil
@@ -677,6 +710,17 @@ function S.update(a, dt)
             end
         end
     end
+    -- Deshacer: la carta de la mesa que aún se puede devolver (tiembla y admite doble clic)
+    view.undo = nil
+    if f.active == "p" and not f.outcome and not view.reacting and not busy() then
+        if D then
+            local u = f.p.undoInfo
+            if type(u) == "table" and u.uid then view.undo = u end
+        else
+            local e = F.undoTop(f, f.p)
+            if e then view.undo = {uid=e.uid, kind=e.kind, lane=e.lane} end
+        end
+    end
     -- Mano: hover.
     if not view.drag then
         view.hoverHand = nil
@@ -798,7 +842,17 @@ local function drawUnit(side, lane, u, glow)
         ib = math.sin(app.t * 1.1 + ph) * .8
         ir = math.sin(app.t * .7 + ph * 1.9) * .0035
     end
-    V.unit(u, F.attackOf(f, f[side], lane), v.x + ox, v.y + oy + drop + ib, UW * v.s, {rot = ir,
+    -- carta que aún se puede devolver a la mano: respira (escala) y cada poco se sacude un instante, con un halo azul
+    local usc = 0
+    local un = view.undo
+    if side == "p" and un and un.lane == lane and un.kind ~= "artifact" then
+        local ph = (app.t * 1.6 + (u.uid or 0) * .37) % 1.6
+        local itch = ph < .38 and math.sin(ph * 70) * (1 - ph / .38) or 0
+        ir = ir + itch * .035
+        usc = math.sin(app.t * 3.2) * .012
+        T.glow(v.x, v.y + drop, UW * .95, T.blue, .16 + .08 * math.sin(app.t * 3.2))
+    end
+    V.unit(u, F.attackOf(f, f[side], lane), v.x + ox, v.y + oy + drop + ib, UW * v.s * (1 + usc), {rot = ir,
         flash=v.flash, glow=glow, glowPulse=math.sin(app.t * 6) * .3 + .7, showSick=side == "p",
         scale=1 + land * .08, foil=(side == "p" and V.variant(u.id)) or nil})
 end
@@ -825,6 +879,10 @@ local function drawArtifacts(side)
         g.rectangle("fill", x + 2 * P, y + 2 * P, size - 4 * P, size - 4 * P)
         return x + 2 * P, y + 2 * P, size - 4 * P
     end
+    if side == "p" then
+        view.undoArts = {}
+        for i, ar in ipairs(s.artifacts) do view.undoArts[i] = ar.uid end
+    end
     for i = 1, n do
         local x, y = x0 + (i - 1) * 40, y0
         local ar = s.artifacts[i]
@@ -832,10 +890,19 @@ local function drawArtifacts(side)
             local card = C.byId[ar.id]
             local pulse = view.artPulse and view.artPulse[side .. i] and math.max(0, 1 - (app.t - view.artPulse[side .. i]) / .5) or 0
             if pulse > 0 then T.glow(x, y, 50, C.suits[card.suit].color, pulse) end
+            local un = view.undo
+            if side == "p" and un and un.kind == "artifact" and un.uid == ar.uid then
+                local ph = (app.t * 1.6) % 1.6
+                local itch = ph < .38 and math.sin(ph * 70) * (1 - ph / .38) or 0
+                x = x + itch * 2.2
+                T.glow(x, y, 46, T.blue, .22 + .1 * math.sin(app.t * 3.2))
+            end
             local ix, iy, is = frame(x, y, 36, {.06,.04,.09}, C.rarities[card.rarity].color)
             V.art(ar.id, ix, iy, is, is, .4)
             if T.inside(x - 18, y - 18, 36, 36, app.mx, app.my) then
-                T.tooltip(app, card.name .. " · Artefacto", C.describe(ar.id, ar.up), {color=C.suits[card.suit].color})
+                local desc = C.describe(ar.id, ar.up)
+                if side == "p" and un and un.kind == "artifact" and un.uid == ar.uid then desc = desc .. "\n\nDoble clic: devolver a la mano." end
+                T.tooltip(app, card.name .. " · Artefacto", desc, {color=C.suits[card.suit].color})
             end
         else
             frame(x, y, 36, {.05,.04,.08}, {.22,.18,.28})
@@ -1537,6 +1604,10 @@ function S.draw(a)
             end
         end
     end
+    -- aviso sobre la carta que se puede devolver (al pasar el ratón)
+    if hoverUnit and hoverUnit.side == "p" and view.undo and view.undo.lane == hoverUnit.lane and view.undo.kind ~= "artifact" then
+        S.undoChip(LANE_X[hoverUnit.lane], ROW_Y.p - UH / 2 - 24)
+    end
     for _, gh in ipairs(view.ghosts) do
         local k = (app.t - gh.t0) / .7
         V.unit(gh.unit, gh.unit.atk, gh.x, gh.y + k * 20, UW * (1 - k * .3), {alpha=1 - k, rot=k * .3, flash=1 - k})
@@ -1557,6 +1628,17 @@ function S.draw(a)
             local tx, ty = enemyHandPos(i, #f.e.hand)
             local dy, dr = idleOf(inst.uid, 2, restNear(v, tx, ty))
             V.back(v.x, v.y + dy, 46 * v.s, {rot=v.r + dr, owner=foeOwner()})
+        end
+    end
+    -- cartas del rival que vuelven a su mano (deshacer)
+    for i = #(view.undoFly or {}), 1, -1 do
+        local fl = view.undoFly[i]
+        local k = (app.t - fl.t0) / .5
+        if k >= 1 then table.remove(view.undoFly, i)
+        else
+            local e = k * k * (3 - 2 * k)
+            local tx, ty = enemyHandPos(#f.e.hand, math.max(1, #f.e.hand))
+            V.card(fl.inst.id, fl.inst.up, fl.x + (tx - fl.x) * e, fl.y + (ty - fl.y) * e, UW * (1 - .6 * e), {alpha=1 - e * .6, rot=e * .2})
         end
     end
     g.pop()
@@ -1739,6 +1821,28 @@ function S.mousepressed(a, x, y, b)
             return true
         end
     end
+    -- doble clic sobre la carta que jugaste este turno: vuelve a la mano
+    if view.undo and not view.drag and not busy() then
+        local un, hit = view.undo, false
+        if un.kind == "artifact" then
+            for i, uid in ipairs(view.undoArts or {}) do
+                if uid == un.uid and T.inside(152 + (i - 1) * 40 - 20, 498, 40, 40, x, y) then hit = true end
+            end
+        elseif un.lane then
+            local rx, ry, rw, rh = slotRect("p", un.lane)
+            hit = T.inside(rx, ry, rw, rh, x, y)
+        end
+        if hit then
+            local lc = view.lastUndoClick
+            if lc and lc.uid == un.uid and app.t - lc.t < .45 then
+                view.lastUndoClick = nil
+                doUndo(un.uid)
+            else
+                view.lastUndoClick = {uid=un.uid, t=app.t}
+            end
+            return true
+        end
+    end
     if canInteract() then
         local hi = handIndexAt(x, y)
         if hi and view.reacting and not F.isInstant(f.p.hand[hi]) then
@@ -1793,6 +1897,17 @@ function S.mousereleased(a, x, y, b)
 end
 
 function S.mousemoved() end
+-- Cartelito «Doble clic: devolver a la mano» (también lo usan el cooperativo y todos contra todos)
+function S.undoChip(cx, cy, a)
+    local text = "Doble clic: devolver a la mano"
+    local w = T.width(text, "ui", 13) + 22
+    local x = math.floor(cx - w / 2)
+    T.rrect(x + 2, cy + 3, w, 22, 6, {0,0,0}, .45 * (a or 1))
+    T.rrect(x, cy, w, 22, 6, {.05,.07,.12}, .94 * (a or 1))
+    T.rrect(x + .5, cy + .5, w - 1, 21, 6, T.blue, .8 * (a or 1), "line")
+    T.text(text, x, cy + 3, "ui", 13, {.75,.9,1}, w, "center", a)
+end
+S._undo = function(uid) doUndo(uid) end
 S._play = function(hi, t) return playCard(hi, t) end
 S._run = function(fn) runAction(fn) end
 S._busy = function() return busy() end

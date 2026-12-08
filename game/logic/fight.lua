@@ -12,7 +12,9 @@ local random = (love and love.math and love.math.random) or math.random
 -- Azar del duelo: con la semilla de la expedición el duelo tiene su propio generador (semilla + nodo),
 -- cuyo estado se guarda en f.rngState. Sin él (partidas viejas, pruebas) se usa el azar de siempre.
 local fightRng, fightGen
+F.rngCount = 0     -- cuántas veces se ha usado el azar (deshacer: una jugada que tira dados no se puede devolver)
 F.random = function(...)
+    F.rngCount = F.rngCount + 1
     if fightGen then
         local v = fightGen:random(...)
         fightRng.rngState = fightGen:getState()
@@ -1173,6 +1175,13 @@ function F.play(f, side, hi, target)
     local inst = side.hand[hi]
     local cost = F.costOf(f, side, inst, target)
     if cost > side.mana then return false, "No tienes maná suficiente." end
+    local undoPre = F.undoBefore(f, side, hi, target)
+    F.playRaw(f, side, hi, target, inst, cost)
+    F.undoAfter(f, side, undoPre)
+    return true
+end
+
+function F.playRaw(f, side, hi, target, inst, cost)
     table.remove(side.hand, hi)
     local c = C.byId[inst.id]
     -- Combo: ya has jugado otra carta en este turno (solo en tu turno)
@@ -1239,6 +1248,179 @@ function F.play(f, side, hi, target)
     F.check(f)
     return true
 end
+
+-- Deshacer una carta jugada en el mismo turno ------------------------------------------------------------------------
+-- Regla (la misma en el juego normal y en el servidor de Vesperal Online, que ejecuta este archivo):
+--   * Se pueden devolver a la mano criaturas, refuerzos, artefactos y equipos (no hechizos ni instantáneos: ya se han
+--     resuelto delante de todos).
+--   * Justo antes de jugarla se guarda una instantánea de TU lado. Al acabar la jugada se comprueba que fue «limpia»:
+--     no ha tirado dados (F.rngCount), no ha tocado NADA del rival (ni vida, ni criaturas, ni mano, ni póker), no has
+--     robado ni mirado cartas (mazo y mano igual, salvo la carta jugada), no ha muerto ni se ha ido ninguna criatura tuya,
+--     tu baza de póker no ha cambiado y el duelo no ha terminado. Si no fue limpia, no se puede deshacer (y tampoco las
+--     anteriores: la pila se vacía).
+--   * Se guarda también la huella (texto determinista) de los dos lados justo después. Solo se puede deshacer la ÚLTIMA
+--     jugada de la pila, en tu turno, en la misma ronda, y SOLO si la huella sigue siendo idéntica: cualquier cosa que
+--     haya pasado después (cambiar o jugar la baza, un ataque, un instantáneo del rival, otra carta, el fin del turno...)
+--     cambia la huella y bloquea el deshacer. Tras deshacer una, la anterior vuelve a quedar arriba (pila de hasta 6).
+--   * Deshacer devuelve tu lado exactamente a la instantánea: la carta vuelve a la mano, recuperas el maná (y todo lo
+--     que la carta hizo en tu lado: mejoras, escudo, Combo...). El rival ve la carta volver a tu mano (evento "undo").
+--   * La IA y los bots nunca deshacen. f.noUndo = true desactiva el registro (duelos de prueba, simulaciones).
+F.UNDO_MAX = 6
+local UNDO_KINDS = {unit=true, reinforce=true, artifact=true, equip=true}
+
+local function ucopy(v, skip)
+    if type(v) ~= "table" then return v end
+    local o = {}
+    for k, x in pairs(v) do
+        if not (skip and skip[k]) and not (type(k) == "string" and k:sub(1, 1) == "_") and type(x) ~= "function" then
+            o[k] = ucopy(x)
+        end
+    end
+    return o
+end
+
+-- Huella determinista (la misma en LuaJIT y en Lua 5.4, y tras pasar por JSON): claves ordenadas como texto,
+-- números enteros sin decimales.
+local function fpNum(n)
+    if n == math.floor(n) and math.abs(n) < 2^53 then return string.format("%d", n) end
+    return string.format("%.10g", n)
+end
+local function fpOf(v, skip, out)
+    local t = type(v)
+    if t == "table" then
+        local keys = {}
+        for k, x in pairs(v) do
+            if not (skip and skip[k]) and not (type(k) == "string" and k:sub(1, 1) == "_") and type(x) ~= "function" then
+                keys[#keys + 1] = k
+            end
+        end
+        local sk = {}
+        for i, k in ipairs(keys) do sk[i] = {s = type(k) == "number" and fpNum(k) or tostring(k), k = k} end
+        table.sort(sk, function(a, b) return a.s < b.s end)
+        out[#out + 1] = "{"
+        for _, e in ipairs(sk) do
+            out[#out + 1] = e.s; out[#out + 1] = "="
+            fpOf(v[e.k], nil, out)
+            out[#out + 1] = ","
+        end
+        out[#out + 1] = "}"
+    elseif t == "number" then out[#out + 1] = fpNum(v)
+    elseif t == "string" then out[#out + 1] = "'" .. v .. "'"
+    elseif t == "boolean" then out[#out + 1] = v and "T" or "F"
+    else out[#out + 1] = "~" end
+end
+local function fp(v, skip)
+    local out = {}
+    fpOf(v, skip, out)
+    return table.concat(out)
+end
+F.fingerprint = fp
+local SIDE_SKIP = {undo=true, key=true}
+local SNAP_SKIP = {undo=true, deck=true, poker=true}
+local FOE_SKIP_HP = {undo=true, key=true, hp=true, max=true}
+
+-- Huella de la mesa vista desde `side` (f.sharedHp: cooperativo, la vida del enemigo es común y la mueven los demás)
+local function tableFp(f, side)
+    local foe = other(f, side)
+    return fp(side, SIDE_SKIP) .. "|" .. fp(foe, f.sharedHp and FOE_SKIP_HP or SIDE_SKIP) .. "|" .. fpNum(f.uid or 0)
+        .. "|" .. tostring(f.active) .. "|" .. fpNum(f.round or 0)
+end
+
+-- Antes de jugar: instantánea (solo si el tipo de carta se puede devolver)
+function F.undoBefore(f, side, hi, target)
+    if f.noUndo then return nil end
+    local inst = side.hand[hi]
+    local c = inst and C.byId[inst.id]
+    if not c or not UNDO_KINDS[c.type] or f.active ~= side.key then return {clear=true} end
+    -- el mazo y la baza no se guardan (no pueden cambiar en una jugada limpia): solo su huella
+    return {inst=ucopy(inst), hi=hi, kind=c.type, lane=target and target.lane, snap=ucopy(side, SNAP_SKIP),
+        deckFp=fp(side.deck), pokerFp=fp(side.poker),
+        foe=fp(other(f, side), SIDE_SKIP), rng=F.rngCount, fuid=f.uid, played=ucopy(f.played), round=f.round,
+        turns=side.turns}
+end
+
+local function lanesKept(before, after)
+    for l = 1, F.LANES do
+        local u = before.lanes[l]
+        if u and not (after.lanes[l] and after.lanes[l].uid == u.uid) then return false end
+    end
+    for _, a in ipairs(before.artifacts or {}) do
+        local found = false
+        for _, b in ipairs(after.artifacts or {}) do if b.uid == a.uid then found = true end end
+        if not found then return false end
+    end
+    return true
+end
+
+-- Después de jugar: ¿fue una jugada limpia? Si sí, se apila; si no, se vacía la pila.
+function F.undoAfter(f, side, pre)
+    if not pre then return end
+    if pre.clear then side.undo = nil; return end
+    local snap = pre.snap
+    local clean = not f.outcome and F.rngCount == pre.rng and fp(other(f, side), SIDE_SKIP) == pre.foe
+        and fp(side.deck) == pre.deckFp and fp(side.poker) == pre.pokerFp and lanesKept(snap, side)
+    if clean then
+        local hand = {}
+        for i, h in ipairs(snap.hand) do if i ~= pre.hi then hand[#hand + 1] = h end end
+        clean = fp(side.hand) == fp(hand)
+    end
+    if clean then
+        local disc = {}
+        for i, d in ipairs(snap.discard) do disc[i] = d end
+        if pre.kind == "equip" and not pre.inst.ghost then disc[#disc + 1] = pre.inst end
+        clean = fp(side.discard) == fp(disc)
+    end
+    if not clean then side.undo = nil; return end
+    side.undo = side.undo or {}
+    local st = side.undo
+    st[#st + 1] = {uid=pre.inst.uid, inst=pre.inst, kind=pre.kind, lane=pre.lane, snap=snap, fuid=pre.fuid,
+        played=pre.played, round=pre.round, turns=pre.turns, mana=snap.mana - side.mana, fp=tableFp(f, side)}
+    while #st > F.UNDO_MAX do table.remove(st, 1) end
+end
+
+-- La jugada que se puede devolver ahora (o nil, motivo)
+function F.undoTop(f, side)
+    local st = side.undo
+    local e = st and st[#st]
+    if not e then return nil, "No hay ninguna carta que devolver." end
+    if f.outcome then return nil, "El duelo ha terminado." end
+    if f.active ~= side.key then return nil, "Solo en tu turno." end
+    if e.round ~= f.round or e.turns ~= side.turns then return nil, "Esa carta es de otro turno." end
+    if tableFp(f, side) ~= e.fp then return nil, "Ya ha pasado algo en la mesa: esa carta no se puede devolver." end
+    return e
+end
+
+-- uid de la carta de la mesa que se puede devolver (para que tiemble), o nil
+function F.undoUid(f, side)
+    local e = F.undoTop(f, side)
+    return e and e.uid or nil
+end
+
+-- Devuelve a la mano la última carta jugada (uid opcional: tiene que ser esa)
+function F.undo(f, side, uid)
+    local e, why = F.undoTop(f, side)
+    if not e then return false, why end
+    if uid ~= nil and uid ~= e.uid then return false, "Solo puedes devolver la última carta que jugaste." end
+    local st = side.undo
+    st[#st] = nil
+    -- tu lado vuelve a la instantánea (las tablas que no cambiaron se conservan tal cual)
+    local snap = e.snap
+    for k in pairs(side) do
+        if not SNAP_SKIP[k] and k ~= "key" and snap[k] == nil then side[k] = nil end
+    end
+    for k, v in pairs(snap) do
+        if k ~= "key" and fp(side[k]) ~= fp(v) then side[k] = ucopy(v) end
+    end
+    if #st == 0 then side.undo = nil end
+    f.uid = e.fuid
+    f.played = ucopy(e.played)
+    E.emit("undo", {side=side.key, inst=ucopy(e.inst), kind=e.kind, lane=e.lane, mana=e.mana})
+    E.wait(.35)
+    return true
+end
+
+-- Cualquier otra cosa que pase en tu turno (póker, fin de turno) vacía la pila: además de la huella, así no crece.
+function F.undoClear(side) if side then side.undo = nil end end
 
 -- Póker -----------------------------------------------------------------
 function F.pokerResult(f, side)
@@ -1327,6 +1509,7 @@ end
 
 function F.pokerSwap(f, side, idx)
     local p = side.poker
+    F.undoClear(side)
     if f.outcome then return false, "El duelo ha terminado." end
     if p.used then return false, "Ya has usado la baza este turno." end
     if p.swapsLeft <= 0 then return false, "No te quedan cambios este turno." end
@@ -1364,6 +1547,7 @@ end
 F.REVERT_HEAL = 3
 function F.pokerRevert(f, side)
     local p = side.poker
+    F.undoClear(side)
     if f.outcome or p.used or not p.canRevert or not p.prevHand then return false, "No puedes volver atrás ahora." end
     local foe = other(f, side)
     for _, c in ipairs(p.hand) do
@@ -1387,6 +1571,7 @@ end
 
 function F.pokerPlay(f, side)
     local p = side.poker
+    F.undoClear(side)
     if f.outcome then return false, "El duelo ha terminado." end
     if p.used then return false, "Ya has usado la baza este turno." end
     local res = F.pokerResult(f, side)
@@ -1468,6 +1653,7 @@ end
 
 -- Turnos ----------------------------------------------------------------
 function F.startTurn(f, side)
+    F.undoClear(side); F.undoClear(other(f, side))
     side.turns = side.turns + 1
     f.active = side.key
     side.shield = 0
@@ -1599,6 +1785,7 @@ end
 
 -- Termina el turno del lado activo: sus criaturas atacan.
 function F.attackPhase(f, side)
+    F.undoClear(side)
     for l = 1, F.LANES do
         attack(f, side, l)
         if f.outcome then return end

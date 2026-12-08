@@ -261,6 +261,14 @@ function M.event(S, app, ev)
                     app:play("death")
                 end)
             end
+        elseif k == "undo" then
+            -- una carta jugada este turno vuelve a la mano (deshacer)
+            at(function()
+                local x, y = d.lane and LANE_X[d.lane] or HERO.p.x, d.lane and ROW_Y[d.side] or HERO.p.y
+                X.burst(fx, x, y, T.blue, 18, 170, .55, 5)
+                X.float(fx, x, y - 40, "A la mano", T.blue, 22, {font = "ui"})
+                app:play("whoosh")
+            end)
         elseif k == "bounce" then
             at(function()
                 X.float(fx, LANE_X[d.lane], ROW_Y[d.side], d.silent and "¡Robada!" or "A la mano", d.silent and T.violet or T.blue, 22, {font = "display"})
@@ -367,6 +375,15 @@ local function canActNow(S, app)
     return tb ~= nil and not tb.down and not tb.ended and fight ~= nil and fight.options ~= nil and not S.client:busy() and not app.modal
 end
 M.canActNow = canActNow
+
+-- Deshacer: la carta de tu mesa que aún puedes devolver a la mano ({uid, kind, lane}) mientras la miras y puedes actuar
+local function undoInfo(S, app)
+    local tb = myTable(S)
+    if not tb or S.focus ~= S.view.you or not canActNow(S, app) then return nil end
+    local un = tb.p and tb.p.undo
+    return type(un) == "table" and un.lane and un or nil
+end
+M.undoInfo = undoInfo
 
 -- Placa de un compañero en la columna de la derecha (para pasarle una carta soltándola encima).
 local function plateRect(S, uid)
@@ -477,6 +494,21 @@ function M.mousepressed(S, app, x, y, b)
         return false
     end
     if b ~= 1 then return false end
+    -- doble clic sobre la carta que jugaste este turno: vuelve a la mano (lo valida el servidor)
+    local un = undoInfo(S, app)
+    if un and not F.drag then
+        local rx, ry, rw, rh = slotRect("p", un.lane)
+        if T.inside(rx, ry, rw, rh, x, y) then
+            local lc = F.lastUndoClick
+            if lc and lc.uid == un.uid and app.t - lc.t < .45 then
+                F.lastUndoClick, F.sel = nil, nil
+                S.act({type = "undo", uid = un.uid})
+            else
+                F.lastUndoClick = {uid = un.uid, t = app.t}
+            end
+            return true
+        end
+    end
     local i = handIndexAt(S, x, y)
     if not i then return false end
     local inst = myHand(S)[i]
@@ -581,7 +613,8 @@ local function lungeOffset(app, F, key)
     return l.dx * k, l.dy * k
 end
 
-local function drawUnit(S, app, side, lane, u, atk, glow)
+
+local function drawUnit(S, app, side, lane, u, atk, glow, un)
     local F = S.f
     local ox, oy = lungeOffset(app, F, side .. lane)
     local land = F.land[u.uid] and math.max(0, 1 - (app.t - F.land[u.uid]) / .25) or 0
@@ -609,7 +642,15 @@ local function drawUnit(S, app, side, lane, u, atk, glow)
         ib = math.sin(app.t * 1.1 + ph) * .8
         ir = math.sin(app.t * .7 + ph * 1.9) * .0035
     end
-    V.unit(u, atk or u.atk, cx0 + ox, cy0 + oy + drop + ib, UW, {rot = ir, flash = F.fl[u.uid], glow = glow,
+    local usc = 0
+    if side == "p" and un and un.lane == lane then
+        -- se puede devolver a la mano: respira y cada poco se sacude, con halo azul
+        local ph = (app.t * 1.6 + (u.uid or 0) * .37) % 1.6
+        ir = ir + (ph < .38 and math.sin(ph * 70) * (1 - ph / .38) or 0) * .035
+        usc = math.sin(app.t * 3.2) * .012
+        T.glow(cx0, cy0 + drop, UW * .95, T.blue, .16 + .08 * math.sin(app.t * 3.2))
+    end
+    V.unit(u, atk or u.atk, cx0 + ox, cy0 + oy + drop + ib, UW * (1 + usc), {rot = ir, flash = F.fl[u.uid], glow = glow,
         glowPulse = math.sin(app.t * 6) * .3 + .7, showSick = side == "p", scale = 1 + land * .08,
         foil = (side == "p" and V.variant(u.id)) or nil})
 end
@@ -1121,14 +1162,18 @@ function M.draw(S, app)
         if canAct then T.hit(app, TABLE.x, TABLE.y, TABLE.w, TABLE.h, function() play({none = true}) end) end
     end
     local hoverUnit
+    local un = undoInfo(S, app)
     for _, side in ipairs({"e", "p"}) do
         local sv = tb[side]
         for l = 1, LANES do
             local u = sv.lanes[l]
             local x, y, w, h = slotRect(side, l)
             if u then
-                drawUnit(S, app, side, l, u, sv.atk and sv.atk[l], isTarget("unit", side, l) and T.gold or nil)
-                if T.inside(x, y, w, h, app.mx, app.my) and not app.modal then hoverUnit = u end
+                drawUnit(S, app, side, l, u, sv.atk and sv.atk[l], isTarget("unit", side, l) and T.gold or nil, un)
+                if T.inside(x, y, w, h, app.mx, app.my) and not app.modal then
+                    hoverUnit = u
+                    if side == "p" and un and un.lane == l then F.undoHover = l end
+                end
             end
             if canAct and F.sel then
                 if side == "p" and isTarget("lane", "p", l) and not u then
@@ -1139,6 +1184,10 @@ function M.draw(S, app)
             end
         end
     end
+    if un and F.undoHover == un.lane and hoverUnit then
+        require("scenes.combat").undoChip(LANE_X[un.lane], ROW_Y.p - UH / 2 - 24)
+    end
+    F.undoHover = nil
     for _, gh in ipairs(F.ghosts) do
         local k = (app.t - gh.t0) / .7
         V.unit(gh.unit, gh.unit.atk, gh.x, gh.y + k * 20, UW * (1 - k * .3), {alpha = 1 - k, rot = k * .3, flash = 1 - k})

@@ -529,7 +529,11 @@ function love.mousepressed(x, y, b, istouch)
         local okC, used = pcall(app.onlineClick, app, x, y, b)
         if okC and used then return end
     end
-    if app.guide and not app.modal then Gd.advance(app); return end
+    if app.guide and not app.modal then
+        if Gd.mousepressed(app, x, y, b) then return end
+        -- los pasos que esperan al jugador (tutorial de la partida de prueba) dejan pasar el clic a la escena
+        if not Gd.passthrough(app) then Gd.advance(app); return end
+    end
     if app.modal then
         if b == 1 then
             if not clickHits(x, y) and app.modal and app.modal.outside and not app.modal.sticky then app.modal.outside(app) end
@@ -545,7 +549,7 @@ function love.mousereleased(x, y, b)
     if app.longPressed and b == 1 then app.longPressed = false; return end
     x, y = toVirtual(x, y)
     if app.onlineRelease and app.onlineRelease(app, x, y, b) then return end
-    if app.modal or app.guide then return end
+    if app.modal or (app.guide and not Gd.passthrough(app)) then return end
     if app.scene and app.scene.mousereleased then app.scene.mousereleased(app, x, y, b) end
 end
 
@@ -564,7 +568,7 @@ function love.keypressed(key)
         return
     end
     if app.onlineKey and app.onlineKey(app, key) then return end   -- Shift derecho: panel de amigos (online/overlay.lua)
-    if app.guide then
+    if app.guide and not Gd.passthrough(app) then
         if key == "space" or key == "return" or key == "escape" then Gd.advance(app) end
         return
     end
