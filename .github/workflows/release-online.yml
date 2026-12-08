@@ -188,6 +188,19 @@ jobs:
           chmod +x gradlew && ./gradlew --no-daemon -q assembleEmbedNoRecordDebug
           cp "$(find app/build/outputs/apk -name '*.apk' | head -1)" ../Vesperal-Online-Android.apk
 
+      # Firma estable: love-android ignora la llave guardada y firmaba cada APK con una distinta, y Android no deja
+      # actualizar si la firma cambia. Se firma aquí con la llave del secreto VESPERAL_KEYSTORE_B64 (alias androiddebugkey,
+      # contraseña android) o, si aún no existe ese secreto, con la llave guardada en caché.
+      - name: Firma estable
+        env:
+          KS_B64: ${{ secrets.VESPERAL_KEYSTORE_B64 }}
+        run: |
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/vesperal.keystore"; KS="$RUNNER_TEMP/vesperal.keystore"; else KS="$HOME/.android/debug.keystore"; fi
+          "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --ks-key-alias androiddebugkey --key-pass pass:android --out signed.apk Vesperal-Online-Android.apk
+          mv signed.apk Vesperal-Online-Android.apk
+          "$BT/apksigner" verify --print-certs Vesperal-Online-Android.apk | grep -i "SHA-256 digest"
+
       - uses: actions/upload-artifact@v4
         with:
           name: online-android
