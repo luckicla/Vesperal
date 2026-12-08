@@ -87,6 +87,41 @@ end
 local pixelArt = {}
 V.PIXEL = 3 -- tamaño de cada píxel de las ilustraciones
 -- Crea una imagen pequeña (sw x sh) recortada del atlas, con promedio por bloques.
+-- Centro de interés de una ilustración (para recortarla en las fichas de la mesa sin perder el motivo): el centroide de
+-- los bordes/contraste de la imagen, en una rejilla de 48x36, con más peso al centro. Devuelve fx, fy en 0..1 de la
+-- ventana de recorte (0,5 = centrado). Se calcula una vez por ilustración.
+local focusCache = {}
+local function artFocus(id, src, ax, ay, aw, ah)
+    local f = focusCache[id]
+    if f ~= nil then return f[1], f[2] end
+    local GW, GH = 48, 36
+    local lum = {}
+    local W, H = src:getWidth(), src:getHeight()
+    for j = 0, GH - 1 do
+        for i = 0, GW - 1 do
+            local px = math.min(W - 1, math.floor(ax + (i + .5) * aw / GW))
+            local py = math.min(H - 1, math.floor(ay + (j + .5) * ah / GH))
+            local r, g2, b = src:getPixel(px, py)
+            lum[j * GW + i] = r * .3 + g2 * .59 + b * .11
+        end
+    end
+    local sx, sy, sw0 = 0, 0, 0
+    for j = 1, GH - 2 do
+        for i = 1, GW - 2 do
+            local gx = lum[j * GW + i + 1] - lum[j * GW + i - 1]
+            local gy = lum[(j + 1) * GW + i] - lum[(j - 1) * GW + i]
+            local e = math.sqrt(gx * gx + gy * gy) + lum[j * GW + i] * .15   -- bordes y algo de luz
+            local cx, cy = (i / (GW - 1)) - .5, (j / (GH - 1)) - .5
+            e = e * (1 - .9 * (cx * cx + cy * cy))                            -- algo de preferencia por el centro
+            sx, sy, sw0 = sx + e * i / (GW - 1), sy + e * j / (GH - 1), sw0 + e
+        end
+    end
+    local fx, fy = .5, .45
+    if sw0 > 0 then fx, fy = sx / sw0, sy / sw0 end
+    focusCache[id] = {fx, fy}
+    return fx, fy
+end
+
 local function pixelImage(id, sw, sh, fy, square)
     -- algunas ilustraciones tienen el motivo arriba o abajo: artY fija el encuadre vertical
     local cd = C.byId[id]
@@ -109,7 +144,17 @@ local function pixelImage(id, sw, sh, fy, square)
         qw, qh = math.min(aw, sw / scale), math.min(ah, sh / scale)
         if fit then qw, qh = qw / fit.zoom, qh / fit.zoom end
         -- la ventana de recorte nunca sale de la ilustración (ni por redondeos ni por un artY/artX raros)
-        local fx = math.max(0, math.min(1, fit and fit.x or cd and cd.artX or .5))
+        local fx = fit and fit.x or cd and cd.artX
+        -- sin encuadre fijado: si hay que recortar mucho (fichas de la mesa), se centra en el motivo de la ilustración
+        -- (centro de interés) en vez de en el centro geométrico; las caras de carta (4:3 exacto) no se recortan
+        if (qw < aw * .92 or qh < ah * .92) and not fit then
+            local ffx, ffy = artFocus(id, src, ax, ay, aw, ah)
+            -- se pasa del centro de interés a la posición de la ventana (0 = izquierda, 1 = derecha)
+            local function toWin(c, full, win) if full - win < 1 then return .5 end return (c * full - win / 2) / (full - win) end
+            if not fx then fx = toWin(ffx, aw, qw) end
+            if not (cd and cd.artY) and qh < ah * .92 then fy = toWin(ffy, ah, qh) end
+        end
+        fx = math.max(0, math.min(1, fx or .5))
         qx = ax + (aw - qw) * fx
         qy = ay + (ah - qh) * math.max(0, math.min(1, fy or .5))
     end
