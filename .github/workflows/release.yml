@@ -10,6 +10,12 @@ on:
 permissions:
   contents: write
 
+# Solo una release a la vez: si llega una versión nueva mientras se compila otra, la vieja se cancela (la nueva ya lo
+# incluye todo). Sin esto se acumulaban compilaciones en cola durante horas.
+concurrency:
+  group: release
+  cancel-in-progress: true
+
 jobs:
   windows:
     runs-on: ubuntu-latest

@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: release-online
-  cancel-in-progress: false
+  cancel-in-progress: true   # la versión nueva sustituye a la que se estaba compilando
 
 jobs:
   windows:
