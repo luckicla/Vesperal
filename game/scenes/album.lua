@@ -547,8 +547,9 @@ function S.openCardView(app, id, ox, oy, ow)
             for i, v in ipairs(vers) do
                 local vx = x + ((i - 1) - (n - 1) / 2) * (w * fit + GAP * fit) * e
                 local mark = (v.style and v.style == shown and n > 2) and (FStyles.byId[v.style].color) or nil
-                V.card(id, false, vx, y, w * fit, {shadow=true, glow=(i == 1 and T.gold) or mark, glowPulse=.4,
-                    foil=v.foil, foilStyle=v.style, full=v.full, prio=true})
+                local vo, vy = U.hoverTilt(app, "zoom" .. i, vx, y, w * fit, {shadow=true, glow=(i == 1 and T.gold) or mark, glowPulse=.4,
+                    foil=v.foil, foilStyle=v.style, full=v.full, prio=true}, true)
+                V.card(id, false, vx, vy, w * fit, vo)
                 -- tocar un foil: esa copia es la que se ve en todas partes (mano, mesa, mazo, álbum)
                 if v.style and e >= 1 then
                     T.hit(app, vx - w * fit / 2, y - w * fit * .7, w * fit, w * fit * 1.4, function()

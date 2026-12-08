@@ -20,25 +20,16 @@ U.STUN_INFO = {name = "Aturdida", text = "No ataca en su próximo turno. Se recu
     first = true, icon = "stun", color = {1,.82,.25}, border = {.85,.66,.12}, fill = {.12,.09,.03}}
 -- vopt.stun = true: la carta se ve como la criatura aturdida del tablero (un poco más oscura, cinta de peligro e icono)
 -- y el primer cuadro explica qué significa.
-function U.preview(app, id, up, x, y, w, extra, maxY, vopt)
-    local cx, cy = x + w/2, y + w * 1.4 / 2
-    local stun = vopt and vopt.stun
-    if stun then
-        local o = {}
-        for k, v in pairs(vopt) do o[k] = v end
-        o.stun = nil; o.dimK = .8
-        vopt = o
-        local ex = {U.STUN_INFO}
-        for _, e in ipairs(extra or {}) do ex[#ex + 1] = e end
-        extra = ex
-    end
-    -- al pasar el ratón por encima, la carta se inclina hacia él (giro leve, perspectiva y su foil reacciona con o.tilt);
-    -- al salir vuelve suave a su sitio. Sin animaciones (Opciones): quieta.
+-- Carta grande que se inclina hacia el ratón al pasar por encima (giro leve, perspectiva y su foil reacciona con o.tilt);
+-- al salir vuelve suave a su sitio. Sin animaciones (Opciones): quieta. key: estado propio de cada carta en pantalla;
+-- inModal: la carta está dentro de una ventana (app.modal) y sí debe reaccionar. Devuelve la tabla de opciones y la y.
+U._tilt = {}
+function U.hoverTilt(app, key, cx, cy, w, vopt, inModal)
     local h0 = w * 1.4
-    local pv = U._pv
-    if not pv or pv.id ~= id then pv = {id = id, x = 0, y = 0, k = 0}; U._pv = pv end
+    local pv = U._tilt[key]
+    if not pv then pv = {x = 0, y = 0, k = 0}; U._tilt[key] = pv end
     local motion = not (app.data and app.data.options and app.data.options.motion == false)
-    local over = motion and not app.modal and app.mx and T.inside(cx - w / 2, cy - h0 / 2, w, h0, app.mx, app.my)
+    local over = motion and (inModal or not app.modal) and app.mx and T.inside(cx - w / 2, cy - h0 / 2, w, h0, app.mx, app.my)
     local tx = over and math.max(-1, math.min(1, (app.mx - cx) / (w / 2))) or 0
     local ty = over and math.max(-1, math.min(1, (app.my - cy) / (h0 / 2))) or 0
     local f = math.min(1, (app.dt or 1/60) * 10)
@@ -52,6 +43,23 @@ function U.preview(app, id, up, x, y, w, extra, maxY, vopt)
         o.tilt = {pv.x, pv.y}
         cy = cy - pv.k * 6
     end
+    return o, cy
+end
+
+function U.preview(app, id, up, x, y, w, extra, maxY, vopt)
+    local cx, cy = x + w/2, y + w * 1.4 / 2
+    local stun = vopt and vopt.stun
+    if stun then
+        local o = {}
+        for k, v in pairs(vopt) do o[k] = v end
+        o.stun = nil; o.dimK = .8
+        vopt = o
+        local ex = {U.STUN_INFO}
+        for _, e in ipairs(extra or {}) do ex[#ex + 1] = e end
+        extra = ex
+    end
+    local o
+    o, cy = U.hoverTilt(app, "preview:" .. tostring(id), cx, cy, w, vopt)
     V.card(id, up, cx, cy, w, o)   -- grande: siempre con su foil (V.BIG_W en ui/cardview.lua)
     if stun then
         local h = w * 1.4
