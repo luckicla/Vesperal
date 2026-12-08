@@ -237,23 +237,32 @@ function S.draw(app)
         PV.drawSheet(app, prof, rx, py + 66, rw, sheetH)
         if me then
             local hy = py + 66 + sheetH + 16
-            T.text("Se compra en la Tienda y se equipa en el Inventario.", rx, hy + 2, "ui", 14, T.muted, rw - 600)
+            -- tres botones a la derecha (Trueques, Inventario, Tienda); si la columna es estrecha ocupan todo el ancho y la
+            -- nota se omite (antes se apretujaba en una columna de pocas letras)
+            local gap = 10
+            local bw = math.min(190, math.floor((rw - gap * 2) / 3))
+            local bx0 = rx + rw - (bw * 3 + gap * 2)
+            if bx0 - rx >= 240 then
+                T.text("Se compra en la Tienda y se equipa en el Inventario.", rx, hy + 2, "ui", 14, T.muted, bx0 - rx - 16)
+            end
+            local function bxAt(i) return bx0 + (i - 1) * (bw + gap) end
             if Modes.hasScene("trades") then
                 local Tr = require("online.trades")
-                T.button(app, "pf_trades", "Trueques", rx + rw - 590, hy, 190, 42, function() app:go("trades", {back = "profile"}) end,
+                T.button(app, "pf_trades", "Trueques", bxAt(1), hy, bw, 42, function() app:go("trades", {back = "profile"}) end,
                     {style = "normal", size = 15, icon = Tr.icon("trueque")})
                 local n = Tr.incomingCount()
                 if n > 0 then
-                    T.color({.03,.02,.05}); love.graphics.circle("fill", rx + rw - 406, hy + 4, 12, 20)
-                    T.color(T.red); love.graphics.circle("fill", rx + rw - 406, hy + 4, 10, 20)
-                    T.text(tostring(math.min(n, 99)), rx + rw - 417, hy - 4, "bold", 13, {1,1,1}, 22, "center")
+                    local cx = bxAt(1) + bw - 4
+                    T.color({.03,.02,.05}); love.graphics.circle("fill", cx, hy + 4, 12, 20)
+                    T.color(T.red); love.graphics.circle("fill", cx, hy + 4, 10, 20)
+                    T.text(tostring(math.min(n, 99)), cx - 11, hy - 4, "bold", 13, {1,1,1}, 22, "center")
                 end
             end
             if Modes.hasScene("online_inventory") then
-                T.button(app, "pf_inv", "Inventario", rx + rw - 390, hy, 190, 42, function() app:go("online_inventory", {back = "profile"}) end, {style = "gold", size = 15, icon = "bag"})
+                T.button(app, "pf_inv", "Inventario", bxAt(2), hy, bw, 42, function() app:go("online_inventory", {back = "profile"}) end, {style = "gold", size = 15, icon = "bag"})
             end
             if Modes.hasScene("online_shop") then
-                T.button(app, "pf_shop", "Tienda", rx + rw - 190, hy, 190, 42, function() app:go("online_shop", {back = "profile"}) end, {style = "normal", size = 15, icon = "chest"})
+                T.button(app, "pf_shop", "Tienda", bxAt(3), hy, bw, 42, function() app:go("online_shop", {back = "profile"}) end, {style = "normal", size = 15, icon = "chest"})
             end
         end
     end
