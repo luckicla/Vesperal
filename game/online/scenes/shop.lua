@@ -546,7 +546,7 @@ local function buildLayout()
         end
     end
     S.secs = secs
-    S.total = math.max(0, x - SEC_GAP)
+    S.total = math.max(0, x - SEC_GAP + 44)   -- margen final: que el último cartel (y su borde) no quede bajo la flecha
     S.layoutAt = Shop.loadedAt
     -- pestañas
     S.tabs = {}
@@ -767,9 +767,12 @@ local function posterBack(x, y, w, h, art, a)
     local bg = T.image("art/fondos/" .. art .. ".png")
     local o1, o2, o3, o4 = Cos.clip(x, y, w, h)
     if bg then T.drawCover(bg, x, y, w, h, a) else T.rrect(x, y, w, h, 0, {.07,.05,.11}, a) end
-    for i = 0, 19 do
-        T.color({.03,.02,.06}, .88 * (1 - i / 20) ^ 1.2 * a)
-        g.rectangle("fill", x + i * (w * .06), y, w * .06 + 1, h)
+    -- sombra de izquierda a derecha para leer el texto: columnas de 2 px contiguas (antes eran franjas solapadas
+    -- de ancho fraccionario y se veían rayas verticales)
+    local span = math.floor(w * 1.2)
+    for i = 0, math.min(span, math.ceil(w)) - 1, 2 do
+        T.color({.03,.02,.06}, .88 * (1 - i / span) ^ 1.2 * a)
+        g.rectangle("fill", x + i, y, 2, h)
     end
     T.vgrad(x, y, w, 42, {0,0,0}, .35 * a)
     Cos.unclip(o1, o2, o3, o4)
@@ -841,11 +844,16 @@ local function drawBazaarSign(app, c, x, y)
             T.glow(ax, yy + h / 2 - 20, 120, T.gold, .35)
             if img then containImage(img, ax - 90, yy + 26, 180, h - 100, 1, -.06) end
         else
-            T.text("Sobres y barajas de cartas", tx, yy + 40, "display", 26, T.paper, tw)
-            T.text("Los sobres se compran en el Bazar con tu oro.", tx, yy + 150, "ui", 14, T.paper, tw, nil, .9)
+            local tw2 = 200
+            local nm3, nl = fitText("Sobres y barajas de cartas", "display", 24, tw2, 3)
+            T.text(nm3, tx, yy + 40, "display", 24, T.paper, tw2)
+            local lh = T.font("display", 24):getHeight()
+            T.text("Los sobres se compran en el Bazar con tu oro.", tx, yy + 48 + nl * lh, "ui", 14, T.paper, tw2, nil, .9)
+            -- tres sobres en abanico a la derecha, sin pisar el texto
+            local fanX = math.max(tx + tw2 + 12, x + w - 24 - 220)
             for i, nmx in ipairs({"vela", "forja", "eclipse"}) do
                 local pk = T.image("art/sobres/" .. nmx .. ".png")
-                if pk then containImage(pk, x + w - 20 - 208 + (i - 1) * 62, yy + 36 + (i - 2) ^ 2 * 10, 84, 150, 1, (i - 2) * .12) end
+                if pk then containImage(pk, fanX + (i - 1) * 70, yy + 40 + (i - 2) ^ 2 * 10, 84, 150, 1, (i - 2) * .12) end
             end
         end
         T.button(app, "bz_go" .. x, "Ir al Bazar", tx, yy + h - 56, 190, 42, function() toBazaar(app) end,

@@ -115,8 +115,10 @@ function S.draw(app)
     local me = isSelf()
     -- columna izquierda: foto y nombre
     local lx, lw = PX + 40, 300
-    local size = 150
-    local ax, ay = lx + (lw - size) / 2, py + 40
+    local size = 140
+    -- el marco equipado sobresale ~16 % por cada lado (y algunos llevan adornos aún más altos): hueco arriba para que no
+    -- se salga del panel
+    local ax, ay = lx + (lw - size) / 2, py + 62
     local who = d or {username = Auth.username(), avatar_path = nil}
     -- retrato con el marco equipado
     local frame = PV.eqOf(d or {}).frame

@@ -168,8 +168,10 @@ end
 -- Aparición escalonada: cada pieza cae desde el botón Jugar hasta su sitio.
 local function drop(app, i, by)
     if st.fade then return by, st.fade end
-    local k = app.data.options.motion and ease((app.t - st.tv - (i - 1) * .04) / DUR) or 1
-    return geo.y + (by - geo.y) * k, k
+    -- cada botón aparece en su sitio (un pequeño descenso de 14 px y fundido), escalonado: antes salían todos desde el
+    -- botón «Jugar» y cruzaban por encima de los demás
+    local k = app.data.options.motion and ease((app.t - st.tv - (i - 1) * .035) / DUR) or 1
+    return by - (1 - k) * 14, k
 end
 
 local function tip(app, title, body, by)
