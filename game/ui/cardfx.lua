@@ -284,7 +284,10 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
             // ECLIPSE (negativo): los colores se invierten hacia una paleta de noche, violeta y turquesa
             // (como el Negativo de Balatro), nunca en el texto ni en los numeros. Una franja de "corona"
             // dorada cruza la carta con el movimiento y un halo calido recorre el contorno.
-            float wn = clamp((wgt - 0.62) / 0.33, 0.0, 1.0) * uAmt.x;
+            // la caja de texto (pergamino + texto, que ya esta en la imagen) tambien se invierte: el pergamino claro pasa a
+            // noche y la tinta oscura a turquesa claro por la rampa (sigue leyendose). Los circulos de numeros quedan fuera.
+            float wnTxt = calmIn(q, uCalm, cell) * (1.0 - step(0.5, badgeIn(q)));
+            float wn = max(clamp((wgt - 0.62) / 0.33, 0.0, 1.0), wnTxt) * uAmt.x;
             vec3 inv = vec3(1.0) - c;
             float li = 1.0 - lumC;
             vec3 nm = negRamp(li * (0.55 + 0.45 * li));
@@ -647,6 +650,7 @@ end
 --   en   energía (0..1): sube enseguida al moverse y baja despacio al parar.
 FX.motState = {}
 local lastSweep = 0
+local RESP = .58        -- respuesta del brillo al giro, inclinacion y movimiento (1 = la de antes)
 local function motionOf(o, t, seed, x, y, w, rot, flip)
     local fk = hooked and frameNo or t      -- fotograma actual (sin beginFrame, el reloj)
     local id = tostring(o.id or seed)
@@ -689,7 +693,7 @@ local function motionOf(o, t, seed, x, y, w, rot, flip)
         local fv = math.min(8, math.abs(vf))
         local act = math.min(1, sp * .35 + spin * .6 + gr * 1.5 + fv * .5)
         m.en = m.en + (act - m.en) * (1 - math.exp(-dt * (act > m.en and 10 or 2.5)))
-        m.flow = (m.flow + dt * (.14 + sp * .55 + spin * .8 + gr * 1.2 + fv * .6)) % 1000
+        m.flow = (m.flow + dt * (.14 + RESP * (sp * .55 + spin * .8 + gr * 1.2 + fv * .6))) % 1000
     end
     m.x, m.y, m.w, m.rot, m.flip, m.t, m.f, m.seen = x, y, w, rot, flip, t, fk, t
     -- de vez en cuando se olvidan las cartas que ya no se pintan
@@ -701,9 +705,10 @@ local function motionOf(o, t, seed, x, y, w, rot, flip)
         end
     end
     local tl = o.tilt or {}
-    local ax = .30 * math.sin(t * .31 + seed * 6.3) + m.lx + math.sin(rot) * 1.2 + (1 - flip) * .6 + (tl[1] or 0) * .9
-    local ay = .22 * math.sin(t * .23 + 1.7 + seed * 4.1) + m.ly - math.sin(rot) * .4 + (tl[2] or 0) * .9
-    return {ax, ay}, m.flow, m.en
+    -- respuesta al giro/inclinacion moderada (RESP): la deriva en reposo (los senos) no cambia
+    local ax = .30 * math.sin(t * .31 + seed * 6.3) + RESP * (m.lx + math.sin(rot) * 1.2 + (1 - flip) * .6 + (tl[1] or 0) * .9)
+    local ay = .22 * math.sin(t * .23 + 1.7 + seed * 4.1) + RESP * (m.ly - math.sin(rot) * .4 + (tl[2] or 0) * .9)
+    return {ax, ay}, m.flow, m.en * RESP
 end
 
 -- o: {kind, W, H, fn, prio (ignora el tope FX.MAX), foil, foilStyle (nombre o 0..7), sweep, aura (color), seed, x, y, w (ancho en pantalla),

@@ -1655,7 +1655,7 @@ function S.draw(a)
         if v then
             local can = F.costOf(f, f.p, inst) <= f.p.mana
             V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot=v.r, glow=view.drag and (can and T.gold or T.red) or nil,
-                gray=notMine and not reactPlayable(inst, top)})
+                dim=f.active == "p" and not can and not view.drag, gray=notMine and not reactPlayable(inst, top)})
             if not view.drag and view.hoverHand == top then
                 V.keywordHelp(inst.id, v.x + HAND_W * v.s / 2 + 12, 400, 220, nil, 700)
             end

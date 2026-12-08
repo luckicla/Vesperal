@@ -43,8 +43,11 @@ end
 
 -- tabla de opciones reutilizada para V.card (sin crear una por carta y fotograma)
 local OPT = {}
-local function copt(rot, alpha, dim, glow, pulse, outline, oa)
+-- prio: las cartas de la rejilla (solo se pintan las que tocan la zona visible: como mucho 5 filas x 7 = 35) ignoran el tope
+-- FX.MAX por fotograma (24), que dejaba sin foil las últimas filas al hacer scroll y la carta realzada (se pinta la última)
+local function copt(rot, alpha, dim, glow, pulse, outline, oa, prio)
     OPT.rot, OPT.alpha, OPT.dim, OPT.glow, OPT.glowPulse, OPT.outline, OPT.outlineAlpha = rot, alpha, dim, glow, pulse, outline, oa
+    OPT.prio = prio or nil
     OPT.back = nil
     return OPT
 end
@@ -208,7 +211,7 @@ function S.draw(app)
         if R.owned(app.data, c.id) then
             V.card(c.id, false, gx, gy, gw, copt(cell.rot, nil, false,
                 glowOn and C.rarities[c.rarity].color or nil, math.max(s, S.sel == c.id and .8 or 0),
-                s > .02 and T.gold or nil, .5 * s))
+                s > .02 and T.gold or nil, .5 * s, true))
             local n = app.data.collection[c.id] or 0
             if n > 1 then
                 T.rrect(gx + gw/2 - 30, gy - gw * .7 - 8, 36, 20, 10, {.05,.03,.07}, .95)
@@ -303,7 +306,8 @@ function S.drawMazo(app)
             if over then hovered, hx, hy, hw = c.id, cell.gx, cell.gy, cell.gw end
             local ox, oy, ow = x, y, w
             T.hit(app, x - w/2, math.max(GRID_Y0, y - w * .7), w, math.min(GRID_Y1, y + w * .7) - math.max(GRID_Y0, y - w * .7), function()
-                S.clickCard(app, c.id, function() S.openCardView(app, c.id, ox, oy, ow) end)
+                -- en la zona de Mazo el doble clic mete la carta en el mazo (la vista grande sigue en la pestaña Cartas)
+                S.clickCard(app, c.id, function() S.addToDeck(app, c.id) end)
             end)
         end
     end
@@ -312,7 +316,7 @@ function S.drawMazo(app)
         -- copias en el mazo / copias que tienes
         local avail, used = Mz.available(d, c.id), Mz.count(d, c.id)
         V.card(c.id, false, gx, gy, gw, copt(cell.rot, nil, used >= avail,
-            s > .02 and C.rarities[c.rarity].color or nil, s, s > .02 and T.gold or nil, .5 * s))
+            s > .02 and C.rarities[c.rarity].color or nil, s, s > .02 and T.gold or nil, .5 * s, true))
         local tx, ty = gx - 26, gy + gw * .7 - 4
         T.color({.03,.02,.05}, .95); V.chamfer(tx, ty, 52, 18, 1, 3)
         T.text(used .. "/" .. avail, tx, ty + 1, "bold", 13, used > 0 and T.gold or T.muted, 52, "center")
@@ -395,7 +399,7 @@ function S.drawMazo(app)
         U.cardTip(app, tip, listHover, rx, ry, rw, rw * 1.4, 890, nil, GRID_Y0 + 2)
         if tip.id == listHover and (tip.a or 0) > .01 then
             local e = tip.a * tip.a * (3 - 2 * tip.a)
-            V.card(listHover, false, rx, ry + (1 - e) * 6, rw, copt(0, e, false, nil, 1, nil, 0))
+            V.card(listHover, false, rx, ry + (1 - e) * 6, rw, copt(0, e, false, nil, 1, nil, 0, true))
         end
     elseif hovered then
         U.cardTip(app, tip, hovered, hx, hy, hw, hw * 1.4, 890, nil, GRID_Y0 + 2)
@@ -511,6 +515,14 @@ local function clickCard(app, id, open)
     end
 end
 S.clickCard = clickCard
+
+-- Mete una carta en el mazo de este modo, con los mismos avisos que el botón «Meter en el mazo».
+function S.addToDeck(app, id)
+    local d = Mz.data(app)
+    if #d.mazo >= Mz.SIZE then app:notify("Tu mazo ya tiene 17 cartas. Saca una antes de meter otra."); app:play("error")
+    elseif not Mz.add(d, id) then app:notify("No tienes más copias de esta carta."); app:play("error")
+    else app:play("slide"); S.pop = {id=id, t=app.t}; app:save() end
+end
 
 function S.openCardView(app, id, ox, oy, ow)
     local d = Mz.data(app)       -- el mazo de este modo (la colección se lee igual en los dos)

@@ -1894,6 +1894,10 @@ function V.keywordHelp(id, x, y, w, extra, maxY)
     for _, k in ipairs(C.keywordOrder) do
         if card.kw[k] then items[#items+1] = C.keywords[k] end
     end
+    -- palabra clave que concede un equipo («Equipa: ... y Acecho»)
+    if card.equip and card.equip.kw and C.keywords[card.equip.kw] and not card.kw[card.equip.kw] then
+        items[#items+1] = C.keywords[card.equip.kw]
+    end
     -- términos de la Casa de Eclipse (Augurio, Combo, Silencio...)
     for _, k in ipairs(card.terms or {}) do if C.terms and C.terms[k] then items[#items+1] = C.terms[k] end end
     for _, e in ipairs(extra or {}) do items[#items+1] = e end

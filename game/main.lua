@@ -273,7 +273,7 @@ function love.load()
 end
 
 function love.update(dt)
-    if app.mobile then app.updateHold() end
+    if app.mobile then app.updateHold(); app.updateTouch(dt) end
     if app.audioRetry and love.timer.getTime() > app.audioRetry then app.audioRetry = nil; A.resume() end
     if app.updThread then app:pollUpdates() end
     if app.dlThread then app:pollDownload() end
@@ -297,6 +297,7 @@ function love.update(dt)
     app.dt = dt
     app.t = app.t + dt
     app.mx, app.my = toVirtual(love.mouse.getPosition())
+    if app.mobile and not app.tid and not love.mouse.isDown(1) then app.mx, app.my = -9999, -9999 end   -- sin hover pegado tras soltar
     local sn = app.sceneName
     local run = app.data and app.data.run
     local music, muffle = "menu", false
@@ -499,23 +500,114 @@ local function clickHits(x, y)
 end
 
 app.clickHits = function(x, y) return clickHits(x, y) end
+-- Móvil: un toque no hace clic al pulsar sino al soltar (app.pend). Si el dedo se mueve más de ~10 px (escalado con la densidad)
+-- es un arrastre: se convierte en love.wheelmoved continuo y proporcional (1:1 con el dedo), con inercia al soltar y sin clic.
+-- Factor 1:1: cada escena multiplica la rueda por un paso fijo (60 por defecto); WHEEL_PX guarda ese paso por escena.
+-- Las escenas que ya arrastran con el ratón emulado (listas, cartas...) consumen mousepressed y no pasan por aquí.
+local WHEEL_PX = {album=90, mods=70, online_shop=150, lobby=50, bazaar=120, newrun=104}
+local TG = {inertia=nil}
+local function dpiScale() return (love.window.getDPIScale and love.window.getDPIScale()) or 1 end
+local function wheelPx() if app.modal then return 80 end return WHEEL_PX[app.sceneName] or 60 end
+local function stepped() return (app.modal and app.modal.wheelStep) or (not app.modal and app.sceneName == "newrun") end
+local function scrollable() return (app.modal and app.modal.wheel) or (app.scene and app.scene.wheelmoved) or app.onlineWheel end
+-- d: píxeles virtuales de desplazamiento del dedo en el eje; (vx, vy): posición virtual del dedo (la rueda usa app.mx/my)
+local function emitWheel(p, axis, d, vx, vy)
+    app.mx, app.my = vx, vy
+    local u = d / (stepped() and (app.modal and 90 or 104) or wheelPx())
+    if stepped() then
+        p.acc = (p.acc or 0) + u
+        u = p.acc >= 0 and math.floor(p.acc) or math.ceil(p.acc)
+        p.acc = p.acc - u
+        if u == 0 then return end
+    end
+    if axis == "x" then love.wheelmoved(u, 0) else love.wheelmoved(0, u) end
+end
+local function doClick(x, y)
+    app.mx, app.my = x, y
+    if app.modal then
+        if not clickHits(x, y) and app.modal and app.modal.outside and not app.modal.sticky then app.modal.outside(app) end
+    else clickHits(x, y) end
+end
+-- Fin del toque (lo llaman touchreleased y mousereleased; solo actúa la primera vez).
+function app.touchFinish()
+    local p = app.pend
+    app.pend = nil
+    if not p or p.cancel or app.trans then return end
+    if p.drag then
+        local sm = p.samples
+        local n = #sm
+        if n >= 2 and not stepped() and love.timer.getTime() - sm[n].t < .08 then
+            local i = n
+            while i > 1 and sm[n].t - sm[i - 1].t < .1 do i = i - 1 end
+            local dt = sm[n].t - sm[i].t
+            if dt > .01 then
+                local v = 0
+                for k = i + 1, n do v = v + sm[k].d end
+                v = math.max(-4000, math.min(4000, v / dt))
+                if math.abs(v) > 120 then TG.inertia = {v=v, axis=p.axis, x=p.vx, y=p.vy, scene=app.sceneName, modal=app.modal, p={}} end
+            end
+        end
+        return
+    end
+    doClick(p.x, p.y)
+end
+function app.updateTouch(dt)
+    local I = TG.inertia
+    if not I then return end
+    if app.tid or app.trans or I.scene ~= app.sceneName or I.modal ~= app.modal then TG.inertia = nil; return end
+    I.v = I.v * math.exp(-4 * dt)
+    if math.abs(I.v) < 25 then TG.inertia = nil; return end
+    emitWheel(I.p, I.axis, I.v * dt, I.x, I.y)
+end
+
 -- Mantener el dedo quieto ~0,55 s sobre la pantalla equivale a un clic derecho.
 app.hold = nil
 function love.touchpressed(id, x, y)
+    if app.mobile then
+        TG.inertia = nil
+        if app.tid == nil then app.tid = id; app.tmulti = false else app.pend = nil; app.tmulti = true end   -- segundo dedo (pellizco): sin clic ni scroll
+    end
     app.hold = {id=id, x=x, y=y, t=love.timer.getTime(), fired=false}
 end
 function love.touchmoved(id, x, y)
     local h = app.hold
     if h and h.id == id and ((x - h.x) ^ 2 + (y - h.y) ^ 2) > 400 then app.hold = nil end
+    local p = app.pend
+    if not app.mobile or not p or id ~= app.tid or p.cancel then return end
+    if not p.drag then
+        local dx, dy = x - p.rx, y - p.ry
+        local d2, thr = dx * dx + dy * dy, 10 * dpiScale()
+        if d2 <= thr * thr then return end
+        if scrollable() then
+            p.drag, p.axis = true, (math.abs(dx) > math.abs(dy) and "x" or "y")
+            p.lx, p.ly = p.rx, p.ry   -- el primer desplazamiento incluye el recorrido del umbral
+            app.hold = nil
+        else
+            if d2 > (2.5 * thr) ^ 2 then p.cancel = true end   -- nada que desplazar: toque tolerante, pero no un arrastre largo
+            return
+        end
+    end
+    local d = (p.axis == "x" and x - p.lx or y - p.ly) / (viewport())
+    p.lx, p.ly = x, y
+    local vx, vy = toVirtual(x, y)
+    p.vx, p.vy = vx, vy
+    p.samples[#p.samples + 1] = {t=love.timer.getTime(), d=d}
+    if #p.samples > 12 then table.remove(p.samples, 1) end
+    emitWheel(p, p.axis, d, vx, vy)
 end
 function love.touchreleased(id)
     if app.hold and app.hold.id == id then app.hold = nil end
+    if app.mobile and id == app.tid then
+        app.tid = nil
+        app.touchFinish()
+    end
 end
 function app.updateHold()
     local h = app.hold
-    if h and not h.fired and love.timer.getTime() - h.t > .55 then
+    if h and not h.fired and love.timer.getTime() - h.t > .55 and not (app.pend and app.pend.drag) then
         h.fired = true
         app.longPressed = true
+        app.pend = nil
         love.mousepressed(h.x, h.y, 2)
         pcall(love.system.vibrate, .02)
     end
@@ -523,6 +615,8 @@ end
 
 function love.mousepressed(x, y, b, istouch)
     if app.trans then return end
+    local rx, ry = x, y
+    local defer = app.mobile and b == 1 and (istouch or app.tid ~= nil) and not app.tmulti   -- móvil: clic al soltar
     x, y = toVirtual(x, y)
     app.mx, app.my = x, y
     if app.onlineClick then
@@ -532,17 +626,22 @@ function love.mousepressed(x, y, b, istouch)
     if app.guide and not app.modal then Gd.advance(app); return end
     if app.modal then
         if b == 1 then
-            if not clickHits(x, y) and app.modal and app.modal.outside and not app.modal.sticky then app.modal.outside(app) end
+            if defer then app.pend = {x=x, y=y, rx=rx, ry=ry, vx=x, vy=y, samples={}}
+            elseif not clickHits(x, y) and app.modal and app.modal.outside and not app.modal.sticky then app.modal.outside(app) end
         elseif b == 2 and app.modal.outside then app.modal.outside(app) end
         return
     end
     if app.scene.mousepressed and app.scene.mousepressed(app, x, y, b) then return end
-    if b == 1 then clickHits(x, y) end
+    if b == 1 then
+        if not defer then clickHits(x, y)
+        elseif not app.scene.kdrag then app.pend = {x=x, y=y, rx=rx, ry=ry, vx=x, vy=y, samples={}} end   -- kdrag: la Ayuda ya arrastra sola
+    end
 end
 
 function love.mousereleased(x, y, b)
     -- tras una pulsación larga, el levantar el dedo no cuenta como clic
     if app.longPressed and b == 1 then app.longPressed = false; return end
+    if app.pend and b == 1 then app.touchFinish() end   -- móvil: el clic diferido (si no hubo arrastre)
     x, y = toVirtual(x, y)
     if app.onlineRelease and app.onlineRelease(app, x, y, b) then return end
     if app.modal or app.guide then return end
