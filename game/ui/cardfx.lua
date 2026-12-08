@@ -434,17 +434,20 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
             float jh = hash21(bid * 1.31 + vec2(2.0, uSeed * 11.0));
             vec3 jw = jh < 0.17 ? vec3(0.95, 0.16, 0.26) : jh < 0.34 ? vec3(1.00, 0.62, 0.14) : jh < 0.50 ? vec3(0.16, 0.86, 0.44)
                     : jh < 0.67 ? vec3(0.18, 0.42, 1.00) : jh < 0.84 ? vec3(0.72, 0.28, 0.96) : vec3(0.12, 0.82, 0.86);
-            float wn = (0.35 + 0.65 * clamp((wgt - 0.62) / 0.33, 0.0, 1.0)) * uAmt.x;
-            vec3 glass = c * (jw * 1.10 + vec3(0.30)) + jw * 0.08;
-            c = mix(c, glass, 0.50 * wn);
+            // solo en la ilustracion y el marco (nunca en el texto ni los numeros), y sin tapar el dibujo: el color del
+            // vidrio tine poco y sobre todo donde pasa la luz
+            float wn = clamp((wgt - 0.62) / 0.33, 0.0, 1.0) * uAmt.x;
             float sw = sd * 1.3 - A.x * 0.60 - A.y * 0.40 - F * 0.10 + warp;
             float bMain = sheen(sw, 0.0);
             float lit = 0.5 + 0.5 * cos(TAU * (jh * 1.7 + A.x * 0.35 - A.y * 0.25 + F * 0.07));
-            c = scr(c, mix(jw, vec3(1.0), 0.30) * (qz(lit * (0.15 + 0.85 * bMain), 4.0, cell) * 0.50 * k));
-            // plomo entre vidrios (nunca sobre el texto ni los numeros), con un filo de plata donde pasa la banda
-            float lead = step(d2 - d1, 0.08) * step(0.8, wgt);
-            c = mix(c, vec3(0.07, 0.06, 0.09), lead * 0.75 * uAmt.x);
-            c = scr(c, vec3(0.80, 0.82, 0.90) * (lead * qz(bMain, 2.0, cell) * 0.45 * k));
+            float glow = lit * (0.25 + 0.75 * bMain);
+            vec3 glass = c * (jw * 0.9 + vec3(0.25));
+            c = mix(c, glass, (0.16 + 0.38 * glow * bMain + 0.10 * glow) * wn);
+            c = scr(c, mix(jw, vec3(1.0), 0.35) * (qz(glow * bMain, 4.0, cell) * 0.55 * k * wn));
+            // plomo fino entre vidrios, solo donde pasa la banda de luz (se intuye, no cuadricula la carta)
+            float lead = step(d2 - d1, 0.05) * wn;
+            c = mix(c, vec3(0.07, 0.06, 0.09), lead * (0.12 + 0.50 * bMain));
+            c = scr(c, vec3(0.80, 0.82, 0.90) * (lead * qz(bMain, 2.0, cell) * 0.40 * k));
             // luz que entra: un pixel brillante en el centro de algun vidrio
             float cen = step(d1, 0.09) * step(0.72, hash21(bid + vec2(9.0, uSeed)));
             float tw = 0.5 + 0.5 * sin(uT * 2.0 * (1.0 - uStatic) + jh * TAU + F * 1.5);
