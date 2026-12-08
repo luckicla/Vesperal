@@ -204,6 +204,17 @@ function Tr.update(app, dt)
     acc = acc + dt
     local ok, P = pcall(require, "online.presence")
     local n = ok and P.trades or nil
+    -- con el pulso (servidor 0046) la bandeja llega en el latido cuando cambia: solo queda avisar de los nuevos
+    if ok and P.pulse == true then
+        if n ~= nil and n ~= lastHB then
+            local before = lastHB
+            lastHB = n
+            if before ~= nil and n > before and app and app.notify then
+                pcall(app.notify, app, I.tr("Te han propuesto un trueque."), {1.00, .78, .42})
+            end
+        end
+        return
+    end
     if n ~= nil and n ~= lastHB then
         local before = lastHB
         lastHB = n
@@ -223,6 +234,25 @@ end
 function Tr.reset()
     Tr.open, Tr.history, Tr.loaded, Tr.loading = {}, nil, false, false
     acc, lastHB, colls = 0, nil, {}
+    Tr.sig = nil
+end
+
+-- Bandeja del pulso (presence.lua, servidor 0046): llega sola cuando cambia.
+do
+    local okP, P = pcall(require, "online.presence")
+    if okP and P.provide then
+        P.provide("trades", {
+            sig = function() return Tr.sig or "" end,
+            apply = function(list, sig)
+                Tr.sig = sig
+                Tr.open = asList(list)
+                Tr.loaded = true
+                acc = 0
+                emit("open", Tr.open)
+            end,
+            same = function(sig) Tr.sig = sig end,
+        })
+    end
 end
 
 Auth.on(function(ev) if ev == "logout" or ev == "expired" or ev == "login" then Tr.reset() end end)

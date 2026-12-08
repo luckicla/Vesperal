@@ -126,9 +126,14 @@ end
 function Social.cancelSearch() searchSeq = searchSeq + 1 end
 
 -- Invitaciones ----------------------------------------------------------------------------------------
+local invitesBusy = false
 function Social.refreshInvites(cb)
     if not Api.available() then if cb then cb(false) end return end
+    -- una sola a la vez: antes, mientras llegaba la respuesta, cada fotograma lanzaba otra igual (3-10 por sondeo)
+    if invitesBusy then if cb then cb(false) end return end
+    invitesBusy = true
     Api.my_invites(function(ok, data)
+        invitesBusy = false
         if ok then
             Social.invites = asList(data)
             emit("invites", Social.invites)
@@ -161,6 +166,12 @@ function Social.update(app, dt)
     if not Presence then Presence = require("online.presence") end
     accF = accF + dt
     accI = accI + dt
+    -- con el pulso (servidor 0046) los amigos y las invitaciones llegan en el latido cuando cambian: sin sondeos propios
+    if Presence.pulse == true then
+        lastHB = Presence.invites
+        if Social.watch > 0 then Social.watch = 0 end
+        return
+    end
     local every = Social.watch > 0 and Social.INTERVAL_WATCH or Social.INTERVAL_IDLE
     if not Social.loaded and not Social.loading and accF > 2 then Social.refreshFriends()
     elseif accF >= every then Social.refreshFriends() end
@@ -176,14 +187,24 @@ function Social.update(app, dt)
 end
 
 -- Perfil propio (get_profile del propio id: estadísticas online, liga, marco y título). Social.me se refresca al pedirlo.
+-- Sin `force`, si se pidió hace menos de ME_TTL s se reutiliza (volver al menú no lo pide otra vez; al terminar una partida
+-- se olvida: Social.meStale(), para ver la puntuación nueva).
 Social.me = nil
-function Social.fetchMe(cb)
+Social.ME_TTL = 90
+local meAt = nil
+function Social.meStale() meAt = nil end
+function Social.fetchMe(cb, force)
     local uid = Auth.userId()
     if not uid or not Api.available() then if cb then cb(false) end return end
+    local t = love and love.timer and love.timer.getTime() or os.clock()
+    if not force and Social.me and meAt and t - meAt < Social.ME_TTL then if cb then cb(true, Social.me) end return end
+    meAt = t
     Api.get_profile(uid, function(ok, data)
         if ok then
             if type(data) == "table" and data.id == nil and type(data[1]) == "table" then data = data[1] end
             Social.me = data
+        else
+            meAt = nil
         end
         if cb then cb(ok, Social.me) end
     end)
@@ -196,7 +217,40 @@ function Social.reset()
     Social.friends, Social.invites, Social.loaded, Social.loading = {}, {}, false, false
     Social.me, Social.room = nil, nil
     Social.invited = {}
+    Social.friendsSig, Social.invitesSig = nil, nil
     accF, accI, lastHB = 0, 0, nil
+    invitesBusy = false
+    meAt = nil
+end
+
+-- Listas del pulso (presence.lua, servidor 0046): llegan solas cuando cambian.
+Social.friendsSig, Social.invitesSig = nil, nil
+do
+    local okP, P = pcall(require, "online.presence")
+    if okP and P.provide then
+        P.provide("friends", {
+            sig = function() return Social.friendsSig or "" end,
+            apply = function(list, sig)
+                Social.friendsSig = sig
+                Social.friends = asList(list)
+                Social.loaded = true
+                accF = 0
+                emit("friends", Social.friends)
+            end,
+            same = function(sig) Social.friendsSig = sig end,
+            fast = function() return Social.watch > 0 end,
+        })
+        P.provide("invites", {
+            sig = function() return Social.invitesSig or "" end,
+            apply = function(list, sig)
+                Social.invitesSig = sig
+                Social.invites = asList(list)
+                accI = 0
+                emit("invites", Social.invites)
+            end,
+            same = function(sig) Social.invitesSig = sig end,
+        })
+    end
 end
 
 Auth.on(function(ev)

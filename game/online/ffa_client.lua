@@ -15,7 +15,8 @@ local Api = require("online.api")
 local C = {}
 C.__index = C
 
-local INTERVAL = 1.0        -- contrato: la partida se consulta cada segundo
+local INTERVAL = 1.0        -- contrato: la partida se consulta cada segundo (servidor sin long-polling)
+C.LP_WAIT = 25              -- long-polling (servidor 0046): una consulta abierta que vuelve cuando otro cambia la partida
 local MAX_SEEN = 4000
 
 -- ISO 8601 UTC -> segundos desde 1970 (sin depender de la zona horaria del sistema)
@@ -40,7 +41,7 @@ C.normalize = normalize
 -- Transporte real: api.lua. En pruebas se puede pasar otro con los mismos dos métodos.
 local function apiTransport(match_id)
     return {
-        poll = function(since, cb) Api.match_poll(match_id, since, cb) end,
+        poll = function(since, cb, opts) Api.match_poll(match_id, since, cb, opts) end,
         act = function(version, action, cb) Api.match_act(match_id, version, action, cb) end,
     }
 end
@@ -70,6 +71,10 @@ end
 
 function C:_apply(data)
     if type(data) ~= "table" then return false end
+    -- respuesta más vieja que lo que ya se ve (consulta larga que vuelve tras la respuesta de una acción): solo sus eventos
+    if data.match and self.version and (tonumber(data.match.version) or 0) < self.version then
+        data = {events = data.events, last_seq = data.last_seq}
+    end
     if data.match then
         self.match = data.match
         self.version = data.match.version or self.version
@@ -116,19 +121,29 @@ function C:poll()
     if self.inflight then return end
     self.inflight = true
     self.timer = 0
+    local wait = (self.lp ~= false and self.version ~= nil and self.synced) and C.LP_WAIT or 0
+    local sentAt, sentVersion = self.clock, self.version
     self.transport.poll(self.since, function(ok, data, err)
         self.inflight = false
         if ok and type(data) == "table" and data.ok ~= false then
             self.fails = 0
             self.error = nil
+            if data.lp == true then self.lp = true elseif wait > 0 then self.lp = false end
+            if data.presence_touched then pcall(function() require("online.presence").touched() end) end
             self:_apply(data)
+            if self.lp then
+                -- se vuelve a preguntar enseguida (si volvió al momento sin nada nuevo, tras 1 s)
+                local quick = wait > 0 and self.clock - sentAt < .5 and self.version == sentVersion
+                self.gap = quick and 1 or 0
+                self.timer = 0
+            end
         else
             self.fails = self.fails + 1
             local code = (err and err.code) or (type(data) == "table" and data.error) or "network"
             self.error = tostring(code)
             if type(data) == "table" and data.view then self:_apply(data) end
         end
-    end)
+    end, wait > 0 and {wait = wait, version = self.version} or nil)
 end
 
 function C:update(dt)
@@ -137,6 +152,7 @@ function C:update(dt)
     self.timer = self.timer + dt
     -- tras un fallo se espera un poco más (hasta 4 s) para no machacar al servidor
     local wait = self.interval + math.min(3, self.fails * .75)
+    if self.lp and self.fails == 0 then wait = self.gap or 0 end
     if self.timer >= wait and not self.finishedSeen then self:poll() end
     if self.finished then self.finishedSeen = true end
 end

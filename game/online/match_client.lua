@@ -26,8 +26,13 @@ local Json = require("online.json")
 local MC = {}
 MC.__index = MC
 
-MC.POLL_BASE = 1.0          -- s entre sondeos (contrato: cada 1 s en partida)
+MC.POLL_BASE = 1.0          -- s entre sondeos con un servidor sin long-polling (contrato: cada 1 s en partida)
 MC.POLL_MY_TURN = 2.0       -- en tu turno las respuestas a tus acciones ya traen todo: se sondea menos
+-- Long-polling (servidor 0046): cada sondeo pide `wait` s; el servidor responde en cuanto OTRO cambia la partida (o vence
+-- un plazo), así que basta con tener siempre UNA consulta abierta: ~2-3 peticiones por minuto si no pasa nada, en vez de
+-- 30-60. Las acciones propias salen a la vez (no esperan a que vuelva la consulta) y su respuesta ya trae todo.
+MC.LP_WAIT = 25
+MC.LP_QUICK = 1.0           -- si una espera vuelve enseguida sin nada nuevo (no debería), se espera esto antes de repetir
 MC.BACKOFF = {1, 2, 4, 8}   -- espera tras fallos de red consecutivos
 MC.MORE = 700               -- si una respuesta trae tantos eventos, probablemente hay más: se vuelve a pedir enseguida
 MC.PRESENCE_EVERY = 8
@@ -134,6 +139,8 @@ function MC.new(opts)
     self.presAcc = 0
     self.presBusy = false
     self.actions = 0
+    self.lp = nil                   -- true: el servidor hace long-polling; false: no (sondeo cada 1-2 s); nil: aún no se sabe
+    self.gap = 0                    -- espera antes del siguiente sondeo con long-polling
     return self
 end
 
@@ -202,6 +209,9 @@ function MC:consume(data)
         end
     end
     if data.context then self.context = data.context end
+    -- respuesta más vieja que lo que ya se ve (una consulta larga que vuelve tras la respuesta de una acción propia):
+    -- sus eventos ya se entregaron y su vista no vale
+    local stale = data.match ~= nil and self.version ~= nil and (tonumber(data.match.version) or 0) < self.version
     -- eventos: solo los que aún no se han entregado, en orden de seq
     local items = {}
     local evs = data.events or {}
@@ -218,6 +228,7 @@ function MC:consume(data)
     if nlast and #evs == 0 and nlast > (lastSeq or -1) then lastSeq = nlast end
     if lastSeq and (self.since == nil or lastSeq > self.since) then self.since = lastSeq end
     local drained = #evs < MC.MORE
+    if stale then data.view = nil end
     if data.view and (self.view == nil or drained) then
         self.view = data.view
         self.you = data.view.you or self.you
@@ -238,7 +249,7 @@ function MC:consume(data)
         self:setStatus("finished")
         if self.on.finished then pcall(self.on.finished, self.result, self) end
     end
-    if not drained then self.acc = 99 end     -- más eventos: volver a pedir enseguida
+    if not drained then self.acc = 99; self.urgent = true; self.gap = 0 end     -- más eventos: volver a pedir enseguida
     return true
 end
 
@@ -267,19 +278,35 @@ function MC:poll()
     self.busy = true
     local since = self.since
     if since == nil then since = self.fresh and 0 or -1 end
-    Api.edge("match", {op = "poll", match_id = self.id, since = since}, function(ok, data, err)
+    local args = {op = "poll", match_id = self.id, since = since}
+    -- consulta larga: con la versión que ya se ve (sin ella, la primera, o con eventos aún por pedir, responde al momento)
+    local wait = 0
+    if self.lp ~= false and self.version ~= nil and self.since ~= nil and not self.urgent then wait = MC.LP_WAIT end
+    self.urgent = nil
+    if wait > 0 then args.wait, args.version = wait, self.version end
+    local sentAt, sentVersion = self.t, self.version
+    Api.edge("match", args, function(ok, data, err)
         self.busy = false
         if self.stopped and not self.finishing then return end
         if ok and type(data) == "table" and data.ok ~= false then
             self.fails = 0
             self.lastOk = self.t
+            if data.lp == true then self.lp = true elseif wait > 0 then self.lp = false end
+            if data.presence_touched then pcall(function() require("online.presence").touched() end) end
             if self.status ~= "playing" and not self.finished then self:setStatus("playing") end
             self:consume(data)
+            if self.lp then
+                -- se vuelve a preguntar enseguida (la consulta abierta es la que espera); si volvió al momento sin nada
+                -- nuevo, un poco de calma para no machacar al servidor
+                local quick = wait > 0 and self.t - sentAt < .5 and self.version == sentVersion
+                self.gap = quick and MC.LP_QUICK or 0
+                self.acc = 0
+            end
         else
             self:failed(err or {code = "bad_response"})
         end
         self:flush()
-    end, {retries = 1, timeout = 8})
+    end, {retries = 1, timeout = wait > 0 and wait + 12 or 8})
 end
 
 -- Envía la acción que esperaba a que acabase un sondeo.
@@ -302,17 +329,21 @@ function MC:act(action, cb)
     if self.finished then if cb then cb(false, "match_finished") end return false end
     if self.version == nil then if cb then cb(false, "not_ready") end return false end
     if self.actBusy then if cb then cb(false, "busy") end return false end
-    if self.busy then
-        -- hay un sondeo en curso: se envía en cuanto termine (su respuesta puede cambiar la versión)
+    if self.busy and not self.lp then
+        -- hay un sondeo en curso: se envía en cuanto termine (su respuesta puede cambiar la versión). Con long-polling no se
+        -- espera: la consulta abierta puede durar 25 s y una respuesta vieja se descarta por versión (MC:consume)
         if self.queue then if cb then cb(false, "busy") end return false end
         self.queue = {action = action, cb = cb}
         return true
     end
-    self.busy, self.actBusy = true, true
+    local viaPoll = not self.busy
+    if viaPoll then self.busy = true end
+    self.actBusy = true
     self.actions = self.actions + 1
     Api.edge("match", {op = "act", match_id = self.id, version = self.version, action = action, since = self.since or 0},
         function(ok, data, err)
-            self.busy, self.actBusy = false, false
+            if viaPoll then self.busy = false end
+            self.actBusy = false
             local code
             if ok and type(data) == "table" and data.ok ~= false then
                 self.fails = 0
@@ -330,7 +361,7 @@ function MC:act(action, cb)
                 end
             end
             if cb then pcall(cb, code == nil, code, data) end
-            self.acc = 0
+            if not self.lp then self.acc = 0 end
             self:flush()
         end, {retries = 1, timeout = 10})
     return true
@@ -380,6 +411,7 @@ function MC:update(dt)
     self.acc = self.acc + dt
     local every = MC.POLL_BASE
     if self.fails > 0 then every = MC.BACKOFF[math.min(#MC.BACKOFF, self.fails)] or 8
+    elseif self.lp then every = self.gap or 0
     elseif self:myTurn() then every = MC.POLL_MY_TURN end
     if self.acc >= every and not self.busy then
         self.acc = 0

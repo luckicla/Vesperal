@@ -96,18 +96,27 @@ local function loadMine(cb)
     mineLoading = true
     Api.get_cosmetics(J.array({uid}), function(ok, data)
         mineLoading = false
-        if ok and type(data) == "table" and type(data[uid]) == "table" then Shop.mineData = data[uid] end
+        if ok and type(data) == "table" and type(data[uid]) == "table" then Shop.mineData = data[uid]; Shop.mineAt = clock() end
         if cb then pcall(cb, ok) end
     end)
 end
 
--- Vuelve a leer mis cosméticos equipados (el retrato del menú lleva el marco puesto).
-function Shop.refreshMine(cb) loadMine(cb) end
+-- Vuelve a leer mis cosméticos equipados (el retrato del menú lleva el marco puesto). Sin `force`, si se leyeron hace
+-- menos de MINE_TTL s no se vuelven a pedir (solo cambian al equipar aquí mismo, que ya los actualiza).
+Shop.MINE_TTL = 120
+function Shop.refreshMine(cb, force)
+    if not force and Shop.mineData and Shop.mineAt and clock() - Shop.mineAt < Shop.MINE_TTL then
+        if cb then pcall(cb, true) end
+        return
+    end
+    loadMine(cb)
+end
 
+Shop.TTL = 120              -- la tienda solo cambia al rotar (la escena vuelve a leerla al llegar la cuenta atrás a cero)
 function Shop.load(force, cb)
     if not Auth.loggedIn() then if cb then cb(false) end; return end
     if loading then return end
-    if not force and Shop.state == "ok" and Shop.loadedAt and clock() - Shop.loadedAt < 30 then
+    if not force and Shop.state == "ok" and Shop.loadedAt and clock() - Shop.loadedAt < Shop.TTL then
         if cb then cb(true) end
         return
     end
@@ -128,7 +137,7 @@ function Shop.load(force, cb)
             if cb then pcall(cb, false, Shop.err) end
         end
     end)
-    loadMine()
+    Shop.refreshMine(nil, force and not (Shop.mineAt and clock() - Shop.mineAt < 10))
 end
 
 function Shop.item(id) return Shop.byId[id] end
@@ -386,6 +395,7 @@ end
 
 function Shop.reset()
     Shop.data, Shop.byId, Shop.state, Shop.err, Shop.loadedAt, Shop.mineData = nil, {}, "idle", nil, nil, nil
+    Shop.mineAt = nil
     others = {}
     busy, loading, mineLoading = false, false, false
 end

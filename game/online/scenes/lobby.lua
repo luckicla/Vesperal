@@ -81,7 +81,7 @@ applyState = function(app, st)
     if type(st) ~= "table" or type(st.room) ~= "table" then return end
     S.state = st
     Ld.bind(app, {room_id = st.room.id, rules = function() return room().rules or {} end,
-        apply = function(data) applyState(app, data) end, refresh = function() S.pollSoon = true end})
+        apply = function(data) S.changedAt = app.t; applyState(app, data) end, refresh = function() S.pollSoon = true end})
     Ld.sync(st)
     if not S.dirty then
         S.rules = copyTable(st.room.rules or {})
@@ -126,6 +126,7 @@ function S.enter(app, args)
     S.t0 = app.t
     S.left, S.busy, S.countdown, S.msg = false, false, nil, nil
     S.dirty, S.sendAt, S.sending, S.pollAcc, S.polling = false, nil, false, 0, false
+    S.enteredAt, S.changedAt, S.lastBody = app.t, app.t, nil
     S.drawer, S.drawerOpen = 0, false
     S.plScroll, S.plTarget, S.ruScroll, S.ruTarget = 0, 0, 0, 0
     S.state = nil
@@ -136,7 +137,7 @@ function S.enter(app, args)
         if st.room.status ~= "playing" then Presence.set("lobby", "En una sala", st.room.id) end
     elseif args.room_id then
         Api.room_state(args.room_id, function(ok, data)
-            if ok then applyState(app, data); Presence.set("lobby", "En una sala", args.room_id)
+            if ok then S.changedAt = app.t; applyState(app, data); Presence.set("lobby", "En una sala", args.room_id)
             else S.leaveNow(app, "No se pudo abrir la sala.") end
         end)
     else
@@ -145,14 +146,34 @@ function S.enter(app, args)
 end
 
 -- Red -----------------------------------------------------------------------------------------------------------
+-- Sondeo de la sala: cada 3 s mientras se mueve (alguien entra, sale, cambia de equipo, de mazo o se prepara) y en el
+-- primer medio minuto; si lleva rato quieta, cada 6 s (y 10 s pasado un minuto). Tus propias acciones ya devuelven el
+-- estado nuevo y piden uno enseguida.
+S.POLL_FAST, S.POLL_IDLE, S.POLL_SLEEP = 3, 6, 10
+function S.pollEvery(app)
+    local t = app.t
+    local quiet = t - (S.changedAt or S.enteredAt or t)
+    if quiet < 30 or t - (S.enteredAt or t) < 30 then return S.POLL_FAST end
+    if quiet < 60 then return S.POLL_IDLE end
+    return S.POLL_SLEEP
+end
+
 local function poll(app)
     local id = room().id
     if not id or S.polling or S.left then return end
     S.polling = true
-    Api.room_state(id, function(ok, data, err)
+    Api.room_state(id, function(ok, data, err, res)
         S.polling = false
         if S.left or app.sceneName ~= "lobby" then return end
-        if ok then applyState(app, data); return end
+        if ok then
+            -- ¿cambió algo? (para sondear deprisa solo mientras la sala se mueve)
+            -- (sin la hora del servidor ni la de los latidos, que cambian siempre)
+            local body = res and type(res.body) == "string" and res.body
+                :gsub('"server_time"%s*:%s*"[^"]*"', ""):gsub('"updated_at"%s*:%s*"[^"]*"', "") or nil
+            if body == nil or body ~= S.lastBody then S.lastBody, S.changedAt = body, app.t end
+            applyState(app, data)
+            return
+        end
         local code = Err.code(err)
         if code == "not_member" or code == "not_found" then
             S.leaveNow(app, "Ya no estás en esa sala.")
@@ -170,7 +191,7 @@ local function sendRules(app)
         S.sending = false
         if app.sceneName ~= "lobby" then return end
         if seq == S.editSeq then S.dirty, S.sendAt = false, nil end
-        if ok then applyState(app, data)
+        if ok then S.changedAt = app.t; applyState(app, data)
         else
             say(app, Err.text(err, "No se pudieron guardar las normas."))
             S.dirty, S.sendAt = false, nil
@@ -202,7 +223,7 @@ local function toggleReady(app)
     S.busy = true
     Api.room_set_ready(room().id, not m.ready, function(ok, data, err)
         S.busy = false
-        if ok then applyState(app, data) else say(app, Err.text(err)) end
+        if ok then S.changedAt = app.t; applyState(app, data) else say(app, Err.text(err)) end
     end)
 end
 
@@ -211,7 +232,7 @@ local function setTeam(app, team)
     S.busy = true
     Api.room_set_team(room().id, team, function(ok, data, err)
         S.busy = false
-        if ok then applyState(app, data) else say(app, Err.text(err)) end
+        if ok then S.changedAt = app.t; applyState(app, data) else say(app, Err.text(err)) end
     end)
 end
 
@@ -220,7 +241,7 @@ local function kick(app, uid)
     S.busy = true
     Api.room_kick(room().id, uid, function(ok, data, err)
         S.busy = false
-        if ok then applyState(app, data) else say(app, Err.text(err)) end
+        if ok then S.changedAt = app.t; applyState(app, data) else say(app, Err.text(err)) end
     end)
 end
 
@@ -230,7 +251,7 @@ local function startGame(app)
     if S.dirty then sendRules(app) end
     Api.room_start(room().id, function(ok, data, err)
         S.busy = false
-        if ok then applyState(app, data) else say(app, Err.text(err)); poll(app) end
+        if ok then S.changedAt = app.t; applyState(app, data) else say(app, Err.text(err)); poll(app) end
     end)
 end
 
@@ -279,8 +300,8 @@ function S.update(app, dt)
     end
     friends:update(app, dt)
     S.pollAcc = S.pollAcc + dt
-    if S.pollSoon then S.pollSoon = nil; S.pollAcc = 3 end
-    if S.pollAcc >= 3 then S.pollAcc = 0; poll(app) end
+    if S.pollSoon then S.pollSoon = nil; S.pollAcc = 99 end
+    if S.pollAcc >= S.pollEvery(app) then S.pollAcc = 0; poll(app) end
     if S.sendAt and app.t >= S.sendAt and not S.sending then S.sendAt = nil; sendRules(app) end
     if S.msg and app.t - S.msgT > 5 then S.msg = nil end
     S.plScroll = S.plScroll + (S.plTarget - S.plScroll) * math.min(1, dt * 14)

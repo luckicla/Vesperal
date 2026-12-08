@@ -1213,7 +1213,7 @@ function S.enter(app, args)
     S.stageId, S.stageT0, S.stageEnd = nil, nil, nil
     S.reloadAt = nil
     S.tabX = nil
-    Shop.load(true)
+    Shop.load(false)        -- con caché de Shop.TTL s (al rotar se vuelve a leer sola; «Reintentar» la fuerza)
     pcall(function() require("online.debug_gold").refill(app, "shop") end)   -- modo depuración: oro del servidor
 end
 

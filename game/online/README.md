@@ -14,7 +14,7 @@ Fase 2 (menú): menú online, sala previa, amigos, perfil y clasificación dentr
 | `net.lua` | HTTPS asíncrono con cola, reintentos y tiempos máximos. |
 | `auth.lua` | Sesión: archivo del launcher, renovación, login por nombre o correo (el nombre se convierte en un correo interno `<nombre>@u.vesperal.invalid`; si la cuenta tiene correo real se usa la RPC `login_email`), registro solo con nombre y contraseña, `nameAvailable` (RPC `username_available`), `setEmail` (RPC `set_account_email`) y cierre. |
 | `api.lua` | Todas las RPC y Edge Functions del contrato, con callbacks. |
-| `presence.lua` | Heartbeat cada 15 s. |
+| `presence.lua` | Latido: RPC `pulse` (servidor 0046) cada 30 s (10 s con el panel de amigos a la vista) que trae también amigos, invitaciones y trueques solo si cambian; con un servidor viejo, `heartbeat` cada 15 s. En partida no late: la consulta larga de la partida renueva la presencia. Medición de peticiones: `tools/integra-test/t_peticiones.lua`. |
 | `sync.lua` | Sincronización con el juego normal (estado, cola de pendientes, compras del Bazar, expediciones) y de los mazos propios de Vesperal Online (`save_online_decks`). |
 | `ui.lua` | Avatar, punto de estado, ficha de conexión (`UI.chip`, solo en las pantallas de Vesperal Online) y texto de usuario sin traducir. |
 | `scenes/login.lua` | Pantalla de login. |

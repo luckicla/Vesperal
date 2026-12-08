@@ -141,6 +141,7 @@ function Online.update(dt)
     if sn ~= Online.lastScene then
         if Online.MATCH_SCENES[Online.lastScene or ""] and not Online.MATCH_SCENES[sn or ""] then
             pcall(function() require("online.presence").clear() end)
+            pcall(function() require("online.social").meStale() end)   -- puntuación y estadísticas nuevas tras la partida
         end
         -- al sentarte a la partida sale tu efecto de entrada (cosmético equipado)
         if isOnline and Online.MATCH_SCENES[sn or ""] and not Online.MATCH_SCENES[Online.lastScene or ""] then

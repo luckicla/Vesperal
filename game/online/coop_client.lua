@@ -19,7 +19,8 @@ local Api = require("online.api")
 local C = {}
 C.__index = C
 
-local POLL_FAST, POLL_NORMAL, POLL_SLOW = 1.1, 2.2, 5
+local POLL_FAST, POLL_NORMAL, POLL_SLOW = 1.1, 2.2, 5     -- servidor sin long-polling
+C.LP_WAIT = 25          -- long-polling (servidor 0046): una consulta abierta que vuelve cuando otro cambia la partida
 local MAX_QUEUE = 4
 
 local function now()
@@ -86,6 +87,7 @@ function C.new(match_id, opts)
     self.api = opts.api or Api
     self.stopped = false
     self.fast = 0           -- segundos de sondeo rápido tras actuar
+    self.lp = nil           -- true: el servidor hace long-polling; false: no; nil: aún no se sabe
     return self
 end
 
@@ -97,6 +99,10 @@ function C:pollNow() self.nextPoll = 0 end
 local function adopt(self, res)
     if type(res) ~= "table" then return end
     res = normalize(res)
+    -- respuesta más vieja que lo que ya se ve (consulta larga que vuelve tras la respuesta de una acción): solo eventos
+    if type(res.match) == "table" and type(res.match.version) == "number" and res.match.version < self.version then
+        res = {events = res.events, last_seq = res.last_seq}
+    end
     local m = res.match
     if type(m) == "table" then
         if type(m.version) == "number" then self.version = m.version end
@@ -167,8 +173,10 @@ local function pump(self)
             if not (body and body.view) then failed(self, code) end
             if job.cb then pcall(job.cb, false, tostring(code or "error"), stale) end
         end
-        self.fast = 3
-        self.nextPoll = now() + .25
+        if not self.lp then
+            self.fast = 3
+            self.nextPoll = now() + .25
+        end
         pump(self)
     end)
 end
@@ -196,11 +204,26 @@ function C:update(dt)
     if self.fast > 0 then self.fast = self.fast - dt end
     local t = now()
     if self.polling or self.finished or t < self.nextPoll then return end
-    if self.sending then return end
+    if self.sending and not self.lp then return end
     self.polling = true
+    local wait = (self.lp ~= false and self.version > 0) and C.LP_WAIT or 0
+    local sentAt, sentVersion = t, self.version
     self.api.match_poll(self.match_id, self.seq, function(ok, res, err)
         self.polling = false
         local gap = POLL_NORMAL
+        if ok and type(res) == "table" and wait > 0 then
+            if res.lp == true then self.lp = true else self.lp = false end
+        elseif ok and type(res) == "table" and res.lp == true then
+            self.lp = true
+        end
+        if ok and type(res) == "table" and res.presence_touched then pcall(function() require("online.presence").touched() end) end
+        if ok and self.lp then
+            adopt(self, res)
+            -- se vuelve a preguntar enseguida (si volvió al momento sin nada nuevo, tras 1 s)
+            local quick = wait > 0 and now() - sentAt < .5 and self.version == sentVersion
+            self.nextPoll = now() + (quick and 1 or 0)
+            return
+        end
         if ok then
             adopt(self, res)
             local v = self.view
@@ -214,7 +237,7 @@ function C:update(dt)
             gap = math.min(POLL_SLOW, POLL_NORMAL * (1 + self.fails * .5))
         end
         self.nextPoll = now() + gap
-    end)
+    end, wait > 0 and {wait = wait, version = self.version} or nil)
 end
 
 return C

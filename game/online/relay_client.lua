@@ -20,7 +20,8 @@ local Api = require("online.api")
 local C = {}
 C.__index = C
 
-C.POLL = 1.0            -- contrato: la partida se consulta cada 1 s
+C.POLL = 1.0            -- contrato: la partida se consulta cada 1 s (servidor sin long-polling)
+C.LP_WAIT = 25          -- long-polling (servidor 0046): una consulta abierta que vuelve cuando otro cambia la partida
 local MAX_RETRY = 3     -- reintentos tras version_mismatch
 
 local function now(app) return (app and app.t) or 0 end
@@ -31,6 +32,7 @@ function C.new(app, opts)
         app = app, match_id = opts.match_id, since = 0, version = 0, view = nil, meta = nil,
         busy = false, acting = false, queue = {}, events = {}, timer = C.POLL, recvT = 0,
         err = nil, fails = 0, finished = false, paused = false, viewSeq = 0,
+        lp = nil, gap = 0,      -- lp: true = el servidor hace long-polling; false = no; nil = aún no se sabe
     }, C)
 end
 
@@ -76,24 +78,41 @@ function C:apply(data)
 end
 
 function C:poll()
-    if self.busy or self.acting or not self.match_id then return end
+    if self.busy or (self.acting and not self.lp) or not self.match_id then return end
     self.busy = true
+    local wait = (self.lp ~= false and self.version > 0) and C.LP_WAIT or 0
+    local sentAt, sentVersion = now(self.app), self.version
     Api.match_poll(self.match_id, self.since, function(ok, data, err)
         self.busy = false
         if ok then
             self.err, self.fails = nil, 0
+            if type(data) == "table" then
+                if data.lp == true then self.lp = true elseif wait > 0 then self.lp = false end
+                if data.presence_touched then pcall(function() require("online.presence").touched() end) end
+            end
             self:apply(data)
+            -- con long-polling se vuelve a preguntar enseguida (si volvió al momento sin nada nuevo, tras 1 s)
+            local quick = wait > 0 and now(self.app) - sentAt < .5 and self.version == sentVersion
+            self.gap = quick and 1 or 0
         else
             self.fails = self.fails + 1
             self.err = err and err.code or "network"
             if type(data) == "table" then self:apply(data) end
+            self.gap = math.min(8, C.POLL * 2 ^ math.min(3, self.fails))
         end
-    end)
+        if self.lp then self.timer = 0 end
+    end, wait > 0 and {wait = wait, version = self.version} or nil)
 end
 
 function C:update(dt)
     if self.paused then return end
     self.timer = self.timer + dt
+    if self.lp then
+        -- consulta larga siempre abierta; las acciones salen a la vez (su respuesta ya trae la vista nueva)
+        if not self.acting and #self.queue > 0 then self:pump() end
+        if not self.busy and self.timer >= (self.gap or 0) then self:poll() end
+        return
+    end
     if self.timer >= C.POLL then
         self.timer = 0
         -- las acciones pendientes tienen prioridad sobre el sondeo
@@ -102,7 +121,7 @@ function C:update(dt)
 end
 
 function C:pump()
-    if self.acting or self.busy or #self.queue == 0 then return end
+    if self.acting or (self.busy and not self.lp) or #self.queue == 0 then return end
     local job = table.remove(self.queue, 1)
     local cur = relevoOf(self.view)
     if job.relevo ~= nil and cur ~= nil and job.relevo ~= cur then         -- se preparó antes del último giro
@@ -141,7 +160,7 @@ function C:act(action, cb)
     for k, v in pairs(action) do a[k] = v end
     if stamp ~= nil then a.relevo = stamp end
     self.queue[#self.queue + 1] = {action = a, cb = cb, relevo = stamp}
-    if not self.acting and not self.busy then self:pump() end
+    if not self.acting and (not self.busy or self.lp) then self:pump() end
 end
 
 function C:drain()

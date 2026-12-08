@@ -13,7 +13,9 @@ local W = require("online.waitscreen")
 local S = {}
 local st = nil
 
-local POLL_EVERY = 2.0
+local POLL_EVERY = 2.0      -- los primeros segundos (lo normal es emparejar enseguida)
+local POLL_LATER = 3.0      -- pasados POLL_FAST_FOR s en la cola
+local POLL_FAST_FOR = 12
 local WINDOW_MAX = 600      -- server_config.queue.window_max
 
 local function ease(t) return MU.ease(t) end
@@ -104,7 +106,7 @@ function S.update(app, dt)
     if not st then return end
     if st.phase == "waiting" and not st.busy then
         st.poll = st.poll + dt
-        if st.poll >= POLL_EVERY then
+        if st.poll >= (app.t - st.t0 < POLL_FAST_FOR and POLL_EVERY or POLL_LATER) then
             st.poll = 0
             st.busy = true
             Api.queue_poll(function(ok, data, err)

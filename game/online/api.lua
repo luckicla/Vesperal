@@ -118,6 +118,8 @@ local SPEC = {
     friends_list       = {retries = 1, timeout = 8},
     -- presencia
     heartbeat          = {"where", "detail", "room_id", timeout = 8},
+    -- (0046) latido + amigos / invitaciones / trueques en UNA llamada: cada lista solo llega si cambió su firma (*_sig)
+    pulse              = {"where", "detail", "room_id", "friends_sig", "invites_sig", "trades_sig", timeout = 10},
     -- salas
     room_create        = {"mode", "rules", "bet", "max_players"},
     room_join          = {"code_or_id"},
@@ -174,8 +176,17 @@ end
 
 -- Edge Functions ------------------------------------------------------------
 -- Eventos nuevos de la partida y vista del estado para este jugador.
-function Api.match_poll(match_id, since, cb)
-    Api.edge("match", {op = "poll", match_id = match_id, since = since or 0}, cb, {retries = 1, timeout = 8})
+-- opts.wait (s) y opts.version: long-polling (servidor 0046). El servidor no responde hasta que OTRO cambie la partida, venza
+-- un plazo o pasen `wait` s; un servidor viejo lo ignora y responde al momento (sin `lp` en la respuesta).
+Api.LP_WAIT = 25
+function Api.match_poll(match_id, since, cb, opts)
+    local body = {op = "poll", match_id = match_id, since = since or 0}
+    local timeout = 8
+    if opts and tonumber(opts.wait) and opts.wait > 0 and opts.version ~= nil then
+        body.wait, body.version = opts.wait, opts.version
+        timeout = opts.wait + 12
+    end
+    Api.edge("match", body, cb, {retries = 1, timeout = timeout})
 end
 -- Aplica una acción (con la versión del estado que ve el cliente: el servidor rechaza las viejas).
 function Api.match_act(match_id, version, action, cb)
