@@ -440,7 +440,11 @@ function A.load()
         if not love.filesystem.getInfo(path) then path = "music/" .. key .. ".mp3" end
         if love.filesystem.getInfo(path) then
             local ok, src = pcall(love.audio.newSource, path, "stream")
-            if ok then src:setLooping(true); A.tracks[key] = src end
+            if ok then src:setLooping(true); A.tracks[key] = src
+            else
+                local app = rawget(_G, "VESPERAL")
+                if app and app.diagAdd then app:diagAdd("Música " .. key .. ": " .. tostring(src)) end
+            end
         end
     end
 end

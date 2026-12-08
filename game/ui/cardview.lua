@@ -1924,13 +1924,26 @@ function V.unitCard(unit, atk, x, y, w, o)
         for i = 0, cw - 1 do for k = 0, th - 1 do cell(i, k); cell(i, ch - 1 - k) end end
         for j = th, ch - 1 - th do for k = 0, th - 1 do cell(k, j); cell(cw - 1 - k, j) end end
         V.stunIcon(0, -h/2 + 2 * P, math.max(14, 76 * (W / V.TW)), V.animTime(), a)
-    elseif unit.sick and not unit.kw.haste and o.showSick then
-        chip(0, h/2 - 12 * (W / 136) - 2, W * .26, 7 * (W / 136) + 2, {.07,.06,.12})
-        T.text("Recién llegada", -W/2, h/2 - 12 * (W / 136) - 8, "ui", math.max(8, math.floor(10 * W / 136)), T.muted, W, "center")
-    elseif o.ready then
-        -- puede atacar: espada dorada que palpita entre las insignias
-        local pl = .75 + .25 * math.sin((V.animTime() or 0) * 5)
-        chip(0, h/2 - 12 * (W / 136) - 2, ci, 7 * (W / 136) + 2, {.22,.15,.03}, "sword", T.gold, pl)
+    else
+        -- estado de turno en una etiqueta ENCIMA de la carta (abajo, entre los números, no se leía):
+        -- «Recién llegada» (aún no puede atacar) o «Puede atacar» con la espada dorada que palpita
+        local label, fill, tcol, icon, pl
+        if unit.sick and not unit.kw.haste and o.showSick then
+            label, fill, tcol = "Recién llegada", {.10,.08,.16}, {.80,.74,.88}
+        elseif o.ready then
+            label, fill, tcol, icon = "Puede atacar", {.26,.17,.03}, T.gold, "sword"
+            pl = .80 + .20 * math.sin((V.animTime() or 0) * 5)
+        end
+        if label then
+            local fs = 13
+            local tw = T.width(label, "ui", fs)
+            local iw = icon and (fs + 4) or 0
+            local hw, hh = (tw + iw) / 2 + 3 * P, fs / 2 + 2 * P
+            local cy = -h/2 - hh - 2 * P - (unit.aegis and ci * 1.4 or 0)
+            chip(0, cy, hw, hh, fill, nil, nil, pl)
+            if icon then T.icon(icon, -(tw + iw) / 2 + fs / 2, cy, fs * .5, tcol) end
+            T.text(label, -(tw + iw) / 2 + iw, cy - fs * .62, "ui", fs, tcol, tw + 2, "left")
+        end
     end
     g.pop()
     T.gAlpha = oa

@@ -654,6 +654,7 @@ return {
     ["Raíces profundas"] = "Deep Roots",
     ["Raíz madre"] = "Mother Root",
     ["Recién llegada"] = "Just arrived",
+    ["Puede atacar"] = "Can attack",
     ["Recompensas"] = "Rewards",
     ["Recupera 2 de vida al empezar su turno."] = "Recovers 2 HP at the start of its turn.",
     ["Recupera 4 de vida cada turno."] = "Recovers 4 HP each turn.",

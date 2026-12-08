@@ -80,6 +80,7 @@ function B.draw(app, mode, dim)
     if shader == nil then
         local ok, s = pcall(G.newShader, "fondo.glsl")
         shader = ok and s or false
+        if not ok and app.diagAdd then app:diagAdd("Fondo: " .. tostring(s)) end
     end
     if not cur then
         cur = {}

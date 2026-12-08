@@ -149,6 +149,14 @@ app.toVirtual = toVirtual
 -- mantener pulsado = clic derecho (cancelar), botón Atrás = Escape.
 app.mobile = love.system.getOS() == "Android" or love.system.getOS() == "iOS"
 
+-- Diagnóstico SOLO en móvil: si el fondo animado o la música fallan al cargar, el error se ve en pequeño
+-- abajo a la izquierda (en el móvil no hay consola). En PC no se guarda ni se dibuja nada.
+function app:diagAdd(msg)
+    if not self.mobile then return end
+    self.diag = self.diag or {}
+    if #self.diag < 6 then self.diag[#self.diag + 1] = tostring(msg):sub(1, 160) end
+end
+
 function app:applyWindow()
     local o = self.data.options
     if self.mobile then
@@ -239,6 +247,11 @@ function love.load()
         app.logo:setFilter("linear", "linear")
     end
     A.load()
+    if app.mobile then
+        local n = 0
+        for _ in pairs(A.tracks or {}) do n = n + 1 end
+        if n == 0 then app:diagAdd("Música: no se cargó ninguna pista") end
+    end
     -- Escenas según el modo. Vesperal (offline): las del juego normal y NINGUNA del online. Vesperal Online: las del online
     -- y las pantallas de datos personales que necesita (álbum y mazo, bazar, opciones, ayuda, mods), sin menú normal ni
     -- expediciones.
@@ -495,6 +508,11 @@ function love.draw()
             local w = T.width(app.notice.text, "ui", 17) + 48
             T.panel(T.W/2 - w/2, 18 - (1 - a) * 20, w, 42, {r=10, fill={.08,.05,.10}, border=T.goldDk, alpha=.96 * a})
             T.text(app.notice.text, T.W/2 - w/2, 28 - (1 - a) * 20, "ui", 17, app.notice.color or T.paper, w, "center", a)
+        end
+    end
+    if app.mobile and app.diag then
+        for i, line in ipairs(app.diag) do
+            T.text(line, T.X0 + 8, T.Y1 - 8 - (#app.diag - i + 1) * 15, "ui", 11, {1, .55, .55}, T.X1 - T.X0 - 16, "left", .9)
         end
     end
     g.pop()
