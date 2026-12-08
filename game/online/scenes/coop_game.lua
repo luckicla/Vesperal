@@ -157,7 +157,7 @@ local function dispatch(app, ev)
     elseif k == "node_enter" then
         -- el cambio de pantalla ya cuenta el resto
     elseif k == "expedition_end" then
-        app:play(d.victory and "rare" or "death")
+        if d.victory then app:play("rare") elseif not d.abandoned then X.defeat(app, S.fx) end
     elseif k == "player_left" then
         if S.f then Fight.logLine(S, app, "Un compañero ha abandonado", T.muted) end
     end

@@ -850,7 +850,7 @@ function S.update(a, dt)
             app:play("win")
             app:play("chord")
         else
-            app:play("lose")
+            X.defeat(app, st.fx)
         end
     end
 end

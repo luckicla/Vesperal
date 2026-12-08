@@ -80,6 +80,42 @@ function X.shake(fx, amount)
     fx.shake = math.min(18, math.max(fx.shake, amount))
 end
 
+-- Derrota (o rendirse): sin sonido de derrota; la pantalla se tiñe de rojo un momento (main.lua: X.drawDefeat), tiembla,
+-- caen cenizas rojas y empieza la música de muerte (main.lua mira app.defeatAt). fx puede ser nil.
+function X.defeat(app, fx)
+    app.defeatAt = app.t
+    if fx then
+        X.shake(fx, 12)
+        X.flashScreen(fx, {.85, .06, .08}, .55)
+        if fx.app.data.options.particles then
+            for _ = 1, 90 do
+                fx.parts[#fx.parts+1] = {x=rnd(0, 1280), y=rnd(-40, 300), vx=rnd(-25, 25), vy=rnd(40, 140),
+                    life=rnd(1.2, 2.4), t=0, size=rnd(2, 6), c={.75, .12, .10}, drag=.3, grav=40}
+            end
+        end
+    end
+end
+
+-- Capa roja de la derrota encima de la escena: sube en 0,15 s, aguanta y se va en ~2 s; viñeta oscura que late.
+function X.drawDefeat(app)
+    local at = app.defeatAt
+    if not at then return end
+    local t = app.t - at
+    if t > 2.6 then return end
+    local k = t < .15 and t / .15 or math.max(0, 1 - (t - .15) / 2.45)
+    k = k * k
+    T.fill({.55, .02, .04}, .42 * k)
+    -- viñeta: bandas cada vez más oscuras hacia los bordes
+    for i = 0, 5 do
+        local m = 30 + i * 22
+        local a = .10 * k * (1 + .3 * math.sin(t * 9))
+        T.color({.25, 0, .02}, a)
+        g.rectangle("fill", 0, 0, 1280, m); g.rectangle("fill", 0, 720 - m, 1280, m)
+        g.rectangle("fill", 0, m, m, 720 - 2 * m); g.rectangle("fill", 1280 - m, m, m, 720 - 2 * m)
+    end
+    T.color({1, 1, 1}, 1)
+end
+
 function X.flashScreen(fx, color, a)
     fx.flash = a or .35
     fx.flashColor = color or {1,1,1}

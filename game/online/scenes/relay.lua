@@ -224,6 +224,8 @@ function S.onView(app, view)
         if winner ~= 0 and view.team == winner then
             X.confetti(st.ov.fx, 90, 200, 1080, -20)
             pcall(function() app:play("win") end)
+        elseif winner ~= 0 then
+            X.defeat(app, st.ov.fx)   -- tu equipo pierde: rojo y música de muerte
         end
     end
 end

@@ -341,6 +341,11 @@ function love.update(dt)
             and f.p.hp > 0 and f.p.hp <= math.max(6, f.p.max * .2)
         if lose or dark or dying then music, muffle = "derrota", false end
     end
+    -- derrota o rendición (cualquier modo): la música de muerte hasta volver al menú
+    if app.defeatAt then
+        if sn == "menu" or sn == "online_menu" or sn == "newrun" then app.defeatAt = nil
+        else music, muffle = "derrota", false end
+    end
     -- ventana del mazo: la misma música, apagada (como al pausar en Balatro)
     if app.modal and app.modal.music then muffle = true end
     A.update(music, app.data.options.music * (app.data.options.master or 100) / 100, dt, muffle)
@@ -450,6 +455,7 @@ function love.draw()
     T.gAlpha = 1 - fade
     if app.scene then app.scene.draw(app) end
     T.gAlpha = 1
+    require("ui.fx").drawDefeat(app)   -- derrota: la pantalla se tiñe de rojo un momento
     T.transFade = 0
     if app.guide then
         app.tip = nil

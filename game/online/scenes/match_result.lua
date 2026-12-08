@@ -123,7 +123,7 @@ function S.update(app, dt)
     local t = app.t - st.t0
     if not st.soundDone.title and t > .15 then
         st.soundDone.title = true
-        app:play(d.win and "win" or "lose")
+        if d.win then app:play("win") elseif not app.defeatAt then require("ui.fx").defeat(app, nil) end
         if d.win and app.data.options.motion then
             X.shockwave(app, 640, 150, 1.2)
         end

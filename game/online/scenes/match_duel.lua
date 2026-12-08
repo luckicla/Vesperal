@@ -275,7 +275,7 @@ local function serverEvent(kind, d)
         local last = st.series and (st.series.wins.p >= math.floor((st.series.best_of + 1) / 2) or st.series.wins.e >= math.floor((st.series.best_of + 1) / 2))
         if d.reason == "surrender" then last = true end
         setOverlay("end", (last and 1.5 or 2.4) * k + .3, {win = win, reason = d.reason, last = last})
-        app:play(win and "win" or "lose")
+        if win then app:play("win") elseif last then require("ui.fx").defeat(app, nil) end   -- perder la serie: rojo y música de muerte
         wait(last and 1.5 or 2.4)
         return true
     elseif kind == "match_end" then

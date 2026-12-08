@@ -411,7 +411,7 @@ local function onEvent(kind, d)
         X.burst(fx, HERO.p.x, HERO.p.y, {1,.6,.3}, 60, 320, 1.2, 7)
     elseif kind == "outcome" then
         view.outcomeAt = app.t
-        app:play(d.result == "win" and "win" or "lose")
+        if d.result == "win" then app:play("win") else X.defeat(app, fx) end
         if d.result == "win" then
             X.shockwave(app, 640, 360, 1.5)
             app:play("chord")
