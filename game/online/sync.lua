@@ -414,6 +414,65 @@ function importCollection()
     return Json_array(rows)
 end
 
+-- Cartas que este ordenador tiene de más respecto a la cuenta: la colección local y la de las copias de seguridad del
+-- perfil (online_backup_*.dat, perfil.bak: de antes de que la cuenta sustituyera lo local). Devuelve las filas a subir y
+-- la colección sumada (mapa card_id -> {count, foils, fullarts}) para aplicarla sin otra lectura.
+function Sync.collectionExtras(serverRows)
+    local C = require("data.cards")
+    local best = {}
+    local function add(id, n, f, fa)
+        if type(id) ~= "string" or not C.byId[id] or C.byId[id].mod then return end
+        n, f, fa = math.floor(num(n) or 0), math.floor(num(f) or 0), math.floor(num(fa) or 0)
+        local b = best[id] or {0, 0, 0}
+        best[id] = {math.max(b[1], n), math.max(b[2], f), math.max(b[3], fa)}
+    end
+    local function addProfile(d)
+        if type(d) ~= "table" or type(d.collection) ~= "table" then return end
+        for id, n in pairs(d.collection) do add(id, n, (d.foils or {})[id], (d.fullarts or {})[id]) end
+    end
+    if app and app.data then addProfile(app.data) end
+    local okS, Save = pcall(require, "save")
+    if okS and Save.decodeRaw and love and love.filesystem then
+        local names = {"perfil.bak"}
+        local okL, items = pcall(love.filesystem.getDirectoryItems, "")
+        for _, n in ipairs(okL and items or {}) do if n:match("^online_backup_.*%.dat$") then names[#names + 1] = n end end
+        for _, n in ipairs(names) do
+            local okR, raw = pcall(love.filesystem.read, n)
+            if okR and raw then addProfile(Save.decodeRaw(raw)) end
+        end
+    end
+    local srv = {}
+    if type(serverRows) == "table" then
+        if serverRows[1] ~= nil then
+            for _, r in ipairs(serverRows) do
+                if type(r) == "table" then srv[r.card_id or r.id or ""] = {num(r.count) or 0, num(r.foils) or 0, num(r.fullarts) or 0} end
+            end
+        else
+            for id, v in pairs(serverRows) do
+                if type(v) == "table" then srv[id] = {num(v.count) or 0, num(v.foils) or 0, num(v.fullarts) or 0}
+                else srv[id] = {num(v) or 0, 0, 0} end
+            end
+        end
+    end
+    local extras, merged = {}, {}
+    for id, v in pairs(srv) do merged[id] = {count = v[1], foils = v[2], fullarts = v[3]} end
+    local ids = {}
+    for id in pairs(best) do ids[#ids + 1] = id end
+    table.sort(ids)
+    for _, id in ipairs(ids) do
+        local s = srv[id] or {0, 0, 0}
+        local b = {math.min(99, best[id][1]), math.min(99, best[id][2]), math.min(99, best[id][3])}
+        b[2], b[3] = math.min(b[2], math.max(b[1], s[1])), math.min(b[3], math.max(b[1], s[1]))
+        if b[1] > s[1] or b[2] > s[2] or b[3] > s[3] then
+            local n = math.min(99, math.max(b[1], s[1]))
+            local row = {card_id = id, count = n, foils = math.min(n, math.max(b[2], s[2])), fullarts = math.min(n, math.max(b[3], s[3]))}
+            extras[#extras + 1] = row
+            merged[id] = {count = row.count, foils = row.foils, fullarts = row.fullarts}
+        end
+    end
+    return extras, merged
+end
+
 -- Lectura del estado --------------------------------------------------------------------
 function Sync.pull(cb)
     if cb then pullWaiters[#pullWaiters + 1] = cb end
@@ -440,12 +499,34 @@ function Sync.pull(cb)
             retryIn = 30
             finish(false, Sync.lastError)
         end
-        local function applied(data)
+        local function finalize(data)
             if Sync.apply(data) then
                 Sync.state, Sync.synced, Sync.lastError, Sync.needPull = "ok", true, nil, false
                 return finish(true)
             end
             failed({code = "bad_state"})
+        end
+        local function applied(data)
+            -- lo que tienes en este ordenador (y en las copias de antes de conectar la cuenta) y la cuenta no: se sube
+            -- primero y luego se aplica la suma, así nunca se pierden cartas al sincronizar
+            local st = unwrap(data)
+            if type(st) ~= "table" then return finalize(data) end
+            -- UNA sola vez por cuenta (recuperación): después la cuenta manda, como siempre; si no, una carta cambiada en
+            -- un trueque volvería desde la copia local
+            local uid = Auth.userId()
+            local mark = uid and ("coleccion_subida_" .. uid:sub(1, 8)) or nil
+            if Sync.pushOff or not mark or love.filesystem.getInfo(mark) then return finalize(data) end
+            local extras, merged = Sync.collectionExtras(st.collection)
+            if #extras == 0 then pcall(love.filesystem.write, mark, "1"); return finalize(data) end
+            Api.push_collection(Json_array(extras), function(okP)
+                if okP then
+                    st.collection = merged
+                    pcall(love.filesystem.write, mark, "1")
+                else
+                    Sync.pushOff = true   -- servidor sin push_collection o error: se reintenta en la próxima sesión
+                end
+                finalize(data)
+            end)
         end
         Api.get_my_state(function(ok, data, err)
             if not ok then return failed(err) end

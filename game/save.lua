@@ -80,6 +80,13 @@ local function migrate(data)
     return data
 end
 
+-- Lee un perfil guardado (perfil.dat, una copia de seguridad...) sin migrarlo; nil si no se puede leer.
+function S.decodeRaw(raw)
+    if type(raw) ~= "string" then return nil end
+    local ok, data = pcall(decode, raw)
+    if ok and type(data) == "table" then return data end
+end
+
 function S.load()
     for _, name in ipairs({"perfil.dat", "perfil.bak"}) do
         local raw = love.filesystem.read(name)
