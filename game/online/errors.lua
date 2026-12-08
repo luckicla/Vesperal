@@ -43,6 +43,27 @@ local MAP = {
     friend_limit = "Se ha alcanzado el máximo de amigos.",
     request_limit = "Tienes demasiadas solicitudes pendientes.",
     no_request = "Esa solicitud ya no existe.",
+    -- trueques (0038)
+    trade_disabled = "Los trueques están desactivados ahora mismo.",
+    trade_bot = "Los rivales automáticos no hacen trueques.",
+    trade_new_account = "Tu cuenta es muy nueva: podrás hacer trueques dentro de un día.",
+    trade_target_new = "Su cuenta es muy nueva: todavía no puede hacer trueques.",
+    trade_blocked = "No se puede hacer un trueque con este jugador.",
+    trade_self = "No puedes hacer un trueque contigo.",
+    trade_empty = "Los dos tenéis que poner algo: cartas u oro.",
+    trade_too_many_lines = "Demasiadas cartas en el trueque.",
+    trade_bad_card = "Esa carta no existe.",
+    trade_not_tradeable = "Esa carta no se puede cambiar.",
+    trade_card_unavailable = "Ya no tienes libres todas las cartas que se piden (o las ofreces en otro trueque).",
+    trade_they_lack = "El otro jugador ya no tiene todo lo del trueque.",
+    trade_limit_open = "Tienes demasiados trueques abiertos. Espera respuesta o cancela alguno.",
+    trade_limit_pair = "Ya hay un trueque abierto entre vosotros.",
+    trade_limit_daily = "Has propuesto muchos trueques hoy. Prueba mañana.",
+    trade_gold_limit = "Demasiado oro para un trueque.",
+    trade_not_found = "Ese trueque ya no existe.",
+    trade_not_open = "Ese trueque ya está cerrado.",
+    trade_expired = "Ese trueque ha caducado.",
+    trade_not_yours = "Ese trueque no te toca a ti.",
 }
 
 -- err = {status, code, message} (como llega de api.lua). fallback: texto por defecto.

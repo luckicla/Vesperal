@@ -66,6 +66,8 @@ local function send(app)
             P.where, P.detail, P.room_id = w, d, r
             -- el latido devuelve cuántas invitaciones a salas tienes pendientes (online/social.lua las pide al cambiar)
             if type(data) == "table" and tonumber(data.invites) then P.invites = tonumber(data.invites) end
+            -- y cuántos trueques abiertos te han propuesto (0039; online/trades.lua pide la bandeja al cambiar)
+            if type(data) == "table" and tonumber(data.trades) then P.trades = tonumber(data.trades) end
         end
     end)
     lastKey = key
@@ -84,6 +86,6 @@ function P.update(app, dt)
     if acc >= P.INTERVAL or (key ~= lastKey and sinceChange >= 1) then send(app) end
 end
 
-function P.reset() acc, lastKey, sending, override, P.invites = 0, nil, false, nil, nil end
+function P.reset() acc, lastKey, sending, override, P.invites, P.trades = 0, nil, false, nil, nil, nil end
 
 return P

@@ -163,6 +163,12 @@ function S.draw(app)
         end, {style = "danger", size = 16})
     elseif d then
         local fs = d.friendship
+        -- trueque (0038): encima de los botones de amistad
+        if PV.canTrade(app, d, d) then
+            T.button(app, "pf_trade", "Proponer trueque", lx + 20, by - 58, lw - 40, 46, function()
+                app:go("trade", {partner = d, back = "profile", backArgs = {user_id = d.id, back = S.back, backArgs = S.backArgs}})
+            end, {style = "gold", size = 16, icon = require("online.trades").icon("trueque")})
+        end
         if fs == "none" then
             T.button(app, "pf_add", "Añadir amigo", lx + 20, by, lw - 40, 46, function()
                 if S.busy then return end
@@ -231,7 +237,18 @@ function S.draw(app)
         PV.drawSheet(app, prof, rx, py + 66, rw, sheetH)
         if me then
             local hy = py + 66 + sheetH + 16
-            T.text("Se compra en la Tienda y se equipa en el Inventario.", rx, hy + 12, "ui", 14, T.muted, rw - 400)
+            T.text("Se compra en la Tienda y se equipa en el Inventario.", rx, hy + 2, "ui", 14, T.muted, rw - 600)
+            if Modes.hasScene("trades") then
+                local Tr = require("online.trades")
+                T.button(app, "pf_trades", "Trueques", rx + rw - 590, hy, 190, 42, function() app:go("trades", {back = "profile"}) end,
+                    {style = "normal", size = 15, icon = Tr.icon("trueque")})
+                local n = Tr.incomingCount()
+                if n > 0 then
+                    T.color({.03,.02,.05}); love.graphics.circle("fill", rx + rw - 406, hy + 4, 12, 20)
+                    T.color(T.red); love.graphics.circle("fill", rx + rw - 406, hy + 4, 10, 20)
+                    T.text(tostring(math.min(n, 99)), rx + rw - 417, hy - 4, "bold", 13, {1,1,1}, 22, "center")
+                end
+            end
             if Modes.hasScene("online_inventory") then
                 T.button(app, "pf_inv", "Inventario", rx + rw - 390, hy, 190, 42, function() app:go("online_inventory", {back = "profile"}) end, {style = "gold", size = 15, icon = "bag"})
             end

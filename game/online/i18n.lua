@@ -15,6 +15,9 @@ function M.load()
     -- inventario y fichas de jugador (online/scenes/inventory.lua, online/profileview.lua)
     local ok2, t2 = pcall(require, "lang_en_inventario")
     if ok2 and type(t2) == "table" then pcall(function() require("idioma").add("en", t2) end) end
+    -- trueques, sus botones y el tutorial del bufón (online/scenes/trade.lua, trades.lua, online/tutorial.lua)
+    local ok3, t3 = pcall(require, "lang_en_trueques")
+    if ok3 and type(t3) == "table" then pcall(function() require("idioma").add("en", t3) end) end
 end
 M.load()
 return M

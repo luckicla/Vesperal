@@ -92,7 +92,7 @@ local function drawMain(app, BX, BW, y, mob, anim)
         T.gAlpha = old * a
         T.button(app, "m_" .. it[1], it[1], bx + ox, by, cw, btnH, it[3], {icon = it[2], size = mob and 22 or 20, disabled = it[4]})
         if it[5] == "friends" and logged() then
-            local n = Social.incomingCount() + #(Social.invites or {})
+            local n = Social.incomingCount() + #(Social.invites or {}) + require("online.trades").incomingCount()
             if n > 0 then badge(bx + ox + cw - 6, by + 4, n) end
         end
         T.gAlpha = old
