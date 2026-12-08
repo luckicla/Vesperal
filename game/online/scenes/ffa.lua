@@ -413,6 +413,14 @@ local function onEvent(ev)
     elseif kind == "sudden" then
         feed("Muerte súbita: -" .. tostring(d.n) .. " a todos", T.red)
         X.shake(fx, 5)
+    elseif kind == "undo" then
+        -- una carta jugada este turno vuelve a la mano de su dueño
+        local x, y = lanePos(d.side, d.lane or 1)
+        if d.kind == "artifact" or not d.lane then x, y = heroPos(d.side) end
+        X.burst(fx, x, y, T.blue, 18, 170, .55, 5)
+        X.float(fx, x, y - 40, "A la mano", T.blue, 22, {font = "ui"})
+        if d.side ~= m and d.inst then feed(nameOf(d.side) .. " devuelve " .. (C.byId[d.inst.id] and C.byId[d.inst.id].name or "una carta") .. " a su mano", T.blue) end
+        app:play("whoosh")
     elseif kind == "aim" then
         st.aimOf = st.aimOf or {}
         st.aimOf[d.player] = d.foe
@@ -886,6 +894,20 @@ end
 -- «Side» a medida para el motor (F.attackOf necesita carriles por número y artefactos)
 local function fightSide(s) return {lanes = s.lanes, artifacts = s.artifacts or {}} end
 
+-- Deshacer: la carta que puedes devolver a la mano ahora ({uid, kind, lane} de la vista) o nil
+local function undoInfo()
+    local s = me() and sideOf(me())
+    local un = s and s.undo
+    if type(un) ~= "table" or not myTurn() or busy() then return nil end
+    return un
+end
+-- temblor «puedes devolverla»: cada poco una sacudida corta (rotación) y una respiración de escala
+local function undoItch(seed)
+    local ph = (app.t * 1.6 + (seed or 0) * .37) % 1.6
+    local itch = ph < .38 and math.sin(ph * 70) * (1 - ph / .38) or 0
+    return itch, math.sin(app.t * 3.2)
+end
+
 local function drawUnit(i, u, glow)
     local row = rowOf(i)
     local v = st.vis[u.uid] or {x = LANE_X[u.lane], y = ROW_Y[row], s = 1, r = 0, flash = 0}
@@ -907,7 +929,15 @@ local function drawUnit(i, u, glow)
         ir = math.sin(app.t * .7 + ph * 1.9) * .0035
     end
     local mine = i == me()
-    V.unit(u, atk, v.x + ox, v.y + oy + ib, UW * v.s, {rot = ir, flash = v.flash, glow = glow,
+    local un = mine and undoInfo()
+    local usc = 0
+    if un and un.lane == u.lane and un.kind ~= "artifact" then
+        local itch, br = undoItch(u.uid)
+        ir = ir + itch * .035
+        usc = br * .012
+        T.glow(v.x, v.y, UW * .95, T.blue, .16 + .08 * br)
+    end
+    V.unit(u, atk, v.x + ox, v.y + oy + ib, UW * v.s * (1 + usc), {rot = ir, flash = v.flash, glow = glow,
         glowPulse = math.sin(app.t * 6) * .3 + .7, showSick = mine, scale = 1 + land * .08,
         foil = (mine and V.variant(u.id)) or nil})
 end
@@ -1066,7 +1096,7 @@ local function drawStrip()
 end
 
 -- Columna izquierda: rival elegido ------------------------------------------------------------------------
-local function drawArtifacts(s, x0, y0, size)
+local function drawArtifacts(s, x0, y0, size, un)
     local P3 = 3
     local function frame(cx, cy, sz, fill, border)
         local x, y = math.floor((cx - sz / 2) / P3 + .5) * P3, math.floor((cy - sz / 2) / P3 + .5) * P3
@@ -1087,10 +1117,18 @@ local function drawArtifacts(s, x0, y0, size)
         local ar = s.artifacts[k]
         if ar then
             local card = C.byId[ar.id]
+            local undoable = un and un.kind == "artifact" and un.uid == ar.uid
+            if undoable then
+                local itch, br = undoItch(0)
+                x = x + itch * 2.2
+                T.glow(x, y, size * 1.3, T.blue, .22 + .1 * br)
+            end
             local ix, iy, is = frame(x, y, size, {.06, .04, .09}, C.rarities[card.rarity].color)
             V.art(ar.id, ix, iy, is, is, .4)
             if T.inside(x - size / 2, y - size / 2, size, size, app.mx, app.my) then
-                T.tooltip(app, card.name .. " · Artefacto", C.describe(ar.id, ar.up), {color = C.suits[card.suit].color})
+                local desc = C.describe(ar.id, ar.up)
+                if undoable then desc = desc .. "\n\nDoble clic: devolver a la mano." end
+                T.tooltip(app, card.name .. " · Artefacto", desc, {color = C.suits[card.suit].color})
             end
         else
             frame(x, y, size, {.05, .04, .08}, {.22, .18, .28})
@@ -1266,7 +1304,7 @@ local function drawMyHero()
         T.tooltip(app, "Tu héroe", "Vida " .. tostring(math.max(0, s.hp)) .. "/" .. tostring(s.max) ..
             ". El escudo absorbe daño y se pierde al empezar tu siguiente turno.")
     end
-    drawArtifacts(s, 166, 518, 32)
+    drawArtifacts(s, 166, 518, 32, undoInfo())
 end
 
 -- Panel de la partida (arriba a la derecha) ------------------------------------------------------------
@@ -1709,6 +1747,14 @@ local function drawScene(a)
             if i ~= m then g.pop(); T.gAlpha = oldA end
         end
     end
+    do
+        local un, hu = undoInfo(), st.hoverUnit
+        if un and hu and un.lane == hu.lane and un.kind ~= "artifact" and m and v.sides[m] then
+            for _, u in ipairs(v.sides[m].laneList or {}) do
+                if u == hu then require("scenes.combat").undoChip(LANE_X[hu.lane], ROW_Y.p + UH / 2 + 6) end
+            end
+        end
+    end
     for _, gh in ipairs(st.ghosts) do
         local k = (app.t - gh.t0) / .7
         local atk = 0
@@ -1868,6 +1914,31 @@ function S.mousepressed(a, x, y, b)
     if st.sel and not busy() then
         local t = targetAt(st.sel, x, y)
         if t then playCard(st.sel, (not t.none) and t or nil); return true end
+    end
+    -- doble clic sobre la carta que jugaste este turno: vuelve a la mano (lo valida el servidor)
+    local un = undoInfo()
+    if un and not st.drag then
+        local hit = false
+        if un.kind == "artifact" then
+            local s = sideOf(me())
+            for k, ar in ipairs(s and s.artifacts or {}) do
+                if ar.uid == un.uid and T.inside(166 + (k - 1) * 36 - 18, 500, 36, 36, x, y) then hit = true end
+            end
+        elseif un.lane then
+            local rx, ry, rw, rh = slotRect("p", un.lane)
+            hit = T.inside(rx, ry, rw, rh, x, y)
+        end
+        if hit then
+            local lc = st.lastUndoClick
+            if lc and lc.uid == un.uid and app.t - lc.t < .45 then
+                st.lastUndoClick = nil
+                st.sel = nil
+                send({type = "undo", uid = un.uid})
+            else
+                st.lastUndoClick = {uid = un.uid, t = app.t}
+            end
+            return true
+        end
     end
     if myTurn() and not busy() then
         local hi = handIndexAt(x, y)

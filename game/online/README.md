@@ -216,7 +216,7 @@ el evento anterior (vida, escudo, maná, carriles, artefactos, contadores de car
 | `ranked_queue` | Búsqueda de rival con animación y cancelar; al emparejar abre `match_duel` | `{mode = "ranked"\|"duel", back}` |
 
 **Cómo encaja con el combate.** `scenes/combat.lua` tiene un gancho opcional `D` (conductor, `nil` en el juego normal, que sigue igual):
-`Combat.enterOnline(app, driver)` con `driver = {run, f, foe, play, swap, revert, pokerPlay, endTurn, pass, busy, pause, pre, kindName}`.
+`Combat.enterOnline(app, driver)` con `driver = {run, f, foe, play, swap, revert, pokerPlay, endTurn, pass, undo, busy, pause, pre, kindName}` (`undo(uid)`: devolver a la mano la última carta jugada este turno, acción `undo` del servidor; regla en `logic/fight.lua`, `F.undo`).
 El estado `f` lo reconstruye `match_duel` con los eventos (en orden, dentro de la corrutina del combate, con las mismas pausas) y se
 reconcilia con la vista del servidor cuando acaba cada animación. Otro modo de partida con tablero (coop, relevos, FFA) puede usar
 `MC` + el mismo conductor, cambiando solo cómo se traducen los eventos y la vista.

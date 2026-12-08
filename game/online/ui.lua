@@ -135,7 +135,7 @@ local function drawChip(app, onClick)
     else
         T.text(label, x0, ay + size + 7, "ui", 12, T.muted, 64, "center")
     end
-    T.hit(app, x0 - 4, y0 - 4, 72, size + 8 + 26, onClick)
+    T.hit(app, x0 - 4, y0 - 4, 72, size + 8 + 26, onClick, "ui_chip")
     if over then
         local body = UI.stateText(st)
         if st == "none" then body = body .. ". Pulsa para iniciar sesión."

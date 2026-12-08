@@ -141,11 +141,18 @@ local ERRORS = {
     not_member = "Esta partida no es tuya.",
     match_not_found = "No se encuentra la partida.",
     busy = "Espera un momento.",
+    undo_not_yours = "Esa carta la jugó otro: no puedes devolverla.",
 }
+-- motivos de deshacer (fight.lua, F.undo) que se enseñan tal cual
+local UNDO_WHY = {["No hay ninguna carta que devolver."] = true, ["Solo en tu turno."] = true,
+    ["Esa carta es de otro turno."] = true, ["Ya ha pasado algo en la mesa: esa carta no se puede devolver."] = true,
+    ["Solo puedes devolver la última carta que jugaste."] = true, ["Esa carta ya ha hecho pareja con un compañero."] = true}
 -- Mensaje en español de un código del servidor («illegal:...» y desconocidos, genéricos).
 function MU.errorText(code)
     code = tostring(code or "")
     if ERRORS[code] then return ERRORS[code] end
+    local why = code:match("^illegal:(.*)$")
+    if why and UNDO_WHY[why] then return why end
     if code:find("^illegal") then return "Esa jugada no es válida." end
     if code:find("^http_5") then return "El servidor no responde. Reintentando." end
     -- genérico: se añade el código técnico (p. ej. PGRST202, http_404) para poder saber qué pasa

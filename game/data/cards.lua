@@ -242,7 +242,7 @@ local list = {
         flavor="Amanece donde abre las alas."},
     {id="s2_24", name="Tiburón de vidrio", type="unit", cost=3, atk=4, hp=2, kw={haste=true}, rar=1, artOf="s2_2",
         flavor="Transparente hasta que muerde."},
-    {id="s3_24", name="Lobo de zarzas", type="unit", cost=3, atk=3, hp=3, kw={haste=true, thorns=true}, rar=2, artOf="s3_4",
+    {id="s3_24", name="Lobo de zarzas", type="unit", cost=3, atk=3, hp=3, kw={haste=true, thorns=true}, rar=2, artOf="s3_4", artX=.92,
         flavor="Caza en manada. Sangra en manada."},
     {id="s4_24", name="Asesina del velo", type="unit", cost=4, atk=3, hp=2, kw={haste=true, deadly=true}, rar=2, artOf="s4_1",
         flavor="Un paso, un corte, ningún ruido."},

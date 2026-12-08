@@ -244,6 +244,7 @@ local function onTable(state, uid, fn, credit)
     local pool = fight.pool
     f.e.hp, f.e.max = pool.hp, pool.max
     f.round = fight.round
+    f.sharedHp = true      -- deshacer (fight.lua): la vida del enemigo es común, la mueven también los compañeros
     local a, b = fn(f)
     local delta = f.e.hp - pool.hp
     -- la vida es común: lo que cura el enemigo en una mesa cuenta 1/N (si no, curaría N veces por turno)
@@ -1109,6 +1110,10 @@ local function fightView(state, uid)
             p = sideView(f, "p", u == uid, uid),
             e = sideView(f, "e", false, uid),
         }
+        if u == uid then
+            local e = (not fight.fallen[u] and not fight.ended[u]) and F.undoTop(f, f.p) or nil
+            tables[u].p.undo = e and {uid = e.uid, kind = e.kind, lane = e.lane} or false
+        end
     end
     local phases = {}
     if fight.def then
@@ -1179,10 +1184,30 @@ local function actFight(state, uid, a)
         local inst = side.hand[a.index]
         if a.uid ~= nil and a.uid ~= inst.uid then return false, "stale_action" end
         local suit = C.byId[inst.id].suit
+        local nBefore = suit and fight.pairs[suit] and #fight.pairs[suit] or 0
         local ok, why = onTable(state, uid, function(ff) return F.play(ff, ff.p, a.index, cleanTarget(a.target)) end, true)
         if not ok then return false, "illegal:" .. tostring(why) end
         if suit then pairBonus(state, uid, suit) end
+        -- deshacer: si la carta ha hecho pareja con un compañero (le ha dado algo), ya no se puede devolver; si solo te
+        -- apunta como primero de la pareja, al devolverla se te borra
+        local st = side.undo
+        local top = st and st[#st]
+        if top and top.uid == inst.uid and suit then
+            local nAfter = fight.pairs[suit] and #fight.pairs[suit] or 0
+            if nAfter >= 2 and nAfter > nBefore then side.undo = nil
+            elseif nAfter > nBefore then top.pairReg = suit end
+        end
         afterStep(state)
+        return true
+    elseif t == "undo" then
+        local st = side.undo
+        local top = st and st[#st]
+        if not top then return false, "illegal:No hay ninguna carta que devolver." end
+        local list = top.pairReg and fight.pairs[top.pairReg] or nil
+        if list and #list > 1 then return false, "illegal:Esa carta ya ha hecho pareja con un compañero." end
+        local ok, why = onTable(state, uid, function(ff) return F.undo(ff, ff.p, type(a.uid) == "number" and a.uid or nil) end)
+        if not ok then return false, "illegal:" .. tostring(why) end
+        if list and #list == 1 and list[1] == uid then fight.pairs[top.pairReg] = {} end
         return true
     elseif t == "poker_swap" then
         local idx, seen = {}, {}
