@@ -468,8 +468,11 @@ end
 -- foil tiene el suyo: data/foilstyles.lua) y la full art, cada una con su número de copias.
 local function versionsOf(d, id, styles)
     local total = (d.collection or {})[id] or 0
-    local nf = math.min(total, (d.foils or {})[id] or 0)
-    local nu = math.min(total, (d.fullarts or {})[id] or 0)
+    -- foils y full arts: de la colección del modo y, si no los trae (mazo online), de la del perfil (la misma que usa el
+    -- resto del álbum para pintar el foil): antes la vista grande salía sin foil aunque la carta lo tuviera
+    local src = styles or {}
+    local nf = math.min(total, math.max((d.foils or {})[id] or 0, (src.foils or {})[id] or 0))
+    local nu = math.min(total, math.max((d.fullarts or {})[id] or 0, (src.fullarts or {})[id] or 0))
     local cd = C.byId[id]
     local out = {}
     local normal = math.max(0, total - nf - nu)
