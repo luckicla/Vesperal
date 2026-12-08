@@ -137,13 +137,16 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: love-android
-        run: git clone --depth 1 --branch 11.5a --recurse-submodules --shallow-submodules https://github.com/love2d/love-android.git la
+        run: |
+          # LÖVE 12 (rama master de love-android): trae lua-https, que el Online necesita para conectar.
+          # LÖVE 11.5 de Android no tiene HTTPS ni curl, y con él el Online no puede llegar al servidor.
+          git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/love2d/love-android.git la
 
       - name: NDK
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$(sed -n "s/.*ndkVersion .\\(.*\\)./\\1/p" la/app/build.gradle* | head -1)" "platforms;android-$(sed -n "s/.*compileSdk \\([0-9]*\\).*/\\1/p" la/app/build.gradle* | head -1)" > /dev/null
 
       - name: Juego e identidad
         run: |

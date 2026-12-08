@@ -1,6 +1,7 @@
 function love.conf(t)
     t.identity = "arcana-medianoche"
-    t.version = "11.5"
+    -- 11.5 en PC y en el Vesperal de Android; el Online de Android va con LÖVE 12 (HTTPS) y así no sale el aviso de versión
+    t.version = (love._version_major or 11) >= 12 and "12.0" or "11.5"
     t.window.title = "Vesperal"
     t.window.width = 1280
     t.window.height = 720
