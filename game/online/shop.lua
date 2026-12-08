@@ -7,7 +7,7 @@
 --   Shop.secondsLeft(iso)           segundos hasta una fecha del servidor (cuenta atrás con el reloj del servidor)
 --   Shop.buy(app, item, cb)         compra con oro (buy_offer si es oferta o lote; buy_item si no)
 --   Shop.equip(app, kind, id, cb)   equipa (id nil = quitar)
---   Shop.mine()                     cosméticos equipados por mí: {frame, title, card_back, emblem, background, poker_back, foil_style,
+--   Shop.mine()                     cosméticos equipados por mí: {frame, title, card_back, emblem, background, poker_back,
 --                                   nameplate, entry_fx, win_fx, phrase}
 --   Shop.cosmeticsOf(ids, cb)       cosméticos equipados de otros jugadores (perfil público), con caché de 60 s
 --   Shop.featured()                 los 3 destacados de la semana (objetos) · Shop.seasonKey() · Shop.isNew(it) · Shop.available(it)

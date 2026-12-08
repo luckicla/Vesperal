@@ -1,13 +1,12 @@
--- Efectos de los cosméticos de Vesperal Online: «entrada» (al sentarte a una partida) y «victoria» (al ganar), más el estilo
--- de foil por defecto de tus cartas. NO hay arte nuevo: todo se compone con los efectos que ya tiene el juego (ui/fx.lua:
--- brasas, ondas, rayos, confeti, estallidos, ondas de pantalla) y con los 4 estilos de foil de ui/cardfx.lua.
+-- Efectos de los cosméticos de Vesperal Online: «entrada» (al sentarte a una partida) y «victoria» (al ganar). NO hay arte
+-- nuevo: todo se compone con los efectos que ya tiene el juego (ui/fx.lua: brasas, ondas, rayos, confeti, estallidos, ondas de
+-- pantalla). (Los estilos de foil ya no son cosméticos: cada copia foil tiene el suyo, ver data/foilstyles.lua.)
 --
 --   Cosfx.RECIPES[id]          {color, icon, name, steps = {{retraso, fn(ctx)}, ...}}
 --   Cosfx.new(app)             estado de una escena (fx de ui/fx.lua + cola de pasos)
 --   Cosfx.play(st, id, rect, preview)   lanza una receta en el rectángulo {x, y, w, h} (preview = true: solo dentro del rectángulo)
 --   Cosfx.update(st, dt), Cosfx.draw(st)
 --   Cosfx.entry(app) / Cosfx.victory(app)   el efecto equipado por ti, a pantalla completa (lo llaman online/init.lua y match_result)
---   V.defaultFoil              estilo de foil por defecto de tus cartas (lo lee ui/cardview.lua)
 local T = require("ui.theme")
 local X = require("ui.fx")
 local g = love.graphics
@@ -151,15 +150,5 @@ function Cosfx.liveDraw(app)
     if live and Cosfx.busy(live) then Cosfx.draw(live) end
 end
 function Cosfx.reset() live = nil end
-
--- Estilo de foil por defecto de tus cartas: el cosmético foil_style equipado (nombre del estilo de cardfx) o nil.
-function Cosfx.foilDefault()
-    local id = equipped("foil_style")
-    return id and id:match("^foil_style:(%a+)$") or nil
-end
-pcall(function()
-    local V = require("ui.cardview")
-    V.defaultFoil = Cosfx.foilDefault
-end)
 
 return Cosfx

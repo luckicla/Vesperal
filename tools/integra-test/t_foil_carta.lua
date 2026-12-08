@@ -1,0 +1,341 @@
+-- Arnés del foil por carta (data/foilstyles.lua, ui/foilfx.lua, ui/cardfx.lua, Bazar, álbum, sincronización online):
+--   1) los 8 estilos: pesos (suman 1000 y son los del servidor, migración 0040), sorteo con esos pesos, efecto del shader;
+--   2) perfil: las foils de antes reciben estilo, sobran -> se pierden las más comunes, el estilo que se ve (el más raro o el
+--      elegido en el álbum), copias por estilo;
+--   3) Bazar sin sesión: cada copia foil de un sobre recibe su estilo y queda guardada; la apertura entera de un sobre de foils
+--      con un Eclipse: fanfarria, cartel del estilo, abanico final;
+--   4) fanfarria escalonada: cada rareza de estilo suena y brilla más que la anterior (solo sonidos que ya existen);
+--   5) Vesperal Online: el estilo llega del servidor (buy_pack -> foil_style, get_foil_styles) y el cliente no inventa ninguno;
+--   6) álbum: la vista grande enseña cada estilo que tienes con su nombre y su rareza y deja elegir cuál se ve;
+--   7) inglés: nombres de estilos y rarezas traducidos.
+-- Uso: SRV=<vesperal-online> texlua t_foil_carta.lua [shots]      (capturas en /tmp/foil-*.png)
+dofile("./lovestub.lua")
+dofile("./rec.lua")
+math.randomseed(40)
+local app = dofile("./appstub.lua")
+REC.patch()
+local shots = arg[1] == "shots"
+local errors = {}
+local function check(cond, msg) if not cond then errors[#errors + 1] = msg; print("FALLO: " .. msg) end end
+local Lang = require("idioma")
+pcall(Lang.set, "es"); app.data.options.language = "es"
+local FSt = require("data.foilstyles")
+local FX = require("ui.cardfx")
+local V = require("ui.cardview")
+local C = require("data.cards")
+local K = require("data.content")
+local SRV = os.getenv("SRV") or "../../../srv-integra"
+
+-- 1) estilos -------------------------------------------------------------------------------------------------------------
+check(#FSt.LIST == 8, "8 estilos")
+check(FSt.TOTAL == 1000, "los pesos suman 1000")
+local ids, prevW = {}, math.huge
+for i, s in ipairs(FSt.LIST) do
+    ids[#ids + 1] = s.id
+    check(s.weight <= prevW, "de más común a más raro: " .. s.id)
+    prevW = s.weight
+    check(FX.styleIndex("x", s.id) == s.idx, "efecto del shader de " .. s.id)
+    check(FX.STYLES[s.idx + 1] == s.id, "FX.STYLES[" .. s.idx .. "] = " .. s.id)
+    check(FSt.TIERS[s.tier] ~= nil, "rareza de " .. s.id)
+    if i > 1 then check(s.tier >= FSt.LIST[i - 1].tier, "la rareza sube con la rareza del estilo: " .. s.id) end
+end
+check(FSt.byId.eclipse.tier == 5 and FSt.byId.eclipse.weight == 10, "el negativo (eclipse) es el más raro (1 %)")
+check(FSt.byId.foil.idx == 0 and FSt.byId.holo.idx == 1 and FSt.byId.poly.idx == 2 and FSt.byId.eclipse.idx == 3, "los 4 de siempre conservan su efecto")
+-- el shader tiene un efecto por estilo (0..7)
+do
+    local f = io.open("../../game/ui/cardfx.lua"); local src = f:read("*a"); f:close()
+    for _, cut in ipairs({"uStyle < 0.5", "uStyle < 1.5", "uStyle < 2.5", "uStyle < 3.5", "uStyle < 4.5", "uStyle < 5.5", "uStyle < 6.5"}) do
+        check(src:find(cut, 1, true), "rama del shader: " .. cut)
+    end
+    for _, name in ipairs({"PAN DE ORO", "ESCARCHA", "AURORA", "VIDRIERA"}) do check(src:find(name, 1, true), "efecto nuevo " .. name) end
+end
+-- mismos pesos que el servidor (0040)
+do
+    local f = io.open(SRV .. "/supabase/migrations/0040_foil_por_carta.sql")
+    check(f ~= nil, "migración 0040 en " .. SRV)
+    if f then
+        local sql = f:read("*a"); f:close()
+        for _, s in ipairs(FSt.LIST) do
+            local w = sql:match("%('" .. s.id .. "',%s*'[^']*',%s*%d+,%s*%d+,%s*(%d+)%)")
+            check(tonumber(w) == s.weight, "peso de " .. s.id .. " en el servidor (" .. tostring(w) .. " / " .. s.weight .. ")")
+            local tier = sql:match("%('" .. s.id .. "',%s*'[^']*',%s*%d+,%s*(%d+),")
+            check(tonumber(tier) == s.tier, "rareza de " .. s.id .. " en el servidor")
+        end
+    end
+end
+-- sorteo
+do
+    local N, cnt = 200000, {}
+    for _ = 1, N do local s = FSt.roll(math.random); cnt[s] = (cnt[s] or 0) + 1 end
+    local line = {}
+    for _, s in ipairs(FSt.LIST) do
+        local p = (cnt[s.id] or 0) / N
+        line[#line + 1] = string.format("%s %.2f%%", s.id, p * 100)
+        check(math.abs(p - s.weight / 1000) < math.max(.004, s.weight / 1000 * .08), "sorteo de " .. s.id .. string.format(" (%.3f)", p))
+    end
+    print("sorteo de " .. N .. ": " .. table.concat(line, ", "))
+end
+
+-- 2) perfil --------------------------------------------------------------------------------------------------------------
+do
+    local d = {foils = {s1_1 = 2, s2_2 = 1, s3_3 = 0}, foilStyle = {s2_2 = "aurora"}}
+    FSt.reconcile(d, math.random)
+    check(#d.foilStyles.s1_1 == 2 and #d.foilStyles.s2_2 == 1, "las foils de antes reciben estilo")
+    check(d.foilStyles.s2_2[1] == "aurora", "el estilo guardado de antes se respeta")
+    check(d.foilStyles.s3_3 == nil and d.foilStyle == nil, "sin foils, sin estilos; el campo viejo se limpia")
+    d.foils.s1_1 = 3; d.foilStyles.s1_1 = {"foil", "eclipse", "gold", "holo"}
+    FSt.reconcile(d)
+    table.sort(d.foilStyles.s1_1)
+    check(table.concat(d.foilStyles.s1_1, ",") == "eclipse,gold,holo", "sobran estilos: se pierde el más común (" .. table.concat(d.foilStyles.s1_1, ",") .. ")")
+    check(FSt.shown(d, "s1_1") == "eclipse", "se ve el estilo más raro")
+    d.foilShow = {s1_1 = "gold"}
+    check(FSt.shown(d, "s1_1") == "gold", "o el elegido en el álbum")
+    d.foilShow.s1_1 = "poly"; FSt.reconcile(d)
+    check(d.foilShow.s1_1 == nil and FSt.shown(d, "s1_1") == "eclipse", "elegido que ya no tienes: vuelve el más raro")
+    d.foilStyles.s1_1 = {"foil", "foil", "aurora"}; d.foils.s1_1 = 3
+    local cp = FSt.copies(d, "s1_1")
+    check(#cp == 2 and cp[1].style == "aurora" and cp[2].count == 2, "copias por estilo, de más raro a más común")
+    -- el dibujo usa el estilo de la copia
+    V.profile = d
+    check(V.foilStyle("s1_1") == "aurora", "V.foilStyle: el que se ve")
+    check(V.foilStyle("s1_1", "frost") == "frost", "V.foilStyle: la copia que pide la vista")
+    check(FSt.valid(V.foilStyle("s4_4")), "carta sin copias con estilo: uno estable")
+    V.profile = app.data
+end
+
+-- 3) Bazar sin sesión ----------------------------------------------------------------------------------------------------
+app.data.collection, app.data.foils, app.data.foilStyles, app.data.fullarts, app.data.foilShow = {}, {}, {}, {}, nil
+app.data.oro = 999999
+local B = require("scenes.bazaar")
+local X = require("ui.fx")
+local FF = require("ui.foilfx")
+local sounds = {}
+function app:play(name, pitch) sounds[#sounds + 1] = name; self.sounds = (self.sounds or 0) + 1 end
+B.fx = X.new(app)
+local foilPack
+for _, p in ipairs(K.packs) do if p.allFoil then foilPack = p end end
+check(foilPack ~= nil, "hay sobre de foils")
+local cnt, total = {}, 0
+for _ = 1, 600 do
+    local o = B.beginOpen(app, foilPack, 640, 360)
+    local last
+    for _, c in ipairs(o.cards) do
+        check(c.foil and FSt.valid(c.foilStyle), "carta del sobre de foils con estilo")
+        cnt[c.foilStyle] = (cnt[c.foilStyle] or 0) + 1; total = total + 1
+        -- a igual rareza y versión, la copia foil más rara sale después
+        if last and C.byId[last.id].rarity == C.byId[c.id].rarity and not last.full and not c.full then
+            check(FSt.rankOf(last.foilStyle) <= FSt.rankOf(c.foilStyle), "orden del sobre por estilo")
+        end
+        last = c
+    end
+    B.open = nil
+end
+local sumF, sumS = 0, 0
+for id, n in pairs(app.data.foils) do
+    sumF = sumF + n
+    sumS = sumS + #(app.data.foilStyles[id] or {})
+    check(#(app.data.foilStyles[id] or {}) == n, "copias con estilo de " .. id)
+end
+check(sumF == total and sumS == total, "cada foil guardada con su estilo (" .. sumF .. "/" .. sumS .. "/" .. total .. ")")
+for _, s in ipairs(FSt.LIST) do
+    local p = (cnt[s.id] or 0) / total
+    check(math.abs(p - s.weight / 1000) < math.max(.02, s.weight / 1000 * .5), "reparto del Bazar: " .. s.id .. string.format(" %.3f", p))
+end
+-- foil en un sobre normal: también con estilo
+do
+    local vela = K.packById and K.packById.vela or K.packs[1]
+    local got = 0
+    for _ = 1, 400 do
+        local o = B.beginOpen(app, vela, 640, 360)
+        for _, c in ipairs(o.cards) do if c.foil then got = got + 1; check(FSt.valid(c.foilStyle), "foil de un sobre normal con estilo") end end
+        B.open = nil
+    end
+    check(got > 0, "en 400 sobres normales sale algún foil (" .. got .. ")")
+end
+
+-- 4) fanfarria escalonada ------------------------------------------------------------------------------------------------
+local KNOWN = {}
+do
+    local f = io.open("../../game/audio.lua"); local src = f:read("*a"); f:close()
+    for name in src:gmatch("\nS%.([%w_]+)%s*=") do KNOWN[name] = true end
+end
+local prevSounds, prevParts = -1, -1
+for tier = 1, 5 do
+    local style
+    for _, s in ipairs(FSt.LIST) do if s.tier == tier then style = s.id end end
+    sounds = {}
+    local fx = X.new(app)
+    app.t = 100 * tier
+    local st = FF.reveal(app, fx, style, 640, 360, 236)
+    for _ = 1, 60 do app.t = app.t + 1/30; FF.update(app) end
+    check(not FF.busy(), "la fanfarria termina")
+    local set = {}
+    for _, s in ipairs(sounds) do set[s] = true; check(KNOWN[s], "sonido que existe: " .. s) end
+    local n = #sounds
+    check(n > prevSounds, "rareza " .. tier .. " suena más (" .. n .. " > " .. prevSounds .. ")")
+    check(#fx.parts > prevParts, "rareza " .. tier .. " brilla más (" .. #fx.parts .. " partículas)")
+    prevSounds, prevParts = n, #fx.parts
+    check(st and st.tier == tier, "estado de la fanfarria")
+    if tier == 1 then check(not set.rare and not set.reveal_boom, "común: sin fanfarria grande") end
+    if tier >= 3 then check(set.rare, "raro: fanfarria «rare»") end
+    if tier >= 4 then check(set.reveal_jingle and fx.flash > 0 or set.reveal_jingle, "épico: jingle") end
+    if tier == 5 then check(set.reveal_boom and set.reveal_jingle, "legendario: boom y jingle") end
+    -- sin animaciones no se lanza la onda
+    print(string.format("fanfarria %-10s (%s): %d sonidos [%s], %d partículas", FSt.TIERS[tier].name, style, n, table.concat(sounds, " "), #fx.parts))
+end
+app.t = 0
+
+-- apertura entera de un sobre de foils con un Eclipse (capturas: cartel del estilo y abanico final)
+FX.enabled = false   -- el renderizador de capturas no tiene shaders: las cartas se pintan sin efecto
+local function frames(n)
+    for _ = 1, n do
+        app.t = app.t + 1/30; CLOCK = app.t; app.dt = 1/30
+        local ok, err = pcall(B.update, app, 1/30); if not ok then check(false, "update: " .. tostring(err)) end
+        REC.reset(); app.hits = {}
+        local ok2, err2 = xpcall(B.draw, debug.traceback, app); if not ok2 then check(false, "draw: " .. tostring(err2)) end
+        if app.modal then local ok3, e3 = pcall(app.modal.draw, app); if not ok3 then check(false, "modal: " .. tostring(e3)) end end
+    end
+end
+local function texts()
+    local out = {}
+    for _, e in ipairs(REC.log) do if e.op == "text" then out[#out + 1] = e.s end end
+    return table.concat(out, "\n")
+end
+local function shot(name)
+    if not shots then return end
+    REC.dump("./" .. name .. ".log")
+    os.execute("GAME=../../game python3 ./render.py ./" .. name .. ".log /tmp/" .. name .. ".png")
+    print("captura /tmp/" .. name .. ".png")
+end
+B.enter(app, {})
+local preset = {{id = "s1_2", new = true, gold = 0, flipped = false, foil = true, foilStyle = "gold"},
+    {id = "s2_10", new = true, gold = 0, flipped = false, foil = true, foilStyle = "aurora"},
+    {id = "s4_7", new = true, gold = 0, flipped = false, foil = true, foilStyle = "eclipse"}}
+local o = B.beginOpen(app, foilPack, 640, 600, preset)
+frames(30)
+B.keypressed(app, "return")       -- rasgar el sobre
+for _ = 1, 200 do frames(1); if o.stage == "cards" then break end end
+check(o.stage == "cards", "el sobre se abre (" .. tostring(o.stage) .. ")")
+local seen = {}
+sounds = {}
+for i = 1, #preset do
+    check(o.cur == i, "carta de arriba " .. i .. " (" .. tostring(o.cur) .. ")")
+    if not o.cards[i].shown then B.keypressed(app, "space") end
+    for _ = 1, 90 do frames(1); if o.cards[i].shown then break end end
+    frames(20)
+    check(o.cards[i].shown and o.cards[i].ffx and o.cards[i].ffx.style == preset[i].foilStyle, "fanfarria de la carta " .. i)
+    local tx = texts()
+    local st = FSt.byId[preset[i].foilStyle]
+    check(tx:find("Foil · " .. st.name, 1, true) and tx:find(FSt.TIERS[st.tier].name, 1, true), "cartel «Foil · " .. st.name .. "» con su rareza")
+    seen[i] = table.concat(sounds, " ")
+    shot("foil-sobre-" .. i .. "-" .. st.id)
+    -- se aparta: los sonidos que vengan son ya de la siguiente
+    sounds = {}
+    if i < #preset then frames(15); B.keypressed(app, "space"); frames(2) end
+end
+print("sonidos al ver Pan de oro: " .. seen[1])
+print("sonidos al ver Aurora: " .. seen[2])
+print("sonidos al ver Eclipse: " .. seen[3])
+check(#seen[3] > #seen[1], "el Eclipse suena más que el Pan de oro")
+B.keypressed(app, "space"); frames(60)
+for _ = 1, 120 do frames(1); if o.stage == "summary" then break end end
+check(o.stage == "summary", "abanico final")
+frames(40)
+check(texts():find("Foil · Eclipse", 1, true), "abanico: cartel del estilo de la seleccionada")
+shot("foil-sobre-abanico")
+B.open = nil
+
+-- 5) Vesperal Online: estilo del servidor ---------------------------------------------------------------------------------
+do
+    package.loaded["online.auth"] = {userId = function() return "u-me" end, loggedIn = function() return true end, username = function() return "aria" end,
+        on = function() end, setProfile = function() end, verifying = function() return false end, profile = function() return {username = "aria"} end}
+    package.loaded["online.net"] = {reachable = true, available = function() return true end, update = function() end}
+    package.loaded["online.config"] = {ok = function() return true end}
+    local Fk = dofile("./fakeserver.lua")
+    package.loaded["online.api"] = Fk.api()
+    local Api = package.loaded["online.api"]
+    local Sync = require("online.sync")
+    Sync.init(app)
+    app.data.collection, app.data.foils, app.data.foilStyles = {}, {}, {}
+    local cards = Sync.cardsFromServer({price = 0}, {gold = 100, cards = {
+        {id = "s1_3", foil = true, foil_style = "glass", gold = 0}, {id = "s1_4", foil = true, foil_style = "nada", gold = 0},
+        {id = "s1_5", foil = false, gold = 0}}})
+    check(cards and #cards == 3, "cartas del servidor")
+    local by = {}; for _, c in ipairs(cards) do by[c.id] = c end
+    check(by.s1_3.foilStyle == "glass" and app.data.foilStyles.s1_3[1] == "glass", "estilo del servidor en la carta y en la colección")
+    check(by.s1_4.foilStyle == nil and app.data.foilStyles.s1_4 == nil, "estilo desconocido: el cliente no inventa ninguno")
+    check(cards[#cards].id == "s1_3" or C.byId[cards[#cards].id].rarity > C.byId.s1_3.rarity, "la foil de Vidriera, al final (a igual rareza)")
+    -- get_foil_styles sustituye a los locales
+    app.data.foils = {s1_3 = 2, s2_2 = 1}
+    Api.get_foil_styles = function(cb) cb(true, {styles = {s1_3 = {"eclipse", "foil"}, s2_2 = {"frost"}, zz = {"holo"}, s3_3 = {"malo"}}}) end
+    local ok
+    Sync.fetchFoilStyles(function(r) ok = r end)
+    check(ok and app.data.foilStyles.s1_3[1] == "eclipse" and #app.data.foilStyles.s1_3 == 2 and app.data.foilStyles.s2_2[1] == "frost", "get_foil_styles se aplica")
+    check(app.data.foilStyles.zz == nil and app.data.foilStyles.s3_3 == nil, "ids y estilos desconocidos fuera")
+    -- la API real tiene la RPC (la falsa no lleva SPEC)
+    package.loaded["online.api"] = nil
+    local okR, Real = pcall(require, "online.api")
+    check(okR and Real.SPEC.get_foil_styles ~= nil, "SPEC de get_foil_styles en online/api.lua")
+end
+
+-- 6) álbum -----------------------------------------------------------------------------------------------------------------
+do
+    local AL = require("scenes.album")
+    app.data.collection = {s1_7 = 5}
+    app.data.foils = {s1_7 = 4}
+    app.data.fullarts = {s1_7 = 0}
+    app.data.foilStyles = {s1_7 = {"foil", "aurora", "eclipse", "aurora"}}
+    app.data.foilShow = nil
+    V.profile = app.data
+    local vers = AL.versionsOf(app.data, "s1_7", app.data)
+    local labels = {}
+    for _, v in ipairs(vers) do labels[#labels + 1] = (v.style or v.label) .. "x" .. v.count end
+    check(table.concat(labels, ",") == "Normalx1,eclipsex1,aurorax2,foilx1", "versiones del álbum: " .. table.concat(labels, ","))
+    app.modal = nil
+    AL.enter(app, {mode = "mazo"})
+    AL.openCardView(app, "s1_7", 300, 300, 104)
+    for _ = 1, 20 do
+        app.t = app.t + 1/30; CLOCK = app.t
+        REC.reset(); app.hits = {}
+        local okD, e = xpcall(AL.draw, debug.traceback, app); if not okD then check(false, "álbum draw: " .. tostring(e)) end
+        if app.modal then local okM, e2 = xpcall(app.modal.draw, debug.traceback, app); if not okM then check(false, "álbum modal: " .. tostring(e2)) end end
+    end
+    local tx = texts()
+    for _, nm in ipairs({"Eclipse", "Aurora", "Foil", "Legendario", "Raro", "Común"}) do check(tx:find(nm, 1, true), "álbum enseña «" .. nm .. "»") end
+    shot("foil-album")
+    -- tocar la Aurora: es la que se ve en todas partes
+    check(V.foilStyle("s1_7") == "eclipse", "antes se ve el Eclipse (el más raro)")
+    local hit
+    for _, h in ipairs(app.hits) do
+        if h.x and h.x < 640 and h.x + h.w > 500 and h.y < 232 and h.y + h.h > 232 then hit = h end
+    end
+    -- la tercera carta (Aurora) está a la derecha del centro: se busca la zona clicable bajo su centro
+    local CW, GAP, n = 250, 36, #vers
+    local fit = math.min(1, (1280 - 80) / (n * (CW + GAP)))
+    local ax = 640 + ((3 - 1) - (n - 1) / 2) * (CW + GAP) * fit
+    local found
+    for i = #app.hits, 1, -1 do local h = app.hits[i]; if ax >= h.x and ax <= h.x + h.w and 232 >= h.y and 232 <= h.y + h.h then found = h; break end end
+    check(found ~= nil, "zona clicable sobre la Aurora")
+    if found then found.fn() end
+    check(app.data.foilShow and app.data.foilShow.s1_7 == "aurora" and V.foilStyle("s1_7") == "aurora", "elegir el foil que se ve")
+    app.modal = nil
+    -- rejilla de la colección: etiqueta del estilo bajo la carta
+    AL.enter(app, {mode = "cards"}); AL.suit = 1
+    for _ = 1, 3 do app.t = app.t + 1/30; REC.reset(); app.hits = {}; pcall(AL.draw, app) end
+    check(texts():find("Aurora", 1, true), "la rejilla del álbum enseña el estilo de la carta foil")
+    shot("foil-album-rejilla")
+end
+
+-- 7) inglés ----------------------------------------------------------------------------------------------------------------
+pcall(Lang.set, "en")
+for _, s in ipairs(FSt.LIST) do
+    if s.name ~= "Foil" and s.name ~= "Aurora" and s.name ~= "Eclipse" then check(Lang.tr(s.name) ~= s.name, "inglés: " .. s.name) end
+    check(Lang.tr(s.text) ~= s.text, "inglés: " .. s.text)
+end
+for _, t in ipairs(FSt.TIERS) do check(Lang.tr(t.name) ~= t.name, "inglés: " .. t.name) end
+check(Lang.tr("Foil · Pan de oro") == "Foil · Gold Leaf", "inglés por trozos: " .. Lang.tr("Foil · Pan de oro"))
+pcall(Lang.set, "es")
+
+print(string.format("foil por carta: errores=%d", #errors))
+print(#errors == 0 and "FOIL POR CARTA OK" or "FOIL POR CARTA FALLA")
+os.exit(#errors == 0 and 0 or 1)

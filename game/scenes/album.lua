@@ -10,6 +10,8 @@ local Lang = require("idioma")
 local Mz = require("logic.mazo")
 local Gd = require("ui.guide")
 local Mods = require("mods")
+local FStyles = require("data.foilstyles")
+local FF = require("ui.foilfx")
 local g = love.graphics
 local S = {}
 
@@ -208,6 +210,12 @@ function S.draw(app)
             if n > 1 then
                 T.rrect(gx + gw/2 - 30, gy - gw * .7 - 8, 36, 20, 10, {.05,.03,.07}, .95)
                 T.text("×" .. n, gx + gw/2 - 30, gy - gw * .7 - 6, "bold", 13, T.gold, 36, "center")
+            end
+            -- foil: el estilo con el que se ve (nombre y rareza; en la vista grande, todos los que tienes)
+            local fst = (app.data.foils or {})[c.id] and FStyles.shown(app.data, c.id)
+            if fst then
+                local cw = FF.chipWidth(fst, 11)
+                FF.chip(fst, gx - cw / 2, gy + gw * .7 - 8, 1, 11)
             end
         else
             V.back(gx, gy, gw, copt(cell.rot, .55, false, nil, 1, s > .02 and T.gold or nil, .5 * s))
@@ -461,9 +469,9 @@ end
 
 -- Vista grande de una carta del Mazo: la carta crece desde su sitio hasta el centro, con su
 -- explicación debajo y el botón para meterla en el mazo.
--- Versiones de una carta que tiene el jugador (para la vista grande): la normal y, si las tiene,
--- la foil y la full art, cada una con su número de copias.
-local function versionsOf(d, id)
+-- Versiones de una carta que tiene el jugador (para la vista grande): la normal, cada estilo de foil que tengas (cada copia
+-- foil tiene el suyo: data/foilstyles.lua) y la full art, cada una con su número de copias.
+local function versionsOf(d, id, styles)
     local total = (d.collection or {})[id] or 0
     local nf = math.min(total, (d.foils or {})[id] or 0)
     local nu = math.min(total, (d.fullarts or {})[id] or 0)
@@ -471,10 +479,21 @@ local function versionsOf(d, id)
     local out = {}
     local normal = math.max(0, total - nf - nu)
     if normal > 0 or (nf == 0 and nu == 0) then out[#out+1] = {label="Normal", count=math.max(normal, cd.rarity == 1 and 1 or normal), foil=false, full=false} end
-    if nf > 0 then out[#out+1] = {label="Foil", count=nf, foil=true, full=false} end
+    if nf > 0 then
+        local copies = FStyles.copies(styles or d, id)
+        local left = nf
+        for _, cp in ipairs(copies) do
+            if left <= 0 then break end
+            local n = math.min(left, cp.count)
+            left = left - n
+            out[#out+1] = {label="Foil", count=n, foil=true, full=false, style=cp.style}
+        end
+        if left > 0 then out[#out+1] = {label="Foil", count=left, foil=true, full=false} end
+    end
     if nu > 0 and not cd.fullOnly then out[#out+1] = {label="Full art", count=nu, foil=false, full=true} end
     return out
 end
+S.versionsOf = versionsOf
 
 function S.openCardView(app, id, ox, oy, ow)
     local d = Mz.data(app)       -- el mazo de este modo (la colección se lee igual en los dos)
@@ -501,24 +520,50 @@ function S.openCardView(app, id, ox, oy, ow)
             local y = oy + (CY - oy) * e
             local oa = T.gAlpha
             -- versiones que tienes de esta carta: normal, foil y full art, una al lado de otra
-            local vers = versionsOf(d, id)
+            -- (los estilos de foil son de la colección, que se lee de app.data en los dos modos)
+            local vers = versionsOf(d, id, app.data)
             local n = #vers
             local GAP = 36
+            -- con muchas versiones (varios estilos de foil) las cartas se hacen más pequeñas para que quepan
+            local fit = math.min(1, (T.W - 80) / (n * (CW + GAP)))
+            local shown = FStyles.shown(app.data, id)
             for i, v in ipairs(vers) do
-                local vx = x + ((i - 1) - (n - 1) / 2) * (w + GAP) * e
-                V.card(id, false, vx, y, w, {shadow=true, glow=i == 1 and T.gold or nil, glowPulse=.4,
-                    foil=v.foil, full=v.full, prio=true})
+                local vx = x + ((i - 1) - (n - 1) / 2) * (w * fit + GAP * fit) * e
+                local mark = (v.style and v.style == shown and n > 2) and (FStyles.byId[v.style].color) or nil
+                V.card(id, false, vx, y, w * fit, {shadow=true, glow=(i == 1 and T.gold) or mark, glowPulse=.4,
+                    foil=v.foil, foilStyle=v.style, full=v.full, prio=true})
+                -- tocar un foil: esa copia es la que se ve en todas partes (mano, mesa, mazo, álbum)
+                if v.style and e >= 1 then
+                    T.hit(app, vx - w * fit / 2, y - w * fit * .7, w * fit, w * fit * 1.4, function()
+                        app.data.foilShow = type(app.data.foilShow) == "table" and app.data.foilShow or {}
+                        app.data.foilShow[id] = v.style
+                        app:save(); app:play("chord", 1.2)
+                        app:notify("Tu carta se verá con el foil " .. FStyles.byId[v.style].name .. ".", FStyles.byId[v.style].color)
+                    end)
+                end
             end
             T.gAlpha = oa * e
             local card = C.byId[id]
             local avail, used = Mz.available(d, id), Mz.count(d, id)
             local ty = CY + CW * .7 + 14
             if n > 1 then
+                local fit = math.min(1, (T.W - 80) / (n * (CW + GAP)))
+                local cw2 = CW * fit
+                local extra = 0
                 for i, v in ipairs(vers) do
-                    local vx = CX + ((i - 1) - (n - 1) / 2) * (CW + GAP)
-                    T.text(v.label .. "  ×" .. v.count, vx - CW / 2, ty - 4, "bold", 15, v.foil and T.gold or T.paper, CW, "center")
+                    local vx = CX + ((i - 1) - (n - 1) / 2) * (CW + GAP) * fit
+                    if v.style then
+                        -- nombre del estilo de foil y su rareza
+                        local st = FStyles.byId[v.style]
+                        local tier = FStyles.TIERS[st.tier]
+                        T.text(st.name .. "  ×" .. v.count, vx - (cw2 + GAP * fit) / 2, ty - 4, "bold", 15, st.color, cw2 + GAP * fit, "center")
+                        T.text(tier.name, vx - (cw2 + GAP * fit) / 2, ty + 14, "ui", 13, tier.color, cw2 + GAP * fit, "center")
+                        extra = 18
+                    else
+                        T.text(v.label .. "  ×" .. v.count, vx - (cw2 + GAP * fit) / 2, ty - 4, "bold", 15, v.foil and T.gold or T.paper, cw2 + GAP * fit, "center")
+                    end
                 end
-                ty = ty + 22
+                ty = ty + 22 + extra
             end
             T.text(C.typeName(id) .. " · " .. C.rarities[card.rarity].name .. " · En tu mazo " .. used .. " de " .. avail,
                 0, ty, "ui", 16, T.muted, T.W, "center")

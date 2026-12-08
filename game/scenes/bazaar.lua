@@ -6,6 +6,8 @@ local U = require("ui.common")
 local X = require("ui.fx")
 local Au = require("ui.aura")
 local Pf = require("ui.packfx")
+local FStyles = require("data.foilstyles")
+local FF = require("ui.foilfx")
 local D = require("ui.three")
 local Gd = require("ui.guide")
 local K = require("data.content")
@@ -141,15 +143,17 @@ local function rollPack(app, pack, preset)
         app.data.fullarts = app.data.fullarts or {}
         local isNew = (app.data.collection[id] or 0) == 0
         local newVariant = (foil and not app.data.foils[id]) or (full and not app.data.fullarts[id])
-        if foil then app.data.foils[id] = (app.data.foils[id] or 0) + 1 end
+        -- cada copia foil tiene su estilo, sorteado aquí (data/foilstyles.lua: cuanto más bonito, más raro)
+        local style = nil
+        if foil then app.data.foils[id] = (app.data.foils[id] or 0) + 1; style = FStyles.add(app.data, id, FStyles.roll()) end
         if full then app.data.fullarts[id] = (app.data.fullarts[id] or 0) + 1 end
         local gold = (isNew or newVariant) and 0 or K.dupGold[C.byId[id].rarity]
         app.data.collection[id] = (app.data.collection[id] or 0) + 1
         app.data.oro = app.data.oro + gold
-        cards[#cards+1] = {id=id, new=isNew or newVariant, gold=gold, flipped=false, foil=foil, full=full}
+        cards[#cards+1] = {id=id, new=isNew or newVariant, gold=gold, flipped=false, foil=foil, full=full, foilStyle=style}
     end
-    -- de menos a más especial: la última carta es siempre la mejor (a igual rareza, foil y full art al final)
-    local function weight(c) return C.byId[c.id].rarity * 10 + (c.full and 2 or 0) + (c.foil and 1 or 0) end
+    -- de menos a más especial: la última carta es siempre la mejor (a igual rareza, foil y full art al final; el foil más raro, lo último)
+    local function weight(c) return C.byId[c.id].rarity * 10 + (c.full and 2 or 0) + (c.foil and 1 + FStyles.rankOf(c.foilStyle) * .1 or 0) end
     table.sort(cards, function(a, b) return weight(a) < weight(b) end)
     return cards
 end
@@ -1672,7 +1676,9 @@ local function onShown(app, o, c)
     elseif lvl >= 4 then
         app:play("reveal_boom"); app:play("reveal_jingle"); X.shake(S.fx, 10)
     end
-    if c.foil or c.full then app:play("chord", 1.12) end
+    -- foil: fanfarria según la rareza de su estilo (ui/foilfx.lua); full art: el acorde de siempre
+    if c.foil then c.ffx = FF.reveal(app, S.fx, c.foilStyle, c.drawX or STACK_X, c.drawY or STACK_Y, c.drawW or STACK_W)
+    elseif c.full then app:play("chord", 1.12) end
     if c.new then app:play("ding", 1.5) end
     if lvl >= 2 then c.burstT0 = app.t end     -- explosión de luz (shader) al quedar a la vista
     -- las normales pasan rápido con un brillo mínimo; las especiales sueltan destello, onda de fondo y zoom
@@ -1908,7 +1914,7 @@ local function drawCardsInPack(app, o, t, jx, jy)
     for i = #o.cards, 1, -1 do
         local c = o.cards[i]
         local x, y, w, rot = cardTearPos(o, i, t)
-        V.card(c.id, false, x + (jx or 0), y + (jy or 0), w, {flip=o.faceUp and 1 or -1, rot=rot, foil=c.foil or nil, full=c.full or nil})
+        V.card(c.id, false, x + (jx or 0), y + (jy or 0), w, {flip=o.faceUp and 1 or -1, rot=rot, foil=c.foil or nil, foilStyle=c.foilStyle, full=c.full or nil})
     end
 end
 
@@ -1996,7 +2002,7 @@ local function drawCards(app, o)
     for i = n, cur + 1, -1 do
         local c = o.cards[i]
         local x, y = stackPos(o, i)
-        V.card(c.id, false, x, y, STACK_W, {flip=faceUp and 1 or -1, foil=c.foil or nil, full=c.full or nil})
+        V.card(c.id, false, x, y, STACK_W, {flip=faceUp and 1 or -1, foil=c.foil or nil, foilStyle=c.foilStyle, full=c.full or nil})
     end
     local c = o.cards[cur]
     if c then
@@ -2034,8 +2040,10 @@ local function drawCards(app, o)
                 t=app.t, still=not motion})
             aura = cardAura(app, c, x, y, w, w * math.abs(fparam), rot, AURA_POWER[lvl] * k, bk)
         end
-        V.card(c.id, false, x, y, w, {flip=fparam, rot=rot, foil=c.foil or nil, full=c.full or nil,
+        if c.ffx then FF.behind(app, c.ffx, x, y, w) end
+        V.card(c.id, false, x, y, w, {flip=fparam, rot=rot, foil=c.foil or nil, foilStyle=c.foilStyle, full=c.full or nil,
             glow=(c.shown and lvl >= 2 and not aura) and rc or nil, glowPulse=.35 + .25 * math.sin(app.t * 3)})
+        if c.ffx then FF.front(app, c.ffx, x, y, w) end
         -- brillo que recorre la carta al verse: mínimo en las normales, más largo y de color en las especiales
         if c.shown and c.glintT0 and motion then
             local gk = (app.t - c.glintT0) / (lvl >= 2 and .55 or .26)
@@ -2048,6 +2056,10 @@ local function drawCards(app, o)
             if c.new then T.newTag(x, y - w * .7 - 24)
             else T.text("Repetida · +" .. c.gold .. " oro", x - w / 2, y + w * .7 + 10, "ui", 15, T.muted, w, "center") end
             T.text(C.rarities[card.rarity].name, x - w / 2, y + w * .7 + (c.new and 10 or 30), "display", 18, rc, w, "center")
+            if c.foil and c.foilStyle then
+                local pk = c.ffx and math.min(1, (app.t - c.ffx.t0) / .25) or 1
+                FF.plate(c.foilStyle, x + w / 2 + 128, y - 24, pk, {pop = pk})   -- a la derecha de la carta (abajo van rareza y contador)
+            end
         end
     end
     -- cartas ya vistas: vuelan a la derecha y se colocan en el montón
@@ -2060,7 +2072,7 @@ local function drawCards(app, o)
         local y = sy + (vy - sy) * e - math.sin(e * math.pi) * 40
         local w = sw + (vw - sw) * e
         local over = e >= 1 and T.inside(x - w / 2, y - w * .7, w, w * 1.4, app.mx, app.my)
-        V.card(c.id, false, x, y, w, {foil=c.foil or nil, full=c.full or nil, rot=(1 - e) * .2,
+        V.card(c.id, false, x, y, w, {foil=c.foil or nil, foilStyle=c.foilStyle, full=c.full or nil, rot=(1 - e) * .2,
             glow=over and C.rarities[C.byId[c.id].rarity].color or nil})
         if over then hovered = c end
     end
@@ -2170,7 +2182,7 @@ local function drawSummary(app, o)
         if level(c) >= 2 and k >= .5 then
             aura = cardAura(app, c, x, y, w, w, rot, AURA_POWER[level(c)] * (.45 + .35 * sk) * q.alpha * smooth((k - .5) * 2), nil)
         end
-        V.card(c.id, false, x, y, w, {rot=rot, foil=c.foil or nil, full=c.full or nil,
+        V.card(c.id, false, x, y, w, {rot=rot, foil=c.foil or nil, foilStyle=c.foilStyle, full=c.full or nil,
             glow=(q.sel and not aura) and q.rc or nil, glowPulse=.6, alpha=q.alpha})
         if k >= 1 and c.new then
             T.newTag(x + math.sin(a) * w * .7, y - math.cos(a) * w * .7 - 26)
@@ -2183,6 +2195,7 @@ local function drawSummary(app, o)
         T.text(C.rarities[card.rarity].name, 0, 482, "display", 22, rc, T.W, "center")
         if sc.new then T.text("Nueva en tu álbum", 0, 514, "ui", 17, T.gold, T.W, "center")
         else T.text("Repetida · +" .. sc.gold .. " oro", 0, 514, "ui", 17, T.muted, T.W, "center") end
+        if sc.foil and sc.foilStyle then FF.plate(sc.foilStyle, T.W / 2, 542, 1, {size = 16}) end
         V.keywordHelp(sc.id, 40, 170, 230, nil, 600)
     end
     local nNew, gold = 0, 0
@@ -2290,6 +2303,7 @@ end
 
 function S.update(app, dt)
     X.update(S.fx, dt)
+    FF.update(app)
     local o = S.open
     if not o then return end
     local t = app.t - o.t0

@@ -204,6 +204,8 @@ function love.load()
     pcall(function() require("mods").load(app) end)
     app.data.foils = app.data.foils or {}
     app.data.fullarts = app.data.fullarts or {}
+    -- cada copia foil tiene su estilo (data/foilstyles.lua): a las de perfiles de antes se les sortea uno
+    pcall(function() require("data.foilstyles").reconcile(app.data) end)
     -- Hurto del alma viene de serie en versión full art
     if not app.data.fullarts.s4_23 then app.data.fullarts.s4_23 = 1 end
     -- Ecos del Abismo: un par de cartas desbloqueadas para que se vea la colección
