@@ -32,7 +32,27 @@ function U.preview(app, id, up, x, y, w, extra, maxY, vopt)
         for _, e in ipairs(extra or {}) do ex[#ex + 1] = e end
         extra = ex
     end
-    V.card(id, up, cx, cy, w, vopt or {})   -- grande: siempre con su foil (V.BIG_W en ui/cardview.lua)
+    -- al pasar el ratón por encima, la carta se inclina hacia él (giro leve, perspectiva y su foil reacciona con o.tilt);
+    -- al salir vuelve suave a su sitio. Sin animaciones (Opciones): quieta.
+    local h0 = w * 1.4
+    local pv = U._pv
+    if not pv or pv.id ~= id then pv = {id = id, x = 0, y = 0, k = 0}; U._pv = pv end
+    local motion = not (app.data and app.data.options and app.data.options.motion == false)
+    local over = motion and not app.modal and app.mx and T.inside(cx - w / 2, cy - h0 / 2, w, h0, app.mx, app.my)
+    local tx = over and math.max(-1, math.min(1, (app.mx - cx) / (w / 2))) or 0
+    local ty = over and math.max(-1, math.min(1, (app.my - cy) / (h0 / 2))) or 0
+    local f = math.min(1, (app.dt or 1/60) * 10)
+    pv.x, pv.y = pv.x + (tx - pv.x) * f, pv.y + (ty - pv.y) * f
+    pv.k = pv.k + ((over and 1 or 0) - pv.k) * f
+    local o = {}
+    for k, v in pairs(vopt or {}) do o[k] = v end
+    if pv.k > .002 then
+        o.rot = (o.rot or 0) + pv.x * .045
+        o.flip = (o.flip or 1) * (1 - math.abs(pv.x) * .07)
+        o.tilt = {pv.x, pv.y}
+        cy = cy - pv.k * 6
+    end
+    V.card(id, up, cx, cy, w, o)   -- grande: siempre con su foil (V.BIG_W en ui/cardview.lua)
     if stun then
         local h = w * 1.4
         local t = V.animTime()
