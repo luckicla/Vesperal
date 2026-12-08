@@ -1188,14 +1188,13 @@ function V.variant(id)
     return (pr.foils and (pr.foils[id] or 0) > 0) or false, (pr.fullarts and (pr.fullarts[id] or 0) > 0) or false
 end
 
--- Estilo de foil de una carta: el que pida la vista (o.foilStyle, p. ej. un sobre), si no el guardado
--- en el perfil (app.data.foilStyle[id], opcional) y si tampoco, uno estable por hash del id.
--- Devuelve el nombre ("foil", "holo", "poly" o "eclipse").
+-- Estilo de foil de una carta: el que pida la vista (o.foilStyle: la copia concreta, p. ej. la que sale de un sobre o
+-- la que miras en el álbum) y si no, el de tus copias foil (data/foilstyles.lua: el que elegiste en el álbum o el más
+-- raro que tengas). Sin copias con estilo (cartas de otros, vistas de ejemplo), uno estable por hash del id.
+-- Devuelve el nombre ("foil", "gold", "holo", "frost", "poly", "aurora", "glass" o "eclipse").
+local FStyles = require("data.foilstyles")
 function V.foilStyle(id, forced)
-    local pr = V.profile
-    local fs = pr and type(pr.foilStyle) == "table" and pr.foilStyle or nil
-    -- V.defaultFoil: estilo por defecto de tus cartas (cosmético «foil_style» de Vesperal Online; nil en el juego normal)
-    return FX.styleOf(id, forced or (fs and fs[id]) or (V.defaultFoil and V.defaultFoil()) or nil)
+    return FX.styleOf(id, forced or FStyles.shown(V.profile, id) or nil)
 end
 
 -- Ficha con marco propio de un mod: la misma composición que la carta completa (ilustración en el

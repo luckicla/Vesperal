@@ -10,7 +10,7 @@
 --   PV.itemOf(prof)                función id -> objeto del catálogo (la Tienda si está cargada, o los `items` del perfil)
 --   PV.drawSheet(app, prof, x, y, w, h)   la ficha (tarjeta de perfil, estadísticas y vitrina); la usa también Mi cuenta
 --
--- Solo arte que ya existe (tarjeta Cos.profileCard, dorsos, foils, iconos de los efectos de online/cosfx.lua).
+-- Solo arte que ya existe (tarjeta Cos.profileCard, dorsos, iconos de los efectos de online/cosfx.lua).
 require("online.i18n")
 local T = require("ui.theme")
 local Api = require("online.api")
@@ -153,7 +153,7 @@ local function statBox(x, y, w, h, label, value, color, a)
     T.text(s, x + 10, y + 26 + (28 - size) / 2, "display", size, color or T.gold, w - 20, nil, a)
 end
 
--- Una pieza de la vitrina (lo que no cabe en la tarjeta: dorsos, foil y efectos).
+-- Una pieza de la vitrina (lo que no cabe en la tarjeta: dorsos y efectos).
 local function showcase(app, kind, id, item, x, y, w, h, a)
     T.rrect(x, y, w, h, 8, {.045,.03,.075}, a)
     local col = item and Cos.rarityColor(item) or T.line
@@ -168,7 +168,6 @@ local function showcase(app, kind, id, item, x, y, w, h, a)
     end
     if kind == "card_back" then Cos.cardBack(id, cx, cy, math.min(w * .5, art * 5 / 7), a, {shadow = false})
     elseif kind == "poker_back" then Cos.pokerBack(id, cx, cy, math.min(w * .5, art * 7 / 10), a, {shadow = false})
-    elseif kind == "foil_style" then Cos.foilCard(Cos.short(id), cx, cy, math.min(w * .5, art * 5 / 7), a)
     else
         local Cosfx = require("online.cosfx")
         local r = Cosfx.recipe(id)
@@ -192,7 +191,7 @@ local function showcase(app, kind, id, item, x, y, w, h, a)
     UI.userText(txt, x + 4, y + h - 19 + (12 - size) / 2, "ui", size, T.paper, w - 8, "center", a)   -- ya traducido
 end
 
-PV.SHOWCASE = {"card_back", "poker_back", "foil_style", "entry_fx", "win_fx"}
+PV.SHOWCASE = {"card_back", "poker_back", "entry_fx", "win_fx"}
 
 -- Ficha completa en (x, y, w, h): tarjeta de perfil (fondo, marco, placa, emblema, título, frase), estadísticas públicas y
 -- vitrina. prof = PV.merge(who, datos del servidor). o.loading: aún llegan los datos.
@@ -260,7 +259,7 @@ function PV.drawSheet(app, prof, x, y, w, h, o)
     statBox(x + 2 * (bw + gap), sy, bw, bh, "Puesto", rank and ("#" .. rank) or "-", rank and T.paper or T.faint, a)
     statBox(x + 3 * (bw + gap), sy, bw, bh, "Victorias", wins .. " / " .. losses, T.green, a)
     statBox(x + 4 * (bw + gap), sy, bw, bh, "Victorias %", pct .. " %", T.paper, a)
-    -- vitrina: dorsos, foil y efectos (lo que no se ve en la tarjeta)
+    -- vitrina: dorsos y efectos (lo que no se ve en la tarjeta)
     local vy = sy + bh + 16
     local vh = y + h - vy
     if vh >= 70 then

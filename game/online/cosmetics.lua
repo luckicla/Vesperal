@@ -1,5 +1,6 @@
 -- Cosméticos de Vesperal Online: marcos de avatar, títulos, dorsos de carta y de póker, emblemas, fondos de perfil, placas de
--- nombre, estilos de foil, efectos de entrada y de victoria y frases de sala.
+-- nombre, efectos de entrada y de victoria y frases de sala. (Los estilos de foil ya no son cosméticos: cada copia foil tiene
+-- el suyo, sorteado al conseguirla; ver data/foilstyles.lua.)
 --
 -- El CATÁLOGO vive en el servidor (shop_items: id "frame:brasas", nombre, texto, rareza, precio). Aquí solo está
 -- cómo se DIBUJA cada tipo y de dónde sale su imagen:
@@ -10,8 +11,7 @@
 --   emblemas/      PNG cuadrado, fondo transparente
 --   fondos/        PNG 16:9
 --   placas/        PNG 4:1, fondo transparente (el nombre del jugador va encima)
---   (títulos y frases son texto; los estilos de foil se ven con una carta del juego; los efectos de entrada y de victoria se
---    componen con ui/fx.lua: ver online/cosfx.lua)
+--   (títulos y frases son texto; los efectos de entrada y de victoria se componen con ui/fx.lua: ver online/cosfx.lua)
 -- NO se inventa ningún sprite: si el PNG de un cosmético no existe, la ficha se dibuja con el nombre y un marco que ya existe
 -- en el juego. Los emblemas y los fondos que coinciden con un dibujo ya presente en game/art (iconos, reliquias, escenas)
 -- lo usan mientras llegue el arte propio (online/cosdata.lua, generado del catálogo).
@@ -26,14 +26,14 @@ pcall(function() require("idioma").add("en", require("lang_en_tienda")) end)
 
 local Cos = {}
 
-Cos.KINDS = {"frame", "title", "card_back", "emblem", "background", "poker_back", "foil_style", "nameplate", "entry_fx", "win_fx", "phrase"}
+Cos.KINDS = {"frame", "title", "card_back", "emblem", "background", "poker_back", "nameplate", "entry_fx", "win_fx", "phrase"}
 Cos.IS = {}
 for _, k in ipairs(Cos.KINDS) do Cos.IS[k] = true end
 Cos.DIR = {frame = "marcos", card_back = "dorsos", poker_back = "dorsos_poker", emblem = "emblemas", background = "fondos", nameplate = "placas"}
 Cos.LABEL = {frame = "Marcos", title = "Títulos", card_back = "Dorsos", emblem = "Emblemas", background = "Fondos",
-    poker_back = "Dorsos de póker", foil_style = "Estilos de foil", nameplate = "Placas", entry_fx = "Entradas", win_fx = "Victorias", phrase = "Frases"}
+    poker_back = "Dorsos de póker", nameplate = "Placas", entry_fx = "Entradas", win_fx = "Victorias", phrase = "Frases"}
 Cos.LABEL1 = {frame = "Marco", title = "Título", card_back = "Dorso", emblem = "Emblema", background = "Fondo",
-    poker_back = "Dorso de póker", foil_style = "Estilo de foil", nameplate = "Placa", entry_fx = "Entrada", win_fx = "Victoria", phrase = "Frase"}
+    poker_back = "Dorso de póker", nameplate = "Placa", entry_fx = "Entrada", win_fx = "Victoria", phrase = "Frase"}
 -- Proporción (ancho/alto) del PNG esperado, para pedirlo a ChatGPT y para dibujarlo
 Cos.ASPECT = {frame = 1, card_back = 5 / 7, poker_back = 7 / 10, emblem = 1, background = 16 / 9, nameplate = 4}
 -- El hueco del marco ocupa esta fracción del PNG: el marco se dibuja a tamaño del avatar / FRAME_INNER
@@ -313,7 +313,7 @@ function Cos.nameplate(id, x, y, w, h, a, color, label, size)
     return img ~= nil and img ~= false
 end
 
--- Carta del juego con foil, para ver un estilo de foil (foilStyle = "foil" | "holo" | "poly" | "eclipse").
+-- Carta del juego con foil, para ver un estilo de foil (foilStyle: un id de data/foilstyles.lua).
 Cos.FOIL_SAMPLE = "s4_6"
 function Cos.foilCard(style, cx, cy, w, a, flip)
     local id = Cos.FOIL_SAMPLE

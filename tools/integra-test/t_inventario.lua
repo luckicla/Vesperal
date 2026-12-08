@@ -190,12 +190,12 @@ frames(15)
 shot("inv-2-fondos")
 assert(click("inv_act"), "equipar el fondo"); frames(5)
 check(EQ.background == "background:torre_luna", "fondo equipado")
--- dorsos y foil
+-- dorsos
 assert(click("inv_cat_card_back"), "categoría Dorsos"); frames(10)
 assert(click("inv_item_card_back:marea"), "elegir un dorso"); frames(15)
 shot("inv-3-dorsos")
-assert(click("inv_cat_foil_style"), "categoría Foil"); frames(15)
-shot("inv-4-foil")
+-- (0040) sin categoría de estilos de foil: cada copia foil tiene el suyo
+check(not click("inv_cat_foil_style"), "no hay categoría Foil")
 -- efectos: se ven en marcha
 assert(click("inv_cat_entry_fx"), "categoría Entradas"); frames(20)
 shot("inv-5-entrada")

@@ -2,10 +2,11 @@
 -- menú principal online (antes «Mi cuenta», que ahora se abre desde tu retrato de arriba a la izquierda).
 --
 -- Enseña TODO lo que has conseguido en la Tienda (get_shop: owned) por categorías: marcos, títulos, placas, emblemas, fondos,
--- frases, dorsos de carta y de póker, estilos de foil, efectos de entrada y de victoria, mazos de duelo y barajas de póker.
+-- frases, dorsos de carta y de póker, efectos de entrada y de victoria, mazos de duelo y barajas de póker. (Los estilos de foil
+-- ya no están: cada copia foil tiene el suyo y se ve en el álbum.)
 --   * izquierda: las categorías con cuántos tienes de cada una;
 --   * centro: tus objetos de esa categoría (miniaturas de la Tienda), con el que llevas puesto marcado;
---   * derecha: la vista previa (tu tarjeta de perfil con el objeto puesto, el dorso o el foil en grande, el efecto en
+--   * derecha: la vista previa (tu tarjeta de perfil con el objeto puesto, el dorso en grande, el efecto en
 --     marcha, la caja del mazo) y Equipar / Quitar.
 -- Equipar es lo mismo que en la Tienda: Shop.equip (RPC equip_cosmetic); el mazo y la baraja de póker de Vesperal Online son
 -- los del juego de datos online (logic/mazo.lua: Mz.online, se suben con save_online_decks). Nada se dibuja por código: solo
@@ -40,7 +41,6 @@ local CATS = {
     {kind = "phrase",     icon = "heart",  cell = "wide"},
     {kind = "card_back",  icon = "card",   cell = "tall"},
     {kind = "poker_back", icon = "chip",   cell = "tall"},
-    {kind = "foil_style", icon = "mana",   cell = "tall"},
     {kind = "entry_fx",   icon = "fire",   cell = "tall"},
     {kind = "win_fx",     icon = "swords", cell = "tall"},
     {kind = "deck",       icon = "deck",   cell = "tall", label = "Mazos de duelo", one = "Mazo"},
@@ -337,7 +337,7 @@ end
 
 local function drawStage(app, it, x, y, w, h)
     local k = it.kind
-    if k == "card_back" or k == "poker_back" or k == "foil_style" then
+    if k == "card_back" or k == "poker_back" then
         T.rrect(x, y, w, h, 8, {.045,.03,.075}, 1)
         T.rrect(x + .5, y + .5, w - 1, h - 1, 8, Cos.rarityColor(it), .5, "line")
         local cx, cy = x + w / 2, y + h / 2
@@ -345,9 +345,8 @@ local function drawStage(app, it, x, y, w, h)
         T.glow(cx, cy, big * .62, Cos.rarityColor(it), .25)
         local wob = app.data.options.motion ~= false and math.sin(app.t * 1.4) * 2 or 0
         if k == "card_back" then Cos.cardBack(it.id, cx, cy + wob, big * 5 / 7)
-        elseif k == "poker_back" then Cos.pokerBack(it.id, cx, cy + wob, big * 7 / 10)
-        else Cos.foilCard(Cos.short(it.id), cx, cy + wob, big * 5 / 7) end
-        if k ~= "foil_style" and Cos.missing(it.id) then Cos.pendingChip(cx, cy + big / 2 - 26, w * .6, 1) end
+        else Cos.pokerBack(it.id, cx, cy + wob, big * 7 / 10) end
+        if Cos.missing(it.id) then Cos.pendingChip(cx, cy + big / 2 - 26, w * .6, 1) end
     elseif k == "entry_fx" or k == "win_fx" then
         T.rrect(x - 2, y - 2, w + 4, h + 4, 8, {.30,.24,.38}, 1)
         T.rrect(x, y, w, h, 0, {.05,.03,.08}, 1)

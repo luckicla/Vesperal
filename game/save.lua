@@ -51,7 +51,7 @@ local function decode(raw)
 end
 
 local function defaults()
-    return {version=2, oro=150, collection={}, foils={}, fullarts={}, decks={starter=true}, pokerDecks={clasica=true}, mods={}, runs=0, wins=0, best=0, bestEndless=0, stats={},
+    return {version=2, oro=150, collection={}, foils={}, foilStyles={}, fullarts={}, decks={starter=true}, pokerDecks={clasica=true}, mods={}, runs=0, wins=0, best=0, bestEndless=0, stats={},
         options={language="en", master=100, display="Ventana", fps=false, motion=true, particles=true, window="1280 × 720", fullscreen=false, vsync=true,
             music=60, effects=75, difficulty="Normal", speed="Normal", hints=true, bg="Animado"}}
 end

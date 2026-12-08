@@ -5,6 +5,8 @@
 --   * Al terminar una expedición del normal: submit_offline_run (el servidor decide cuánto
 --     se acepta) y después se vuelve a leer el estado.
 --   * Bazar con sesión: buy_pack / buy_item en el servidor.
+--   * Estilos de foil (data/foilstyles.lua): con sesión los sortea SIEMPRE el servidor (0040). Tras leer el estado se piden
+--     con get_foil_styles() y sustituyen a los locales (d.foilStyles); al abrir un sobre llegan con cada carta (foil_style).
 --   * Sin conexión todo lo pendiente va a una cola guardada en disco (online_queue.dat) y se
 --     envía cuando vuelve la red. Mientras haya pendientes no se sustituye el perfil local.
 --   * Sin sesión, este módulo no hace nada.
@@ -225,6 +227,36 @@ local function applyCollection(d, rows)
     replaceMap(d.collection, col); replaceMap(d.foils, foils); replaceMap(d.fullarts, fulls)
 end
 
+-- Estilos de foil de la cuenta (get_foil_styles: {styles = {card_id = {estilo, ...}}}): sustituyen a los locales.
+local function applyFoilStyles(d, data)
+    data = unwrap(data)
+    local map = type(data) == "table" and (data.styles or data) or nil
+    if type(map) ~= "table" then return false end
+    local FS = require("data.foilstyles")
+    local C = require("data.cards")
+    local out = {}
+    for id, list in pairs(map) do
+        if type(id) == "string" and C.byId[id] and type(list) == "table" then
+            local l = {}
+            for _, st in ipairs(list) do if FS.valid(st) then l[#l + 1] = st end end
+            if #l > 0 then out[id] = l end
+        end
+    end
+    d.foilStyles = type(d.foilStyles) == "table" and d.foilStyles or {}
+    replaceMap(d.foilStyles, out)
+    FS.reconcile(d)
+    return true
+end
+Sync.applyFoilStyles = function(data) if app and app.data then return applyFoilStyles(app.data, data) end end
+
+function Sync.fetchFoilStyles(cb)
+    if not Api.get_foil_styles then if cb then cb(false) end; return end
+    Api.get_foil_styles(function(ok, data)
+        if ok and app and app.data then applyFoilStyles(app.data, data) end
+        if cb then pcall(cb, ok) end
+    end)
+end
+
 local function applyInventory(d, inv)
     local dk = inv.decks
     if type(dk) ~= "table" then return end
@@ -281,6 +313,8 @@ function Sync.apply(st)
     if gold then d.oro = math.max(0, math.floor(gold)) end
     if type(st.collection) == "table" then
         applyCollection(d, st.collection)
+        -- los estilos de cada copia foil son del servidor (llegan aparte)
+        pcall(Sync.fetchFoilStyles)
         -- regla del juego: todo jugador tiene al menos las 26 cartas del regalo inicial (así, una cuenta
         -- recién creada con la colección vacía no se queda sin mazo para jugar)
         pcall(function()
@@ -442,6 +476,7 @@ function Sync.cardsFromServer(pack, data)
     local list = type(data) == "table" and (data.cards or (data[1] ~= nil and data)) or nil
     if type(list) ~= "table" then return nil end
     local C, K = require("data.cards"), require("data.content")
+    local FStyles = require("data.foilstyles")
     local d = app.data
     d.foils, d.fullarts = d.foils or {}, d.fullarts or {}
     local goldAbs = type(data) == "table" and num(data.gold) or nil
@@ -454,16 +489,21 @@ function Sync.cardsFromServer(pack, data)
             local foil, full = truthy(c.foil), truthy(c.full or c.fullart)
             local isNew = (d.collection[id] or 0) == 0
             local newVariant = (foil and not d.foils[id]) or (full and not d.fullarts[id])
-            if foil then d.foils[id] = (d.foils[id] or 0) + 1 end
+            -- estilo de esta copia foil: lo sortea el servidor (si un servidor viejo no lo manda, se verá con el de siempre)
+            local style = foil and FStyles.valid(c.foil_style) and c.foil_style or nil
+            if foil then
+                d.foils[id] = (d.foils[id] or 0) + 1
+                if style then FStyles.add(d, id, style) end
+            end
             if full then d.fullarts[id] = (d.fullarts[id] or 0) + 1 end
             d.collection[id] = (d.collection[id] or 0) + 1
             local gold = (isNew or newVariant) and 0 or (num(c.gold) or K.dupGold[card.rarity])
             if not goldAbs then d.oro = d.oro + gold end
-            cards[#cards + 1] = {id = id, new = isNew or newVariant, gold = gold, flipped = false, foil = foil, full = full}
+            cards[#cards + 1] = {id = id, new = isNew or newVariant, gold = gold, flipped = false, foil = foil, full = full, foilStyle = style}
         end
     end
     if goldAbs then d.oro = math.max(0, math.floor(goldAbs)) end
-    local function weight(c) return C.byId[c.id].rarity * 10 + (c.full and 2 or 0) + (c.foil and 1 or 0) end
+    local function weight(c) return C.byId[c.id].rarity * 10 + (c.full and 2 or 0) + (c.foil and 1 + FStyles.rankOf(c.foilStyle) * .1 or 0) end
     table.sort(cards, function(a, b) return weight(a) < weight(b) end)
     return cards
 end

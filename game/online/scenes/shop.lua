@@ -2,11 +2,14 @@
 -- tienda de las expediciones, escena «shop»). Abre con app:go("online_shop", {tab = "featured", back = "menu", select = id}).
 --
 -- Una tira HORIZONTAL larga por secciones (Destacado, Ofertas del día y de la semana, Lotes, Temporada, Marcos, Títulos, Dorsos de
--- carta y de póker, Barajas, Emblemas, Fondos, Placas, Foil, Entradas, Victorias y Frases) que se desplaza con la rueda (la vertical
+-- carta y de póker, Emblemas, Fondos, Placas, Entradas, Victorias y Frases) que se desplaza con la rueda (la vertical
 -- vale), arrastrando, con las flechas y con los botones laterales, con inercia suave. Las cabeceras de sección se quedan pegadas al
 -- borde izquierdo mientras su sección está a la vista. Pestañas y minimapa saltan a cada sección. Debajo, el panel de detalle enseña
 -- el objeto que tocas (o el seleccionado) puesto en tu perfil, con su precio y la acción: comprar con confirmación y animación,
 -- equipar o quitar. Los sobres NO se venden aquí: solo hay carteles que llevan al Bazar.
+-- La Tienda es SOLO ESTÉTICA: nada de lo que se vende aquí da ventaja en la partida. Los mazos de duelo son de todos (gratis),
+-- las barajas de póker (con efectos) se compran en el Bazar y los estilos de foil ya no se venden (cada copia foil tiene el
+-- suyo). RETIRED: tipos que nunca se enseñan aquí aunque el servidor los mande (servidores viejos o datos en caché).
 -- Todo se compra con oro en el servidor (Shop.buy) y se equipa con Shop.equip. Solo arte que ya existe en game/art y, si está, el
 -- pack de cosméticos de game/art/cosmeticos/ (ver online/cosmetics.lua): nada se dibuja por código.
 local T = require("ui.theme")
@@ -51,17 +54,16 @@ local SECS = {
     {id = "title", label = "Títulos", tab = "Títulos", layout = "rows", rows = 3, cw = 232, kind = "title", style = "title"},
     {id = "card_back", label = "Dorsos de carta", tab = "Dorsos", layout = "tall", kind = "card_back"},
     {id = "poker_back", label = "Dorsos de póker", tab = "Póker", layout = "tall", kind = "poker_back"},
-    {id = "poker_deck", label = "Barajas de póker", tab = "Barajas", layout = "tall", kind = "poker_deck"},
-    {id = "deck", label = "Mazos de duelo", tab = "Mazos", layout = "tall", kind = "deck"},
     {id = "emblem", label = "Emblemas", tab = "Emblemas", layout = "rows", rows = 2, cw = 134, kind = "emblem", style = "emblem"},
     {id = "background", label = "Fondos de perfil", tab = "Fondos", layout = "rows", rows = 2, cw = 250, kind = "background", style = "wide"},
     {id = "nameplate", label = "Placas de nombre", tab = "Placas", layout = "rows", rows = 2, cw = 272, kind = "nameplate", style = "plate"},
-    {id = "foil_style", label = "Estilos de foil", tab = "Foil", layout = "tall", kind = "foil_style"},
     {id = "entry_fx", label = "Efectos de entrada", tab = "Entradas", layout = "tall", kind = "entry_fx"},
     {id = "win_fx", label = "Efectos de victoria", tab = "Victorias", layout = "tall", kind = "win_fx"},
     {id = "phrase", label = "Frases de sala", tab = "Frases", layout = "rows", rows = 2, cw = 262, kind = "phrase", style = "phrase"},
     {id = "bazaar", label = "Bazar", tab = "Bazar", layout = "bazaar"},
 }
+local RETIRED = {deck = true, poker_deck = true, foil_style = true}
+S.RETIRED = RETIRED
 local SEC_BY_ID = {}
 for _, d in ipairs(SECS) do SEC_BY_ID[d.id] = d end
 local OLD_TAB = {home = "featured", offers = "daily", bundle = "bundle"}
@@ -312,8 +314,6 @@ function Thumb(app, it, x, y, w, h, a, nested)
         local cw = math.min(w * .7, (h - 16) * 7 / 10)
         Cos.pokerBack(it.id, cx, cy, cw, a)
         if Cos.missing(it.id) then Cos.pendingChip(cx, cy + cw * 5 / 7 - 26, w - 8, a) end
-    elseif k == "foil_style" then
-        Cos.foilCard(sh, cx, cy, math.min(w * .62, (h - 14) * 5 / 7), a)
     elseif k == "emblem" then
         if not Cos.emblem(it.id, cx, cy, math.min(w, h) * .32, a) then
             Cos.placeholder("emblem", x + 6, y + 6, w - 12, h - 12, a, {box = false, name = false})
@@ -446,10 +446,21 @@ end
 -- ---------------------------------------------------------------------------------------------
 local function isSeasonBundle(it) return it.data and it.data.season ~= nil end
 
+-- ¿Se puede enseñar en la Tienda? (nada de los tipos retirados, ni lotes que lleven alguno)
+local function sellable(it)
+    if not it or RETIRED[it.kind] then return false end
+    if it.kind == "bundle" then
+        for _, c in ipairs(it.contents or {}) do if RETIRED[Cos.kindOf(c.id) or ""] then return false end end
+        for _, id in ipairs(it.data and it.data.items or {}) do if RETIRED[Cos.kindOf(id) or ""] then return false end end
+    end
+    return true
+end
+S.sellable = sellable
+
 local function sectionItems(def)
     if def.offers then
         local out = {}
-        for _, it in ipairs(Shop.offers(def.offers)) do out[#out + 1] = it end
+        for _, it in ipairs(Shop.offers(def.offers)) do if sellable(it) then out[#out + 1] = it end end
         return out
     end
     if def.kind == "bundle" then
@@ -457,7 +468,8 @@ local function sectionItems(def)
         local feat = Shop.data and Shop.data.bundle
         local cur = Shop.seasonKey()
         for _, it in ipairs(Shop.list("bundle", true)) do
-            if def.season == isSeasonBundle(it) or (not def.season and not isSeasonBundle(it)) then out[#out + 1] = it end
+            if not sellable(it) then
+            elseif def.season == isSeasonBundle(it) or (not def.season and not isSeasonBundle(it)) then out[#out + 1] = it end
         end
         table.sort(out, function(a, b)
             if def.season then
@@ -471,7 +483,7 @@ local function sectionItems(def)
         end)
         return out
     end
-    if def.kind then return Shop.list(def.kind, true) end
+    if def.kind and not RETIRED[def.kind] then return Shop.list(def.kind, true) end
     return {}
 end
 
@@ -487,13 +499,14 @@ local function layoutSection(def)
     if def.layout == "featured" then
         local x = 0
         local feat = Shop.data and Shop.item(Shop.data.bundle or "")
+        if feat and not sellable(feat) then feat = nil end
         if feat then add({it = feat, x = x, y = 0, w = 560, h = CH, style = "poster"}); x = x + 560 + GAP end
         for _, it in ipairs(Shop.featured()) do
-            add({it = it, x = x, y = 0, w = TALL_W, h = CH, style = "tall", tag = "Destacado"}); x = x + TALL_W + GAP
+            if sellable(it) then add({it = it, x = x, y = 0, w = TALL_W, h = CH, style = "tall", tag = "Destacado"}); x = x + TALL_W + GAP end
         end
         local pk = packOfTheDay()
         add({it = pk, x = x, y = 0, w = 330, h = CH, style = "bazaar", kicker = "Sobre del día"})
-        return cells, w, (feat ~= nil) or #Shop.featured() > 0
+        return cells, w, #cells > 0
     elseif def.layout == "bazaar" then
         add({x = 0, y = 0, w = 460, h = CH, style = "bazaar", kicker = "En el Bazar", big = true})
         return cells, w, true
@@ -1023,29 +1036,23 @@ end
 local function drawStage(app, it, x, y, w, h)
     local k = it.kind
     local mine = Shop.mine()
-    if k == "card_back" or k == "poker_back" or k == "foil_style" then
+    if k == "card_back" or k == "poker_back" then
         T.rrect(x, y, w, h, 8, {.045,.03,.075}, 1)
         T.rrect(x + .5, y + .5, w - 1, h - 1, 8, Cos.rarityColor(it), .5, "line")
         local nowId = mine[k]
         local small, big = h * .5, h * .82
         local cx0 = x + w * .27
         -- lo que llevas ahora
-        local lbl = (k == "foil_style") and "Tus cartas ahora" or "Ahora llevas"
-        T.text(lbl, x + 10, y + 8, "ui", 12, T.muted, w * .4, "center")
+        T.text("Ahora llevas", x + 10, y + 8, "ui", 12, T.muted, w * .4, "center")
         if k == "card_back" then Cos.cardBack(nowId, cx0 + 10, y + h * .56, small * 5 / 7 * 1.15, .85)
-        elseif k == "poker_back" then Cos.pokerBack(nowId, cx0 + 10, y + h * .56, small * 7 / 10 * 1.15, .85)
-        else
-            local cur = nowId and nowId:match(":(%a+)$")
-            Cos.foilCard(cur or "foil", cx0 + 10, y + h * .56, small * 5 / 7 * 1.15, .85)
-        end
+        else Cos.pokerBack(nowId, cx0 + 10, y + h * .56, small * 7 / 10 * 1.15, .85) end
         T.icon("swap", x + w * .5, y + h * .55, 12, T.gold, .8)
         local cx1 = x + w * .74
         T.text("Nuevo", x + w * .55, y + 8, "ui", 12, T.gold, w * .4, "center")
         T.glow(cx1, y + h * .55, big * .6, Cos.rarityColor(it), .25)
         if k == "card_back" then Cos.cardBack(it.id, cx1, y + h * .55, big * 5 / 7)
-        elseif k == "poker_back" then Cos.pokerBack(it.id, cx1, y + h * .55, big * 7 / 10)
-        else Cos.foilCard(Cos.short(it.id), cx1, y + h * .55, big * 5 / 7 * .98) end
-        if k ~= "foil_style" and Cos.missing(it.id) then Cos.pendingChip(cx1, y + h * .55 + big / 2 - 26, w * .4, 1) end
+        else Cos.pokerBack(it.id, cx1, y + h * .55, big * 7 / 10) end
+        if Cos.missing(it.id) then Cos.pendingChip(cx1, y + h * .55 + big / 2 - 26, w * .4, 1) end
     elseif k == "entry_fx" or k == "win_fx" then
         T.rrect(x - 2, y - 2, w + 4, h + 4, 8, {.30,.24,.38}, 1)
         T.rrect(x, y, w, h, 0, {.05,.03,.08}, 1)
@@ -1227,9 +1234,8 @@ end
 -- Objeto seleccionado por defecto: el primero destacado
 local function defaultSelection()
     local feat = Shop.data and Shop.item(Shop.data.bundle or "")
-    if feat then return feat.id end
-    local f = Shop.featured()[1]
-    if f then return f.id end
+    if feat and sellable(feat) then return feat.id end
+    for _, f in ipairs(Shop.featured()) do if sellable(f) then return f.id end end
     local first = S.secs[1] and S.secs[1].cells[1]
     return first and first.it and first.it.id or nil
 end
@@ -1240,7 +1246,7 @@ function S.update(app, dt)
     if not Shop.data then return end
     if S.layoutAt ~= Shop.loadedAt then
         buildLayout()
-        if not S.sel or not Shop.item(S.sel) then S.sel = defaultSelection() end
+        if not S.sel or not Shop.item(S.sel) or not sellable(Shop.item(S.sel)) then S.sel = defaultSelection() end
         if S.pendingTab then
             local i = secIndexOf(S.pendingTab)
             if i then jumpSection(i); S.pos = S.target end

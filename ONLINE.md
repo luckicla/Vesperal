@@ -48,6 +48,7 @@ Todas con RLS. "Lectura propia" significa `auth.uid() = user_id`.
 | `presence` | `user_id`, `where` (`launcher`/`offline`/`online`/`lobby`/`match`), `detail`, `room_id`, `updated_at` | RPC `heartbeat` |
 | `wallets` | `user_id`, `gold` | solo RPC |
 | `collections` | `user_id`, `card_id`, `count`, `foils`, `fullarts` | solo RPC |
+| `foil_copies` (0040) | `user_id`, `card_id`, `style` (una fila por copia foil; estilos en `foil_styles`) | solo RPC (disparador de `collections`) |
 | `inventory` | `user_id`, `decks` (jsonb: barajas compradas, mazo, barajas de póker), `cosmetics` (jsonb) | RPC (`save_inventory` valida contra lo que posee) |
 | `settings` | `user_id`, `data` (jsonb con las opciones del juego) | el propio usuario |
 | `stats_online` | `user_id`, `rating`, `wins`, `losses`, `data` (jsonb) | solo servidor. Las estadísticas offline **no** se suben |
@@ -59,7 +60,7 @@ Todas con RLS. "Lectura propia" significa `auth.uid() = user_id`.
 | `match_events` | `match_id`, `seq`, `for_user` (null = todos), `data` (jsonb) | Edge Function `match` |
 | `tournaments` | `id`, `room_id`, `format`, `seeding`, `bracket` (jsonb), `round` | Edge Function `tournament` |
 | `escrow` | `room_id`, `user_id`, `amount` | RPC (apuestas) |
-| `shop_items` | `id`, `kind` (`pack`/`deck`/`poker_deck`/`bundle`/`card_back`/`frame`/`title`/`emblem`/`background`/`poker_back`/`foil_style`/`nameplate`/`entry_fx`/`win_fx`/`phrase`), `price`, `data`, `art` | administrador |
+| `shop_items` | `id`, `kind` (`pack`/`deck`/`poker_deck`/`bundle`/`card_back`/`frame`/`title`/`emblem`/`background`/`poker_back`/`nameplate`/`entry_fx`/`win_fx`/`phrase`), `price`, `data`, `art` | administrador |
 | `shop_rotation` | `day`, `items` (jsonb: escaparate, ofertas, carteles) | tarea programada |
 | `offline_runs` | `user_id`, `run_id`, `rewards`, `at` | RPC `submit_offline_run` |
 
@@ -137,7 +138,8 @@ Todas las RPC devuelven `jsonb`; los errores llegan como HTTP 400 con `{"message
 
 - **Ids de tienda** (`shop_items.id`): `pack:<id del juego>` (`pack:vela`), `deck:<id>` (`deck:ember`), `poker_deck:<id>` (`poker_deck:dorada`) y cosméticos `<kind>:<id>` (`frame:*`, `title:*`, `card_back:*`, `emblem:*`). `buy_pack` acepta también el id corto del juego (`vela`).
 - `get_my_state()` → `{gold, collection:[{card_id,count,foils,fullarts}], inventory:{decks:{decks:{id:true}, pokerDecks:{id:true}, mazo:[card_id], deck, poker}, cosmetics:{owned:{frame:{id:true},title,card_back,emblem}, equipped:{card_back,emblem}}}, settings:{data}, profile:{id,username,display_name,avatar_path,frame_item,title_item}, stats:{rating,wins,losses,league}, imported, daily, server_time}`.
-- `buy_pack(pack_id)` → `{pack, price, cards:[{id,new,gold,foil,full,rarity}], gold_back, gold}` (`gold` = saldo tras la compra; las cartas ya vienen ordenadas, la mejor la última).
+- `buy_pack(pack_id)` → `{pack, price, cards:[{id,new,gold,foil,full,rarity,foil_style}], gold_back, gold}` (`gold` = saldo tras la compra; las cartas ya vienen ordenadas, la mejor la última; `foil_style` = estilo sorteado en el servidor para esa copia foil, null si no es foil).
+- `get_foil_styles()` (0040) → `{styles: {card_id: [estilo, ...]}}`: el estilo de cada copia foil (foil, gold, holo, frost, poly, aurora, glass, eclipse), de más raro a más común. Los estilos de foil ya no son cosméticos ni se venden (la Tienda es solo estética: ver supabase/README.md, 0040).
 - `buy_item(item_id)` → `{item, price, gold}`.
 - `save_inventory(decks)`: `decks = {mazo:[card_id], deck, poker}`. Las barajas compradas (`decks`, `pokerDecks`) solo las cambia el servidor. `save_settings(data)`: objeto de hasta 16 KB.
 - `import_local_profile(collection, gold, decks)`: una sola vez por cuenta (`profiles.imported_at`). `collection` = `{card_id: copias}` o la lista de `get_my_state`; `decks` = `{decks:{id:true}, pokerDecks:{id:true}, mazo:[...]}`. Con topes (5000 de oro, 3 copias por carta, 80 cartas distintas).

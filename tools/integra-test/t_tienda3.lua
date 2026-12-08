@@ -171,7 +171,19 @@ local iFrame; for i, s in ipairs(S.secs) do if s.def.id == "frame" then iFrame =
 check(math.abs(S.pos - (S.secs[iFrame].x - 2)) < 3, "la pestaña salta a su sección (" .. S.pos .. " vs " .. S.secs[iFrame].x .. ")")
 shot("tienda3-2-marcos")
 -- recorre todas las secciones y captura algunas
-local want = {title = 1, card_back = 1, poker_back = 1, emblem = 1, background = 1, nameplate = 1, foil_style = 1, entry_fx = 1, win_fx = 1, phrase = 1, bundle = 1, daily = 1, weekly = 1, season = 1, bazaar = 1, deck = 1, poker_deck = 1}
+local want = {title = 1, card_back = 1, poker_back = 1, emblem = 1, background = 1, nameplate = 1, entry_fx = 1, win_fx = 1, phrase = 1, bundle = 1, daily = 1, weekly = 1, season = 1, bazaar = 1}
+-- Tienda solo estética (0040): ni mazos de duelo, ni barajas de póker, ni estilos de foil, aunque el servidor (o la caché) los mande
+local RETIRED = {deck = true, poker_deck = true, foil_style = true}
+for _, s in ipairs(S.secs) do
+    check(not RETIRED[s.def.id], "sección retirada en la Tienda: " .. s.def.id)
+    for _, c in ipairs(s.cells) do
+        local it = c.it
+        check(not (it and RETIRED[it.kind]), "objeto retirado en la Tienda: " .. tostring(it and it.id) .. " (" .. s.def.id .. ")")
+        if it and it.kind == "bundle" then
+            for _, x in ipairs(it.data and it.data.items or {}) do check(not RETIRED[x:match("^([%w_]+):") or ""], "lote con algo retirado: " .. it.id) end
+        end
+    end
+end
 for i, s in ipairs(S.secs) do
     jumpOK = true
     S.target = math.max(0, math.min(S.total - 1152, s.x - 2)); frames(60)
@@ -289,9 +301,8 @@ do
     app.data.options.motion = true
     Shop.mineData = {}
     check(Cosfx.entry(app) == false, "sin efecto equipado no se lanza")
-    check(require("ui.cardview").defaultFoil ~= nil, "gancho de foil por defecto")
-    Shop.mineData = {foil_style = "foil_style:holo"}
-    check(require("ui.cardview").defaultFoil() == "holo", "foil por defecto = holo")
+    -- (0040) el estilo de foil ya no es un cosmético: no hay foil «por defecto» que salga de lo equipado
+    check(require("ui.cardview").defaultFoil == nil, "sin gancho de foil por defecto (cada copia foil tiene su estilo)")
     Shop.mineData = nil
 end
 
