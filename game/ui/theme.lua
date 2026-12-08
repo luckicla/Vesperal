@@ -804,11 +804,30 @@ function T.relicRarity(id)
     return hit
 end
 
-function T.relicIcon(n, x, y, r, a, id)
+-- opts (opcional): hover=true/false (por defecto se detecta con el ratón sobre el icono), idx=desfase, strong=realce fuerte,
+-- still=true (quieta), lift=0..1 (entrada/salida), flash=0..1 (destello puntual)
+function T.relicIcon(n, x, y, r, a, id, opts)
     a = a or 1
+    opts = opts or {}
     local rar = id and T.relicRarity(id)
     local gcol = (rar and rar.key ~= "common") and rar.color or T.gold
     local gk = 1
+    local still = opts.still or T.relicMotion == false
+    local tt = love.timer and love.timer.getTime() or 0
+    local ph = (opts.idx or (x * .013 + y * .007)) * 1.7
+    local over = opts.hover
+    if over == nil then
+        local mx, my = T.relicMx, T.relicMy
+        over = mx and (mx - x) ^ 2 + (my - y) ^ 2 <= (r * 1.15) ^ 2 or false
+    end
+    local breathe = still and .5 or .5 + .5 * math.sin(tt * 1.9 + ph)
+    local oy = still and 0 or math.sin(tt * 1.5 + ph) * r * .09
+    local hk = over and (opts.strong and 1.22 or 1.12) or 1
+    -- halo de rareza que respira (siempre algo de brillo; más con el ratón encima)
+    local hcol = (rar and rar.key ~= "common") and rar.color or T.gold
+    T.glow(x, y + oy, r * (1.9 + .25 * breathe) * hk, hcol, (.07 + .09 * breathe + (over and .16 or 0) + (opts.flash or 0) * .4) * a)
+    y = y + oy
+    r = r * hk
     if rar and rar.key == "legendary" then
         gk = 1.5 + .25 * math.sin((love.timer and love.timer.getTime() or 0) * 2.4)
     elseif rar and rar.key == "rare" then

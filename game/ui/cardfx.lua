@@ -17,6 +17,13 @@ local g = love.graphics
 
 local FX = {}
 FX.enabled = true
+-- SOLO MÓVIL (Android/iOS): presupuesto más bajo (el PC no cambia nada). MOB_MAX = tope de efectos por fotograma para
+-- las cartas normales; MOB_HARD = tope duro también para las prio (el Álbum las marca todas), salvo la carta tocada;
+-- MOB_KMAX = bucket máximo del lienzo (1.5 en vez de 3); MOB_REUSE = el lienzo de la carta se re-pinta cada 2 fotogramas
+-- (el brillo del shader sigue a 60 fps; lo caro, o.fn, va a 30 fps).
+local OS = love.system and love.system.getOS and love.system.getOS()
+local MOBILE = OS == "Android" or OS == "iOS"
+local MOB_MAX, MOB_HARD, MOB_KMAX, MOB_REUSE, MOB_CACHE = 10, 16, 1.5, 2, 14
 FX.MAX = 24          -- máximo de cartas con efecto por fotograma (el resto se pinta sin efecto)
 FX.par = nil         -- {x, y} desplazamiento de la ilustración del full art mientras se pinta con efecto
 FX.parState = {}     -- estado suavizado por carta
@@ -588,10 +595,20 @@ end
 local LOG2 = math.log(2)
 local function bucket(ppu)
     local k = 2 ^ (math.ceil(math.log(math.max(ppu, .05)) / LOG2 * 3 - .02) / 3)
-    return math.max(.4, math.min(3, k))
+    return math.max(.4, math.min(MOBILE and MOB_KMAX or 3, k))
 end
 
 local used, hooked, frameNo = 0, false, 0
+-- caché de lienzos por carta (solo móvil): se descartan los no vistos hace poco (all = también los más viejos si está lleno)
+local MCACHE, mcN = {}, 0
+local function mcSweep(all)
+    local oldest, ok = nil, nil
+    for k, e in pairs(MCACHE) do
+        if frameNo - (e.seen or 0) > 20 then MCACHE[k] = nil; mcN = mcN - 1
+        elseif all and (not oldest or (e.seen or 0) < oldest) then oldest, ok = e.seen or 0, k end
+    end
+    if all and mcN >= MOB_CACHE and ok then MCACHE[ok] = nil; mcN = mcN - 1 end
+end
 function FX.beginFrame() used = 0; hooked = true; frameNo = frameNo + 1 end
 
 -- Una carta fuera de la pantalla (o del recorte de una lista) no gasta efecto.
@@ -726,6 +743,13 @@ function FX.card(o)
     if not visible(o.x, o.y, o.w, o.w * H / W) then return false end
     -- pasado el tope por fotograma el resto se pinta sin efecto, salvo la carta con prioridad (la que tiene el ratón encima)
     if hooked and used >= FX.MAX and not o.prio then return false end
+    if MOBILE and hooked then
+        if used >= MOB_MAX and not o.prio then return false end
+        if used >= MOB_HARD then   -- ni las prio pasan del tope duro, salvo la carta bajo el dedo
+            local touched = o.mx and o.my and o.w and math.abs(o.mx - o.x) < o.w * .5 and math.abs(o.my - o.y) < o.w * .7 * o.H / o.W
+            if not touched then return false end
+        end
+    end
 
     local styleIdx = FX.styleIndex(o.id, o.foilStyle)
     local pad = (o.aura or (o.foil and styleIdx == 3)) and K.pad or 0
@@ -797,6 +821,26 @@ function FX.card(o)
     end
 
     -- 1) la carta entera, sin alfa ni atenuación globales, al lienzo
+    -- (móvil: lienzo propio por carta que se reutiliza MOB_REUSE fotogramas; clave = id + posición/tamaño en pantalla)
+    local ent, skipRender
+    if MOBILE then
+        local key = table.concat({o.id or "?", math.floor((o.x or 0) + .5), math.floor((o.y or 0) + .5), math.floor((o.w or 0) + .5),
+            cw, ch, o.foil and 1 or 0, o.foilStyle or "", o.sweep and 1 or 0}, "|")
+        ent = MCACHE[key]
+        if not ent then
+            if mcN >= MOB_CACHE then mcSweep() end   -- lleno y sin caducados (p. ej. scroll): usa el lienzo compartido
+            local okc, c
+            if mcN < MOB_CACHE then okc, c = pcall(g.newCanvas, cw, ch, {dpiscale = 1}) end
+            if okc and c then c:setFilter("linear", "linear"); ent = {cv = c, f = -99}; MCACHE[key] = ent; mcN = mcN + 1 end
+        end
+        if ent then
+            cv = ent.cv
+            skipRender = frameNo - ent.f < MOB_REUSE
+            ent.seen = frameNo
+            if not skipRender then ent.f = frameNo end
+        end
+    end
+    if not skipRender then
     g.push("all")
     local ok, err = pcall(function()
         g.setCanvas(cv)
@@ -817,6 +861,7 @@ function FX.card(o)
     T.gAlpha, T.gDim, T.localScale = oa, od, ol
     FX.par = nil
     if not ok then error(err, 0) end
+    end
 
     -- 2) el lienzo con el shader encima de la carta (mezcla premultiplicada)
     local function send(name, ...) pcall(sh.send, sh, name, ...) end

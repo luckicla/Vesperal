@@ -800,7 +800,10 @@ local function drawUnit(side, lane, u, glow)
     end
     V.unit(u, F.attackOf(f, f[side], lane), v.x + ox, v.y + oy + drop + ib, UW * v.s, {rot = ir,
         flash=v.flash, glow=glow, glowPulse=math.sin(app.t * 6) * .3 + .7, showSick=side == "p",
-        scale=1 + land * .08, foil=V.variant(u.id) or nil, prio=true})
+        scale=1 + land * .08, prio=true,
+        -- foil: en online el servidor no manda los acabados del rival (V.variant lee SOLO el perfil local) -> sin foil;
+        -- contra la IA se mantiene el comportamiento de siempre.
+        foil=((not D or side == "p") and V.variant(u.id)) or nil})
 end
 
 -- Artefactos: fila discreta de huecos junto a tu retrato (y el del rival si tiene).
