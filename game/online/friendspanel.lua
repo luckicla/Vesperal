@@ -24,6 +24,7 @@ local UI = require("online.ui")
 local Modes = require("online.modes")
 local Api = require("online.api")
 local I = require("online.i18n")
+local Tr = require("online.trades")
 local g = love.graphics
 
 local FP = {}
@@ -47,6 +48,7 @@ function FP:enter(app)
     self.t0 = app.t
     Social.refreshFriends()
     Social.refreshInvites()
+    Tr.refresh()
 end
 
 function FP:setFocus(app, on)
@@ -220,6 +222,13 @@ function FP:build(ctx)
         end
     else
         local inc, out = Social.list("incoming"), Social.list("outgoing")
+        -- trueques que te han propuesto (0038) y el acceso a la bandeja
+        local tin = Tr.incoming()
+        add("tradelink", 46, #tin)
+        if #tin > 0 then
+            add("header", 28, I.tr("Trueques recibidos") .. " · " .. #tin)
+            for _, t in ipairs(tin) do add("trade", ROW, t) end
+        end
         if #Social.invites > 0 then
             add("header", 28, I.tr("Invitaciones a salas") .. " · " .. #Social.invites)
             for _, inv in ipairs(Social.invites) do add("invite", ROW, inv) end
@@ -232,7 +241,7 @@ function FP:build(ctx)
             add("header", 28, I.tr("Solicitudes enviadas") .. " · " .. #out)
             for _, f in ipairs(out) do add("req_out", ROW, f) end
         end
-        if #Social.invites + #inc + #out == 0 then add("note", 100, "No hay solicitudes ni invitaciones.") end
+        if #Social.invites + #inc + #out + #tin == 0 then add("note", 100, "No hay solicitudes, invitaciones ni trueques.") end
     end
     return items
 end
@@ -280,7 +289,7 @@ function FP:friendActions(app, f, ctx)
     local rid = ctx.room_id
     if rid then
         if ctx.members and ctx.members[f.user_id] then return {note = "En la sala", color = T.green} end
-        if Social.invitedRecently(f.user_id) then return {note = "Invitado", color = T.gold} end
+        if Social.invitedRecently(f.user_id, rid) then return {note = "Invitado", color = T.gold} end
         if online then
             return {{"inv" .. f.user_id, "Invitar", function() self:doInvite(app, f, ctx) end, "gold", self.busy["i" .. f.user_id]}}
         end
@@ -347,6 +356,19 @@ function FP:confirmRemove(app, f)
     }
 end
 
+-- Bandeja de trueques y editor (se cierra el panel superpuesto si está abierto).
+local function closeOverlay(app)
+    pcall(function() local Ov = require("online.overlay"); if Ov.isOpen() then Ov.close(app) end end)
+end
+function FP:openTrades(app, id)
+    closeOverlay(app)
+    app:go("trades", {open = id, back = app.sceneName ~= "trades" and app.sceneName or "menu"})
+end
+function FP:openTrade(app, f)
+    closeOverlay(app)
+    app:go("trade", {partner = f, back = app.sceneName ~= "trade" and app.sceneName or "menu"})
+end
+
 function FP:openProfile(app, uid, ctx)
     if ctx.onProfile then ctx.onProfile(uid) else require("online.profileview").open(app, Social.find(uid) or {user_id = uid}) end
 end
@@ -362,9 +384,20 @@ function FP:drawItem(app, it, x, y, w, ctx, vp)
     elseif it.kind == "note" then
         T.text(it.data, x + 16, y + 14, "ui", 16, T.muted, w - 32, "center")
         return
+    elseif it.kind == "tradelink" then
+        -- acceso a la bandeja de trueques (desde partidas y salas no se sale: se avisa)
+        T.icon(Tr.icon("trueque"), x + 22, y + 20, 11, T.gold)
+        T.text("Trueques", x + 42, y + 9, "bold", 16, T.paper, w - 220)
+        if Tr.canOpenFrom(app) then
+            T.button(app, self.id .. "_trades", "Mis trueques", x + w - 170, y + 2, 160, 34, function() self:openTrades(app) end,
+                {style = it.data > 0 and "gold" or "ghost", size = 15})
+        else
+            T.text("Ábrelos desde el menú", x + w - 220, y + 11, "ui", 13, T.muted, 210, "right")
+        end
+        return
     end
     local over = inView and T.inside(x, y, w, ROW, app.mx, app.my)
-    local key = it.kind .. tostring(d.user_id or d.id)
+    local key = it.kind .. tostring(type(d) == "table" and (d.user_id or d.id) or d)
     self:rowFrame(app, x, y, w, it.h, key, over)
     local hover = self.hv[key] or 0
     local acts, kind, status, who = nil, "offline", "", d
@@ -385,6 +418,13 @@ function FP:drawItem(app, it, x, y, w, ctx, vp)
         status = I.f("Te invita a %s", m and I.tr(m.label) or tostring(d.mode or "?")) .. ((tonumber(d.bet) or 0) > 0 and (" · " .. I.f("%d oro", d.bet)) or "")
         acts = {{"iok" .. d.id, "Aceptar", function() self:respondInvite(app, d, true, ctx) end, "gold", self.busy["v" .. d.id]},
                 {"ino" .. d.id, "Rechazar", function() self:respondInvite(app, d, false, ctx) end, "ghost", self.busy["v" .. d.id]}}
+    elseif it.kind == "trade" then
+        who = d.partner or {}
+        local sd = Tr.sides(d)
+        status = I.tr("Das") .. " " .. Tr.summary(sd.give, sd.giveGold) .. " · " .. I.tr("Recibes") .. " " .. Tr.summary(sd.want, sd.wantGold)
+        if Tr.canOpenFrom(app) then
+            acts = {{"tv" .. d.id, "Ver", function() self:openTrades(app, d.id) end, "gold", false}}
+        end
     elseif it.kind == "result" then
         local fs = d.friendship
         if d.is_friend or fs == "accepted" then acts = {note = "Amigo", color = T.green}
@@ -410,9 +450,15 @@ function FP:drawItem(app, it, x, y, w, ctx, vp)
     -- fila ampliada de un amigo: Perfil y Quitar
     if it.kind == "friend" and self.expanded == d.user_id then
         local by = y + ROW + 2
-        local bw = (w - 20 - 8) / 2
+        local canTrade = Tr.canOpenFrom(app) and require("online").hasScene("trade")
+        local n = canTrade and 3 or 2
+        local bw = (w - 20 - 8 * (n - 1)) / n
         T.button(app, self.id .. "_pf" .. d.user_id, "Perfil", x + 10, by, bw, 34, function() self:openProfile(app, d.user_id, ctx) end, {style = "normal", size = 15})
-        T.button(app, self.id .. "_rm" .. d.user_id, "Quitar", x + 10 + bw + 8, by, bw, 34, function() self:confirmRemove(app, d) end, {style = "danger", size = 15})
+        if canTrade then
+            T.button(app, self.id .. "_tq" .. d.user_id, "Trueque", x + 10 + bw + 8, by, bw, 34, function() self:openTrade(app, d) end,
+                {style = "gold", size = 15, icon = Tr.icon("trueque")})
+        end
+        T.button(app, self.id .. "_rm" .. d.user_id, "Quitar", x + 10 + (n - 1) * (bw + 8), by, bw, 34, function() self:confirmRemove(app, d) end, {style = "danger", size = 15})
     end
 end
 
@@ -508,7 +554,7 @@ function FP:draw(app, x, y, w, h, ctx)
             T.text(dots, x + 16 + T.width("Resultados", "ui", 15) + 4, ty + 8, "ui", 15, T.gold)
         end
     else
-        local inc = Social.incomingCount() + #Social.invites
+        local inc = Social.incomingCount() + #Social.invites + Tr.incomingCount()
         local tw = (w - 24 - 8) / 2
         T.button(app, self.id .. "_tf", I.tr("Amigos") .. " " .. #Social.list("friend"), x + 12, ty, tw, 34, function() self.tab = "friends"; self.target = 0 end,
             {style = self.tab == "friends" and "normal" or "ghost", size = 15, selected = self.tab == "friends"})

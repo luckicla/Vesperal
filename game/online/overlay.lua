@@ -73,8 +73,9 @@ local function inviteNew(app, f, fp)
         end
         if type(data) == "table" and data.room == nil and type(data[1]) == "table" then data = data[1] end
         local rid = data and data.room and data.room.id
-        Social().invite(f.user_id, rid, function()
+        Social().invite(f.user_id, rid, function(okI, _, msg)
             st.creating = false
+            if not okI then app:notify(msg or require("online.i18n").tr("No se pudo invitar."), T.red) end
             st.open, st.closing = false, nil
             app:go("lobby", {state = data, back = app.sceneName == "lobby" and "menu" or (app.sceneName or "menu")})
         end)

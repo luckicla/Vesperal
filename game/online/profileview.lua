@@ -312,6 +312,16 @@ local function friendButton(app, st, x, y, w)
     end
 end
 
+-- ¿Se le puede proponer un trueque desde aquí? (no a ti, no a un bot, y no en partida, sala, cola ni torneo)
+function PV.canTrade(app, who, data)
+    if not Auth.loggedIn() or PV.isSelf(who) then return false end
+    local d = type(data) == "table" and data or {}
+    if d.is_self or d.is_bot or (type(who) == "table" and who.is_bot) then return false end
+    if d.friendship == "blocked" or d.friendship == "blocked_by" then return false end
+    local ok, Tr = pcall(require, "online.trades")
+    return ok and Tr.canOpenFrom(app) and require("online").hasScene("trade")
+end
+
 local function drawWindow(app, st, close)
     local k = app.data.options.motion ~= false and ease((app.t - st.t0) / .25) or 1
     T.fill({.02,.01,.03}, .72 * k)
@@ -329,11 +339,19 @@ local function drawWindow(app, st, close)
         T.text(st.err, x0 + pad, y0 + H - 118, "ui", 14, T.red, W - pad * 2, "center")
     end
     local by = y0 + H - 64
-    friendButton(app, st, x0 + pad, by, 230)
-    local bx = x0 + W - pad - 150
-    T.button(app, "pv_close", "Cerrar", bx, by, 150, 46, close, {style = "ghost", size = 16})
+    friendButton(app, st, x0 + pad, by, 200)
+    local bx = x0 + W - pad - 130
+    T.button(app, "pv_close", "Cerrar", bx, by, 130, 46, close, {style = "ghost", size = 16})
+    -- trueque (0038): con cualquiera que no seas tú ni un bot, y solo desde pantallas de las que se puede salir
+    if PV.canTrade(app, st.who, st.data) then
+        local Tr = require("online.trades")
+        T.button(app, "pv_trade", "Proponer trueque", x0 + pad + 210, by, 196, 46, function()
+            close()
+            app:go("trade", {partner = PV.merge(st.who, st.data), back = app.sceneName, backArgs = st.opts.backArgs})
+        end, {style = "gold", size = 15, icon = Tr.icon("trueque")})
+    end
     if st.opts.full and app.sceneName ~= "profile" then
-        T.button(app, "pv_full", "Ver perfil completo", bx - 230, by, 220, 46, function()
+        T.button(app, "pv_full", "Ver perfil completo", bx - 210, by, 200, 46, function()
             close()
             app:go("profile", {user_id = PV.uidOf(st.who), back = app.sceneName, backArgs = st.opts.backArgs})
         end, {style = "normal", size = 16, icon = "book"})

@@ -100,6 +100,7 @@ end
 function S.leaveNow(app, text)
     if S.left then return end
     S.left = true
+    Social.forgetInvites(room().id)
     Social.room = nil
     Presence.clear()
     if text then app:notify(text, T.gold) end
@@ -111,6 +112,7 @@ local function leave(app)
     local id = room().id
     S.left = true
     S.busy = true
+    Social.forgetInvites(id)
     Social.room = nil
     Presence.clear()
     if id then Api.room_leave(id, function() end) end
@@ -264,6 +266,7 @@ function S.update(app, dt)
         local c = S.countdown
         if app.t - c.t0 >= c.dur and not c.done then
             c.done = true
+            Social.forgetInvites(c.state and c.state.room and c.state.room.id)
             Social.room = nil
             if not Modes.open(app, c.state, S.back) then
                 S.left = true

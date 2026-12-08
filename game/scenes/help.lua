@@ -22,6 +22,15 @@ function S.draw(app)
         if S.back == "options" then app:go("options", {keep=true})
         else app:go(S.back == "combat" and "combat" or "menu") end
     end, {style="ghost", size=17})
+    -- Vesperal Online: volver a ver la explicación del bufón (amigos con Mayús derecho, perfiles, trueques e inventario)
+    if app.mode == "online" then
+        local okT, Tut = pcall(require, "online.tutorial")
+        if okT then
+            local okI, Tr = pcall(require, "online.trades")
+            T.button(app, "hp_tut", "Amigos y trueques", 870, 38, 230, 42, function() Tut.start(app, true) end,
+                {style="gold", size=16, icon = okI and Tr.icon("trueque") or "amigos"})
+        end
+    end
     for i, b in ipairs(blocks) do
         local x = 56 + ((i - 1) % 2) * 410
         local y = 130 + math.floor((i - 1) / 2) * 200

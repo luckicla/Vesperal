@@ -19,6 +19,9 @@ for _, n in ipairs({"coop_game", "coop", "relay", "ffa", "tournament"}) do Onlin
 -- Tienda online e inventario (todo lo comprado, para verlo y equiparlo).
 Online.SCENES[#Online.SCENES + 1] = "shop"
 Online.SCENES[#Online.SCENES + 1] = "inventory"
+-- Trueques: editor (proponer / contraofertar) y bandeja con el historial.
+Online.SCENES[#Online.SCENES + 1] = "trade"
+Online.SCENES[#Online.SCENES + 1] = "trades"
 -- Archivos de escena que se registran con otro nombre (scenes/shop.lua es la Tienda online; la escena «shop» del juego es la
 -- tienda de las expediciones y no se puede pisar).
 Online.SCENE_NAMES = {shop = "online_shop", inventory = "online_inventory"}
@@ -148,6 +151,8 @@ function Online.update(dt)
     pcall(require("online.sync").update, dt)
     pcall(require("online.presence").update, app, dt)
     if isOnline then pcall(require("online.social").update, app, dt) end   -- amigos e invitaciones: solo en Vesperal Online
+    if isOnline then pcall(require("online.trades").update, app, dt) end   -- bandeja de trueques (aviso del latido)
+    if isOnline then pcall(require("online.tutorial").update, app, dt) end -- el bufón explica amigos y trueques (una vez)
     pcall(require("online.avatar_sync").update, dt)
     pcall(require("online.debug_gold").update, app, dt)   -- modo depuración con sesión: oro del servidor (cuentas de desarrollo)
 end

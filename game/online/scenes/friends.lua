@@ -64,10 +64,22 @@ function S.draw(app)
         -- cabecera: tú
         UI.avatar(app, px + 24, py + 16, 40, 1, 0)
         UI.dot(app, px + 24 + 38, py + 16 + 38, 5, UI.state())
-        UI.userText(UI.fit(Auth.username() or "...", "bold", 20, 360), px + 78, py + 16, "bold", 20, T.paper, 360)
-        T.text(UI.stateText(), px + 78, py + 41, "ui", 14, T.muted, 360)
+        UI.userText(UI.fit(Auth.username() or "...", "bold", 20, 320), px + 78, py + 16, "bold", 20, T.paper, 320)
+        T.text(UI.stateText(), px + 78, py + 41, "ui", 14, T.muted, 320)
         T.button(app, "fr_me", "Mi perfil", px + PW - 24 - 150, py + 18, 150, 38, function() app:go("profile", {back = "friends", backArgs = {back = S.back}}) end,
             {style = "normal", size = 16})
+        do   -- bandeja de trueques (con el aviso rojo de los recibidos)
+            local Tr = require("online.trades")
+            local bx = px + PW - 24 - 150 - 166
+            T.button(app, "fr_trades", "Trueques", bx, py + 18, 156, 38, function() app:go("trades", {back = "friends", backArgs = {back = S.back}}) end,
+                {style = "normal", size = 16, icon = Tr.icon("trueque")})
+            local n = Tr.incomingCount()
+            if n > 0 then
+                T.color({.03,.02,.05}); love.graphics.circle("fill", bx + 150, py + 20, 12, 20)
+                T.color(T.red); love.graphics.circle("fill", bx + 150, py + 20, 10, 20)
+                T.text(tostring(math.min(n, 99)), bx + 139, py + 12, "bold", 13, {1,1,1}, 22, "center")
+            end
+        end
         T.color(T.line, .6); love.graphics.rectangle("fill", px + 20, py + 68, PW - 40, 1)
         if not Api.available() then
             T.text("Sin conexión con el servidor.", px + 40, py + 200, "ui", 18, T.muted, PW - 80, "center")

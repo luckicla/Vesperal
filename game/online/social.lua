@@ -13,7 +13,8 @@ Social.loaded = false
 Social.loading = false
 Social.invites = {}          -- my_invites(): {id, room_id, room_code, mode, bet, created_at, from = {user_id, username, display_name, avatar_path}}
 Social.watch = 0             -- >0 mientras hay un panel de amigos a la vista (se refresca más a menudo)
-Social.invited = {}          -- user_id -> momento en que se le invitó a mi sala (para mostrar «Invitado»)
+Social.invited = {}          -- "<sala>|<user_id>" -> momento en que se le invitó a ESA sala (para mostrar «Invitado» un rato)
+Social.INVITED_SHOW = 45     -- segundos que se enseña «Invitado» antes de volver a dejar invitar (el servidor renueva la misma)
 Social.INTERVAL_IDLE, Social.INTERVAL_WATCH = 45, 8
 Social.INVITE_POLL = 30      -- sondeo de seguridad de invitaciones (el latido avisa antes cuando llegan)
 
@@ -92,15 +93,25 @@ end
 function Social.request(uid, cb) Api.friend_request(uid, done(cb)) end
 function Social.respond(uid, accept, cb) Api.friend_respond(uid, accept and true or false, done(cb)) end
 function Social.remove(uid, cb) Api.friend_remove(uid, done(cb)) end
+-- «Invitado» va por SALA y dura poco: antes era por jugador y 10 minutos, así que después de una partida (sala nueva) el amigo
+-- seguía saliendo como «Invitado», sin botón, y no se le podía volver a invitar.
+local function invKey(uid, room_id) return tostring(room_id) .. "|" .. tostring(uid) end
 function Social.invite(uid, room_id, cb)
     Api.invite_send(uid, room_id, function(ok, data, err)
-        if ok then Social.invited[uid] = love.timer.getTime() end
-        if cb then cb(ok, data, err and Err.text(err) or nil) end
+        if ok then Social.invited[invKey(uid, room_id)] = love.timer.getTime() end
+        if cb then cb(ok, data, err and Err.text(err) or nil, err) end
     end)
 end
-function Social.invitedRecently(uid)
-    local t = Social.invited[uid]
-    return t and love.timer.getTime() - t < 600
+function Social.invitedRecently(uid, room_id)
+    if not room_id then return false end
+    local t = Social.invited[invKey(uid, room_id)]
+    return t ~= nil and love.timer.getTime() - t < Social.INVITED_SHOW
+end
+-- Ya no hay que recordar a quién se invitó a esa sala (se salió de ella, empezó la partida o terminó).
+function Social.forgetInvites(room_id)
+    if not room_id then Social.invited = {}; return end
+    local pre = tostring(room_id) .. "|"
+    for k in pairs(Social.invited) do if k:sub(1, #pre) == pre then Social.invited[k] = nil end end
 end
 
 -- Autocompletado: search_users(prefix, 8). cb(ok, lista | mensaje). Solo llega la última búsqueda.

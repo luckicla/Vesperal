@@ -125,6 +125,14 @@ local SPEC = {
     invite_send        = {"user_id", "room_id"},
     invite_respond     = {"invite_id", "accept"},
     my_invites         = {retries = 1, timeout = 8},
+    -- trueques (0038): colección comerciable, proponer, contraofertar, aceptar / rechazar, cancelar y bandeja
+    trade_collection   = {"user_id", retries = 1, timeout = 10},
+    trade_create       = {"to_user", "give", "want", "give_gold", "want_gold", timeout = 15},
+    trade_counter      = {"trade_id", "give", "want", "give_gold", "want_gold", timeout = 15},
+    trade_respond      = {"trade_id", "accept", timeout = 15},
+    trade_cancel       = {"trade_id", retries = 1, timeout = 12},
+    trade_get          = {"trade_id", retries = 1, timeout = 10},
+    my_trades          = {"scope", "lim", retries = 1, timeout = 10},
     -- emparejamiento
     queue_join         = {"mode", "rating"},
     queue_leave        = {retries = 1},
