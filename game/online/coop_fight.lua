@@ -4,6 +4,7 @@
 --   * pasar una carta a un compañero y cartas en pareja.
 -- Todo se dibuja a partir de la vista que manda el servidor; las animaciones salen de los eventos.
 local T = require("ui.theme")
+local WS = require("online.waitscreen")
 local V = require("ui.cardview")
 local X = require("ui.fx")
 local U = require("ui.common")
@@ -1221,7 +1222,8 @@ function M.draw(S, app)
         T.text("Si ganan, te levantas con un tercio de vida.", 278, 548, "ui", 15, T.muted, 600, "center")
     elseif myTb and myTb.ended then
         T.rrect(278, 520, 600, 30, 10, {.04,.03,.06}, .85)
-        T.text("Turno terminado. Esperando a los compañeros...", 278, 525, "ui", 15, T.muted, 600, "center")
+        WS.block(app, {x = 278 + 300, y = 525, compact = true, text = "Esperando a los compañeros", logo = WS.logo("coop"),
+            secs = WS.elapsed(app, "coop_turn"), size = 15})
     end
     if not mine then
         local mh = drawMateHand(S, app, tb)

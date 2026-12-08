@@ -5,6 +5,7 @@
 -- El servidor decide todo (supabase/functions/tournament y migración 0014): aquí solo se pide y se enseña. Ver README.md, «Torneos».
 local I = require("online.i18n_torneos")
 local T = require("ui.theme")
+local WS = require("online.waitscreen")
 local B = require("ui.backdrop")
 local FX = require("ui.fx")
 local U = require("ui.common")
@@ -900,7 +901,7 @@ local function drawMyCard(app, b, state)
         end
         local line
         local col = T.paper
-        if my.checked_in then line, col = "Esperando al rival...", T.muted
+        if my.checked_in then line, col = nil, T.muted
         else
             local by = Model.parseTime(my.show_by)
             if by then
@@ -909,7 +910,11 @@ local function drawMyCard(app, b, state)
                 else line, col = "Plazo agotado: se decide en breve.", T.red end
             else line = "Entra cuanto antes." end
         end
-        T.text(line, x + 200, y + 10, "ui", 14, col, 190, "left")
+        if line then T.text(line, x + 200, y + 10, "ui", 14, col, 190, "left")
+        else
+            WS.block(app, {x = x + 295, y = y + 12, compact = true, text = "Esperando a tu rival", logo = WS.logo("tournament"),
+                secs = WS.elapsed(app, "tw_rival"), maxw = 200, size = 14})
+        end
         T.button(app, "tw_enter", "Entrar a mi partida", x + w - 188, y + 13, 172, 50, function() enterMyMatch(app) end,
             {style = "gold", size = 16, r = 9, pulse = true, disabled = S.entering})
         return
@@ -919,7 +924,8 @@ local function drawMyCard(app, b, state)
         T.text("¡Eres el campeón!", x + 18, y + 20, "display", 26, T.gold, w - 36, "center")
     elseif state == "waiting" or state == "idle" then
         T.text("Sigues en el torneo", x + 18, y + 12, "display", 22, T.paper, w - 36, "center")
-        T.text("Te avisaremos cuando te toque jugar.", x + 18, y + 44, "ui", 14, T.muted, w - 36, "center")
+        WS.block(app, {x = x + w / 2, y = y + 44, compact = true, text = "Esperando la siguiente ronda", logo = WS.logo("tournament"),
+            secs = WS.elapsed(app, "tw_round"), maxw = w - 36, size = 14})
     elseif state == "out" then
         T.text("Has quedado fuera", x + 18, y + 12, "display", 22, T.red, w - 36, "center")
         local place

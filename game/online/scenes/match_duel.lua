@@ -13,6 +13,7 @@
 -- Abrir:  app:go("match_duel", {match_id = ..., room_id = ..., mode = "duel" | "ranked", back = "menu"})
 --   (también como escena «duel», el nombre que busca el registro de modos). Sin match_id se busca la partida activa.
 local T = require("ui.theme")
+local W = require("online.waitscreen")
 local B = require("ui.backdrop")
 local K = require("data.content")
 local F = require("logic.fight")
@@ -839,12 +840,11 @@ end
 
 local function drawLoading(app)
     B.draw(app, "combat", .3)
-    local w, h = 440, 150
+    local w, h = 560, 260
     local x0, y0 = (T.W - w) / 2, (T.H - h) / 2
     T.panel(x0, y0, w, h, {gold = true})
-    local dots = string.rep(".", math.floor(app.t * 2.5) % 4)
-    T.text("Preparando el duelo", x0, y0 + 36, "display", 32, T.gold, w, "center")
-    T.text("Conectando con el servidor" .. dots, x0, y0 + 90, "ui", 16, T.muted, w, "center")
+    local el = W.elapsed(app, "duel")
+    W.block(app, {x = T.W / 2, y = y0 + 28, logo = W.logo(st and st.mode or "duel"), text = "Esperando a tu rival", secs = el, t = el})
 end
 
 function S.draw(app)

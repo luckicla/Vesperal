@@ -11,6 +11,7 @@
 --   * Abajo: tu retrato, maná, y tu mano.
 -- Al caer un jugador su ficha se apaga con una animación; al terminar sale la clasificación con el reparto del bote.
 local T = require("ui.theme")
+local W = require("online.waitscreen")
 local V = require("ui.cardview")
 local X = require("ui.fx")
 local B = require("ui.backdrop")
@@ -1576,11 +1577,12 @@ end
 -- Dibujo principal -------------------------------------------------------------------------------------------------
 local function drawLoading()
     B.draw(app, "combat", .35)
-    T.text("Conectando con la partida...", 0, 320, "display", 34, T.gold, T.W, "center")
+    W.block(app, {x = T.W / 2, y = 220, logo = W.logo("ffa"), text = "Esperando jugadores", secs = W.elapsed(app, "ffa"),
+        t = W.elapsed(app, "ffa")})
     local c = st.client
     if c.error and c.fails >= 2 then
-        T.text("Sin conexión con el servidor. Reintentando.", 0, 372, "ui", 18, T.red, T.W, "center")
-        T.button(app, "ffa_leave0", "Salir", T.W / 2 - 100, 420, 200, 46, function() S.leave() end, {style = "ghost", size = 17})
+        T.text("Sin conexión con el servidor. Reintentando.", 0, 440, "ui", 18, T.red, T.W, "center")
+        T.button(app, "ffa_leave0", "Salir", T.W / 2 - 100, 490, 200, 46, function() S.leave() end, {style = "ghost", size = 17})
     end
 end
 

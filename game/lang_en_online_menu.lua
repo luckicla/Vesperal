@@ -250,4 +250,9 @@ return {
     ["Tu foto, tu nombre, tus estadísticas en línea, tus cosméticos y tu sesión."] = "Your photo, your name, your online stats, your cosmetics and your session.",
     ["Sin correo"] = "No email",
     ["Cambiar correo"] = "Change email",
+    ["Esperando jugadores"] = "Waiting for players",
+    ["Esperando a tu rival"] = "Waiting for your opponent",
+    ["Esperando compañeros"] = "Waiting for teammates",
+    ["Esperando a los compañeros"] = "Waiting for your teammates",
+    ["Esperando la siguiente ronda"] = "Waiting for the next round",
 }
