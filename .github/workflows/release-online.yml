@@ -146,7 +146,8 @@ jobs:
           git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/love2d/love-android.git la
 
       - name: NDK
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$(sed -n "s/.*ndkVersion .\\(.*\\)./\\1/p" la/app/build.gradle* | head -1)" "platforms;android-$(sed -n "s/.*compileSdk \\([0-9]*\\).*/\\1/p" la/app/build.gradle* | head -1)" > /dev/null
+        # La versión de NDK sale de love-android; la plataforma de compilación la descarga Gradle si falta
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$(sed -n "s/.*ndkVersion .\\(.*\\)./\\1/p" la/app/build.gradle* | head -1)" > /dev/null || true
 
       - name: Juego e identidad
         run: |
