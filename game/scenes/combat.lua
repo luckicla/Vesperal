@@ -963,12 +963,18 @@ local function drawHero(side)
             T.color(T.blue, .45 + .15 * math.sin(app.t * 3))
             V.pixelRing(math.floor(h.x / 3 + .5) * 3, math.floor(h.y / 3 + .5) * 3, h.r + 18, 4, 3)
         end
-        local P, half = 3, h.r + 15
-        local x0, y0 = math.floor((h.x - half) / P) * P, math.floor((h.y - half) / P) * P
-        local sz = math.floor(half * 2 / P) * P
-        T.color(T.blue, side == "e" and 0 or (.45 + .15 * math.sin(app.t * 3)))
-        g.rectangle("fill", x0 + 2 * P, y0, sz - 4 * P, P); g.rectangle("fill", x0 + 2 * P, y0 + sz - P, sz - 4 * P, P)
-        g.rectangle("fill", x0, y0 + 2 * P, P, sz - 4 * P); g.rectangle("fill", x0 + sz - P, y0 + 2 * P, P, sz - 4 * P)
+        -- con marco de perfil cosmético el escudo es un halo azul detrás (el anillo cuadrado chocaba con el marco)
+        local framed = (side == "e" and foeFrame) or (side ~= "e" and V.cosImage("frame", nil))
+        if framed then
+            T.glow(h.x, h.y, h.r * 1.9, T.blue, .32 + .12 * math.sin(app.t * 3))
+        else
+            local P, half = 3, h.r + 15
+            local x0, y0 = math.floor((h.x - half) / P) * P, math.floor((h.y - half) / P) * P
+            local sz = math.floor(half * 2 / P) * P
+            T.color(T.blue, side == "e" and 0 or (.45 + .15 * math.sin(app.t * 3)))
+            g.rectangle("fill", x0 + 2 * P, y0, sz - 4 * P, P); g.rectangle("fill", x0 + 2 * P, y0 + sz - P, sz - 4 * P, P)
+            g.rectangle("fill", x0, y0 + 2 * P, P, sz - 4 * P); g.rectangle("fill", x0 + sz - P, y0 + 2 * P, P, sz - 4 * P)
+        end
         T.icon("shield", h.x + h.r * .8, h.y + h.r * .75, 16, {.25,.5,.85})
         T.shadowText(tostring(s.shield), h.x + h.r * .8 - 16, h.y + h.r * .75 - 11, "bold", 18, {1,1,1}, 32, "center")
     end

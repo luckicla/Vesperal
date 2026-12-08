@@ -238,7 +238,7 @@ end
 function Cos.frameOver(frameId, x, y, size, a)
     local img = frameId and Cos.image(frameId)
     if not img then return false end
-    local full = size / Cos.FRAME_INNER
+    local full = size / V.frameInner(img)
     local iw, ih = img:getDimensions()
     local s = full / math.max(iw, ih)
     T.color({1,1,1}, a or 1)

@@ -605,6 +605,36 @@ local TOPS = {Ojo="eye", Punto="dot", Corona="crown", Nada="none"}
 -- Retrato con un marco de perfil cosmético (PNG cuadrado con el hueco transparente: el hueco ocupa V.FRAME_INNER del
 -- lado). La imagen va en un cuadrado de lado 2r centrado en (cx, cy), como el hueco del marco del juego. Devuelve ix, iy, is.
 V.FRAME_INNER = .76
+-- Hueco real de un marco: los PNG generados no tienen todos el 76 % exacto (van del 77 % al 80 %) y con el valor fijo
+-- quedaba un filo oscuro entre el retrato y el marco. Se mide una vez por imagen (cuadrado transparente central).
+local holeCache = setmetatable({}, {__mode = "k"})
+function V.frameInner(img)
+    if not img then return V.FRAME_INNER end
+    local v = holeCache[img]
+    if v then return v end
+    v = V.FRAME_INNER
+    local path = T.imagePath and T.imagePath[img]
+    local ok, d = false, nil
+    if path then ok, d = pcall(love.image.newImageData, path) end
+    if ok and d then
+        local w, h = d:getDimensions()
+        local cx, cy = math.floor(w / 2), math.floor(h / 2)
+        local function run(dx, dy)
+            local x, y, n = cx, cy, 0
+            while x >= 0 and y >= 0 and x < w and y < h do
+                local _, _, _, a = d:getPixel(x, y)
+                if a > .4 then break end
+                x, y, n = x + dx, y + dy, n + 1
+            end
+            return n
+        end
+        local half = math.min(run(1, 0), run(-1, 0), run(0, 1), run(0, -1), run(1, 1), run(-1, 1), run(1, -1), run(-1, -1))
+        local r = 2 * half / w
+        if r > .5 and r < .95 then v = r end
+    end
+    holeCache[img] = v
+    return v
+end
 function V.framedPortrait(cx, cy, r, frameImg, path, artId, a, res)
     a = a or 1
     local is = math.floor(r * 2 + .5)
@@ -627,7 +657,7 @@ function V.framedPortrait(cx, cy, r, frameImg, path, artId, a, res)
         V.art(artId, ix, iy, is, is, .3, a)
     end
     if frameImg then
-        local full = is / V.FRAME_INNER
+        local full = is / V.frameInner(frameImg)
         local fw, fh = frameImg:getDimensions()
         local sc = full / math.max(fw, fh)
         T.color({1,1,1}, a)

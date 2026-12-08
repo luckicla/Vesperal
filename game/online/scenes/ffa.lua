@@ -223,7 +223,7 @@ local function avatarBox(i, x, y, size, a, border, gray)
     if size >= 28 then
         local frame = V.cosImage("frame", i ~= me() and (p or false) or nil)
         if frame then
-            local full = size / V.FRAME_INNER
+            local full = size / V.frameInner(frame)
             local fw, fh = frame:getDimensions()
             T.color({1, 1, 1}, a)
             g.draw(frame, x + size / 2, y + size / 2, 0, full / fw, full / fh, fw / 2, fh / 2)

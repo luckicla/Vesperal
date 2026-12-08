@@ -138,6 +138,7 @@ function T.drawContain(img, x, y, w, h, a)
     g.draw(img, x + w / 2, y + h / 2, 0, s, s, iw / 2, ih / 2)
 end
 function T.forgetImage(path) imgCache[path] = nil end
+T.imagePath = setmetatable({}, {__mode = "k"})   -- imagen -> ruta (para medirla: V.frameInner)
 function T.image(path)
     local img = imgCache[path]
     if img == nil then
@@ -149,6 +150,7 @@ function T.image(path)
                 i:setFilter("linear", "nearest")
                 pcall(function() i:setMipmapFilter("linear", 0) end)
                 img = i
+                T.imagePath[i] = path
             end
         end
         imgCache[path] = img
