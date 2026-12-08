@@ -131,84 +131,63 @@ local function waited(app)
     return app.t - st.t0
 end
 
--- Animación de espera: un cubo de pegatinas (tipo cubo de Rubik) en perspectiva isométrica que se va completando pegatina
--- a pegatina por sus tres caras visibles; al completarse gira sobre sí mismo y enseña otra cara con los colores de otra Casa
--- (Ascuas, Marea, Zarza, Eclipse) y vuelve a empezar. Se dibuja con polígonos en la rejilla de píxeles, sin arte nuevo.
+-- Animación de espera: un cubito blanco pequeño (rejilla de 7x7 píxeles) que se va rellenando de color de fuera hacia dentro,
+-- anillo a anillo; al completarse da una vuelta (flip) hacia un lado, abajo, el otro lado o arriba, y la cara nueva empieza
+-- blanca y se rellena con otro color del juego (violeta de Eclipse, naranja de Ascuas, oro, turquesa de Marea, verde de Zarza).
 local CUBE_COLS = {
-    {{1.00,.58,.24}, {.86,.36,.16}, {.58,.20,.10}},   -- Ascuas: cara de arriba, derecha, izquierda
-    {{.42,.80,.96}, {.22,.56,.82}, {.12,.32,.56}},    -- Marea
-    {{.56,.88,.46}, {.32,.66,.30}, {.18,.42,.20}},    -- Zarza
-    {{.78,.56,1.00}, {.54,.34,.86}, {.32,.18,.58}},   -- Eclipse
+    {.66,.42,.96}, {1.00,.56,.22}, {.98,.80,.34}, {.36,.80,.86}, {.52,.86,.42}, {.86,.30,.52},
 }
-local CUBE_FILL, CUBE_TURN = 2.2, .55                 -- segundos llenando y girando
-local CUBE_ORDER                                      -- orden en que aparecen las 27 pegatinas (barajado fijo)
-do
-    CUBE_ORDER = {}
-    for i = 1, 27 do CUBE_ORDER[i] = i end
-    local seed = 7
-    for i = 27, 2, -1 do
-        seed = (seed * 1103515245 + 12345) % 2147483648
-        local j = seed % i + 1
-        CUBE_ORDER[i], CUBE_ORDER[j] = CUBE_ORDER[j], CUBE_ORDER[i]
-    end
-end
+local CUBE_N = 7                                       -- píxeles por lado (anillos: 4)
+local CUBE_FILL, CUBE_HOLD, CUBE_FLIP = 1.25, .18, .32 -- segundos rellenando, quieto lleno y girando
+local CUBE_DIRS = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}}   -- derecha, abajo, izquierda, arriba
 
 local function drawCube(cx, cy, size, t, motion)
     local g = love.graphics
-    local cycle = CUBE_FILL + CUBE_TURN
-    local n = math.floor(t / cycle)
-    local p = motion and (t % cycle) or CUBE_FILL * .7
-    local filled = math.floor(math.min(1, p / CUBE_FILL) * 27 + .0001)
-    local turn = p > CUBE_FILL and (p - CUBE_FILL) / CUBE_TURN or 0
-    local pal = CUBE_COLS[(n + (turn >= .5 and 1 or 0)) % #CUBE_COLS + 1]
-    if turn >= .5 then filled = 0 end                 -- la cara nueva empieza vacía
-    local sx = turn > 0 and math.max(.06, math.abs(math.cos(turn * math.pi))) or 1
-    local u = size / 3
-    local c30, s30 = .866 * u, .5 * u
-    local A, B, D = {c30 * sx, -s30}, {-c30 * sx, -s30}, {0, u}
-    local F = {cx, cy - u * .5}                      -- vértice frontal superior: el cubo queda centrado en (cx, cy)
-    local on = {}
-    for i = 1, filled do on[CUBE_ORDER[i]] = true end
-    local function quad(ox, oy, v1, v2, idx, col)
-        local ins = .14
-        local x0, y0 = ox + (v1[1] + v2[1]) * ins, oy + (v1[2] + v2[2]) * ins
-        local a1, a2 = 1 - 2 * ins, 1 - 2 * ins
-        local pts = {
-            x0, y0,
-            x0 + v1[1] * a1, y0 + v1[2] * a1,
-            x0 + v1[1] * a1 + v2[1] * a2, y0 + v1[2] * a1 + v2[2] * a2,
-            x0 + v2[1] * a2, y0 + v2[2] * a2,
-        }
-        for k = 1, #pts do pts[k] = math.floor(pts[k] + .5) end
-        if on[idx] then
-            T.color(col, 1); g.polygon("fill", pts)
-            T.color({1,1,1}, .18); g.polygon("line", pts)
-        else
-            T.color({1,1,1}, .07); g.polygon("fill", pts)
-            T.color({1,1,1}, .16); g.polygon("line", pts)
+    local cycle = CUBE_FILL + CUBE_HOLD + CUBE_FLIP
+    local n = motion and math.floor(t / cycle) or 0
+    local p = motion and (t % cycle) or CUBE_FILL * .6
+    local col = CUBE_COLS[n % #CUBE_COLS + 1]
+    local rings = math.ceil(CUBE_N / 2)
+    local fillP = math.min(1, p / CUBE_FILL)
+    local filledRings = math.floor(fillP * rings + .0001)
+    local flip = p > CUBE_FILL + CUBE_HOLD and (p - CUBE_FILL - CUBE_HOLD) / CUBE_FLIP or 0
+    local dir = CUBE_DIRS[n % #CUBE_DIRS + 1]
+    -- durante la vuelta: primera mitad la cara llena se aplasta hacia el lado del giro; segunda mitad aparece la cara nueva
+    -- (blanca) desde el lado contrario
+    local sx, sy, ox, oy = 1, 1, 0, 0
+    local face = "full"
+    if flip > 0 then
+        local h = flip < .5 and (1 - flip * 2) or (flip * 2 - 1)
+        h = h * h * (3 - 2 * h)
+        local sgn = flip < .5 and 1 or -1
+        if dir[1] ~= 0 then sx = math.max(.08, h); ox = dir[1] * sgn * (1 - h) * size * .5
+        else sy = math.max(.08, h); oy = dir[2] * sgn * (1 - h) * size * .5 end
+        face = flip < .5 and "full" or "blank"
+    end
+    local px = size / CUBE_N
+    local w, hgt = size * sx, size * sy
+    local x0, y0 = math.floor(cx + ox - w / 2 + .5), math.floor(cy + oy - hgt / 2 + .5)
+    local cw, ch = w / CUBE_N, hgt / CUBE_N
+    -- sombra suave y borde
+    T.color({0,0,0}, .35); g.rectangle("fill", x0 + 2, y0 + 3, math.ceil(w), math.ceil(hgt))
+    for i = 0, CUBE_N - 1 do
+        for j = 0, CUBE_N - 1 do
+            local ring = math.min(i, j, CUBE_N - 1 - i, CUBE_N - 1 - j)   -- 0 = borde, sube hacia el centro
+            local c
+            if face == "blank" then c = {.94,.92,.98}
+            elseif face == "full" and flip > 0 then c = col
+            elseif ring < filledRings then c = col
+            else c = {.94,.92,.98} end
+            -- un poco de relieve: borde exterior algo más oscuro, centro algo más claro
+            local lit = ring == 0 and .82 or (ring >= rings - 1 and 1.08 or 1)
+            T.color({math.min(1, c[1] * lit), math.min(1, c[2] * lit), math.min(1, c[3] * lit)}, 1)
+            g.rectangle("fill", math.floor(x0 + i * cw + .5), math.floor(y0 + j * ch + .5),
+                math.max(1, math.floor(x0 + (i + 1) * cw + .5) - math.floor(x0 + i * cw + .5)),
+                math.max(1, math.floor(y0 + (j + 1) * ch + .5) - math.floor(y0 + j * ch + .5)))
         end
     end
-    -- cuerpo oscuro del cubo
-    local body = {F[1], F[2], F[1] + 3 * A[1], F[2] + 3 * A[2], F[1] + 3 * A[1] + 3 * B[1], F[2] + 3 * A[2] + 3 * B[2],
-        F[1] + 3 * B[1], F[2] + 3 * B[2], F[1] + 3 * B[1] + 3 * D[1], F[2] + 3 * B[2] + 3 * D[2], F[1] + 3 * D[1], F[2] + 3 * D[2],
-        F[1] + 3 * A[1] + 3 * D[1], F[2] + 3 * A[2] + 3 * D[2]}
-    T.color({.04,.03,.07}, .92)
-    g.polygon("fill", body[1], body[2], body[3], body[4], body[5], body[6], body[7], body[8])
-    g.polygon("fill", body[1], body[2], body[3], body[4], body[13], body[14], body[11], body[12])
-    g.polygon("fill", body[1], body[2], body[7], body[8], body[9], body[10], body[11], body[12])
-    local idx = 0
-    for i = 0, 2 do for j = 0, 2 do          -- arriba
-        idx = idx + 1
-        quad(F[1] + i * A[1] + j * B[1], F[2] + i * A[2] + j * B[2], A, B, idx, pal[1])
-    end end
-    for i = 0, 2 do for k = 0, 2 do          -- derecha
-        idx = idx + 1
-        quad(F[1] + i * A[1] + k * D[1], F[2] + i * A[2] + k * D[2], A, D, idx, pal[2])
-    end end
-    for j = 0, 2 do for k = 0, 2 do          -- izquierda
-        idx = idx + 1
-        quad(F[1] + j * B[1] + k * D[1], F[2] + j * B[2] + k * D[2], B, D, idx, pal[3])
-    end end
+    -- brillo de la arista superior
+    T.color({1,1,1}, .35); g.rectangle("fill", x0, y0, math.ceil(w), math.max(1, math.floor(ch * .5)))
     T.color({1,1,1}, 1)
 end
 
@@ -234,13 +213,13 @@ function S.draw(app)
         local label = "Buscando rival"
         local fs = 34
         local tw = T.font("display", fs):getWidth(require("idioma").tr(label))
-        local cubeS = 46
-        local gap = 26
+        local cubeS = 28
+        local gap = 18
         local total = tw + gap + cubeS
         local lx = math.floor(px + PW / 2 - total / 2)
         local ly = py + 52
         T.text(label, lx, ly, "display", fs, T.paper, tw + 8, "left")
-        drawCube(lx + tw + gap + cubeS / 2, ly + fs * .62 + 6, cubeS, app.t - (st.t0 or 0), motion)
+        drawCube(lx + tw + gap + cubeS / 2, ly + fs * .58, cubeS, app.t - (st.t0 or 0), motion)
         local w = math.floor(waited(app))
         T.text(MU.clock(w), px, ly + 64, "num", 30, T.gold, PW, "center")
         T.button(app, "rq_cancel", "Cancelar", px + 180, py + PH - 72, PW - 360, 44, function() leaveQueue(app) end,
