@@ -358,6 +358,8 @@ end
 U.scissorVirtual = scissorVirtual
 
 function U.openDeck(app, opts)
+    -- visor de consulta (combate: mazo por robar y usadas): la misma interfaz que el Mazo del Álbum, ui/deckview.lua
+    if opts.cards and not opts.onPick and not opts.forced then return require("ui.deckview").open(app, opts) end
     local run = app.data.run
     local cards = opts.cards or run.cards
     local picking = opts.onPick ~= nil or opts.forced

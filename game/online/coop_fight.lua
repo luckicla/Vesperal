@@ -192,6 +192,15 @@ function M.event(S, app, ev)
                     X.burst(fx, x, y + UH / 2 - 10, {.85,.75,.6}, 14, 160, .5, 4)
                     X.burst(fx, x, y, suitCol(C.byId[u.id].suit), 10, 120, .6, 5)
                     X.shake(fx, 2)
+                    local rar = C.byId[u.id].rarity or 1
+                    if rar >= 3 then
+                        local rc = C.rarities[rar].color
+                        X.flashScreen(fx, rc, rar == 4 and .3 or .2)
+                        X.ring(fx, x, y, 90, rc, .6); X.ring(fx, x, y, 140, rc, .8)
+                        X.burst(fx, x, y, rc, rar == 4 and 36 or 24, 240, .8, 6)
+                        X.shake(fx, rar == 4 and 9 or 6)
+                        if rar == 4 then app:play("reveal_boom"); app:play("reveal_jingle") else app:play("rare") end
+                    end
                     app:play("place")
                 end)
             end
@@ -478,7 +487,25 @@ function M.mousepressed(S, app, x, y, b)
     end
     if b ~= 1 then return false end
     local i = handIndexAt(S, x, y)
-    if not i then return false end
+    if not i then
+        -- fijar la criatura bajo el ratón en el panel izquierdo (si el clic no tiene otro uso)
+        local tb = tableOf(S)
+        if tb and not F.sel and not F.drag and not app.modal then
+            local hit
+            for _, sd in ipairs({"e", "p"}) do
+                for l = 1, LANES do
+                    local u = tb[sd].lanes[l]
+                    local rx, ry, rw, rh = slotRect(sd, l)
+                    if u and T.inside(rx, ry, rw, rh, x, y) then hit = u.uid end
+                end
+            end
+            if hit then F.pin = hit; app:play("tap"); return true end
+            local onBtn = false
+            for k = #app.hits, 1, -1 do local h = app.hits[k]; if T.inside(h.x, h.y, h.w, h.h, x, y) then onBtn = true; break end end
+            if not onBtn then F.pin = nil end
+        end
+        return false
+    end
     local inst = myHand(S)[i]
     F.press = {i = i, uid = inst.uid, x = x, y = y}
     return true
@@ -609,9 +636,17 @@ local function drawUnit(S, app, side, lane, u, atk, glow)
         ib = math.sin(app.t * 1.1 + ph) * .8
         ir = math.sin(app.t * .7 + ph * 1.9) * .0035
     end
-    V.unit(u, atk or u.atk, cx0 + ox, cy0 + oy + drop + ib, UW, {rot = ir, flash = F.fl[u.uid], glow = glow,
-        glowPulse = math.sin(app.t * 6) * .3 + .7, showSick = side == "p", scale = 1 + land * .08,
-        foil = (side == "p" and V.variant(u.id)) or nil})
+    -- misma carta completa que en la mano, con ATK/VIDA actuales y los indicadores de estado encima
+    local hovered = not app.modal and T.inside(cx0 - UW / 2 - 4, cy0 - UH / 2 - 4, UW + 8, UH + 8, app.mx, app.my)
+    local en = F.land[u.uid] and (app.t - F.land[u.uid]) or 9
+    local ea, eb = 1, 0
+    if en < .3 and app.data.options.motion then local k = en / .3; ea = k * k * (3 - 2 * k); eb = (1 - k) * (1 - k) * -14 end
+    local canAtk = side == "p" and not u.stun and (not u.sick or u.kw.haste) and false
+    V.unitCard(u, atk or u.atk, cx0 + ox, cy0 + oy + drop + ib + eb + ((hovered and app.data.options.motion) and -3 or 0), UH * V.CW / V.CH,
+        {rot = ir, alpha = ea, flash = F.fl[u.uid], glow = glow, prio = true,
+        outline = (F.pin == u.uid and T.gold) or (hovered and {1,1,1}) or nil, outlineAlpha = .8,
+        glowPulse = math.sin(app.t * 6) * .3 + .7, showSick = side == "p", scale = (1 + land * .08) * (hovered and 1.04 or 1),
+        foil = (side == "p" and V.variant(u.id)) or false})
 end
 
 local function drawHero(S, app, side, sv, tb)
@@ -994,7 +1029,8 @@ local function drawHand(S, app, canAct, down)
         if F.dragI == i then glow = (o and o.playable) and T.gold or T.red end
         V.card(inst.id, inst.up, v.x, v.y + dy, HAND_W * v.s, {rot = v.r, flip = fl, glow = glow, glowPulse = .7 + .3 * math.sin(app.t * 5),
             outline = can and not sel and F.dragI ~= i and fl > 0 and {.45,.9,1} or nil, outlineAlpha = .65 + .35 * math.sin(app.t * 4),
-            dim = (down or not can) and not sel and F.dragI ~= i and not gray, prio = top == i or nil, gray = gray or nil})
+            dim = (down or not can) and not sel and F.dragI ~= i and not gray, prio = top == i or nil,
+            gray = (gray or (o and o.cost and o.cost > ((myTable(S) or {p = {}}).p.mana or 0))) or nil})
     end
     for i = 1, #hand do if i ~= top then one(i) end end
     if top and hand[top] then one(top) end
@@ -1250,7 +1286,12 @@ function M.draw(S, app)
 
     -- columna izquierda (vista previa de una carta si se pasa el ratón por ella)
     local hovCard
-    if hov then hovCard = hov.inst elseif hoverUnit then hovCard = {id = hoverUnit.id, up = hoverUnit.up, stun = hoverUnit.stun} end
+    if hov then hovCard = hov.inst elseif hoverUnit then hovCard = {id = hoverUnit.id, up = hoverUnit.up, stun = hoverUnit.stun}
+    elseif F.pin then
+        local pu
+        for _, sd in ipairs({"e", "p"}) do for l = 1, LANES do local u2 = tb[sd].lanes[l]; if u2 and u2.uid == F.pin then pu = u2 end end end
+        if pu then hovCard = {id = pu.id, up = pu.up, stun = pu.stun} else F.pin = nil end
+    end
     drawLeft(S, app, tb, hovCard)
 
     -- cartas que viajan entre compañeros

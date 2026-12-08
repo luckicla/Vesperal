@@ -3,6 +3,7 @@ local T = require("ui.theme")
 local V = require("ui.cardview")
 local X = require("ui.fx")
 local Burn = require("ui.burn")
+local Pf = require("ui.packfx")
 local B = require("ui.backdrop")
 local U = require("ui.common")
 local C = require("data.cards")
@@ -177,9 +178,23 @@ local function onEvent(kind, d)
             view.showcase = nil
         elseif not v then v = visOf(u.uid, x, y - 40, 1.3) end
         v.landing = app.t
+        -- entrada: Arcano (rareza 4) y Mítica (3) con destello, rayos, aro, sacudida y el sonido de rareza alta del Bazar;
+        -- el resto, aparición suave con un pequeño estallido
+        local rar = C.byId[u.id].rarity or 1
+        local rcol = C.rarities[rar] and C.rarities[rar].color or T.gold
+        v.enter = {t0 = app.t, big = rar >= 3, col = rcol, rar = rar}
         X.burst(fx, x, y + UH/2 - 10, {.85,.75,.6}, 16, 160, .5, 4)
         X.burst(fx, x, y, suitCol(C.byId[u.id].suit), 12, 120, .6, 5)
-        X.shake(fx, 3)
+        if rar >= 3 then
+            X.flashScreen(fx, rcol, rar == 4 and .3 or .2)
+            X.ring(fx, x, y, 90, rcol, .6)
+            X.ring(fx, x, y, 140, rcol, .8)
+            X.burst(fx, x, y, rcol, rar == 4 and 36 or 24, 240, .8, 6)
+            X.shake(fx, rar == 4 and 9 or 6)
+            if rar == 4 then app:play("reveal_boom"); app:play("reveal_jingle") else app:play("rare") end
+        else
+            X.shake(fx, 3)
+        end
         if d.side == "p" then view.placed = true end
     elseif kind == "attack" then
         local u = (d.side == "p" and f.p or f.e).lanes[d.lane]
@@ -798,12 +813,33 @@ local function drawUnit(side, lane, u, glow)
         ib = math.sin(app.t * 1.1 + ph) * .8
         ir = math.sin(app.t * .7 + ph * 1.9) * .0035
     end
-    V.unit(u, F.attackOf(f, f[side], lane), v.x + ox, v.y + oy + drop + ib, UW * v.s, {rot = ir,
+    -- misma carta completa que en la mano (V.card con texto, coste y ATK/VIDA actuales), escalada al hueco
+    local hovered = not view.drag and not view.hoverHand and not app.modal
+        and T.inside(LANE_X[lane] - UW / 2 - 4, ROW_Y[side] - UH / 2 - 4, UW + 8, UH + 8, app.mx, app.my)
+    local pinned = view.pin and view.pin.uid == u.uid
+    local en = v.enter and (app.t - v.enter.t0) or 99
+    local ek = math.min(1, en / (v.enter and v.enter.big and .55 or .3))
+    if v.enter and ek >= 1 and en > 1.2 then v.enter = nil end
+    local ea, eb = 1, 0
+    if v.enter and ek < 1 then
+        local m = app.data.options.motion
+        ea = m and ek * ek * (3 - 2 * ek) or 1
+        if m and v.enter.big then
+            -- rayos del color de la rareza detrás de la carta (los del Bazar)
+            Pf.rays(v.x, v.y, UW * 1.9, {prog = ek, power = v.enter.rar == 4 and .6 or .4, color = v.enter.col, cnt = 12,
+                seed = (u.uid or lane) * 5.3, t = app.t})
+            eb = (1 - ek) * (1 - ek) * -10
+        elseif m then eb = (1 - ek) * (1 - ek) * -14 end
+    end
+    local canAtk = side == "p" and f.active == "p" and not u.stun and (not u.sick or u.kw.haste) and not busy() and not f.outcome
+    local lift = (hovered and app.data.options.motion) and -3 or 0
+    V.unitCard(u, F.attackOf(f, f[side], lane), v.x + ox, v.y + oy + drop + ib + eb + lift, UH * V.CW / V.CH * v.s * 1.0, {rot = ir,
+        alpha=ea, ready=canAtk, outline=(pinned and T.gold) or (hovered and {1,1,1}) or nil, outlineAlpha=.8,
         flash=v.flash, glow=glow, glowPulse=math.sin(app.t * 6) * .3 + .7, showSick=side == "p",
-        scale=1 + land * .08, prio=true,
+        scale=(1 + land * .08) * (hovered and 1.04 or 1), prio=true,
         -- foil: en online el servidor no manda los acabados del rival (V.variant lee SOLO el perfil local) -> sin foil;
         -- contra la IA se mantiene el comportamiento de siempre.
-        foil=((not D or side == "p") and V.variant(u.id)) or nil})
+        foil=((not D or side == "p") and V.variant(u.id)) or false})
 end
 
 -- Artefactos: fila discreta de huecos junto a tu retrato (y el del rival si tiene).
@@ -1542,7 +1578,7 @@ function S.draw(a)
     end
     for _, gh in ipairs(view.ghosts) do
         local k = (app.t - gh.t0) / .7
-        V.unit(gh.unit, gh.unit.atk, gh.x, gh.y + k * 20, UW * (1 - k * .3), {alpha=1 - k, rot=k * .3, flash=1 - k})
+        V.unitCard(gh.unit, gh.unit.atk, gh.x, gh.y + k * 20, UH * V.CW / V.CH * (1 - k * .3), {alpha=1 - k, rot=k * .3, flash=1 - k, foil=false})
     end
     -- héroes
     if isTarget("hero", "e") then
@@ -1571,6 +1607,13 @@ function S.draw(a)
     -- a los avisos durante un instante, así el cambio de carta es continuo y sin parpadeos
     if hov then view.lastHov, view.lastHovT = hov, app.t
     elseif view.lastHov and app.t - (view.lastHovT or 0) < .22 then hov = view.lastHov end
+    -- criatura fijada con un clic: se queda en la columna hasta clicar otra o fuera (desaparece si la criatura cae)
+    if view.pin then
+        local pu = f[view.pin.side].lanes[view.pin.lane]
+        if pu and pu.uid == view.pin.uid then
+            if not hov then hov = pu end
+        else view.pin = nil end
+    end
     local colKey = hov and (tostring(hov.id) .. "|" .. tostring(hov.up) .. (hov.stun and "|aturdida" or "")) or "col"
     local colOn
     for _, l in ipairs(view.colL) do if l.key == "col" then colOn = l end end
@@ -1642,7 +1685,7 @@ function S.draw(a)
                 local reactOk = reactPlayable(inst, i)
                 V.card(inst.id, inst.up, v.x, v.y + dy, HAND_W * v.s, {rot=v.r + dr, flip=fl,
                     outline=((ready or reactOk) and fl > 0) and {.45,.9,1} or nil,
-                    outlineAlpha=.65 + .35 * math.sin(app.t * 4), dim=f.active == "p" and not can, gray=notMine and not reactOk})
+                    outlineAlpha=.65 + .35 * math.sin(app.t * 4), dim=f.active == "p" and not can, gray=(notMine or F.costOf(f, f.p, inst) > f.p.mana) and not reactOk})
             end
         end
     end
@@ -1658,7 +1701,7 @@ function S.draw(a)
         if v then
             local can = F.costOf(f, f.p, inst) <= f.p.mana
             V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot=v.r, glow=view.drag and (can and T.gold or T.red) or nil,
-                dim=f.active == "p" and not can and not view.drag, gray=notMine and not reactPlayable(inst, top)})
+                dim=f.active == "p" and not can and not view.drag, gray=(notMine or not can) and not reactPlayable(inst, top)})
             if not view.drag and view.hoverHand == top then
                 V.keywordHelp(inst.id, v.x + HAND_W * v.s / 2 + 12, 400, 220, nil, 700)
             end
@@ -1740,6 +1783,31 @@ function S.mousepressed(a, x, y, b)
         if t then
             playCard(view.sel, (not t.none) and t or nil)
             return true
+        end
+    end
+    -- fijar la criatura bajo el ratón en el panel izquierdo (solo si el clic no tiene otro uso: sin carta elegida ni en la mano)
+    if not view.sel and not view.drag and not app.modal and not handIndexAt(x, y) then
+        local hit
+        for _, side in ipairs({"e", "p"}) do
+            for l = 1, F.LANES do
+                local u = f[side].lanes[l]
+                if u then
+                    local rx, ry, rw, rh = slotRect(side, l)
+                    if T.inside(rx, ry, rw, rh, x, y) then hit = {uid = u.uid, side = side, lane = l} end
+                end
+            end
+        end
+        if hit then
+            view.pin = hit
+            app:play("tap")
+            return true
+        elseif view.pin then
+            local onBtn = false
+            for i = #app.hits, 1, -1 do
+                local h = app.hits[i]
+                if T.inside(h.x, h.y, h.w, h.h, x, y) then onBtn = true; break end
+            end
+            if not onBtn then view.pin = nil end
         end
     end
     if canInteract() then

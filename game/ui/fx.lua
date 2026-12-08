@@ -40,9 +40,11 @@ function X.inward(fx, cx, cy, r, color, n)
 end
 
 -- Onda expansiva de ruido a pantalla completa (la aplica main.lua al pintar).
-function X.shockwave(app, x, y, dur)
+-- opts (opcional): {tint={r,g,b}, inward=true}: misma onda con otro tono y cerrándose hacia el centro (derrota).
+function X.shockwave(app, x, y, dur, opts)
     if not app.data.options.motion then return end
-    app.shock = {t0=app.t, x=x or 640, y=y or 360, dur=dur or 1.5, seed=love.math.random() * 100}
+    app.shock = {t0=app.t, x=x or 640, y=y or 360, dur=dur or 1.5, seed=love.math.random() * 100,
+        tint=opts and opts.tint, inward=opts and opts.inward}
 end
 
 -- Confeti de colores que cae.
@@ -80,10 +82,16 @@ function X.shake(fx, amount)
     fx.shake = math.min(18, math.max(fx.shake, amount))
 end
 
--- Derrota (o rendirse): sin sonido de derrota; la pantalla se tiñe de rojo un momento (main.lua: X.drawDefeat), tiembla,
+-- Derrota (o rendirse): onda roja hacia dentro (main.lua: shockBegin/shockEnd) con sonido, tiembla, el fondo se vuelve rojo
+-- (ui/backdrop.lua, paleta «derrota»),
 -- caen cenizas rojas y empieza la música de muerte (main.lua mira app.defeatAt). fx puede ser nil.
 function X.defeat(app, fx)
+    if app.defeatAt and app.t - app.defeatAt < 3 then return end   -- ya en curso (varios avisos del mismo final)
     app.defeatAt = app.t
+    -- la misma onda de la victoria, en rojo, más lenta y cerrándose hacia dentro; con su sonido de derrota
+    X.shockwave(app, 640, 360, 2.3, {tint={1, .12, .1}, inward=true})
+    app:play("lose")
+    app:play("thud", .8)
     if fx then
         X.shake(fx, 12)
         X.flashScreen(fx, {.85, .06, .08}, .55)
@@ -104,11 +112,11 @@ function X.drawDefeat(app)
     if t > 2.6 then return end
     local k = t < .15 and t / .15 or math.max(0, 1 - (t - .15) / 2.45)
     k = k * k
-    T.fill({.55, .02, .04}, .42 * k)
+    T.fill({.55, .02, .04}, .22 * k)
     -- viñeta: bandas cada vez más oscuras hacia los bordes
     for i = 0, 5 do
         local m = 30 + i * 22
-        local a = .10 * k * (1 + .3 * math.sin(t * 9))
+        local a = .07 * k * (1 + .3 * math.sin(t * 9))
         T.color({.25, 0, .02}, a)
         g.rectangle("fill", 0, 0, 1280, m); g.rectangle("fill", 0, 720 - m, 1280, m)
         g.rectangle("fill", 0, m, m, 720 - 2 * m); g.rectangle("fill", 1280 - m, m, m, 720 - 2 * m)

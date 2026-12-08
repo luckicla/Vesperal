@@ -84,6 +84,9 @@ local function pixelScrollbar(scrollY, maxS)
     T.color({1,.95,.7}); g.rectangle("fill", bx, ky + P, P, kh - 2 * P)
 end
 
+-- piezas del Mazo que reutiliza el visor de mazo del combate (ui/deckview.lua)
+S.copt, S.pixelScrollbar, S.GRID_Y0, S.GRID_Y1, S.GRID_ZONE = copt, pixelScrollbar, GRID_Y0, GRID_Y1, GRID_ZONE
+
 function S.wheelmoved(app, dx, dy)
     S.vs.target = S.vs.target - dy * 90
     return true
@@ -524,10 +527,12 @@ function S.addToDeck(app, id)
     else app:play("slide"); S.pop = {id=id, t=app.t}; app:save() end
 end
 
-function S.openCardView(app, id, ox, oy, ow)
+-- readonly: vista de consulta (visor del combate): sin «Meter en el mazo» y al cerrar vuelve a la ventana que la abrió.
+function S.openCardView(app, id, ox, oy, ow, readonly)
     local d = Mz.data(app)       -- el mazo de este modo (la colección se lee igual en los dos)
     local t0 = app.t
     local closing
+    local prevModal = readonly and app.modal or nil
     local function close() if not closing then closing = app.t; app:play("tap") end end
     local function add()
         if #d.mazo >= Mz.SIZE then app:notify("Tu mazo ya tiene 17 cartas. Saca una antes de meter otra."); app:play("error")
@@ -540,7 +545,7 @@ function S.openCardView(app, id, ox, oy, ow)
         draw = function()
             local k = math.min(1, (app.t - t0) / .22)
             if closing then k = math.max(0, 1 - (app.t - closing) / .18) end
-            if closing and k <= 0 then app.modal = nil; return end
+            if closing and k <= 0 then app.modal = prevModal; return end
             local e = k * k * (3 - 2 * k)
             T.fill({.02,.01,.04}, .82 * e)
             local CW, CX, CY = 250, T.W / 2, 232
@@ -595,14 +600,18 @@ function S.openCardView(app, id, ox, oy, ow)
                 end
                 ty = ty + 22 + extra
             end
-            T.text(C.typeName(id) .. " · " .. C.rarities[card.rarity].name .. " · En tu mazo " .. used .. " de " .. avail,
+            T.text(C.typeName(id) .. " · " .. C.rarities[card.rarity].name .. (readonly and "" or (" · En tu mazo " .. used .. " de " .. avail)),
                 0, ty, "ui", 16, T.muted, T.W, "center")
             local endY = V.keywordHelp(id, CX - 270, ty + 30, 540, nil, 628)
             if endY == ty + 30 and card.flavor and card.flavor ~= "" then
                 T.text(card.flavor, CX - 270, ty + 34, "italic", 16, T.muted, 540, "center")
             end
-            T.button(app, "cv_add", "Meter en el mazo", CX - 230, 648, 220, 50, add, {style="gold", size=17})
-            T.button(app, "cv_close", "Cerrar", CX + 10, 648, 220, 50, close, {style="ghost", size=17})
+            if readonly then
+                T.button(app, "cv_close", "Cerrar", CX - 110, 648, 220, 50, close, {style="ghost", size=17})
+            else
+                T.button(app, "cv_add", "Meter en el mazo", CX - 230, 648, 220, 50, add, {style="gold", size=17})
+                T.button(app, "cv_close", "Cerrar", CX + 10, 648, 220, 50, close, {style="ghost", size=17})
+            end
             T.gAlpha = oa
         end,
     }

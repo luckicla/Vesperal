@@ -18,6 +18,7 @@ local TB = {
     collection = {c0=hex("#010309"), c1=hex("#0e2250"), c2=hex("#4a74b4"), gold=hex("#c7d2e8"), goldAmt=.55, spin=.0042, flow=.052, swirl=1.4,  zoom=.95,  contrast=1.9,  intensity=1.0, sigil=.25, stars=.85, center=.08},
     blackjack  = {c0=hex("#050103"), c1=hex("#35060f"), c2=hex("#7a1730"), gold=hex("#c9a24b"), goldAmt=.40, spin=.0035, flow=.048, swirl=1.35, zoom=1.0,  contrast=1.8,  intensity=.6,  sigil=.18, stars=.4,  center=.04},
     holdem     = {c0=hex("#010505"), c1=hex("#0a4a43"), c2=hex("#22897a"), gold=hex("#c4a54f"), goldAmt=.4,  spin=.0035, flow=.048, swirl=1.35, zoom=1.0,  contrast=1.8,  intensity=.86, sigil=.18, stars=.4,  center=.04},
+    derrota    = {c0=hex("#050102"), c1=hex("#2a0508"), c2=hex("#7d1016"), gold=hex("#b83a30"), goldAmt=.35, spin=.0026, flow=.034, swirl=1.2,  zoom=.95, contrast=2.1,  intensity=.82, sigil=.2,  stars=.3,  center=.06},
     opening    = {c0=hex("#030108"), c1=hex("#2c0b55"), c2=hex("#a53ad0"), gold=hex("#ffd873"), goldAmt=1.0, spin=.0434, flow=.2,   swirl=2.05, zoom=1.12, contrast=2.9,  intensity=1.0, sigil=.30, stars=.7,  center=.62},
 }
 local sceneMap = {menu="hub", newrun="login", bazaar="shop", opening="opening", album="collection",
@@ -42,6 +43,7 @@ function B.draw(app, mode, dim)
     local oldA = T.gAlpha; T.gAlpha = 1
     local key = mode or app.sceneName
     local pal = TB[sceneMap[key] or "hub"]
+    if app.defeatAt then pal = TB.derrota end   -- derrota o rendición: fondo rojo oscuro hasta volver al menú (main.lua limpia defeatAt)
     local motion = app.data.options.motion
     local img = false -- el fondo ilustrado se retiró: siempre el animado
     if img then

@@ -326,6 +326,12 @@ function love.update(dt)
         local fid = run and run.fight and run.fight.enemyId
         local en = fid and require("data.content").enemyById[fid]
         if en and en.mod and en.music then music = en.music end
+        -- ganado: tras «Victoria» y su onda, directo a la pista de la siguiente zona (mapa/botín), con el fundido de siempre
+        local okV, cmb = pcall(require, "scenes.combat")
+        local cv = okV and cmb._view and cmb._view()
+        if run and run.fight and run.fight.outcome == "win" and cv and cv.outcomeAt and app.t - cv.outcomeAt > 1.4 then
+            music, muffle = OUT, false
+        end
     elseif sn and not ({menu=1, help=1, album=1, options=1, stats=1})[sn] then
         -- escenas de Vesperal Online (duelo, relevos, todos contra todos, cooperativo, sala, Tienda...): online/music.lua
         local okM, OM = pcall(require, "online.music")
@@ -377,23 +383,28 @@ extern vec2 center;
 extern number prog;
 extern number aspect;
 extern number seed;
+extern vec3 tint;      // color de la onda (victoria: sin tinte)
+extern number tintAmt; // 0 = sin tinte
+extern number inward;  // 0 = la onda se expande; 1 = se cierra hacia el centro (derrota)
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + seed) * 43758.5453); }
 vec4 effect(vec4 col, Image tex, vec2 tc, vec2 sc) {
     vec2 d = tc - center; d.x *= aspect;
     float dist = max(length(d), 0.0001);
-    float r = prog * 1.7;
+    float r = (inward > 0.5 ? 1.0 - prog : prog) * 1.7;
     float x = (dist - r) / 0.11;
     float band = exp(-x * x * 1.6);
     float fade = (1.0 - prog) * (1.0 - prog);
     vec2 dir = d / dist; dir.x /= aspect;
     float n = h(floor(tc * vec2(320.0, 180.0)) + floor(prog * 50.0));
     vec2 off = dir * 0.045 * band * fade * x + (n - 0.5) * 0.025 * band * fade;
+    if (inward > 0.5) off = -off;
     vec4 c;
     c.r = Texel(tex, tc - off * 1.25).r;
     c.g = Texel(tex, tc - off).g;
     c.b = Texel(tex, tc - off * 0.75).b;
     c.a = 1.0;
     c.rgb += (n - 0.5) * 0.5 * band * fade;
+    c.rgb = mix(c.rgb, vec3(dot(c.rgb, vec3(0.3, 0.55, 0.15))) * tint + tint * 0.08 * band, clamp(tintAmt * band * fade * 1.6, 0.0, 0.85));
     return c * col;
 }
 ]]
@@ -423,6 +434,9 @@ local function shockEnd(s, ox, oy)
     pcall(shockShader.send, shockShader, "prog", (app.t - sh.t0) / sh.dur)
     pcall(shockShader.send, shockShader, "aspect", ww / wh)
     pcall(shockShader.send, shockShader, "seed", sh.seed)
+    pcall(shockShader.send, shockShader, "tint", sh.tint or {1, 1, 1})
+    pcall(shockShader.send, shockShader, "tintAmt", sh.tint and 1 or 0)
+    pcall(shockShader.send, shockShader, "inward", sh.inward and 1 or 0)
     g.setShader(shockShader)
     g.setColor(1, 1, 1)
     g.draw(shockCanvas, 0, 0)
