@@ -93,7 +93,7 @@ return {
     ["Este dispositivo no puede conectarse."] = "This device cannot connect.",
     ["Tu sesión ha caducado."] = "Your session has expired.",
     ["Ya estás en una partida."] = "You are already in a match.",
-    ["Tu mazo no es válido para esta partida."] = "Your deck is not valid for this match.",
+    ["Tu mazo online no vale: necesita de 10 a 17 cartas, y solo cartas que tengas (máx. 3 copias)."] = "Your online deck isn't valid: it needs 10 to 17 cards, all of them cards you own (max. 3 copies).",
     ["Tu mazo tiene cartas que las normas no permiten."] = "Your deck has cards the rules do not allow.",
     ["Este modo todavía no está disponible."] = "This mode is not available yet.",
     ["No tienes oro suficiente."] = "You do not have enough gold.",
