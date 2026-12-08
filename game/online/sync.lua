@@ -163,7 +163,16 @@ local function sendNext(done)
     local function handle(ok, data, err)
         if ok then
             remove()
-            if it.kind == "run" then Sync.needPull = true end
+            if it.kind == "run" then
+                Sync.needPull = true
+                -- el servidor tiene topes por expedición y por día: lo que no entra no se guarda en la cuenta (y la
+                -- lectura que viene después lo quita también de aquí). Avisar en vez de que desaparezca sin más.
+                local r = unwrap(data)
+                if type(r) == "table" and truthy(r.clamped) and app and app.notify then
+                    local T = require("ui.theme")
+                    pcall(app.notify, app, I.tr("Tope de expediciones de hoy: parte del botín no se ha guardado en tu cuenta."), T.red)
+                end
+            end
             if it.kind == "online_decks" then Sync.onlineSaved(data) end
             return sendNext(done)
         end

@@ -467,6 +467,8 @@ end
 -- ---------------------------------------------------------------------------------------------
 function S.enter(app, args)
     args = args or {}
+    -- la colección que vale para el mazo online es la del servidor: se relee al entrar (una sola petición)
+    pcall(function() require("online.sync").pullSoon(.3) end)
     S.back = args.back or "menu"
     if S.back == "online_inventory" then S.back = "menu" end
     S.t0 = app.t

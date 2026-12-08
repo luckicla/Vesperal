@@ -337,4 +337,5 @@ return {
     ["Torneo"] = "Tournament",
     ["El servidor no ha aceptado tu mazo online."] = "The server didn't accept your online deck.",
     ["Quitadas del mazo online (no las tienes):"] = "Removed from your online deck (you don't own them):",
+    ["Tope de expediciones de hoy: parte del botín no se ha guardado en tu cuenta."] = "Today's expedition cap: part of the loot wasn't saved to your account.",
 }
