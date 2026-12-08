@@ -1821,6 +1821,8 @@ function V.unit(unit, atk, x, y, w, o)
     if o.glow then T.glow(x, y, w * 1.1, o.glow, .6 * a * (o.glowPulse or 1)) end
     -- aturdida: la carta un poco más oscura (y la cinta de peligro alrededor, más abajo)
     local dimK = (o.dim and .6 or 1) * (unit.stun and .78 or 1)
+    local sick = unit.sick and not (unit.kw and unit.kw.haste) and o.showSick and not unit.stun
+    if sick then dimK = dimK * .55 end   -- recién llegada: apagada, sin etiqueta
     withCard(x, y, rot, s * sc, s * sc, V.TW, V.TH, a, dimK, function()
         local cd = C.byId[unit.id]
         local arcano = cd and cd.rarity == 4
@@ -1856,9 +1858,6 @@ function V.unit(unit, atk, x, y, w, o)
     end
     if unit.stun then
         V.stunMarks(C.byId[unit.id], w, h, a)
-    elseif unit.sick and not unit.kw.haste and o.showSick then
-        T.color({.03,.02,.05}, .75); chamfer(-w/2 + 14, -h/2 + 12, w - 28, 22, 1, 3)
-        T.text("Recién llegada", -w/2, -h/2 + 14, "ui", 12, T.muted, w, "center")
     end
     g.pop()
     T.gAlpha = oa
@@ -1878,7 +1877,9 @@ function V.unitCard(unit, atk, x, y, w, o)
     V.liveStats = {atk = atk, hp = unit.hp, max = unit.max}
     local ok, err = pcall(V.card, unit.id, unit.up, x, y, W, {rot = rot, alpha = a, shadow = o.shadow, glow = o.glow,
         glowPulse = o.glowPulse, flash = o.flash, foil = o.foil, prio = o.prio,
-        dimK = (o.dim and .6 or 1) * (unit.stun and .78 or 1), tilt = o.tilt, outline = o.outline})
+        dimK = (o.dim and .6 or 1) * (unit.stun and .78 or 1), tilt = o.tilt, outline = o.outline,
+        -- recién llegada (aún no puede atacar): en gris, sin etiquetas encima
+        gray = o.gray or (unit.sick and not (unit.kw and unit.kw.haste) and o.showSick and not unit.stun) or nil})
     V.liveStats = nil
     if not ok then error(err, 0) end
     local oa = T.gAlpha
@@ -1903,10 +1904,13 @@ function V.unitCard(unit, atk, x, y, w, o)
         T.color(T.gold, .95); pixelOutline(-W/2 - P, -h/2 - P, W + 2 * P, h + 2 * P, P)
         chip(0, -h/2 - P, ci, ci * .85, {.16,.12,.04}, "shield", T.gold)
     end
-    -- fichas laterales (esquina superior derecha, hacia abajo)
-    local sx, sy = W/2 - ci - P, -h/2 + ci + 4 * P
-    if unit.mute then chip(sx, sy, ci, ci, {.20,.08,.28}, "lock", {.85,.65,1}); sy = sy + ci * 2 + P end
-    if unit.kw and unit.kw.stealth then chip(sx, sy, ci, ci, {.05,.12,.24}, "eye", {.6,.85,1}); sy = sy + ci * 2 + P end
+    if unit.mute then
+        -- silenciada: velo morado sobre el recuadro de texto (su habilidad ya no cuenta) con la palabra en medio
+        local bx, by, bw, bh = -W * .40, h * .11, W * .80, h * .25
+        T.color({.12,.04,.18}, .78); chamfer(math.floor(bx / P) * P, math.floor(by / P) * P, math.floor(bw / P) * P, math.floor(bh / P) * P, 1, P)
+        local fs = math.max(10, math.floor(14 * (W / 136) + .5))
+        T.text("Silenciada", bx, by + bh / 2 - fs * .62, "ui", fs, {.88,.72,1}, bw, "center")
+    end
     if unit.stun then
         -- aturdida: cinta de peligro en pixel art (contorno escalonado, casillas de P px que avanzan por el borde)
         local t = V.animTime() or 0
@@ -1924,26 +1928,6 @@ function V.unitCard(unit, atk, x, y, w, o)
         for i = 0, cw - 1 do for k = 0, th - 1 do cell(i, k); cell(i, ch - 1 - k) end end
         for j = th, ch - 1 - th do for k = 0, th - 1 do cell(k, j); cell(cw - 1 - k, j) end end
         V.stunIcon(0, -h/2 + 2 * P, math.max(14, 76 * (W / V.TW)), V.animTime(), a)
-    else
-        -- estado de turno en una etiqueta ENCIMA de la carta (abajo, entre los números, no se leía):
-        -- «Recién llegada» (aún no puede atacar) o «Puede atacar» con la espada dorada que palpita
-        local label, fill, tcol, icon, pl
-        if unit.sick and not unit.kw.haste and o.showSick then
-            label, fill, tcol = "Recién llegada", {.10,.08,.16}, {.80,.74,.88}
-        elseif o.ready then
-            label, fill, tcol, icon = "Puede atacar", {.26,.17,.03}, T.gold, "sword"
-            pl = .80 + .20 * math.sin((V.animTime() or 0) * 5)
-        end
-        if label then
-            local fs = 13
-            local tw = T.width(label, "ui", fs)
-            local iw = icon and (fs + 4) or 0
-            local hw, hh = (tw + iw) / 2 + 3 * P, fs / 2 + 2 * P
-            local cy = -h/2 - hh - 2 * P - (unit.aegis and ci * 1.4 or 0)
-            chip(0, cy, hw, hh, fill, nil, nil, pl)
-            if icon then T.icon(icon, -(tw + iw) / 2 + fs / 2, cy, fs * .5, tcol) end
-            T.text(label, -(tw + iw) / 2 + iw, cy - fs * .62, "ui", fs, tcol, tw + 2, "left")
-        end
     end
     g.pop()
     T.gAlpha = oa
