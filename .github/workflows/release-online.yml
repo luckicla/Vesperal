@@ -126,8 +126,70 @@ jobs:
             Vesperal-Online-Linux.AppImage
             Vesperal-Online-Mac.zip
 
+  android:
+    # Vesperal Online para Android: mismo love-android que el juego normal, con build_mode «online»,
+    # su propio id de aplicación (se instala al lado de Vesperal) y su icono. Lo instala el launcher de Android.
+    needs: windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: love-android
+        run: git clone --depth 1 --branch 11.5a --recurse-submodules --shallow-submodules https://github.com/love2d/love-android.git la
+
+      - name: NDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+
+      - name: Juego e identidad
+        run: |
+          pip install -q pillow
+          V=${{ needs.windows.outputs.v }}
+          echo 'return "online"' > game/build_mode.lua
+          mkdir -p la/app/src/embed/assets
+          cd game && zip -9 -q -r ../la/app/src/embed/assets/game.love . -x "*.DS_Store" && cd ..
+          cd la
+          sed -i 's/^app.name_byte_array=.*/#&/' gradle.properties
+          sed -i 's/^#\?app.name=.*/app.name=Vesperal Online/' gradle.properties
+          grep -q '^app.name=' gradle.properties || echo 'app.name=Vesperal Online' >> gradle.properties
+          sed -i 's/^app.application_id=.*/app.application_id=io.github.luckicla.vesperal.online/' gradle.properties
+          sed -i 's/^app.orientation=.*/app.orientation=sensorLandscape/' gradle.properties
+          CODE=$(echo "$V" | awk -F. '{printf "%d", $1*10000+$2*100+$3}')
+          sed -i "s/^app.version_code=.*/app.version_code=$CODE/" gradle.properties
+          sed -i "s/^app.version_name=.*/app.version_name=$V/" gradle.properties
+          cat gradle.properties | grep '^app\.'
+          for f in $(find app/src -name 'love.png'); do
+            S=$(python3 -c "from PIL import Image; print(Image.open('$f').size[0])" 2>/dev/null || echo 192)
+            python3 -c "from PIL import Image; Image.open('../game/art/vesperal-online-icon.png').convert('RGBA').resize(($S,$S), Image.NEAREST).save('$f')" || true
+          done
+
+      # Misma llave que el juego normal (release.yml): los dos APK quedan firmados igual.
+      - name: Llave de firma
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: vesperal-keystore-v1
+
+      - name: APK
+        run: |
+          mkdir -p ~/.android
+          [ -f ~/.android/debug.keystore ] || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 20000 -dname "CN=Android Debug,O=Android,C=US"
+          cd la
+          echo "org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g" >> gradle.properties
+          chmod +x gradlew && ./gradlew --no-daemon -q assembleEmbedNoRecordDebug
+          cp "$(find app/build/outputs/apk -name '*.apk' | head -1)" ../Vesperal-Online-Android.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: online-android
+          path: Vesperal-Online-Android.apk
+
   publish:
-    needs: [windows, mac-linux]
+    needs: [windows, mac-linux, android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
