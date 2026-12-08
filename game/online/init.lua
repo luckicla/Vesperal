@@ -89,6 +89,8 @@ end
 --   * «online» (Vesperal Online): además, el panel de amigos (Shift derecho) y los avisos de invitación.
 function Online.boot(app)
     Online.app = app
+    -- dorsos y marcos equipados en todas las pantallas del juego (ui/cardview.lua lee V.cos)
+    pcall(require, "online.cosmetics")
     local isOnline = (app.mode or Mode.get()) == "online"
     if isOnline then
         -- panel de amigos superpuesto (Shift derecho): también sin servidor (enseña «Iniciar sesión»)

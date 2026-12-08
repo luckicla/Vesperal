@@ -218,6 +218,16 @@ local function avatarBox(i, x, y, size, a, border, gray)
     T.rrect(x - 1, y - 1, size + 2, size + 2, 4, {.04, .02, .06}, a)
     if img then T.drawCover(img, x, y, size, size, a) else T.rrect(x, y, size, size, 3, T.panel2 or {.15, .1, .2}, a) end
     if gray and gray > 0 then T.rrect(x, y, size, size, 3, {.03, .02, .04}, .72 * gray * a) end
+    -- su marco de perfil equipado (el tuyo, el de la Tienda)
+    if size >= 28 then
+        local frame = V.cosImage("frame", i ~= me() and (p or false) or nil)
+        if frame then
+            local full = size / V.FRAME_INNER
+            local fw, fh = frame:getDimensions()
+            T.color({1, 1, 1}, a)
+            g.draw(frame, x + size / 2, y + size / 2, 0, full / fw, full / fh, fw / 2, fh / 2)
+        end
+    end
 end
 
 -- Mensajes --------------------------------------------------------------------------------------------------
@@ -950,7 +960,12 @@ local function drawTile(i)
             local atk = F.attackOf({}, fightSide(s), l)
             T.text(tostring(atk), cx + 3, cy + 17, "num", 11, {1, .55, .5}, cw / 2 - 3)
             T.text(tostring(math.max(0, u.hp)), cx + cw / 2, cy + 17, "num", 11, {.55, 1, .55}, cw / 2 - 3, "right")
-            if u.stun then T.rrect(cx + 1, cy + 1, cw - 2, 28, 4, {.2, .35, .6}, .35) end
+            if u.stun then
+                -- aturdida: algo más oscura, cinta de peligro alrededor e icono
+                T.rrect(cx + 1, cy + 1, cw - 2, 28, 4, {0, 0, 0}, .25)
+                V.hazardTape(cx, cy, cw, 30, 4, 3, function(x0, y0, w0, h0) T.rrect(x0, y0, w0, h0, 5, {1, 1, 1}) end, V.animTime())
+                V.stunIcon(cx + cw - 6, cy + 4, 14, V.animTime())
+            end
             if u.aegis then T.rrect(cx + .5, cy + .5, cw - 1, 29, 5, T.gold, .9, "line") end
             if c and over then end
         end
@@ -1348,7 +1363,7 @@ local function drawPokerPanel()
             local flip = deal * 2 - 1
             local lift = (sel and 16 or 0) + (over and can and not p.used and 5 or 0)
             local glow = (scoring[i] and not sel) and T.gold or nil
-            V.poker(c, x, y - lift, cw, {flip = flip, glow = glow and nil, dim = sel})
+            V.poker(c, x, y - lift, cw, {flip = flip, glow = glow and nil, dim = sel, gray = (not myTurn()) or nil})
             if scoring[i] and not sel and flip > 0 then T.rrect(x - 18, y + 50 - lift, 36, 4, 2, T.gold, .9) end
             if sel then
                 T.rrect(x - 30, y - lift - 12, 60, 22, 6, {.05, .03, .08}, .9)
@@ -1469,7 +1484,7 @@ local function drawHand()
                 local ready = can and not busy()
                 local fl = v.drawn and math.min(1, (app.t - v.drawn) / .45) * 2 - 1 or 1
                 V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot = v.r, flip = fl, outline = ready and fl > 0 and {.45, .9, 1} or nil,
-                    outlineAlpha = .65 + .35 * math.sin(app.t * 4), dim = turn and not can or not turn})
+                    outlineAlpha = .65 + .35 * math.sin(app.t * 4), dim = turn and not can, gray = (not turn) or nil})   -- fuera de tu turno, en gris
             end
         end
     end
@@ -1490,7 +1505,7 @@ local function drawTopCard(top)
         if v then
             local e = optHand(top)
             local can = e and e.cost <= (sideOf(me()).mana or 0)
-            V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot = v.r, glow = st.drag and (can and T.gold or T.red) or nil})
+            V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot = v.r, glow = st.drag and (can and T.gold or T.red) or nil, gray = (not myTurn()) or nil})
             if not st.drag and st.hoverHand == top then
                 V.keywordHelp(inst.id, v.x + HAND_W * v.s / 2 + 12, 400, 220, nil, 700)
             end
@@ -1692,7 +1707,7 @@ function S.draw(a)
     if pa > .01 and st.prevUnit then
         local o = T.gAlpha
         T.gAlpha = o * pa
-        U.preview(app, st.prevUnit.id, st.prevUnit.up, 28, 112, 210, nil, 560)
+        U.preview(app, st.prevUnit.id, st.prevUnit.up, 28, 112, 210, nil, 560, st.prevUnit.stun and {stun = true} or nil)
         T.gAlpha = o
     end
     drawMyHero()
@@ -1791,7 +1806,23 @@ function S.mousepressed(a, x, y, b)
     local v = view()
     if not v or not me() then return false end
     if st.standOpen then return false end
-    if b == 2 then st.sel, st.drag, st.press, st.swapSel = nil, nil, nil, {}; return true end
+    if b == 2 then
+        -- clic derecho en un retrato (el del rival elegido o el tuyo): su ficha de perfil, sin salir de la partida
+        if not (st.sel or st.drag) and not app.modal then
+            local idx
+            if st.aim and x >= FOE.x and x <= FOE.x + FOE.size and y >= FOE.y and y <= FOE.y + FOE.size then idx = st.aim
+            elseif (x - HERO_P.x) ^ 2 + (y - HERO_P.y) ^ 2 < (HERO_P.r + 14) ^ 2 then idx = me() end
+            local p, m = idx and playerOf(idx), idx and member(idx)
+            if p and p.user_id then
+                local who = {user_id = p.user_id}
+                for k, v in pairs(m or {}) do if who[k] == nil then who[k] = v end end
+                require("online.profileview").open(app, who)
+                return true
+            end
+        end
+        st.sel, st.drag, st.press, st.swapSel = nil, nil, nil, {}
+        return true
+    end
     if b ~= 1 then return false end
     if v.over or not alive(me()) then return false end
     if st.sel and not busy() then

@@ -621,7 +621,7 @@ local hueShader
 local HUE = {mana = .2}
 function T.icon(name, x, y, r, c, a)
     local img = T.pixelImage("art/iconos/" .. name .. ".png", 24) or T.image("art/iconos/" .. name .. ".png")
-    if img and HUE[name] and not (c and c[1] == 0 and c[2] == 0 and c[3] == 0) then
+    if img and HUE[name] and not T.gGray and not (c and c[1] == 0 and c[2] == 0 and c[3] == 0) then   -- en gris no se tiñe
         if hueShader == nil then local ok, sh = pcall(g.newShader, HUE_SRC); hueShader = ok and sh or false end
         if hueShader then
             local prev = g.getShader()

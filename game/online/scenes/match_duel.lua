@@ -421,6 +421,7 @@ local function refreshFoe()
     end
     st.foe = st.foe or {id = "pvp", kind = "duel", mod = true}
     st.foe.name, st.foe.title, st.foe.portrait = name, title, portrait or nil
+    st.foe.user = foeP      -- dorso y marco del rival (ui/cardview.lua: V.cos.of)
     st.foe.art = deck and deck.art or nil
     if v and v.players and v.players[fl("p")] and K.deckById[v.players[fl("p")].deck] then
         st.run.deck = v.players[fl("p")].deck
@@ -630,6 +631,11 @@ function driver.busy()
 end
 function driver.pause() openPause() end
 driver.pre = function(kind, d) return pre(kind, d) end
+-- clic derecho en un retrato: la ficha de perfil de ese jugador (con sus cosméticos), encima de la partida
+function driver.profile(side)
+    local who = side == "e" and st and st.foeP or (st and st.meP) or {user_id = Auth.userId(), username = Auth.username and Auth.username() or nil}
+    if who and st and st.app and not st.app.modal then PV.open(st.app, who) end
+end
 function driver.kindName() return st.args.kindName or (st.mode == "ranked" and "Clasificatoria" or "Duelo") end
 driver.f = f
 

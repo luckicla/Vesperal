@@ -602,7 +602,47 @@ V.FRAME_COLORS = {
 }
 V.profileStyle = {shape="Cuadrado", color=1, top="Ojo"}
 local TOPS = {Ojo="eye", Punto="dot", Corona="crown", Nada="none"}
-function V.playerPortrait(cx, cy, r, artId, a, res)
+-- Retrato con un marco de perfil cosmético (PNG cuadrado con el hueco transparente: el hueco ocupa V.FRAME_INNER del
+-- lado). La imagen va en un cuadrado de lado 2r centrado en (cx, cy), como el hueco del marco del juego. Devuelve ix, iy, is.
+V.FRAME_INNER = .76
+function V.framedPortrait(cx, cy, r, frameImg, path, artId, a, res)
+    a = a or 1
+    local is = math.floor(r * 2 + .5)
+    local ix, iy = math.floor(cx - is / 2 + .5), math.floor(cy - is / 2 + .5)
+    local img
+    if type(path) == "userdata" then img = path   -- una imagen ya cargada (la foto descargada de otro jugador)
+    elseif path and path:sub(1, 5) == "#pix:" then img = V.hasProfile() and pixelated(V.PROFILE, tonumber(path:sub(6)) or 48) or nil
+    elseif path == V.PROFILE then img = V.hasProfile() and pixelated(path, res or 48) or nil
+    elseif path and love.filesystem.getInfo(path) then img = pixelated(path, 48) or T.image(path) end
+    T.color({0,0,0}, .45 * a); g.rectangle("fill", ix + 3, iy + 6, is, is)
+    T.color({.06,.04,.09}, a); g.rectangle("fill", ix, iy, is, is)
+    if img then
+        local iw, ih = img:getDimensions()
+        local side = math.min(iw, ih)
+        local key = tostring(img) .. "/fq"
+        local q = pixCache[key]
+        if not q then q = g.newQuad((iw - side) / 2, (ih - side) / 2, side, side, iw, ih); pixCache[key] = q end
+        T.color({1,1,1}, a); g.draw(img, q, ix, iy, 0, is / side, is / side)
+    elseif artId then
+        V.art(artId, ix, iy, is, is, .3, a)
+    end
+    if frameImg then
+        local full = is / V.FRAME_INNER
+        local fw, fh = frameImg:getDimensions()
+        local sc = full / math.max(fw, fh)
+        T.color({1,1,1}, a)
+        g.draw(frameImg, ix + is / 2, iy + is / 2, 0, sc, sc, fw / 2, fh / 2)
+    end
+    return ix, iy, is
+end
+
+-- owner (opcional): de quién es el marco de perfil cosmético (nil = tú, false = ninguno; ver V.cosId).
+function V.playerPortrait(cx, cy, r, artId, a, res, owner)
+    local frameImg = V.cosImage("frame", owner)
+    if frameImg then
+        local path = V.hasProfile() and V.PROFILE or "art/retratos/jugador.png"
+        return V.framedPortrait(cx, cy, r, frameImg, path, artId, a, res)
+    end
     local st = V.profileStyle
     local col = (V.FRAME_COLORS[st.color or 1] or V.FRAME_COLORS[1])[2]
     local path = V.hasProfile() and V.PROFILE or "art/retratos/jugador.png"
@@ -1228,8 +1268,41 @@ local function drawToken(id, up)
     T.suitIcon(card.suit, W / 2, 316, 12, tint, .8)
 end
 
-local function drawBack()
+-- Cosméticos equipados (dorsos, marcos...): los conecta Vesperal Online (online/cosmetics.lua) sin que la vista dependa de
+-- él. V.cos.mine(kind) -> id equipado por ti; V.cos.of(who, kind) -> id de otro jugador (who = su ficha de partida);
+-- V.cos.image(id) -> imagen del cosmético o nil. Sin la capa online todo queda con el dibujo del juego.
+V.cos = nil
+-- Id del cosmético de `kind` para un dueño: owner nil = tú; false = nadie (dibujo del juego); tabla = otro jugador;
+-- cadena = el id del cosmético ya resuelto.
+function V.cosId(kind, owner)
+    if owner == false then return nil end
+    if type(owner) == "string" then return owner end
+    local c = V.cos
+    if not c then return nil end
+    local ok, id
+    if owner == nil then ok, id = pcall(c.mine, kind) else ok, id = pcall(c.of, owner, kind) end
+    return ok and id or nil
+end
+function V.cosImage(kind, owner)
+    local id = V.cosId(kind, owner)
+    local c = V.cos
+    if not (id and c and c.image) then return nil end
+    local ok, img = pcall(c.image, id)
+    return ok and img or nil
+end
+
+local function drawBack(owner)
     local W, H = V.CW, V.CH
+    local own = V.cosImage("card_back", owner)
+    if own then
+        -- dorso equipado (cosmético 5:7): el mismo marco que el dorso del juego
+        T.rrect(0, 0, W, H, 20, {.03,.02,.04})
+        T.drawCover(own, 9, 9, W - 18, H - 18)
+        g.setLineWidth(10); T.rrect(4, 4, W - 8, H - 8, 18, {.03,.02,.04}, 1, "line")
+        g.setLineWidth(3); T.rrect(4.5, 4.5, W - 9, H - 9, 17, T.gold, .9, "line")
+        g.setLineWidth(1)
+        return
+    end
     local custom = T.image("art/ui/reverso.png")
     if custom then
         -- mismo marco que la cara: borde oscuro redondeado, la imagen dentro y filete dorado
@@ -1373,6 +1446,178 @@ local function drawPoker(card)
 end
 
 -- Dibujo en pantalla (directo, sin lienzos) ---------------------------------
+-- Cartas «en gris» (no es tu turno): sombreador que desatura y oscurece todo lo que se pinte mientras está puesto.
+local GRAY_SRC = [[
+extern number amt;
+vec4 effect(vec4 col, Image tex, vec2 tc, vec2 sc) {
+    vec4 t = Texel(tex, tc) * col;
+    float l = dot(t.rgb, vec3(0.299, 0.587, 0.114));
+    return vec4(mix(t.rgb, vec3(l), amt) * (1.0 - 0.34 * amt), t.a);
+}
+]]
+local grayShader
+function V.grayShader()
+    if grayShader == nil then
+        local ok, sh = pcall(g.newShader, GRAY_SRC)
+        grayShader = ok and sh or false
+        if grayShader then pcall(grayShader.send, grayShader, "amt", .88) end
+    end
+    return grayShader or nil
+end
+-- Ejecuta fn con el gris puesto (si el sombreador no compila, se atenúa con T.gDim como antes).
+local function inGray(fn)
+    local sh = V.grayShader()
+    if not sh then
+        local od = T.gDim; T.gDim = od * .55; fn(); T.gDim = od
+        return
+    end
+    local prev, pg = g.getShader(), T.gGray
+    g.setShader(sh); T.gGray = true
+    local ok, err = pcall(fn)
+    g.setShader(prev); T.gGray = pg
+    if not ok then error(err, 0) end
+end
+V.inGray = inGray
+
+-- ===== Criatura aturdida: cinta de peligro animada alrededor de la carta =====
+-- La cinta es una malla que da la vuelta a la carta; cada vértice lleva su distancia recorrida por el perímetro (u) y la
+-- distancia hacia fuera (v): el sombreador pinta franjas diagonales amarillas y negras que avanzan por todo el contorno.
+local HAZ_SRC = [[
+extern number shift;
+extern number period;
+extern number band;
+vec4 effect(vec4 col, Image tex, vec2 tc, vec2 sc) {
+    float k = fract((tc.x + tc.y - shift) / period);
+    float a = smoothstep(0.0, 0.06, k) * (1.0 - smoothstep(0.5, 0.56, k));
+    vec3 c = mix(vec3(0.08, 0.06, 0.05), vec3(1.0, 0.80, 0.12), a);
+    float e = band - tc.y;
+    if (e < 1.2) c = vec3(0.05, 0.035, 0.03);
+    return vec4(c, 1.0) * col;
+}
+]]
+local hazShader
+local function getHaz()
+    if hazShader == nil then
+        local ok, sh = pcall(g.newShader, HAZ_SRC)
+        hazShader = ok and sh or false
+    end
+    return hazShader or nil
+end
+local hazMeshes = setmetatable({}, {__mode = "v"})
+-- Malla del anillo entre el rectángulo redondeado interior (x0,y0,w0,h0, radio r0) y el exterior (crecido `out`).
+local function hazMesh(x0, y0, w0, h0, r0, out, period)
+    local key = string.format("%.1f/%.1f/%.1f/%.1f/%.1f/%.1f/%.2f", x0, y0, w0, h0, r0, out, period)
+    local m = hazMeshes[key]
+    if m then return m end
+    local N = 8
+    local cs = {{x0 + w0 - r0, y0 + r0, -math.pi / 2}, {x0 + w0 - r0, y0 + h0 - r0, 0},
+        {x0 + r0, y0 + h0 - r0, math.pi / 2}, {x0 + r0, y0 + r0, math.pi}}
+    local pts = {}
+    for _, c in ipairs(cs) do
+        for i = 0, N do
+            local an = c[3] + i / N * math.pi / 2
+            pts[#pts + 1] = {c[1], c[2], math.cos(an), math.sin(an)}
+        end
+    end
+    -- longitud por la línea media; el periodo se ajusta para que las franjas cierren sin costura
+    local mid = r0 + out / 2
+    local total, us = 0, {0}
+    for i = 2, #pts + 1 do
+        local a, b = pts[i - 1], pts[(i - 1) % #pts + 1]
+        local ax, ay = a[1] + a[3] * mid, a[2] + a[4] * mid
+        local bx, by = b[1] + b[3] * mid, b[2] + b[4] * mid
+        total = total + math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
+        us[i] = total
+    end
+    local n = math.max(4, math.floor(total / period + .5))
+    local verts = {}
+    for i = 1, #pts + 1 do
+        local p = pts[(i - 1) % #pts + 1]
+        local u = us[i] * (n * period) / total
+        verts[#verts + 1] = {p[1] + p[3] * r0, p[2] + p[4] * r0, u, 0, 1, 1, 1, 1}
+        verts[#verts + 1] = {p[1] + p[3] * (r0 + out), p[2] + p[4] * (r0 + out), u, out, 1, 1, 1, 1}
+    end
+    m = g.newMesh(verts, "strip", "static")
+    hazMeshes[key] = m
+    return m
+end
+-- Cinta de peligro alrededor de una carta de (x, y, w, h) en las coordenadas actuales. shape(x, y, w, h) pinta su silueta
+-- exacta (esquinas en escalón): con stencil la cinta va pegada al borde, sin huecos ni solapes. cr = radio aproximado de
+-- las esquinas, bw = ancho de la cinta. t = tiempo (nil: quieta).
+function V.hazardTape(x, y, w, h, cr, bw, shape, t, a)
+    local sh = getHaz()
+    local period = bw * 2.2
+    local ins = shape and cr or 0     -- con silueta, la malla empieza por dentro y el stencil la recorta
+    local r0 = shape and math.max(1, cr * .5) or cr
+    local mesh = hazMesh(x + ins, y + ins, w - 2 * ins, h - 2 * ins, r0, bw + ins + (shape and 0 or 0), period)
+    local band = bw + ins
+    local prevSh = g.getShader()
+    local stencilOn = false
+    if shape then
+        stencilOn = pcall(function()
+            g.stencil(function()
+                g.setShader()
+                -- contorno exterior en escalón (la silueta crecida) = 1, la carta = 0
+                shape(x - bw, y - bw, w + 2 * bw, h + 2 * bw, true)
+            end, "replace", 1)
+            g.stencil(function() g.setShader(); shape(x, y, w, h) end, "replace", 0, true)
+            g.setStencilTest("equal", 1)
+        end)
+        if not stencilOn then
+            pcall(g.setStencilTest)
+            mesh = hazMesh(x, y, w, h, cr, bw, period); band = bw
+        end
+    end
+    local r, gg, b, al = g.getColor()
+    if sh then
+        pcall(sh.send, sh, "shift", t and (t * bw * 2.4) % (period * 1000) or 0)
+        pcall(sh.send, sh, "period", period)
+        pcall(sh.send, sh, "band", band)
+        g.setShader(sh)
+        g.setColor(1, 1, 1, (a or 1) * T.gAlpha)
+        g.draw(mesh)
+    else
+        T.color({1,.80,.12}, a); g.draw(mesh)
+    end
+    g.setShader(prevSh)
+    if stencilOn then g.setStencilTest() end
+    g.setColor(r, gg, b, al)
+end
+
+-- Icono de aturdida: art/iconos/aturdido.png (128x128, fondo transparente) o, mientras no exista, un triángulo de peligro
+-- dibujado (amarillo con borde oscuro y un signo de prohibido). Centrado en (cx, cy) con tamaño `size`.
+function V.stunIcon(cx, cy, size, t, a)
+    local sc, rot = 1, 0
+    if t then sc = 1 + .07 * math.sin(t * 4.2); rot = .07 * math.sin(t * 2.1) end
+    g.push(); g.translate(cx, cy); g.rotate(rot); g.scale(sc)
+    local img = T.image("art/iconos/aturdido.png")
+    if img then
+        local iw, ih = img:getDimensions()
+        T.color({1,1,1}, a)
+        g.draw(img, 0, 0, 0, size / iw, size / ih, iw / 2, ih / 2)
+    else
+        local s = size / 2
+        local function tri(k, dy) return {0, -s * k + dy, s * k * 1.08, s * .78 * k + dy, -s * k * 1.08, s * .78 * k + dy} end
+        T.color({0,0,0}, .35 * (a or 1)); g.polygon("fill", tri(1, s * .1))
+        T.color({.10,.06,.04}, a); g.polygon("fill", tri(1, 0))
+        T.color({1,.80,.12}, a); g.polygon("fill", tri(.74, s * .06))
+        T.color({1,.95,.6}, a); g.polygon("fill", 0, -s * .56, s * .2, -s * .25, -s * .2, -s * .25)
+        -- signo de prohibido: aro y barra en diagonal
+        local cy0, rr = s * .2, s * .34
+        g.setLineWidth(math.max(1.5, s * .13))
+        T.color({.10,.06,.04}, a); g.circle("line", 0, cy0, rr, 24)
+        g.line(-rr * .7, cy0 + rr * .7, rr * .7, cy0 - rr * .7)
+        g.setLineWidth(1)
+    end
+    g.pop()
+end
+-- Tiempo para las animaciones de la cinta (nil si el jugador quitó las animaciones).
+function V.animTime()
+    local op = V.profile and V.profile.options or nil
+    if op and op.motion == false then return nil end
+    return love.timer.getTime()
+end
+
 local function withCard(x, y, rot, sx, sy, W, H, alpha, dim, fn)
     local oa, od, ol = T.gAlpha, T.gDim, T.localScale
     g.push()
@@ -1396,7 +1641,12 @@ local function overlay(x, y, rot, w, h, r, color, a, mode)
     g.pop()
 end
 
--- Carta centrada en (x,y) con ancho w. o: {rot, alpha, flip (−1..1), back, glow, dim, shadow, outline, flash, foil, full, foilStyle, prio (la carta nunca pierde el efecto por el tope por fotograma)}
+-- Una carta ampliada (vista grande al pasar el ratón, álbum, tienda, mazo...) siempre lleva su foil: no cuenta para el tope
+-- de cartas con efecto por fotograma (en una rejilla llena de foils, la grande se pinta la última y se quedaba sin él).
+V.BIG_W = 180
+-- Carta centrada en (x,y) con ancho w. o: {rot, alpha, flip (−1..1), back, glow, dim, shadow, outline, flash, foil, full, foilStyle, prio (la carta nunca pierde el efecto por el tope por fotograma),
+--   gray (desaturada y oscurecida: no es tu turno), owner (de quién es el dorso: nil = tú, false = el del juego, ficha de
+--   otro jugador o id de cosmético «card_back:...»)}
 function V.card(id, up, x, y, w, o)
     o = o or {}
     local s = w / V.CW
@@ -1408,8 +1658,9 @@ function V.card(id, up, x, y, w, o)
     local ww = w * math.abs(fx)
     if o.shadow ~= false then overlay(x + 6, y + 10, rot, ww, h, 14 * s * 2, {0,0,0}, .35 * a) end
     if o.glow then T.glow(x, y, w * 1.05, o.glow, .55 * a * (o.glowPulse or 1)) end
-    withCard(x, y, rot, s * math.abs(fx), s, V.CW, V.CH, a, o.dim and .55 or 1, function()
-        if showBack then drawBack()
+    local function draw()
+    withCard(x, y, rot, s * math.abs(fx), s, V.CW, V.CH, a, o.dimK or (o.dim and .55 or 1), function()
+        if showBack then drawBack(o.owner)
         else
             local vf, vfull = V.variant(id)
             local foil = o.foil; if foil == nil then foil = vf end
@@ -1420,18 +1671,20 @@ function V.card(id, up, x, y, w, o)
             local asFull = full or always or cd.token == true
             local function body() if asFull then drawFull(id, up) else drawFace(id, up) end end
             local arcano = cd.rarity == 4
-            if foil or full or always or arcano then
+            if (foil or full or always or arcano) and not o.gray then
                 local motion, particles = fxOptions()
                 if not FX.card({kind = asFull and "full" or "face", W = V.CW, H = V.CH, fn = body,
                         foil = foil, foilStyle = foil and V.foilStyle(id, o.foilStyle) or nil, id = id,
                         sweep = (full or always) and true or nil, aura = arcano and C.rarities[4].color or nil,
                         seed = FX.seedOf(id), x = x, y = y, w = w, motion = motion, particles = particles,
-                        mx = V.mx, my = V.my, tilt = o.tilt, prio = o.prio}) then body() end
+                        mx = V.mx, my = V.my, tilt = o.tilt, prio = o.prio or w >= V.BIG_W}) then body() end
             else
                 body()
             end
         end
     end)
+    end
+    if o.gray then inGray(draw) else draw() end
     if o.flash and o.flash > 0 then overlay(x, y, rot, ww, h, 14 * s * 2, {1,1,1}, o.flash * .6 * a, "add") end
     if o.outline then
         g.push(); g.translate(x, y); g.rotate(rot)
@@ -1460,7 +1713,9 @@ function V.unit(unit, atk, x, y, w, o)
     local sc = o.scale or 1
     overlay(x + 5, y + 9, rot, w * sc, h * sc, 12, {0,0,0}, .4 * a)
     if o.glow then T.glow(x, y, w * 1.1, o.glow, .6 * a * (o.glowPulse or 1)) end
-    withCard(x, y, rot, s * sc, s * sc, V.TW, V.TH, a, o.dim and .6 or 1, function()
+    -- aturdida: la carta un poco más oscura (y la cinta de peligro alrededor, más abajo)
+    local dimK = (o.dim and .6 or 1) * (unit.stun and .78 or 1)
+    withCard(x, y, rot, s * sc, s * sc, V.TW, V.TH, a, dimK, function()
         local cd = C.byId[unit.id]
         local arcano = cd and cd.rarity == 4
         if arcano or o.foil then
@@ -1494,15 +1749,34 @@ function V.unit(unit, atk, x, y, w, o)
         T.icon("shield", 0, -h/2 + 2, 11 * (w/136), T.gold)
     end
     if unit.stun then
-        T.color({.2,.35,.6}, .35); chamfer(-w/2, -h/2, w, h, 2, 3)
-        T.color({.05,.08,.15}, .85); chamfer(-w/2 + 10, -14, w - 20, 26, 1, 3)
-        T.text("Aturdida", -w/2, -11, "ui", 15, T.blue, w, "center")
+        V.stunMarks(C.byId[unit.id], w, h, a)
     elseif unit.sick and not unit.kw.haste and o.showSick then
         T.color({.03,.02,.05}, .75); chamfer(-w/2 + 14, -h/2 + 12, w - 28, 22, 1, 3)
         T.text("Recién llegada", -w/2, -h/2 + 14, "ui", 12, T.muted, w, "center")
     end
     g.pop()
     T.gAlpha = oa
+end
+
+-- Cinta de peligro e icono de una ficha aturdida centrada en (0, 0) con tamaño w x h (en el sistema de la ficha).
+function V.stunMarks(card, w, h, a)
+    local s = w / V.TW
+    local st, im = styleImages(card)
+    local t = V.animTime()
+    local bw = math.max(3, 11 * s)
+    local shape, cr
+    if im and im.frame then
+        -- marco propio de un mod: rectángulo redondeado en escalón de T.rrect (radio 16)
+        cr = 10 * s
+        shape = function(x, y, ww, hh) T.rrect(x, y, ww, hh, 16 * s, {1,1,1}) end
+    else
+        -- ficha del juego: esquinas en escalón (3 escalones de 6 unidades)
+        local Q = 6 * s
+        cr = 3 * Q
+        shape = function(x, y, ww, hh) g.setColor(1, 1, 1, 1); chamfer(x, y, ww, hh, 3, Q) end
+    end
+    V.hazardTape(-w / 2, -h / 2, w, h, cr, bw, shape, t, a)
+    V.stunIcon(0, -h / 2 + 2 * s, math.max(14, 76 * s), t, a)
 end
 
 -- Carta de póker centrada.
@@ -1517,13 +1791,23 @@ function V.poker(card, x, y, w, o)
     if o.glow then T.glow(x, y, w * 1.15, o.glow, .7 * a) end
     if fx < 0 then
         withCard(x, y, rot, s * math.abs(fx), s, V.PW, V.PH, a, 1, function()
+            local own = V.cosImage("poker_back", o.owner)
+            if own then
+                -- dorso de póker equipado (cosmético 7:10)
+                T.rrect(0, 0, V.PW, V.PH, 12, {.03,.02,.04})
+                T.drawCover(own, 5, 5, V.PW - 10, V.PH - 10)
+                g.setLineWidth(3); T.rrect(3, 3, V.PW - 6, V.PH - 6, 10, {.03,.02,.04}, 1, "line")
+                g.setLineWidth(2); T.rrect(3.5, 3.5, V.PW - 7, V.PH - 7, 10, T.gold, .85, "line"); g.setLineWidth(1)
+                return
+            end
             T.rrect(0, 0, V.PW, V.PH, 12, {.18,.10,.26})
             g.setLineWidth(3); T.rrect(8, 8, V.PW - 16, V.PH - 16, 8, T.gold, .7, "line"); g.setLineWidth(1)
             T.suitIcon(4, V.PW / 2, V.PH / 2, 30, T.gold)
         end)
         return
     end
-    withCard(x, y, rot, s * math.abs(fx), s, V.PW, V.PH, a, o.dim and .5 or 1, function() drawPoker(card) end)
+    local function face() withCard(x, y, rot, s * math.abs(fx), s, V.PW, V.PH, a, o.dim and .5 or 1, function() drawPoker(card) end) end
+    if o.gray then inGray(face) else face() end
     if card.mod and card.mod ~= "wild" and fx > 0 and o.badge ~= false then
         T.glow(x, y - h * .45, w * .5, PK.mods[card.mod].color, .25 * a)
     end
@@ -1541,12 +1825,18 @@ function V.keywordHelp(id, x, y, w, extra, maxY)
     for _, e in ipairs(extra or {}) do items[#items+1] = e end
     if card.instant then table.insert(items, 1, C.keywords.instant) end
     if card.type == "reinforce" then table.insert(items, 1, C.keywords.reinforce) end
+    -- estados (p. ej. «Aturdida»): siempre los primeros, con su color
+    for i = #items, 1, -1 do
+        if items[i].first then table.insert(items, 1, table.remove(items, i)) end
+    end
     for _, it in ipairs(items) do
         local n, lh = T.lines(it.text, "body", 14, w - 20)
         local h = 30 + n * lh
         if maxY and y + h > maxY then break end   -- nunca tapa la interfaz de debajo
-        T.panel(x, y, w, h, {r=8, fill={.07,.05,.10}, border=T.goldDk})
-        T.text(it.name, x + 10, y + 6, "ui", 15, T.gold)
+        T.panel(x, y, w, h, {r=8, fill=it.fill or {.07,.05,.10}, border=it.border or T.goldDk})
+        local tx = x + 10
+        if it.icon == "stun" then V.stunIcon(x + 20, y + 15, 22, nil); tx = x + 36 end
+        T.text(it.name, tx, y + 6, "ui", 15, it.color or T.gold)
         T.text(it.text, x + 10, y + 25, "body", 14, T.paper, w - 20)
         y = y + h + 6
     end

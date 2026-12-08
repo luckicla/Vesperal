@@ -1341,13 +1341,33 @@ local function stripProfile(pack, x0, x1)
     local prof = {}
     for i = 0, 64 do
         local col = clamp(math.floor(x0 + (x1 - x0) * i / 64), 0, w - 1)
-        local bottom = 0
+        local bottom = false
         for y = h - 1, 0, -1 do
             local _, _, _, a = data:getPixel(col, y)
             if a > .5 then bottom = y + 1; break end
         end
         prof[#prof+1] = bottom
     end
+    -- las columnas sin tira (los extremos transparentes del PNG) toman el borde de la columna con tira más cercana: si no,
+    -- el corte subía hasta el canto del sobre en los lados (dos barras claras) y el resplandor salía más arriba del rasgón
+    local first, last
+    for i = 1, #prof do if prof[i] then first = first or i; last = i end end
+    if not first then stripProf[key] = false; return nil end
+    for i = 1, first - 1 do prof[i] = prof[first] end
+    for i = last + 1, #prof do prof[i] = prof[last] end
+    for i = first + 1, last - 1 do
+        if not prof[i] then
+            local j = i + 1
+            while not prof[j] do j = j + 1 end
+            prof[i] = prof[i - 1] + (prof[j] - prof[i - 1]) / (j - i + 1)
+        end
+    end
+    -- y las esquinas redondeadas de la tira (donde se estrecha) no levantan el corte en los cantos
+    local sorted = {}
+    for i = 1, #prof do sorted[i] = prof[i] end
+    table.sort(sorted)
+    local floorV = sorted[math.max(1, math.floor(#sorted * .15))]
+    for i = 1, #prof do prof[i] = math.max(prof[i], floorV) end
     stripProf[key] = prof
     return prof
 end
@@ -1453,8 +1473,19 @@ local function splitPack(app, o, gs)
     o.faceUp = math.cos(o.ry + o.fl) >= 0      -- sobre de cara: las cartas salen de cara; volteado: por el dorso
     -- luz por la línea de corte: su color y su fuerza anticipan lo mejor que hay dentro (sin decir qué carta)
     local best = packBest(o)
-    local sax, say = localToScreen(o, toLocalCanon(e, W, H, 0, tearOffset(o, gs, 0, Ls, Lp)))
-    local sbx, sby = localToScreen(o, toLocalCanon(e, W, H, Ls, tearOffset(o, gs, Ls, Ls, Lp)))
+    -- el resplandor va justo en la línea del rasgón: la recta media de todo el corte (media de cada mitad), no la de sus
+    -- dos extremos, que en los cantos suben y lo dejaban por encima
+    local dA, dB, nA, nB = 0, 0, 0, 0
+    for k = 0, 32 do
+        local sk = Ls * k / 32
+        local d = tearOffset(o, gs, sk, Ls, Lp)
+        if k <= 16 then dA, nA = dA + d, nA + 1 end
+        if k >= 16 then dB, nB = dB + d, nB + 1 end
+    end
+    dA, dB = dA / nA, dB / nB
+    local d0, d1 = dA - (dB - dA) * .5, dB + (dB - dA) * .5     -- las medias caen en Ls/4 y 3Ls/4: se prolonga a los extremos
+    local sax, say = localToScreen(o, toLocalCanon(e, W, H, 0, d0))
+    local sbx, sby = localToScreen(o, toLocalCanon(e, W, H, Ls, d1))
     o.cut = {ax=sax, ay=say, bx=sbx, by=sby, nx=nx, ny=ny, dur=.62 + .07 * best, seed=o.seed % 97}
     o.stage, o.t0, o.gst, o.cd = "tear", app.t, nil, nil
     o.slid, o.thudN = false, 0

@@ -252,7 +252,7 @@ local function backWith(id, cx, cy, w, a, o, aspect)
     a = a or 1
     local img = id and Cos.image(id)
     if not img then
-        V.back(cx, cy, w, {alpha = a, shadow = (o and o.shadow) ~= false})
+        V.back(cx, cy, w, {alpha = a, shadow = (o and o.shadow) ~= false, owner = false})   -- el dorso del juego, no el equipado
         return false
     end
     local h = w * aspect
@@ -412,5 +412,49 @@ function Cos.profileCard(app, x, y, w, h, eq, name, itemOf, a, who)
         end
     end
 end
+
+-- Cosméticos en las partidas -----------------------------------------------------------------------------------------
+-- ui/cardview.lua dibuja dorsos y marcos con lo que diga V.cos: lo tuyo sale de Shop.mine(); lo de otro jugador, de su ficha
+-- de la partida (matchContext: frame_item, card_back_item...) y de get_cosmetics (Shop.cosmeticsOf: trae también el dorso de
+-- póker), pedido una sola vez por jugador y guardado un minuto.
+local seen, asking = {}, {}
+local function now() return (love and love.timer and love.timer.getTime and love.timer.getTime()) or os.clock() end
+local function uidOf(who)
+    if type(who) ~= "table" then return nil end
+    return who.user_id or who.id or who.uid
+end
+function Cos.mine(kind)
+    local ok, Shop = pcall(require, "online.shop")
+    if not ok then return nil end
+    local m = Shop.mine()
+    return m and m[kind] or nil
+end
+function Cos.of(who, kind)
+    if type(who) ~= "table" then return nil end
+    if who.cos and who.cos[kind] ~= nil then return who.cos[kind] or nil end   -- ya resuelto por la escena
+    local uid = uidOf(who)
+    local okA, Auth = pcall(require, "online.auth")
+    if uid and okA and uid == Auth.userId() then return Cos.mine(kind) end
+    if who.avatar_art then return who[kind .. "_item"] end   -- rival automático: no tiene cuenta que consultar
+    local c = uid and seen[uid]
+    if uid and not asking[uid] and (not c or now() - c.t > 60) then
+        local okS, Shop = pcall(require, "online.shop")
+        if okS then
+            asking[uid] = true
+            local okC = pcall(Shop.cosmeticsOf, {uid}, function(out)
+                asking[uid] = nil
+                seen[uid] = {t = now(), d = type(out) == "table" and type(out[uid]) == "table" and out[uid] or {}}
+            end)
+            if not okC then asking[uid] = nil; seen[uid] = {t = now(), d = {}} end
+        end
+        c = seen[uid]
+    end
+    local v = c and c.d[kind]
+    if v == nil then v = who[kind .. "_item"] end
+    return (type(v) == "string" and v ~= "") and v or nil
+end
+pcall(function()
+    V.cos = {mine = Cos.mine, of = Cos.of, image = function(id) return (Cos.image(id)) end}
+end)
 
 return Cos

@@ -34,6 +34,11 @@ local app, run, f, view
 --   D.kindName()                texto de la cabecera (Duelo, Clasificatoria...)
 local D
 local function foeOf() return D and D.foe or K.enemyById[f.enemyId] end
+-- Dueño de los cosméticos del rival (dorso, marco): en línea, su ficha de la partida; contra la máquina, ninguno (false).
+local function foeOwner()
+    local foe = D and D.foe
+    return foe and foe.user or false
+end
 
 -- Posiciones ---------------------------------------------------------------
 local function slotRect(side, lane)
@@ -279,7 +284,7 @@ local function onEvent(kind, d)
     elseif kind == "vengeance" then
         X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 40, "¡Venganza!", T.violet, 26, {font="display"})
     elseif kind == "stun" then
-        X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 20, "Aturdida", T.blue, 22, {font="ui"})
+        X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 20, "Aturdida", {1,.82,.2}, 22, {font="ui"})
     elseif kind == "stun_end" then
         X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 20, "Se recupera", T.muted, 18, {font="ui"})
     elseif kind == "aegis" then
@@ -595,6 +600,14 @@ local function canInteract() return (not busy() and f.active == "p") or (view.re
 local function targetsFor(hi)
     local list = F.targets(f, f.p, hi)
     return list
+end
+-- ¿No es tu turno? (turno del rival, también su ventana de instantáneos): tu mano y tu baza se ven en gris.
+local function notMyTurn() return f.active ~= "p" and not f.outcome end
+-- En la ventana de instantáneos del rival: ¿se puede lanzar ahora esta carta? (esas quedan en color)
+local function reactPlayable(inst, hi)
+    if not (view.reacting and not view.reactQueue and inst and hi) then return false end
+    if not F.isInstant(inst) then return false end
+    return F.costOf(f, f.p, inst) <= f.p.mana and #targetsFor(hi) > 0
 end
 
 local function targetAt(hi, mx, my)
@@ -929,7 +942,12 @@ local function drawHero(side)
         path = V.hasProfile() and V.PROFILE or "art/retratos/jugador.png"
     end
     local border = side == "e" and {.72,.26,.26} or {.30,.58,.66}
-    if side == "e" then
+    -- marco de perfil cosmético: el tuyo (V.playerPortrait) y, en línea, el que tenga equipado el rival
+    local foeFrame = side == "e" and V.cosImage("frame", foeOwner()) or nil
+    if foeFrame then
+        local ix, iy, is = V.framedPortrait(h.x + ox, h.y + oy, h.r, foeFrame, path, art, 1)
+        if fl > 0 then T.color({1,.3,.25}, fl * .5); g.rectangle("fill", ix, iy, is, is) end
+    elseif side == "e" then
         local kind = run and run.fightKind
         V.roundPortrait(h.x + ox, h.y + oy, h.r, kind == "boss" and {.80,.62,.20} or border, path, art, 1,
             kind == "boss" and "boss" or kind == "elite" and "elite" or nil)
@@ -969,7 +987,8 @@ local function drawHero(side)
         if T.inside(h.x - h.r, h.y - h.r, h.r * 2, h.r * 2, app.mx, app.my) or T.inside(300, 10, 220, 90, app.mx, app.my) then
             T.tooltip(app, enemy.name, (enemy.passive and ("Habilidad: " .. enemy.passive .. "\n\n") or "") ..
                 "Vida " .. math.max(0, s.hp) .. "/" .. s.max .. " · Escudo " .. s.shield .. " · Maná " .. s.mana .. "/" .. s.cap ..
-                "\nCartas en mano: " .. #s.hand .. " · En el mazo: " .. (s.deckN or #s.deck))
+                "\nCartas en mano: " .. #s.hand .. " · En el mazo: " .. (s.deckN or #s.deck) ..
+                ((D and D.profile) and "\n\nClic derecho en el retrato: ver su perfil" or ""))
         end
     else
         local IX = 142
@@ -991,7 +1010,8 @@ local function drawHero(side)
         end
         drawPiles()
         if T.inside(h.x - h.r, h.y - h.r, h.r * 2, h.r * 2, app.mx, app.my) then
-            T.tooltip(app, "Tu héroe", "Vida " .. math.max(0, s.hp) .. "/" .. s.max .. ". El escudo absorbe daño y se pierde al empezar tu siguiente turno.")
+            T.tooltip(app, "Tu héroe", "Vida " .. math.max(0, s.hp) .. "/" .. s.max .. ". El escudo absorbe daño y se pierde al empezar tu siguiente turno." ..
+                ((D and D.profile) and "\n\nClic derecho en el retrato: ver tu perfil" or ""))
         end
     end
 end
@@ -1067,7 +1087,7 @@ local function drawPokerPanel()
             local glow = (scoring[i] and not sel) and T.gold or nil
             local rest = restEase("pk" .. i, (sel or (over and myTurn and not p.used)) and 0 or 1)
             local dy, dr = idleOf(60 + i, 2.2, math.min(rest, math.max(0, (flip - .6) / .4)))
-            V.poker(c, x, y - lift + dy, cw, {flip=flip, glow=glow and nil, dim=sel, rot=dr})
+            V.poker(c, x, y - lift + dy, cw, {flip=flip, glow=glow and nil, dim=sel, rot=dr, gray=notMyTurn()})
             if scoring[i] and not sel and flip > 0 then
                 T.rrect(x - 18, y + 50 - lift + dy, 36, 4, 2, T.gold, .9)
             end
@@ -1323,7 +1343,8 @@ local function drawShowcase()
         x = sx + (577 - sx) * appear
         y = sy + (300 - sy) * appear
     end
-    V.card(sc.inst.id, sc.inst.up, x, y, w, {flip=flip, alpha=math.min(1, (1 - k) * 6), glow=suitCol(C.byId[sc.inst.id].suit)})
+    V.card(sc.inst.id, sc.inst.up, x, y, w, {flip=flip, alpha=math.min(1, (1 - k) * 6), glow=suitCol(C.byId[sc.inst.id].suit),
+        owner=sc.side == "e" and foeOwner() or nil})
 end
 
 local function hintText()
@@ -1460,6 +1481,7 @@ local function drawLeftColumn()
 end
 
 function S.draw(a)
+    local notMine = notMyTurn()
     B.draw(app, "combat", .35)
     local ox, oy = X.offset(view.fx)
     g.push()
@@ -1526,7 +1548,7 @@ function S.draw(a)
         if v then
             local tx, ty = enemyHandPos(i, #f.e.hand)
             local dy, dr = idleOf(inst.uid, 2, restNear(v, tx, ty))
-            V.back(v.x, v.y + dy, 46 * v.s, {rot=v.r + dr})
+            V.back(v.x, v.y + dy, 46 * v.s, {rot=v.r + dr, owner=foeOwner()})
         end
     end
     g.pop()
@@ -1538,17 +1560,17 @@ function S.draw(a)
     -- a los avisos durante un instante, así el cambio de carta es continuo y sin parpadeos
     if hov then view.lastHov, view.lastHovT = hov, app.t
     elseif view.lastHov and app.t - (view.lastHovT or 0) < .22 then hov = view.lastHov end
-    local colKey = hov and (tostring(hov.id) .. "|" .. tostring(hov.up)) or "col"
+    local colKey = hov and (tostring(hov.id) .. "|" .. tostring(hov.up) .. (hov.stun and "|aturdida" or "")) or "col"
     local colOn
     for _, l in ipairs(view.colL) do if l.key == "col" then colOn = l end end
     if not colOn then view.hintL, view.lastL = {}, {} end   -- columna fuera de pantalla: sin restos
     view.colEntering = not colOn or colOn.p < 1   -- si la columna aún entra, sus avisos no se retrasan
-    fadeStep(view.colL, colKey, hov and "card" or "col", hov and {id=hov.id, up=hov.up} or nil, false)
+    fadeStep(view.colL, colKey, hov and "card" or "col", hov and {id=hov.id, up=hov.up, stun=hov.stun and true or nil} or nil, false)
     for _, l in ipairs(view.colL) do
         local a, dx = fadeVis(view.colL, l, colKey, 12)
         fadeDraw(a, dx, function()
             if l.kind == "card" then
-                U.preview(app, l.data.id, l.data.up, 28, 60, 210, nil, 560)
+                U.preview(app, l.data.id, l.data.up, 28, 60, 210, nil, 560, l.data.stun and {stun=true} or nil)
             else
                 drawLeftColumn()
             end
@@ -1592,7 +1614,7 @@ function S.draw(a)
         end
     end
     drawPokerPanel()
-    -- mano
+    -- mano (fuera de tu turno, en gris: solo quedan en color los instantáneos que puedes lanzar ahora)
     local lay = handLayout(#f.p.hand)
     local order = {}
     for i = 1, #f.p.hand do order[#order+1] = i end
@@ -1606,8 +1628,10 @@ function S.draw(a)
                 local ready = can and not busy()
                 local fl = v.drawn and math.min(1, (app.t - v.drawn) / .45) * 2 - 1 or 1
                 local dy, dr = idleOf(inst.uid, 2.4, fl >= 1 and restNear(v, lay[i].x, lay[i].y) or 0)
-                V.card(inst.id, inst.up, v.x, v.y + dy, HAND_W * v.s, {rot=v.r + dr, flip=fl, outline=ready and fl > 0 and {.45,.9,1} or nil,
-                    outlineAlpha=.65 + .35 * math.sin(app.t * 4), dim=f.active == "p" and not can})
+                local reactOk = reactPlayable(inst, i)
+                V.card(inst.id, inst.up, v.x, v.y + dy, HAND_W * v.s, {rot=v.r + dr, flip=fl,
+                    outline=((ready or reactOk) and fl > 0) and {.45,.9,1} or nil,
+                    outlineAlpha=.65 + .35 * math.sin(app.t * 4), dim=f.active == "p" and not can, gray=notMine and not reactOk})
             end
         end
     end
@@ -1622,7 +1646,8 @@ function S.draw(a)
         local v = view.vis[inst.uid]
         if v then
             local can = F.costOf(f, f.p, inst) <= f.p.mana
-            V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot=v.r, glow=view.drag and (can and T.gold or T.red) or nil})
+            V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot=v.r, glow=view.drag and (can and T.gold or T.red) or nil,
+                gray=notMine and not reactPlayable(inst, top)})
             if not view.drag and view.hoverHand == top then
                 V.keywordHelp(inst.id, v.x + HAND_W * v.s / 2 + 12, 400, 220, nil, 700)
             end
@@ -1686,6 +1711,15 @@ function S.pause()
 end
 
 function S.mousepressed(a, x, y, b)
+    -- en línea: clic derecho en un retrato abre la ficha de perfil de ese jugador (sus cosméticos) sin salir de la partida;
+    -- el clic izquierdo queda para las cartas que lo tienen como objetivo
+    if b == 2 and D and D.profile and not view.drag and not view.sel then
+        for _, side in ipairs({"e", "p"}) do
+            local h = HERO[side]
+            local dx, dy = x - h.x, y - h.y
+            if dx * dx + dy * dy < (h.r + 14) ^ 2 then D.profile(side); return true end
+        end
+    end
     if b == 2 then view.sel = nil; view.drag = nil; view.press = nil; view.swapSel = {}; return true end
     if b ~= 1 then return false end
     if f.outcome then return false end

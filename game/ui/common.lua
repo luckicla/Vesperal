@@ -7,8 +7,41 @@ local g = love.graphics
 local U = {}
 
 -- Vista previa grande con ayudas de palabras clave.
+-- Inglés de los textos del combate visual (estado aturdida y fichas de perfil en partida)
+pcall(function() require("idioma").add("en", {
+    ["No ataca en su próximo turno. Se recupera al terminar ese turno; mientras, sigue defendiendo su carril."] =
+        "It won't attack on its next turn. It recovers when that turn ends; meanwhile it still guards its lane.",
+    ["Clic derecho en el retrato: ver su perfil"] = "Right-click the portrait: view their profile",
+    ["Clic derecho en el retrato: ver tu perfil"] = "Right-click the portrait: view your profile",
+    ["¡Aturdidos!"] = "Stunned!",
+}) end)
+-- Explicación del estado «Aturdida» (panel de la izquierda al mirar una criatura aturdida).
+U.STUN_INFO = {name = "Aturdida", text = "No ataca en su próximo turno. Se recupera al terminar ese turno; mientras, sigue defendiendo su carril.",
+    first = true, icon = "stun", color = {1,.82,.25}, border = {.85,.66,.12}, fill = {.12,.09,.03}}
+-- vopt.stun = true: la carta se ve como la criatura aturdida del tablero (un poco más oscura, cinta de peligro e icono)
+-- y el primer cuadro explica qué significa.
 function U.preview(app, id, up, x, y, w, extra, maxY, vopt)
-    V.card(id, up, x + w/2, y + w * 1.4 / 2, w, vopt or {})
+    local cx, cy = x + w/2, y + w * 1.4 / 2
+    local stun = vopt and vopt.stun
+    if stun then
+        local o = {}
+        for k, v in pairs(vopt) do o[k] = v end
+        o.stun = nil; o.dimK = .8
+        vopt = o
+        local ex = {U.STUN_INFO}
+        for _, e in ipairs(extra or {}) do ex[#ex + 1] = e end
+        extra = ex
+    end
+    V.card(id, up, cx, cy, w, vopt or {})   -- grande: siempre con su foil (V.BIG_W en ui/cardview.lua)
+    if stun then
+        local h = w * 1.4
+        local t = V.animTime()
+        local s = w / V.CW
+        local bw = math.max(4, 12 * s)
+        -- silueta de la carta: el rectángulo redondeado en escalón de su borde (T.rrect de radio 20)
+        V.hazardTape(cx - w / 2, cy - h / 2, w, h, 16 * s, bw, function(x0, y0, ww, hh) T.rrect(x0, y0, ww, hh, 20 * s, {1,1,1}) end, t)
+        V.stunIcon(cx + w / 2 - 6, cy - h / 2 + 8, math.max(22, 84 * s), t)   -- esquina de arriba a la derecha (no tapa el nombre)
+    end
     local ky = y + w * 1.4 + 12
     if ky < (maxY or 640) then V.keywordHelp(id, x, ky, w, extra, maxY or 700) end
 end

@@ -284,7 +284,7 @@ function M.event(S, app, ev)
                 end
             end)
         elseif k == "stun" then
-            at(function() X.float(fx, 577, 300, "¡Aturdidos!", T.blue, 26, {font = "display", life = 1.3}) end)
+            at(function() X.float(fx, 577, 300, "¡Aturdidos!", {1,.82,.2}, 26, {font = "display", life = 1.3}) end)
         end
     end
     F.cursor = F.cursor + gap
@@ -467,6 +467,13 @@ function M.mousepressed(S, app, x, y, b)
     if not F then return false end
     if b == 2 then
         if F.drag or F.sel or F.passMode then F.drag, F.press, F.sel, F.passMode = nil, nil, nil, false; return true end
+        -- clic derecho en el retrato de abajo: la ficha de perfil de quien lleva esa mesa (sus cosméticos)
+        local tb = tableOf(S)
+        local h = HERO.p
+        if tb and tb.user_id and (x - h.x) ^ 2 + (y - h.y) ^ 2 < (h.r + 14) ^ 2 and not app.modal then
+            require("online.profileview").open(app, CU.who(tb.user_id))
+            return true
+        end
         return false
     end
     if b ~= 1 then return false end
@@ -628,7 +635,15 @@ local function drawHero(S, app, side, sv, tb)
         if tb.user_id == S.view.you then
             ix, iy, is = V.playerPortrait(h.x + ox, h.y, h.r, deck and deck.art or nil, 1, app.data.options.portraitRes)
         else
-            V.roundPortrait(h.x + ox, h.y, h.r, {.30,.58,.66}, "art/retratos/jugador.png", deck and deck.art or nil, 1)
+            -- compañero: su foto y su marco de perfil equipado (si lo tiene)
+            local who = CU.who(tb.user_id)
+            local frame = V.cosImage("frame", who)
+            if frame then
+                local r = CU.roster[tb.user_id]
+                ix, iy, is = V.framedPortrait(h.x + ox, h.y, h.r, frame, (r and r.img) or "art/retratos/jugador.png", deck and deck.art or nil, 1)
+            else
+                V.roundPortrait(h.x + ox, h.y, h.r, {.30,.58,.66}, "art/retratos/jugador.png", deck and deck.art or nil, 1)
+            end
         end
         if fl > 0 and ix then T.color({1,.3,.25}, fl * .5); g.rectangle("fill", ix, iy, is, is) end
     end
@@ -730,7 +745,8 @@ local function drawPoker(S, app, tb, mine, canAct)
             local lift = (sel and 14 or 0) + (over and ctrl and 4 or 0)
             local dy = 0
             if app.data.options.motion and not sel then dy = math.sin(app.t * 1.3 + i * 1.7) * 1.6 end
-            V.poker(c, x, y - lift + dy, cw, {flip = flip, dim = sel})
+            V.poker(c, x, y - lift + dy, cw, {flip = flip, dim = sel, gray = (tb.down or tb.ended or S.view.fight.options == nil) or nil,
+                owner = (not mine) and CU.who(tb.user_id) or nil})
             if scoring[i] and not sel and flip > 0 then T.rrect(x - 16, y + 46 - lift + dy, 32, 4, 2, T.gold, .9) end
             if sel then
                 T.rrect(x - 28, y - lift - 54, 56, 18, 6, {.05,.03,.08}, .9)
@@ -878,7 +894,7 @@ local function drawLeft(S, app, tb, hovCard)
     T.text(kindName .. " · Ronda " .. fight.round, 24, 22, "ui", 15, T.paper, 150)
     if rem then T.text(CU.clock(rem), 170, 20, "num", 18, rem <= 10 and T.red or T.paper, 80, "right") end
     if hovCard then
-        U.preview(app, hovCard.id, hovCard.up, 28, 60, 210, nil, 560)
+        U.preview(app, hovCard.id, hovCard.up, 28, 60, 210, nil, 560, hovCard.stun and {stun = true} or nil)
         return
     end
     local y = 60
@@ -957,6 +973,8 @@ local function drawHand(S, app, canAct, down)
     local fight = S.view.fight
     local tb = myTable(S)
     if not tb then return nil end
+    -- fuera de tu turno (turno del enemigo, ya has terminado o has caído) tu mano se ve en gris
+    local gray = tb.down or tb.ended or fight.options == nil
     local hand = myHand(S)
     local opts = fight.options
     local lay = handLayout(#hand, HAND_W)
@@ -976,7 +994,7 @@ local function drawHand(S, app, canAct, down)
         if F.dragI == i then glow = (o and o.playable) and T.gold or T.red end
         V.card(inst.id, inst.up, v.x, v.y + dy, HAND_W * v.s, {rot = v.r, flip = fl, glow = glow, glowPulse = .7 + .3 * math.sin(app.t * 5),
             outline = can and not sel and F.dragI ~= i and fl > 0 and {.45,.9,1} or nil, outlineAlpha = .65 + .35 * math.sin(app.t * 4),
-            dim = (down or not can) and not sel and F.dragI ~= i, prio = top == i or nil})
+            dim = (down or not can) and not sel and F.dragI ~= i and not gray, prio = top == i or nil, gray = gray or nil})
     end
     for i = 1, #hand do if i ~= top then one(i) end end
     if top and hand[top] then one(top) end
@@ -1148,7 +1166,7 @@ function M.draw(S, app)
     for i = 1, tb.e.handCount or 0 do
         local n = tb.e.handCount
         local spacing = math.min(26, 150 / math.max(1, n))
-        V.back(800 + (i - 1) * spacing, 34, 46, {rot = (i - (n + 1) / 2) * .06})
+        V.back(800 + (i - 1) * spacing, 34, 46, {rot = (i - (n + 1) / 2) * .06, owner = false})
     end
     g.pop()
 
@@ -1232,7 +1250,7 @@ function M.draw(S, app)
 
     -- columna izquierda (vista previa de una carta si se pasa el ratón por ella)
     local hovCard
-    if hov then hovCard = hov.inst elseif hoverUnit then hovCard = {id = hoverUnit.id, up = hoverUnit.up} end
+    if hov then hovCard = hov.inst elseif hoverUnit then hovCard = {id = hoverUnit.id, up = hoverUnit.up, stun = hoverUnit.stun} end
     drawLeft(S, app, tb, hovCard)
 
     -- cartas que viajan entre compañeros
@@ -1247,7 +1265,7 @@ function M.draw(S, app)
             local x2, y2 = COLX + 60, plateY[fl.to] or 100
             local cx = x1 - math.sin(k * math.pi) * 90
             local cy = y1 + (y2 - y1) * k
-            V.back(cx, cy, 42, {alpha = 1 - math.max(0, k - .8) * 5, rot = k * .6})
+            V.back(cx, cy, 42, {alpha = 1 - math.max(0, k - .8) * 5, rot = k * .6, owner = CU.who(fl.from)})
         end
     end
 
@@ -1260,7 +1278,8 @@ function M.draw(S, app)
         local k = (app.t - sc.t0) / sc.dur
         local appear = math.min(1, k * 5)
         local flip = sc.side == "e" and (math.min(1, k * 4) * 2 - 1) or 1
-        V.card(sc.inst.id, sc.inst.up, 577, 300, 190 + appear * 20, {flip = flip, alpha = math.min(1, (1 - k) * 6), glow = suitCol(C.byId[sc.inst.id].suit)})
+        V.card(sc.inst.id, sc.inst.up, 577, 300, 190 + appear * 20, {flip = flip, alpha = math.min(1, (1 - k) * 6), glow = suitCol(C.byId[sc.inst.id].suit),
+            owner = sc.side == "e" and false or nil})
     end
     X.drawBanners(F.fx)
 end
