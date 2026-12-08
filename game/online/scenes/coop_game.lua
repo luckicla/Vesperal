@@ -16,6 +16,8 @@ local Map = require("online.coop_map")
 local Fight = require("online.coop_fight")
 local Stop = require("online.coop_stop")
 local g = love.graphics
+local VS = require("online.versus")
+local K = require("data.content")
 
 local S = {}
 
@@ -55,6 +57,7 @@ function S.enter(app, args)
     S.fx = X.new(app)
     S.f = nil
     S.t0 = app.t
+    S.vsTried = false
     pcall(function() require("online.presence").registerScene("coop_game", "match", "En una expedición cooperativa") end)
     pcall(function() require("online.presence").registerScene("coop", "match", "En una expedición cooperativa") end)
     -- La sala previa del menú pasa {room, members, state, match_id}; otros llamadores, {room_id, members}.
@@ -93,6 +96,7 @@ function S.vote(row)
 end
 
 function S.exit()
+    VS.stop()
     S.client:stop()
     pcall(function() require("online.presence").clear() end)
     S.app:go(S.back)
@@ -160,11 +164,53 @@ local function dispatch(app, ev)
     if S.f then Fight.event(S, app, ev) end
 end
 
+-- Presentación «VS» (online/versus.lua): el grupo contra el guardián de la expedición -------------------------
+local function bossNode(v)
+    local m = v and v.map
+    if type(m) ~= "table" or type(m.map) ~= "table" then return nil end
+    for _, col in pairs(m.map) do
+        for _, n in pairs(col) do
+            if type(n) == "table" and n.type == "boss" then return n end
+        end
+    end
+end
+local function maybeVersus(app, v)
+    if S.vsTried or not v then return end
+    S.vsTried = true
+    local key = S.client and S.client.match_id
+    if VS.seen(key) or v.over or v.phase ~= "map" or (v.map and v.map.pos) or type(v.team) ~= "table" then return end
+    local entries = {}
+    local n = #v.team
+    for i, tm in ipairs(v.team) do
+        local who = CU.who(tm.user_id)
+        if not who.display_name and not who.username then who.display_name = CU.name(tm.user_id, tm.seat) end
+        entries[#entries + 1] = {who = who, me = tm.user_id == v.you, side = 1, order = i,
+            target = function()
+                -- su placa del mapa (online/coop_map.lua: placas del equipo abajo)
+                local pw, gap = 288, 16
+                local gx = math.floor((T.W - (n * pw + (n - 1) * gap)) / 2)
+                return gx + (i - 1) * (pw + gap) + 9, 568, 48
+            end}
+    end
+    local bn = bossNode(v)
+    local enemy = bn and K.enemyById[bn.enemy]
+    local boss = {name = enemy and enemy.name or "La expedición", title = "Guardián de la expedición",
+        portrait = enemy and (enemy.portrait or (not enemy.mod and ("art/retratos/" .. (enemy.face or enemy.id) .. ".png"))) or "art/retratos/reina.png",
+        art = enemy and enemy.art or nil}
+    entries[#entries + 1] = {boss = boss, side = 2, order = 99, target = bn and function()
+        local x, y = Map.nodePos(bn)
+        return x - 40, y - 40, 80
+    end or nil}
+    VS.begin(app, {key = key, mode = "coop", label = "Expedición cooperativa", cx = 640, cy = 300, entries = entries})
+end
+
 function S.update(app, dt)
     local c = S.client
     c:update(dt)
     if c.view and c.view ~= S.view then S.adopt(app, c.view) end
-    for _, ev in ipairs(c:drain()) do pcall(dispatch, app, ev) end
+    maybeVersus(app, S.view)
+    VS.update(dt)
+    if VS.active() then return end           -- mientras se presenta, los eventos esperan
     if S.hold and app.t > S.hold.t1 then S.hold = nil end
     if S.leaveAt and app.t > S.leaveAt then S.leaveAt = nil; S.exit() end
     X.update(S.fx, dt)
@@ -186,7 +232,7 @@ local function loading(app)
         onCancel = function() S.cancelWait() end, cancelId = "cp_leave"})
 end
 
-function S.draw(app)
+local function drawScene(app)
     local v = S.view
     if not v then loading(app); CU.netNotice(app, S.client); return end
     local ph = v.phase
@@ -204,20 +250,28 @@ function S.draw(app)
     CU.netNotice(app, S.client)
 end
 
+function S.draw(app)
+    drawScene(app)
+    VS.draw()
+end
+
 -- Ratón: en combate, la mano propia se puede pulsar o arrastrar (online/coop_fight.lua); el resto son botones (app.hits).
 function S.mousepressed(app, x, y, b)
+    if VS.mousepressed(x, y, b) then return true end
     local v = S.view
     if v and v.phase == "fight" and not v.over and S.f and not S.hold then return Fight.mousepressed(S, app, x, y, b) end
     return false
 end
 
 function S.mousereleased(app, x, y, b)
+    if VS.mousereleased() then return true end
     local v = S.view
     if v and v.phase == "fight" and not v.over and S.f then return Fight.mousereleased(S, app, x, y, b) end
     return false
 end
 
 function S.keypressed(app, key)
+    if VS.keypressed(key) then return true end
     local v = S.view
     if key == "escape" and W.escape(app) then return true end
     if v and v.phase == "fight" and not v.over then return Fight.keypressed(S, app, key) end

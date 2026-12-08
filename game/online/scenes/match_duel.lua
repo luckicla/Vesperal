@@ -27,6 +27,7 @@ local Auth = require("online.auth")
 local Presence = require("online.presence")
 local Lang = require("idioma")
 local I = require("online.i18n")
+local VS = require("online.versus")
 
 local S = {}
 
@@ -437,6 +438,7 @@ end
 local function leave(to, args)
     if st.leaving then return end
     st.leaving = true
+    if not st.args.embedded then VS.stop() end
     if st.mc then st.mc:stop() end
     Presence.clear()
     -- (el combate sigue dibujándose durante el fundido: el conductor se suelta en el próximo Combat.enter)
@@ -630,6 +632,7 @@ function driver.busy()
         or (st.react ~= nil and st.react.side == "e") or false
 end
 function driver.pause() openPause() end
+function driver.quiet() return VS.active() end
 driver.pre = function(kind, d) return pre(kind, d) end
 -- clic derecho en un retrato: la ficha de perfil de ese jugador (con sus cosméticos), encima de la partida
 function driver.profile(side)
@@ -686,6 +689,68 @@ function S.enter(app, args)
     end
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- Presentación «VS» (online/versus.lua) al empezar una partida nueva
+-- ---------------------------------------------------------------------------------------------
+-- ¿La vista es la de una partida que acaba de empezar? (al reconectar a media partida no se presenta)
+local function earlyView(v)
+    if type(v) ~= "table" or type(v.sides) ~= "table" then return false end
+    if (tonumber(v.round) or 1) > 1 then return false end
+    if v.series and (tonumber(v.series.game) or 1) > 1 then return false end
+    -- (quien empieza ya cuenta su primer turno)
+    local turns = 0
+    for _, sv in pairs(v.sides) do
+        if type(sv) == "table" then turns = turns + (tonumber(sv.turns) or 0) end
+    end
+    return turns <= 1 and not v.outcome
+end
+
+-- Vida, escudo y maná de salida de los dos lados (para que la mesa se vea bien bajo la cuenta atrás; el reparto de
+-- cartas y el resto llegan después con los eventos, como siempre).
+local function primeBoard(v)
+    for _, k in ipairs({"p", "e"}) do
+        local sv = v.sides and v.sides[fl(k)]
+        if type(sv) == "table" then
+            local s = f[k]
+            s.hp, s.max, s.shield = sv.hp or 0, math.max(1, sv.max or 1), sv.shield or 0
+            s.mana, s.cap = sv.mana or 0, sv.cap or 0
+        end
+    end
+    f.round = v.round or 1
+    if st.cv then st.cv.lag = {p = f.p.hp, e = f.e.hp} end
+end
+
+local function vsLabel()
+    if st.args.tournament then return "Torneo" end
+    local v = st.mc and st.mc.view
+    local rules = st.mc and st.mc.context and st.mc.context.room and st.mc.context.room.rules or {}
+    local sr = {best_of = tonumber(v and v.series and v.series.best_of) or tonumber(rules.best_of) or seriesInfo().best_of}
+    local base
+    if st.mode == "ranked" then base = "Clasificatoria"
+    elseif st.args.fresh == true then base = "Duelo rápido"
+    else base = "Duelo" end
+    if sr.best_of and sr.best_of > 1 then return I.tr(base) .. " · " .. I.f("Mejor de %d", sr.best_of) end
+    return base
+end
+
+local function maybeVersus()
+    if st.vsTried or st.args.embedded or st.args.noIntro then return end
+    local mc = st.mc
+    if not mc or not mc.context or not mc.view then return end
+    st.vsTried = true
+    if VS.seen(st.matchId) or st.args.fresh == false or not earlyView(mc.view) or not st.meP or not st.foeP then return end
+    local H = Combat.HERO or {e = {x = 582, y = 58, r = 30}, p = {x = 66, y = 556, r = 40}}
+    local started = VS.begin(st.app, {key = st.matchId, mode = st.mode, label = vsLabel(), cx = 577, cy = 300,
+        entries = {
+            {who = st.meP, me = true, side = 1, target = function() return H.p.x - H.p.r, H.p.y - H.p.r, H.p.r * 2 end},
+            {who = st.foeP, side = 2, target = function() return H.e.x - H.e.r, H.e.y - H.e.r, H.e.r * 2 end},
+        }})
+    if started then
+        primeBoard(mc.view)
+        st.ready = true          -- la mesa se dibuja debajo (vacía de cartas hasta que acaba la presentación)
+    end
+end
+
 local function captureContext()
     local mc = st.mc
     if not mc or not mc.context or st.ctxDone then return end
@@ -703,8 +768,11 @@ function S.update(app, dt)
     if st.mc then
         st.mc:update(dt)
         captureContext()
+        maybeVersus()
     end
-    startReplay()
+    VS.update(dt)
+    -- mientras se presenta no se reproduce nada (el servidor ya da ese margen en el primer turno)
+    if not VS.active() then startReplay() end
     Combat.update(app, dt)
     reconcile()
     -- fin: cuando ya no queda nada por animar
@@ -723,10 +791,17 @@ function S.update(app, dt)
     end
 end
 
-function S.mousepressed(app, x, y, b) return Combat.mousepressed(app, x, y, b) end
-function S.mousereleased(app, x, y, b) return Combat.mousereleased(app, x, y, b) end
+function S.mousepressed(app, x, y, b)
+    if VS.mousepressed(x, y, b) then return true end
+    return Combat.mousepressed(app, x, y, b)
+end
+function S.mousereleased(app, x, y, b)
+    if VS.mousereleased(x, y, b) then return true end
+    return Combat.mousereleased(app, x, y, b)
+end
 function S.mousemoved(app, x, y) return Combat.mousemoved and Combat.mousemoved(app, x, y) end
 function S.keypressed(app, key)
+    if VS.keypressed(key) then return true end
     if st and not st.ready then
         if key == "escape" then W.escape(app) end
         return true
@@ -898,6 +973,7 @@ function S.draw(app)
     end
     drawTimer(app)
     drawOverlay(app)
+    if not st.args.embedded then VS.draw() end
 end
 
 -- Cambio de silla (relevos: al girar heredas otra partida): se vacía el tablero y se toma la vista nueva entera.

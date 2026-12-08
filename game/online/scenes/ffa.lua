@@ -24,6 +24,7 @@ local Api = require("online.api")
 local Client = require("online.ffa_client")
 local Lang = require("idioma")
 local g = love.graphics
+local VS = require("online.versus")
 local S = {}
 
 -- Geometría (la mesa y la mano son las del combate) ---------------------------------------------------
@@ -721,6 +722,36 @@ function S.enter(a, params)
     end
 end
 
+-- Presentación «VS» (online/versus.lua) ------------------------------------------------------------------
+-- Caja del retrato de cada jugador en la mesa: el tuyo abajo, el rival elegido en grande y el resto en su ficha de arriba.
+local function portraitBox(i)
+    if i == me() then return HERO_P.x - HERO_P.r, HERO_P.y - HERO_P.r, HERO_P.r * 2 end
+    if i == st.aim then return FOE.x, FOE.y, FOE.size end
+    local t = st.tiles and st.tiles[i]
+    if t then return t.x + 9, t.y + 9, 40 end
+    return nil
+end
+local function maybeVersus(v)
+    if st.vsTried or not v or not me() then return end
+    st.vsTried = true
+    local key = st.client.match_id
+    if VS.seen(key) or v.over or (tonumber(v.round) or 1) > 1 then return end
+    local entries = {}
+    for i = 1, v.n do
+        local p = v.players[i]
+        if p then
+            local m = member(i) or {}
+            local who = {}
+            for k, val in pairs(m) do who[k] = val end
+            who.user_id = p.user_id or who.user_id
+            if not who.display_name and not who.username then who.display_name = nameOf(i) end
+            entries[#entries + 1] = {who = who, me = i == me(), order = (i - me()) % v.n, side = i == me() and 1 or 2,
+                target = function() return portraitBox(i) end}
+        end
+    end
+    VS.begin(app, {key = key, mode = "ffa", label = "Todos contra todos", layout = "ring", cx = 582, cy = 300, entries = entries})
+end
+
 -- Actualización -----------------------------------------------------------------------------------------
 function S.update(a, dt)
     if not st then return end
@@ -742,7 +773,9 @@ function S.update(a, dt)
         end
     end
     for _, ev in ipairs(c:takeEvents()) do st.evq[#st.evq + 1] = ev end
-    pumpEvents(dt)
+    if st.lastView then maybeVersus(st.lastView) end
+    VS.update(dt)
+    if not VS.active() then pumpEvents(dt) end       -- mientras se presenta, los eventos esperan
     X.update(st.fx, dt)
     local v = view()
     if not v then return end
@@ -1610,7 +1643,7 @@ local function drawLoading()
     end
 end
 
-function S.draw(a)
+local function drawScene(a)
     local v = view()
     if not v or not me() then drawLoading(); return end
     B.draw(app, "combat", .35)
@@ -1774,6 +1807,11 @@ function S.draw(a)
 end
 
 -- Menú de pausa: rendirse -----------------------------------------------------------------------------------------
+function S.draw(a)
+    drawScene(a)
+    VS.draw()
+end
+
 function S.pause()
     app.modal = {
         outside = function() app.modal = nil end,
@@ -1796,6 +1834,7 @@ function S.pause()
 end
 
 function S.leave()
+    VS.stop()
     app.modal = nil
     pcall(function() require("online.presence").clear() end)
     app:go(st and st.back or "menu")
@@ -1803,6 +1842,7 @@ end
 
 -- Entrada ---------------------------------------------------------------------------------------------------------------
 function S.mousepressed(a, x, y, b)
+    if VS.mousepressed(x, y, b) then return true end
     local v = view()
     if not v or not me() then return false end
     if st.standOpen then return false end
@@ -1845,6 +1885,7 @@ function S.mousepressed(a, x, y, b)
 end
 
 function S.mousereleased(a, x, y, b)
+    if VS.mousereleased() then return true end
     if b ~= 1 or not st then return end
     if st.drag then
         local hi = st.drag.hi
@@ -1875,6 +1916,7 @@ end
 function S.mousemoved() end
 
 function S.keypressed(a, key)
+    if VS.keypressed(key) then return true end
     local v = view()
     if not v or not me() then
         if key == "escape" then W.escape(a) end

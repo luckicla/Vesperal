@@ -35,6 +35,8 @@ local O = require("online.relay_overview")
 local MD = require("online.scenes.match_duel")
 local RD = require("online.relay_duel")
 local g = love.graphics
+local VS = require("online.versus")
+local I = require("online.i18n")
 
 local S = {}
 local st
@@ -90,6 +92,7 @@ function S.cancelWait(app)
 end
 
 function S.leave(app)
+    VS.stop()
     pcall(Presence.clear)
     pcall(function() require("online.sync").pullSoon(1) end)
     app:go(st.back)
@@ -265,6 +268,48 @@ function S.syncDuel(app, view)
     if st.rd:setView(view) then MD.reseat() end
 end
 
+-- Presentación «VS» (online/versus.lua) al empezar: tu equipo a la izquierda y el otro enfrente; tu retrato y el de tu
+-- rival de mesa viajan a sus sitios del tablero, los demás se desvanecen.
+local function maybeVersus(app, view)
+    if st.vsTried or not view or not view.my or not st.rd then return end
+    st.vsTried = true
+    local key = st.match_id or (st.client and st.client.match_id)
+    if VS.seen(key) or view.over or (tonumber(view.round) or 1) > 1 or (tonumber(view.relevo) or 1) > 1 then return end
+    local myTeam = view.team or 1
+    local foeUid
+    for _, t in ipairs(view.tables or {}) do
+        if t.idx == view.my.table then
+            local other = view.my.side == "p" and "e" or "p"
+            foeUid = t[other] and t[other].user_id
+        end
+    end
+    local HERO = require("scenes.combat").HERO or {e = {x = 582, y = 58, r = 30}, p = {x = 66, y = 556, r = 40}}
+    local me = Auth.userId()
+    local entries = {}
+    local function teamLabel(ti)
+        local name, own = H.teamName(view, ti)
+        return own and name or I.tr(name)        -- el nombre que puso el anfitrión no se traduce
+    end
+    for ti = 1, 2 do
+        local tm = view.teams and view.teams[ti]
+        for i, m in ipairs(tm and tm.members or {}) do
+            local who = H.who(st.ppl, m.user_id)
+            local p = st.ppl[m.user_id] or {}
+            if not who.display_name then who.display_name = H.name(st.ppl, m.user_id) end
+            local target
+            if m.user_id == me then target = function() return HERO.p.x - HERO.p.r, HERO.p.y - HERO.p.r, HERO.p.r * 2 end
+            elseif m.user_id == foeUid then target = function() return HERO.e.x - HERO.e.r, HERO.e.y - HERO.e.r, HERO.e.r * 2 end end
+            local mesa = m.table ~= nil and (" · " .. I.f("Mesa %d", m.table + 1)) or ""
+            entries[#entries + 1] = {who = who, me = m.user_id == me, side = ti == myTeam and 1 or 2,
+                order = (m.user_id == me and 0 or 1) * 100 + (m.table or i),
+                sub = teamLabel(ti) .. mesa, target = target}
+        end
+    end
+    -- tu fila arriba en tu columna
+    table.sort(entries, function(a, b) return a.order < b.order end)
+    VS.begin(app, {key = key, mode = "relay", label = "Relevos", cx = 577, cy = 300, entries = entries})
+end
+
 -- eventos de la partida (no de una mesa concreta) aunque lleven `table`
 local PUBLIC = {table_closed = true, table_done = true, rotate = true, round_end = true, round_start = true, match_end = true, relay_start = true,
     relevo_end = true}
@@ -331,7 +376,9 @@ function S.update(app, dt)
         if t >= sl.out + sl.inn + .15 then st.slide = nil end
     end
     S.countdown(app)
-    if st.rd then MD.update(app, dt) end
+    if view and st.mode == "table" then maybeVersus(app, view) end
+    VS.update(dt)
+    if st.rd then MD.update(app, dt) end          -- (mientras se presenta, el duelo no reproduce nada: match_duel lo mira)
     -- la notificación de herencia se enciende al ver la mesa
     if st.inherit and not st.inherit.at and st.mode == "table" and not st.ov.rot and not st.slide then st.inherit.at = app.t end
 end
@@ -510,6 +557,7 @@ function S.draw(app)
     if not st.ov.rot and not st.slide then drawInherit(app, view) end
     if st.result and view.over then drawResult(app, view) end
     drawConnection(app)
+    VS.draw()
 end
 
 -- Relevo por reloj: tu tablero sale hacia un lado y entra el de la mesa nueva por el otro; arriba, la fila de mesas
@@ -605,6 +653,7 @@ end
 -- Entrada
 -- ---------------------------------------------------------------------------------------------
 function S.mousepressed(app, x, y, b)
+    if VS.mousepressed(x, y, b) then return true end
     local view = st.view
     if not view or st.result then return false end
     if st.slide then return true end              -- relevo en marcha: el tablero no responde
@@ -613,6 +662,7 @@ function S.mousepressed(app, x, y, b)
 end
 
 function S.mousereleased(app, x, y, b)
+    if VS.mousereleased() then return end
     local view = st.view
     if st.slide then return end
     if view and st.mode == "table" and view.my and st.rd then MD.mousereleased(app, x, y, b) end
@@ -623,6 +673,7 @@ function S.mousemoved(app, x, y)
 end
 
 function S.keypressed(app, key)
+    if VS.keypressed(key) then return true end
     local view = st.view
     if not view then
         if key == "escape" then W.escape(app) end

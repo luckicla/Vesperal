@@ -544,6 +544,7 @@ function S._replay(fn)
     view.wait = 0
 end
 S._env = env
+S.HERO = HERO          -- retratos de los dos lados (la presentación «VS» online lleva allí las fichas)
 S._onEvent = onEvent
 
 function S.enter(a)
@@ -1349,6 +1350,7 @@ end
 
 local function hintText()
     local p = f.p
+    if D and D.quiet and D.quiet() then return nil end       -- en línea: durante la presentación «VS», sin avisos
     if view.drag or view.sel then
         local hi = view.drag and view.drag.hi or view.sel
         local inst = p.hand[hi]

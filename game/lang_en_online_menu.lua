@@ -326,4 +326,13 @@ return {
     ["¿Abandonar la partida?"] = "Leave the match?",
     ["¿Abandonar los relevos?"] = "Leave the relay?",
     ["¿Retirarte del torneo?"] = "Withdraw from the tournament?",
+    -- presentación «VS» antes de cada partida (online/versus.lua)
+    ["Mesa %d"] = "Table %d",
+    ["Guardián de la expedición"] = "Guardian of the expedition",
+    ["Clic o Espacio para saltar"] = "Click or Space to skip",
+    ["¡Ya!"] = "Go!",
+    ["Expedición cooperativa"] = "Co-op expedition",
+    ["La expedición"] = "The expedition",
+    ["Mejor de %d"] = "Best of %d",
+    ["Torneo"] = "Tournament",
 }
