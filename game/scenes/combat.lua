@@ -19,7 +19,7 @@ local ROW_Y = {e=209, p=399}
 local UW = 132
 local UH = UW * V.TH / V.TW
 local HERO = {e={x=582, y=58, r=30}, p={x=66, y=556, r=40}}
-local HAND_W, HAND_Y = 128, 640   -- la mano sube 12 px para no pegarse al borde de abajo
+local HAND_W, HAND_Y = 128, 598   -- la mano entera dentro de los 720 px (antes 640: se cortaba por abajo en ventanas 16:9)
 local PANEL = {x=912, y=318, w=356, h=394}
 local suitCol = function(s) return C.suits[s].color end
 
