@@ -139,7 +139,7 @@ function S.draw(app)
     local k = motion and ease((app.t - st.t0) / .4) or 1
     local old = T.gAlpha
     T.gAlpha = old * k
-    local PW, PH = 560, 280
+    local PW, PH = 560, 300
     local px, py = (T.W - PW) / 2, (T.H - PH) / 2 - 20 - (1 - k) * 18
     T.panel(px, py, PW, PH, {gold = true})
     local found = st.phase == "found"
@@ -150,17 +150,18 @@ function S.draw(app)
         T.text(st.resume and "Reabriendo tu partida" or "Rival encontrado", px, py + 76, "display", 36, T.green, PW, "center")
         T.text("Preparando el duelo", px, py + 128, "ui", 16, T.muted, PW, "center")
     else
-        -- bloque común de espera: logo del modo, «Buscando rival» con el cubo y el tiempo debajo
+        -- bloque común de espera con su «Cancelar» (sale de la cola)
         W.block(app, {x = px + PW / 2, y = py + 22, logo = W.logo(st.mode), text = "Buscando rival",
-            secs = waited(app), t = app.t - (st.t0 or 0)})
-        T.button(app, "rq_cancel", "Cancelar", px + 180, py + PH - 72, PW - 360, 44, function() leaveQueue(app) end,
-            {style = "danger", size = 17})
+            secs = waited(app), t = app.t - (st.t0 or 0), onCancel = function() leaveQueue(app) end, cancelId = "rq_cancel"})
     end
     T.gAlpha = old
 end
 
 function S.keypressed(app, key)
-    if key == "escape" and st then leaveQueue(app); return true end
+    if key == "escape" and st then
+        if not W.escape(app) then leaveQueue(app) end
+        return true
+    end
     return false
 end
 

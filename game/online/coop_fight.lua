@@ -1223,7 +1223,7 @@ function M.draw(S, app)
     elseif myTb and myTb.ended then
         T.rrect(278, 520, 600, 30, 10, {.04,.03,.06}, .85)
         WS.block(app, {x = 278 + 300, y = 525, compact = true, text = "Esperando a los compañeros", logo = WS.logo("coop"),
-            secs = WS.elapsed(app, "coop_turn"), size = 15})
+            secs = WS.elapsed(app, "coop_turn"), size = 15, maxw = 596, onCancel = function() S.cancelWait() end, cancelId = "cf_cancel"})
     end
     if not mine then
         local mh = drawMateHand(S, app, tb)

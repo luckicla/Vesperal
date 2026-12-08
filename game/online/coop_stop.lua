@@ -324,7 +324,7 @@ function M.rest(S, app)
         for _, tm in ipairs(v.team) do if not who[tm.user_id] and not tm.away and not tm.abandoned then pend = pend + 1 end end
         if pend > 0 then
             WS.block(app, {x = T.W / 2, y = 676, compact = true, text = "Esperando a los compañeros", logo = WS.logo("coop"),
-                secs = WS.elapsed(app, "coop_fire"), size = 15})
+                secs = WS.elapsed(app, "coop_fire"), size = 15, onCancel = function() S.cancelWait() end, cancelId = "cs_cancel"})
         else
             T.text("Todos listos", 0, 676, "ui", 15, T.muted, T.W, "center")
         end

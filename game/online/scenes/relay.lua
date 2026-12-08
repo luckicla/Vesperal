@@ -80,6 +80,15 @@ function S.enter(app, args)
     if not args.client and (not members or not st.match_id) then S.fetchRoom(app) end
 end
 
+-- «Cancelar» de la espera de jugadores: la partida ya está creada, así que se confirma (relevos no tiene rendición: tu
+-- equipo sigue sin ti y tus turnos pasan solos).
+function S.cancelWait(app)
+    if not st.match_id then S.leave(app); return end
+    W.confirm(app, {title = "¿Abandonar los relevos?",
+        text = "La partida ya está creada. Si te vas, tu equipo seguirá jugando sin ti y tus turnos pasarán solos.",
+        yes = "Abandonar", no = "Seguir esperando", onYes = function() S.leave(app) end})
+end
+
 function S.leave(app)
     pcall(Presence.clear)
     pcall(function() require("online.sync").pullSoon(1) end)
@@ -477,9 +486,9 @@ function S.draw(app)
     local tableMode = st.mode == "table" and view and view.my and st.rd
     if not tableMode then B.draw(app, "menu", .30) end
     if not view then
-        W.block(app, {x = T.W / 2, y = 240, logo = W.logo("relay"), text = "Esperando jugadores",
-            secs = app.t - st.t0, t = app.t - st.t0})
-        if st.client.err then T.text("Reintentando...", 0, 420, "ui", 17, T.muted, T.W, "center") end
+        local bh = W.block(app, {x = T.W / 2, y = 200, logo = W.logo("relay"), text = "Esperando jugadores",
+            secs = app.t - st.t0, t = app.t - st.t0, onCancel = function() S.cancelWait(app) end, cancelId = "rl_cancel"})
+        if st.client.err then T.text("Reintentando...", 0, 200 + bh + 18, "ui", 17, T.muted, T.W, "center") end
         drawConnection(app)
         return
     end
@@ -615,7 +624,10 @@ end
 
 function S.keypressed(app, key)
     local view = st.view
-    if not view then return false end
+    if not view then
+        if key == "escape" then W.escape(app) end
+        return true
+    end
     if key == "tab" and not view.over and view.my then
         st.manual = true
         setMode(app, st.mode == "table" and "overview" or "table")

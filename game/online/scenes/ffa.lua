@@ -1575,14 +1575,23 @@ local function drawStandings()
 end
 
 -- Dibujo principal -------------------------------------------------------------------------------------------------
+-- «Cancelar» de la espera de jugadores: la partida ya existe, así que se confirma y cuenta como rendición.
+function S.cancelWait()
+    W.confirm(app, {title = "¿Abandonar la partida?",
+        text = "La partida ya está creada: si la abandonas ahora, cuenta como rendición y pierdes tu apuesta.",
+        yes = "Abandonar", no = "Seguir esperando", onYes = function()
+            pcall(function() st.client:send({type = "surrender"}, function() end) end)
+            S.leave()
+        end})
+end
+
 local function drawLoading()
     B.draw(app, "combat", .35)
-    W.block(app, {x = T.W / 2, y = 220, logo = W.logo("ffa"), text = "Esperando jugadores", secs = W.elapsed(app, "ffa"),
-        t = W.elapsed(app, "ffa")})
+    local bh = W.block(app, {x = T.W / 2, y = 200, logo = W.logo("ffa"), text = "Esperando jugadores", secs = W.elapsed(app, "ffa"),
+        t = W.elapsed(app, "ffa"), onCancel = function() S.cancelWait() end, cancelId = "ffa_cancel"})
     local c = st.client
     if c.error and c.fails >= 2 then
-        T.text("Sin conexión con el servidor. Reintentando.", 0, 440, "ui", 18, T.red, T.W, "center")
-        T.button(app, "ffa_leave0", "Salir", T.W / 2 - 100, 490, 200, 46, function() S.leave() end, {style = "ghost", size = 17})
+        T.text("Sin conexión con el servidor. Reintentando.", 0, 200 + bh + 18, "ui", 18, T.red, T.W, "center")
     end
 end
 
@@ -1836,9 +1845,9 @@ function S.mousemoved() end
 
 function S.keypressed(a, key)
     local v = view()
-    if not v then
-        if key == "escape" then S.leave(); return true end
-        return false
+    if not v or not me() then
+        if key == "escape" then W.escape(a) end
+        return true
     end
     if st.standOpen then
         if key == "return" or key == "space" then S.leave(); return true end

@@ -26,6 +26,7 @@ local Api = require("online.api")
 local Auth = require("online.auth")
 local Presence = require("online.presence")
 local Lang = require("idioma")
+local I = require("online.i18n")
 
 local S = {}
 
@@ -719,7 +720,13 @@ end
 function S.mousepressed(app, x, y, b) return Combat.mousepressed(app, x, y, b) end
 function S.mousereleased(app, x, y, b) return Combat.mousereleased(app, x, y, b) end
 function S.mousemoved(app, x, y) return Combat.mousemoved and Combat.mousemoved(app, x, y) end
-function S.keypressed(app, key) return Combat.keypressed(app, key) end
+function S.keypressed(app, key)
+    if st and not st.ready then
+        if key == "escape" then W.escape(app) end
+        return true
+    end
+    return Combat.keypressed(app, key)
+end
 
 -- ---------------------------------------------------------------------------------------------
 -- Dibujado
@@ -838,13 +845,37 @@ local function drawOverlay(app)
     T.gAlpha = old
 end
 
+-- «Cancelar» de la espera del rival: la partida ya existe, así que se confirma y cuenta como rendición (con la apuesta).
+-- Sin partida todavía (buscándola para reconectar), se sale sin más. En relevos (embedded) lo decide la escena que lo contiene.
+local function cancelWait()
+    local app = st.app
+    if st.leaving then return end
+    if st.args.embedded then
+        if st.args.onCancel then st.args.onCancel() end
+        return
+    end
+    if not st.mc or not st.matchId then leave(st.args.back or "menu", st.args.back_args); return end
+    local bet = tonumber(st.bet) or 0
+    local text = I.tr("La partida ya está creada: si la abandonas ahora, cuenta como rendición.")
+    if st.mode == "ranked" then text = text .. " " .. I.tr("Tu puntuación bajará como en una derrota.") end
+    if bet > 0 then text = text .. " " .. I.f("Pierdes los %d de oro apostados.", bet) end
+    W.confirm(app, {title = "¿Abandonar la partida?", text = text, yes = "Abandonar", no = "Seguir esperando", onYes = function()
+        local mc = st.mc
+        st.surrendering = true
+        pcall(function() mc:surrender(function() end) end)
+        leave(st.args.back or "menu", st.args.back_args)
+    end})
+end
+
 local function drawLoading(app)
     B.draw(app, "combat", .3)
-    local w, h = 560, 260
+    local w, h = 560, 300
     local x0, y0 = (T.W - w) / 2, (T.H - h) / 2
     T.panel(x0, y0, w, h, {gold = true})
     local el = W.elapsed(app, "duel")
-    W.block(app, {x = T.W / 2, y = y0 + 28, logo = W.logo(st and st.mode or "duel"), text = "Esperando a tu rival", secs = el, t = el})
+    local canCancel = not st.args.embedded or st.args.onCancel ~= nil
+    W.block(app, {x = T.W / 2, y = y0 + 24, logo = W.logo(st and st.mode or "duel"), text = "Esperando a tu rival", secs = el, t = el,
+        onCancel = canCancel and cancelWait or nil, cancelId = "md_cancel"})
 end
 
 function S.draw(app)

@@ -1,9 +1,14 @@
 -- Pantalla de espera común de Vesperal Online (cola, salas, partidas, cooperativo, relevos, todos contra todos, torneos):
 -- el logo del modo arriba, debajo el texto de espera con tres puntitos animados a su derecha (el conjunto centrado) y
--- debajo el tiempo que lleva esperando. Sin ligas, puntos ni barras. Cada escena pone su panel y su botón de salir.
+-- debajo el tiempo que lleva esperando y, debajo del tiempo, el botón «Cancelar» (rojo, grande, siempre en el mismo sitio).
+-- Sin ligas, puntos ni barras. Cada escena pone su panel; el botón lo dibuja este módulo para que sea idéntico en todas.
 --
---   W.block(app, {x = centroX, y = arriba, logo = "swords", text = "Buscando rival", secs = 12, color = T.gold})
---   W.block(app, {x =, y =, text =, compact = true, secs = 12})   -- versión pequeña (una línea) para avisos dentro de otras pantallas
+--   W.block(app, {x = centroX, y = arriba, logo = "swords", text = "Buscando rival", secs = 12, color = T.gold,
+--                 onCancel = function() ... end, cancelLabel = "Cancelar"})
+--   W.block(app, {x =, y =, text =, compact = true, secs = 12, onCancel = fn})   -- versión pequeña (una línea) para avisos
+--                                                     dentro de otras pantallas; el botón, pequeño, a la derecha del tiempo
+--   W.escape(app)   -- en keypressed: Escape pulsa el «Cancelar» de la espera grande que se está viendo (true si lo hizo)
+--   W.confirm(app, {title, text, yes, no, onYes})   -- confirmación común (salir de una partida que ya está en juego)
 local T = require("ui.theme")
 local MU = require("online.match_ui")
 
@@ -60,6 +65,59 @@ end
 
 -- o = {x = centro horizontal, y = borde superior, logo = nombre de icono de art/iconos, color = color del logo,
 --      text = texto de espera, secs = segundos esperando (nil: sin tiempo), t = reloj de la animación, compact = true}
+-- Botón «Cancelar» de las esperas: rojo (danger), siempre el mismo tamaño y estilo.
+W.CANCEL_W, W.CANCEL_H = 260, 56
+local active = nil        -- {fn, t}: el «Cancelar» de la espera grande dibujada en el último fotograma (para Escape)
+
+local function cancelButton(app, o, x, y, w, h, size)
+    local label = o.cancelLabel or "Cancelar"
+    T.button(app, o.cancelId or "ws_cancel", label, x, y, w, h, o.onCancel,
+        {style = "danger", size = size, disabled = o.cancelDisabled})
+end
+
+-- Escape = el botón «Cancelar» de la espera que hay en pantalla. Devuelve true si lo ha pulsado.
+function W.escape(app)
+    local a = active
+    if a and app.t - a.t <= .25 and not app.modal then
+        active = nil
+        a.fn()
+        return true
+    end
+    return false
+end
+
+-- Hay una espera con «Cancelar» en pantalla (dibujada en el último fotograma).
+function W.cancellable(app)
+    return active ~= nil and app.t - active.t <= .25
+end
+
+-- Confirmación común de las esperas que ya son una partida en juego: o = {title, text, yes, no, onYes, onNo}.
+function W.confirm(app, o)
+    app.modal = {
+        outside = function() app.modal = nil; if o.onNo then o.onNo() end end,
+        draw = function()
+            T.fill({.02,.01,.03}, .78)
+            local mw = 520
+            local title = o.title or "¿Abandonar la partida?"
+            local text = o.text or ""
+            local nb, lb = T.lines(text, "ui", 17, mw - 80)
+            local mh = 28 + 44 + 16 + nb * lb + 30 + 56 + 30
+            local x0, y0 = math.floor(T.W / 2 - mw / 2), math.floor(T.H / 2 - mh / 2)
+            T.panel(x0, y0, mw, mh, {gold = true})
+            T.text(title, x0, y0 + 28, "display", 32, T.red, mw, "center")
+            T.text(text, x0 + 40, y0 + 28 + 44 + 16, "ui", 17, T.paper, mw - 80, "center")
+            local by = y0 + mh - 30 - 56
+            local bw = (mw - 100) / 2
+            T.button(app, "ws_conf_no", o.no or "Seguir esperando", x0 + 40, by, bw, 56, function()
+                app.modal = nil; if o.onNo then o.onNo() end
+            end, {style = "gold", size = 18})
+            T.button(app, "ws_conf_yes", o.yes or "Abandonar", x0 + 60 + bw, by, bw, 56, function()
+                app.modal = nil; o.onYes()
+            end, {style = "danger", size = 18})
+        end,
+    }
+end
+
 -- Devuelve el alto ocupado.
 function W.block(app, o)
     local motion = app.data.options.motion
@@ -77,13 +135,27 @@ function W.block(app, o)
         local gap = 10
         local logo = o.logo
         local iconW = logo and (fs + 8) or 0
-        if o.maxw and iconW + tw + cw + gap + cubeS > o.maxw then logo, iconW = nil, 0 end
-        local total = iconW + tw + cw + gap + cubeS
+        local below = o.onCancel and o.cancelBelow
+        local bw = o.onCancel and (T.width(o.cancelLabel or "Cancelar", "ui", fs) + fs + 40) or 0
+        local bgap = o.onCancel and 16 or 0
+        if below then bw, bgap = 0, 0 end
+        if o.maxw and iconW + tw + cw + gap + cubeS + bgap + bw > o.maxw then logo, iconW = nil, 0 end
+        local total = iconW + tw + cw + gap + cubeS + bgap + bw
         local lx = math.floor(cx - total / 2)
         if logo then T.icon(logo, lx + fs / 2, y + fs * .62, fs * .5, col) end
         T.text(o.text or "", lx + iconW, y, "ui", fs, o.textColor or T.muted, tw + 8, "left")
         if clock then T.text(clock, lx + iconW + tw + 10, y, "num", fs, T.gold, cw, "left") end
         W.drawCube(lx + iconW + tw + cw + gap + cubeS / 2, y + fs * .62, cubeS, t, motion)
+        if o.onCancel then
+            local bh = math.floor(fs * 1.9 + 2)
+            if below then
+                -- sin sitio a la derecha: el mismo botón, debajo de la línea y centrado
+                local w = T.width(o.cancelLabel or "Cancelar", "ui", fs) + fs + 40
+                cancelButton(app, o, math.floor(cx - w / 2), y + fs + 8, w, bh, fs)
+                return fs + 8 + bh
+            end
+            cancelButton(app, o, lx + total - bw, math.floor(y + fs * .62 - bh / 2), bw, bh, fs)
+        end
         return fs + 6
     end
     local fs = o.size or 34
@@ -97,6 +169,12 @@ function W.block(app, o)
     T.text(o.text or "", lx, ly, "display", fs, T.paper, tw + 8, "left")
     W.drawCube(lx + tw + gap + cubeS / 2, ly + fs * .58, cubeS, t, motion)
     if o.secs then T.text(MU.clock(math.floor(o.secs)), cx - 150, ly + 64, "num", 30, T.gold, 300, "center") end
+    if o.onCancel then
+        -- «Cancelar», debajo del tiempo: el mismo botón en todas las esperas (y Escape lo pulsa)
+        cancelButton(app, o, math.floor(cx - W.CANCEL_W / 2), ly + 64 + 54, W.CANCEL_W, W.CANCEL_H, 20)
+        if not o.cancelDisabled and o.escape ~= false then active = {fn = o.onCancel, t = app.t} end
+        return 62 + 64 + 54 + W.CANCEL_H
+    end
     return 62 + 64 + 36
 end
 

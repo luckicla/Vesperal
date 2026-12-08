@@ -91,29 +91,63 @@ local function drawOnly(n)
 end
 local W = require("online.waitscreen")
 FS.WIRE = true
+-- «Cancelar» común (W.block onCancel): está en pantalla con su id; Escape lo pulsa; si ya hay partida, pide confirmación
+-- («Seguir esperando» no sale, «Abandonar» sí) y si no, sale directamente.
+local function hasHit(id) for _, h in ipairs(app.hits) do if h.id == id then return h end end end
+local function modalHits()
+    app.hits = {}
+    if app.modal then app.modal.draw(app) end
+end
+local function checkCancel(id, confirm, what)
+    local h = hasHit(id)
+    if not h then errors[#errors + 1] = what .. ": sin botón Cancelar (" .. id .. ")"; return end
+    if h.w < 200 or h.h < 50 then errors[#errors + 1] = what .. ": el Cancelar es pequeño" end
+    app.went, app.modal = nil, nil
+    cur.keypressed(app, "escape")
+    if confirm then
+        if not app.modal then errors[#errors + 1] = what .. ": Escape no pide confirmación"; return end
+        modalHits()
+        click("ws_conf_no")
+        if app.modal or app.went then errors[#errors + 1] = what .. ": «Seguir esperando» no se queda" end
+        drawOnly(2)
+        click(id)
+        if not app.modal then errors[#errors + 1] = what .. ": Cancelar no pide confirmación"; return end
+        modalHits()
+        click("ws_conf_yes")
+        for _ = 1, 150 do if app.went then break end; app.t = app.t + 1/30; pcall(cur.update, app, 1/30) end
+    end
+    if not app.went then errors[#errors + 1] = what .. ": Cancelar no sale de la espera" end
+    app.went, app.modal = nil, nil
+end
 -- 1/2. cola
 for _, m in ipairs({"ranked", "duel"}) do
     enter("online.scenes.ranked_queue", {mode = m, back = "menu"})
     scene("online.scenes.ranked_queue")._state().phase = "waiting"
     drawOnly(95); shot("espera-cola-" .. m)
+    local calls0 = #FS.calls
+    checkCancel("rq_cancel", false, "cola " .. m)
 end
 -- 3. duelo: preparando
 FS.newMatch("m-duel", "duel", {ME, "u-b"}, {best_of = 1})
 enter("online.scenes.match_duel", {match_id = "m-duel", room_id = "room-1", mode = "duel", back = "menu"}, "match_duel")
 scene("online.scenes.match_duel")._state().ready = false
 drawOnly(100); shot("espera-duelo")
+checkCancel("md_cancel", true, "duelo")
 -- 4. cooperativo
 FS.newMatch("m-coop", "coop", {ME, "u-b"}, {acts = 1, difficulty = "Normal", turn_seconds = 90})
 enter("online.scenes.coop_game", {match_id = "m-coop", room_id = "room-c", members = {FS.member(ME, 1), FS.member("u-b", 2)}, back = "menu"}, "coop_game")
 scene("online.scenes.coop_game").view = nil
 drawOnly(100); shot("espera-coop")
+checkCancel("cp_leave", true, "cooperativo")
 -- 5. ffa
 FS.newMatch("m-ffa", "ffa", {ME, "u-b", "u-c"}, {guard_pct = 40, bounty = true, target = "free"})
 enter("online.scenes.ffa", {match_id = "m-ffa", room_id = "room-f", members = {FS.member(ME, 1), FS.member("u-b", 2), FS.member("u-c", 3)}, back = "menu"}, "ffa")
 drawOnly(100); shot("espera-ffa")
+checkCancel("ffa_cancel", true, "todos contra todos")
 -- 6. relevos
 enter("online.scenes.relay", {client = {match_id = "m-rel", version = 1, viewSeq = 0, events = {}, fails = 0}, members = {FS.member(ME, 1), FS.member("u-b", 2)}, room = {id = "r", bet = 0}, match_id = "m-rel", room_id = "r", back = "menu"}, "relay")
 drawOnly(100); shot("espera-relevos")
+checkCancel("rl_cancel", true, "relevos")
 -- 7. salas: anfitrión esperando listos / invitado esperando al anfitrión
 for _, c in ipairs({{"duel", true}, {"coop", false}}) do
     local mem2 = FS.member("u-b", 2); mem2.ready = not c[2]
@@ -124,7 +158,16 @@ for _, c in ipairs({{"duel", true}, {"coop", false}}) do
     if c[2] then memMe.is_host = true; mem2.is_host = false; mem2.ready = false end
     enter("online.scenes.lobby", {state = FS.room, back = "menu"})
     drawOnly(95); shot("espera-sala-" .. (c[2] and "anfitrion" or "invitado"))
+    local h = hasHit("lb_leave")
+    if not h then errors[#errors + 1] = "sala: sin botón de salir" end
 end
+-- confirmación común (para la captura)
+enter("online.scenes.match_duel", {match_id = "m-duel", room_id = "room-1", mode = "duel", back = "menu"}, "match_duel")
+scene("online.scenes.match_duel")._state().ready = false
+drawOnly(10)
+click("md_cancel")
+drawOnly(5); shot("espera-confirmar")
+app.modal = nil
 print("esperas: errores=" .. #errors)
 for _, e in ipairs(errors) do print(e) end
 print(#errors == 0 and "ESPERAS OK" or "ESPERAS FALLO")

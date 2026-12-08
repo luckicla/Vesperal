@@ -1,9 +1,11 @@
 -- Selector de modos del menú de Vesperal Online (lo abre Jugar en scenes/menu.lua, vía online/mainmenu.lua).
 -- No tapa la pantalla: se despliega en la propia columna de botones del menú, cayendo desde Jugar, mientras la
 -- rejilla del menú se aparta. Dos vistas:
---   «modes»: un botón por modo (icono, nombre y jugadores; la descripción en la ayuda emergente) y «Volver».
---   «mode»:  el modo elegido arriba (en el sitio de Jugar) y sus entradas: crear sala (con el número de jugadores),
---            unirse con código y partida rápida (ranked: buscar rival). Torneos abre directamente su escena.
+--   «modes»: arriba, destacadas, las PARTIDAS RÁPIDAS (entrar ya en cola: duelo rápido y clasificatoria, todo modo con
+--            cola); debajo, un botón por modo (icono, nombre y jugadores; la descripción en la ayuda emergente) y «Volver».
+--   «mode»:  el modo elegido arriba (en el sitio de Jugar) y sus entradas, con la partida rápida la primera: partida
+--            rápida (ranked: buscar rival), crear sala (con el número de jugadores) y unirse con código. Torneos abre
+--            directamente su escena.
 -- Esc vuelve un paso atrás y un clic fuera de la columna lo pliega.
 --   local MP = require("online.modepanel")
 --   MP.reset(app) ; MP.toggle(app) ; MP.view() ; MP.layout(...) ; MP.draw(app) ; MP.drawHeader(...) ; MP.mousepressed/keypressed/textinput
@@ -154,7 +156,7 @@ end
 function MP.mousepressed(app, x, y, b)
     if st.view == "main" then return false end
     if st.focus and geo.field and not T.inside(geo.field.x, geo.field.y, geo.field.w, geo.field.h, x, y) then setFocus(app, false) end
-    local top, bottom = geo.y - 10, geo.minorY + geo.minorH + 10
+    local top, bottom = geo.y - 10, math.max(geo.minorY + geo.minorH, geo.modesBottom or 0) + 10
     if b == 1 and not st.busy and not T.inside(geo.x - 16, top, geo.w + 32, bottom - top, x, y) then
         setView(app, "main")
         return true
@@ -174,13 +176,83 @@ local function tip(app, title, body, by)
     T.tooltip(app, title, body, {x = geo.x + geo.w + 18, y = by, w = 300})
 end
 
+-- Partidas rápidas: los modos con cola (entrada «quick»), en el orden del registro.
+local function quickList()
+    local out = {}
+    for _, d in ipairs(Modes.list()) do
+        local has = false
+        for _, e in ipairs(d.entries or {}) do if e == "quick" then has = true end end
+        if has and d.queue then out[#out + 1] = d end
+    end
+    return out
+end
+MP.quickList = quickList
+
+local function quickOk(d) return d.queueScene and Modes.hasScene(d.queueScene) end
+
+local function startQuick(app, d)
+    if st.busy or not quickOk(d) then return end
+    setFocus(app, false)
+    app:go(d.queueScene, {mode = d.queue, back = "menu"})
+end
+
+-- Fila de partidas rápidas (botones dorados con icono, nombre y una línea). Devuelve el alto ocupado (0 si no hay).
+local function drawQuickRow(app, y0, firstIdx)
+    local list = quickList()
+    if #list == 0 then return 0 end
+    local n = math.min(#list, 3)
+    local gap = geo.gap
+    local w = (geo.w - gap * (n - 1)) / n
+    local h = geo.btnH + (geo.mob and 4 or 2)
+    for i = 1, n do
+        local d = list[i]
+        local bx = geo.x + (i - 1) * (w + gap)
+        local by, k = drop(app, firstIdx + i - 1, y0)
+        local old = T.gAlpha
+        T.gAlpha = old * k
+        local ok = quickOk(d)
+        local label = d.quickLabel or d.label
+        local over = T.button(app, "mq_" .. d.id, "", bx, by, w, h, function() startQuick(app, d) end, {style = "gold", disabled = not ok,
+            pulse = ok and i == 1,
+            content = function(x, y, ww, hh, txt)
+                local fy = y + (hh - 5) / 2
+                T.icon(d.icon or "swords", x + 32, fy + 2, 14, {0,0,0}, .35)
+                T.icon(d.icon or "swords", x + 31, fy + 1, 14, txt)
+                T.shadowText(label, x + 58, fy - 20, "ui", 19, txt, ww - 68)
+                T.text(d.quickSub or "Rival al instante", x + 58, fy + 3, "ui", 13, txt, ww - 68, nil, .8)
+            end})
+        T.gAlpha = old
+        if over then tip(app, label, d.quickDesc or d.desc or "", by) end
+    end
+    return h
+end
+
 local function drawModes(app)
     local list = Modes.list()
     local cw, rowH, h = geo.cw, geo.rowH, geo.btnH
+    -- arriba y destacadas, las partidas rápidas; debajo (algo más juntos), los modos con sus salas
+    local qh = drawQuickRow(app, geo.gy, 1)
+    local nq = #quickList()
+    local gy = geo.gy
+    if qh > 0 then
+        local sepY = geo.gy + qh + 4
+        local _, k = drop(app, nq + 1, sepY)
+        local old = T.gAlpha
+        T.gAlpha = old * k
+        T.text("Salas", geo.x, sepY + 3, "ui", 12, T.muted, geo.w, "center", .8)
+        local tw = T.width("Salas", "ui", 12) / 2 + 12
+        T.color(T.goldDk, .6 * k)
+        g.rectangle("fill", geo.x + 8, sepY + 11, geo.w / 2 - tw - 8, 1)
+        g.rectangle("fill", geo.x + geo.w / 2 + tw, sepY + 11, geo.w / 2 - tw - 8, 1)
+        T.gAlpha = old
+        gy = sepY + 24
+        rowH = rowH - (geo.mob and 8 or 6)
+        h = h - (geo.mob and 4 or 4)
+    end
     for i, d in ipairs(list) do
         if i > 6 then break end
         local bx = geo.x + ((i - 1) % 2) * (cw + geo.gap)
-        local by, k = drop(app, i, geo.gy + math.floor((i - 1) / 2) * rowH)
+        local by, k = drop(app, nq + 1 + i, gy + math.floor((i - 1) / 2) * rowH)
         local avail = Modes.available(d)
         local old = T.gAlpha
         T.gAlpha = old * k
@@ -197,7 +269,9 @@ local function drawModes(app)
             tip(app, d.label, avail and d.desc or "No se ha podido cargar este modo.", by)
         end
     end
-    local by, k = drop(app, 7, geo.minorY)
+    local backY = qh > 0 and (gy + 2 * rowH + h + (geo.mob and 10 or 8)) or geo.minorY
+    geo.modesBottom = backY + geo.minorH
+    local by, k = drop(app, nq + 8, backY)
     local old = T.gAlpha
     T.gAlpha = old * k
     T.button(app, "mm_back", "Volver", geo.x, by, geo.w, geo.minorH, function() setView(app, "main") end, {style = "ghost", size = 17})
@@ -255,14 +329,19 @@ local function drawMode(app)
     local x2 = geo.x + cw + geo.gap
     local row = 0
     local only = #(d.entries or {}) == 1
-    for _, e in ipairs(d.entries or {}) do
+    -- la partida rápida, si la hay, la primera (arriba y destacada); luego crear sala y unirse
+    local entries = {}
+    for _, e in ipairs(d.entries or {}) do if e == "quick" then entries[#entries + 1] = e end end
+    for _, e in ipairs(d.entries or {}) do if e ~= "quick" then entries[#entries + 1] = e end end
+    for _, e in ipairs(entries) do
         row = row + 1
         local by, k = drop(app, row, geo.gy + (row - 1) * geo.rowH)
         local old = T.gAlpha
         T.gAlpha = old * k
         if e == "create" then
+            local hasQuick = entries[1] == "quick"
             T.button(app, "mp_create", st.busy == "create" and I.tr("Creando la sala") .. "..." or "Crear sala", geo.x, by, cw, h,
-                function() createRoom(app) end, {style = "gold", size = 20, icon = "deck", disabled = st.busy ~= nil})
+                function() createRoom(app) end, {style = hasQuick and "normal" or "gold", size = 20, icon = "deck", disabled = st.busy ~= nil})
             stepper(app, d, x2, by, cw, h)
         elseif e == "join" then
             codeField(app, geo.x, by, cw, h)
@@ -272,7 +351,8 @@ local function drawMode(app)
             local ranked = d.queue == "ranked"
             local ok = d.queueScene and Modes.hasScene(d.queueScene)
             local over = T.button(app, "mp_queue", ranked and "Buscar rival" or "Partida rápida", geo.x, by, geo.w, h,
-                function() startQueue(app) end, {style = only and "gold" or "normal", size = 20, icon = "swords", disabled = st.busy ~= nil or not ok})
+                function() startQueue(app) end, {style = "gold", size = 20, icon = d.icon or "swords", disabled = st.busy ~= nil or not ok,
+                pulse = ok and st.busy == nil})
             if over then
                 tip(app, ranked and "Buscar rival" or "Partida rápida",
                     ranked and "Rival de tu nivel. Puntuación Elo, sin apuesta." or "Te emparejamos con otro jugador al instante.", by)

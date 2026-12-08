@@ -100,7 +100,7 @@ end
 
 function S.leave()
     local v = S.view
-    if v and not v.over then
+    if (v and not v.over) or (not v and S.client and S.client.match_id) then
         local done = false
         S.client:act({type = "abandon"}, function() if not done then done = true; S.exit() end end)
         S.leaveAt = S.app.t + 4          -- si no hay red, se sale igualmente
@@ -171,11 +171,19 @@ function S.update(app, dt)
     if S.f and S.view and S.view.phase == "fight" then Fight.update(S, app, dt) end
 end
 
+-- «Cancelar» de las esperas de compañeros: si la expedición ya está creada, se confirma y se abandona (los compañeros siguen).
+function S.cancelWait()
+    if not S.client or not S.client.match_id then S.exit(); return end
+    W.confirm(S.app, {title = "¿Abandonar la expedición?",
+        text = "La expedición ya está creada. Si te vas, tus compañeros seguirán sin ti.",
+        yes = "Abandonar", no = "Seguir esperando", onYes = function() S.leave() end})
+end
+
 local function loading(app)
     B.draw(app, "map", .3)
     local el = W.elapsed(app, "coop")
-    W.block(app, {x = T.W / 2, y = 200, logo = W.logo("coop"), text = "Esperando compañeros", secs = el, t = el})
-    T.button(app, "cp_leave", "Volver", T.W / 2 - 80, 440, 160, 44, function() S.exit() end, {style = "ghost", size = 16})
+    W.block(app, {x = T.W / 2, y = 200, logo = W.logo("coop"), text = "Esperando compañeros", secs = el, t = el,
+        onCancel = function() S.cancelWait() end, cancelId = "cp_leave"})
 end
 
 function S.draw(app)
@@ -211,8 +219,9 @@ end
 
 function S.keypressed(app, key)
     local v = S.view
+    if key == "escape" and W.escape(app) then return true end
     if v and v.phase == "fight" and not v.over then return Fight.keypressed(S, app, key) end
-    return false
+    return not v      -- esperando: Escape solo pulsa «Cancelar» (nunca sale de golpe al menú)
 end
 
 return S

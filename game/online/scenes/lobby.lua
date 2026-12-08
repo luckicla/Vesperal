@@ -3,6 +3,9 @@
 --   * Normas: las edita el anfitrión (el resto las ve) con los controles del juego; las propias de cada modo salen del
 --     registro online/modes.lua. Apuesta de oro con el oro disponible y el bote.
 --   * Código de sala para compartir, invitar amigos (panel lateral), salir, listo / empezar con cuenta atrás.
+--   * Cada uno elige SU mazo y SU baraja de póker sin salir de la sala (online/loadout.lua): «Elegir mazo» en la cabecera de
+--     Jugadores o el chip de su fila abren el panel (mazo online, mazo temporal con su editor, barajas de póker); en cada
+--     fila se ve lo que ha elegido cada uno (caja de su baraja de póker y cartas del mazo). Las normas del anfitrión mandan.
 --   * Al empezar abre la escena del modo registrada en modes.lua con {mode, room, members, state, match_id, ...}.
 --   (No hay chat: el servidor no tiene ningún RPC para ello.)
 require("online.i18n")
@@ -21,6 +24,7 @@ local FP = require("online.friendspanel")
 local PV = require("online.profileview")
 local Cos = require("online.cosmetics")
 local Presence = require("online.presence")
+local Ld = require("online.loadout")
 local I = require("online.i18n")
 local g = love.graphics
 local S = {}
@@ -71,10 +75,14 @@ local function updateSocial()
     if room().id then Social.room = {id = room().id, members = set, mode = room().mode} end
 end
 
-local function applyState(app, st)
+local applyState
+applyState = function(app, st)
     st = unwrap(st)
     if type(st) ~= "table" or type(st.room) ~= "table" then return end
     S.state = st
+    Ld.bind(app, {room_id = st.room.id, rules = function() return room().rules or {} end,
+        apply = function(data) applyState(app, data) end, refresh = function() S.pollSoon = true end})
+    Ld.sync(st)
     if not S.dirty then
         S.rules = copyTable(st.room.rules or {})
         S.bet = tonumber(st.room.bet) or 0
@@ -225,7 +233,7 @@ local function startGame(app)
 end
 
 -- Por qué no se puede empezar todavía (o nil).
-local function startBlock()
+local function startBlock(app)
     local d, ms = def(), members()
     local n = #ms
     if n < (d.min or 2) then return I.f("Faltan jugadores (%d/%d).", n, d.min or 2) end
@@ -234,6 +242,14 @@ local function startBlock()
         local t1, t2 = 0, 0
         for _, m in ipairs(ms) do if m.team == 1 then t1 = t1 + 1 else t2 = t2 + 1 end end
         if t1 ~= t2 then return "Los equipos no están igualados." end
+    end
+    -- mazos: el tuyo con tus datos; el de los demás, según el servidor
+    for _, m in ipairs(ms) do
+        local mine = m.user_id == me()
+        if Ld.problem(app, mine and {mine = true} or m) then
+            if mine then return "Tu mazo no cumple las normas: pulsa «Elegir mazo»." end
+            return I.f("El mazo de %s no cumple las normas.", Social.nameOf(m))
+        end
     end
     local waiting = 0
     for _, m in ipairs(ms) do if not m.is_host and not m.ready then waiting = waiting + 1 end end
@@ -260,6 +276,7 @@ function S.update(app, dt)
     end
     friends:update(app, dt)
     S.pollAcc = S.pollAcc + dt
+    if S.pollSoon then S.pollSoon = nil; S.pollAcc = 3 end
     if S.pollAcc >= 3 then S.pollAcc = 0; poll(app) end
     if S.sendAt and app.t >= S.sendAt and not S.sending then S.sendAt = nil; sendRules(app) end
     if S.msg and app.t - S.msgT > 5 then S.msg = nil end
@@ -358,6 +375,14 @@ local function drawMember(app, m, x, y, w, h, compact, vp)
     else label, col, tcol = "ESPERANDO", {.30,.26,.36}, T.paper end
     local pw = T.width(label, "ui", 12) + 22
     pill(right - pw, y + (h - 22) / 2, label, col, tcol)
+    -- su mazo y su baraja de póker (el tuyo se pulsa para cambiarlo)
+    local chipW = Ld.chipWidth(app, m, isMe, compact)
+    if chipW > 0 then
+        local ch = compact and 38 or 42
+        Ld.chip(app, m, right - pw - 10 - chipW, y + (h - ch) / 2, ch, {mine = isMe, compact = compact, clip = vp,
+            onClick = (isMe and not S.countdown) and function() Ld.open(app) end or nil})
+        pw = pw + chipW + 10
+    end
     local nameW = right - pw - 10 - (ax + av + 12)
     UI.userText(UI.fit(Social.nameOf(m), "bold", compact and 16 or 18, nameW), ax + av + 12, y + (compact and 9 or 11), "bold", compact and 16 or 18, T.paper, nameW)
     if m.username and Social.nameOf(m) ~= m.username then
@@ -387,6 +412,12 @@ local function drawPlayers(app)
     T.text("Jugadores", PLX + 22, PLY + 14, "display", 24, T.gold, 300)
     local count = #ms .. " / " .. tostring(r.max_players or "?")
     T.text(count, PLX + PLW - 22 - 120, PLY + 20, "bold", 19, T.paper, 120, "right")
+    -- tu mazo y tu baraja de póker para esta partida (panel encima de la sala)
+    local cw = T.width(count, "bold", 19)
+    local bad = Ld.problem(app, {mine = true}) ~= nil
+    T.button(app, "lb_deck", "Elegir mazo", PLX + PLW - 22 - cw - 16 - 186, PLY + 12, 186, 36, function() Ld.open(app) end,
+        {style = bad and "danger" or "normal", icon = "deck", size = 16, disabled = S.countdown ~= nil or myMember() == nil,
+         pulse = bad and not S.countdown})
     local ly = PLY + 56
     local footerH = 38
     local lh = PLH - 56 - footerH - 6
@@ -617,19 +648,21 @@ end
 local function drawBottom(app)
     local by = 606
     T.button(app, "lb_leave", "Salir de la sala", 40, by + 6, 190, 54, function() leave(app) end,
-        {style = "ghost", size = 17, disabled = S.countdown ~= nil})
+        {style = "danger", size = 17, disabled = S.countdown ~= nil})
     T.button(app, "lb_invite", "Invitar amigos", 244, by + 6, 220, 54, function() S.drawerOpen = not S.drawerOpen end,
         {style = "normal", size = 17, icon = "amigos", disabled = S.countdown ~= nil})
     -- mensaje de la zona central (2 líneas fijas)
     local zx, zw = 480, 380
     local text, col
-    local block = startBlock()
+    local block = startBlock(app)
     if S.msg then text, col = S.msg, T.red
     elseif isHost() then
         if block then text, col = block, T.muted else text, col = "Todo listo. Puedes empezar.", T.green end
     else
         local m = myMember()
-        if m and m.ready then text, col = "Esperando a que el anfitrión empiece.", T.muted
+        local why = Ld.problem(app, {mine = true})
+        if why then text, col = I.tr("Tu mazo no cumple las normas de la sala:") .. " " .. I.tr(why), T.red
+        elseif m and m.ready then text, col = "Esperando a que el anfitrión empiece.", T.muted
         else text, col = "Pulsa «Estoy listo» cuando quieras jugar.", T.muted end
     end
     if col == T.muted and text:sub(1, 9) == "Esperando" then

@@ -6,6 +6,7 @@
 local I = require("online.i18n_torneos")
 local T = require("ui.theme")
 local WS = require("online.waitscreen")
+local Ld = require("online.loadout")
 local B = require("ui.backdrop")
 local FX = require("ui.fx")
 local U = require("ui.common")
@@ -165,7 +166,7 @@ local function leaveScene(app)
     app:go(S.back or "menu")
 end
 
-local openTournament, openRoom, fetchTournament
+local openTournament, openRoom, fetchTournament, withdraw
 
 local function setRoom(app, data)
     data = unwrap(data)
@@ -173,6 +174,10 @@ local function setRoom(app, data)
     local cfg = data.config or S.cfgCache[data.room.id] or {}
     S.cfgCache[data.room.id] = cfg
     S.rs, S.cfg = data, cfg
+    -- tu mazo y tu baraja de póker para el torneo (online/loadout.lua): se eligen en la inscripción
+    Ld.bind(app, {room_id = data.room.id, rules = function() return S.rs and S.rs.room and S.rs.room.rules or {} end,
+        apply = function(st) if S.view == "room" then setRoom(app, st) end end, refresh = function() S.pollT = 0 end})
+    Ld.sync(data)
     S.view = "room"
     S.pollT = 3
     setPresence(data.room.id)
@@ -809,6 +814,9 @@ local function drawRoom(app, k)
     local px, py, pw, ph = 40, 100, 780, 580
     T.panel(px, py, pw, ph, {gold = true})
     T.text("Inscritos", px + 24, py + 16, "display", 22, T.gold, 300)
+    local bad = Ld.problem(app, {mine = true}) ~= nil
+    T.button(app, "tw_deck", "Elegir mazo", px + pw - 24 - 186, py + 12, 186, 36, function() Ld.open(app) end,
+        {style = bad and "danger" or "normal", icon = "deck", size = 16, pulse = bad})
     local vx, vy, vw, vh = px + 20, py + 56, pw - 56, ph - 72
     local cols, cw, chh, gap = 3, 232, 56, 12
     local rowsN = math.ceil(#members / cols)
@@ -823,8 +831,14 @@ local function drawRoom(app, k)
             T.rrect(x, y, cw, chh, 7, mine and {.13,.10,.12} or {.115,.085,.16}, 1)
             D.portrait(app, m, x + 10, y + 8, 40, 1, mine)
             local nm = m.display_name ~= "" and m.display_name or m.username
-            UI.userText(UI.fit(nm, "ui", 15, cw - 70 - (m.is_host and 22 or 0)), x + 60, y + 10, "ui", 15, mine and T.gold or T.paper)
-            if m.is_host then T.icon("crown", x + cw - 18, y + 18, 8, T.gold) end
+            local chipW = Ld.chipWidth(app, m, mine, true)
+            if chipW > 0 then
+                Ld.chip(app, m, x + cw - chipW - 8, y + 9, 38, {mine = mine, compact = true, clip = {x = vx, y = vy, w = vw, h = vh},
+                    onClick = mine and function() Ld.open(app) end or nil})
+            end
+            local nameW = cw - 70 - (m.is_host and 22 or 0) - (chipW > 0 and chipW + 8 or 0)
+            UI.userText(UI.fit(nm, "ui", 15, nameW), x + 60, y + 10, "ui", 15, mine and T.gold or T.paper)
+            if m.is_host then T.icon("crown", x + 60 + math.min(nameW, UI.userWidth and UI.userWidth(nm, "ui", 15) or nameW) + 12, y + 18, 8, T.gold) end
             local ready = m.ready or m.is_host
             T.text(ready and "LISTO" or "ESPERANDO", x + 60, y + 32, "ui", 11, ready and T.green or T.faint, cw - 70)
         end
@@ -884,6 +898,20 @@ end
 -- Cuadro en vivo -------------------------------------------------------------------------------------------------------
 local function serverNow() return now() + S.timeOff end
 
+-- «Cancelar» de las esperas del torneo (rival o siguiente ronda): retirarse, con confirmación.
+withdraw = function(app)
+    local tid = S.tid
+    if not tid then return end
+    WS.confirm(app, {title = "¿Retirarte del torneo?",
+        text = "Pierdes tu partida de ahora y todas las que te queden. El torneo sigue sin ti.",
+        yes = "Retirarme", no = "Seguir en el torneo", onYes = function()
+            Api.tournament_withdraw(tid, function(ok, data, err)
+                if not ok then say(app, errText(err, "No se pudo salir."), T.red); return end
+                toHub(app)
+            end)
+        end})
+end
+
 -- Tarjeta «mi partida» de la cabecera.
 local function drawMyCard(app, b, state)
     local x, y, w, h = 520, 12, 570, 76
@@ -912,8 +940,9 @@ local function drawMyCard(app, b, state)
         end
         if line then T.text(line, x + 200, y + 10, "ui", 14, col, 190, "left")
         else
-            WS.block(app, {x = x + 295, y = y + 12, compact = true, text = "Esperando a tu rival", logo = WS.logo("tournament"),
-                secs = WS.elapsed(app, "tw_rival"), maxw = 200, size = 14})
+            WS.block(app, {x = x + 290, y = y + 8, compact = true, text = "Esperando a tu rival", logo = WS.logo("tournament"),
+                secs = WS.elapsed(app, "tw_rival"), maxw = 186, size = 14, onCancel = function() withdraw(app) end,
+                cancelBelow = true, cancelId = "tw_cancel"})
         end
         T.button(app, "tw_enter", "Entrar a mi partida", x + w - 188, y + 13, 172, 50, function() enterMyMatch(app) end,
             {style = "gold", size = 16, r = 9, pulse = true, disabled = S.entering})
@@ -925,7 +954,7 @@ local function drawMyCard(app, b, state)
     elseif state == "waiting" or state == "idle" then
         T.text("Sigues en el torneo", x + 18, y + 12, "display", 22, T.paper, w - 36, "center")
         WS.block(app, {x = x + w / 2, y = y + 44, compact = true, text = "Esperando la siguiente ronda", logo = WS.logo("tournament"),
-            secs = WS.elapsed(app, "tw_round"), maxw = w - 36, size = 14})
+            secs = WS.elapsed(app, "tw_round"), maxw = w - 36, size = 14, onCancel = function() withdraw(app) end, cancelId = "tw_cancel"})
     elseif state == "out" then
         T.text("Has quedado fuera", x + 18, y + 12, "display", 22, T.red, w - 36, "center")
         local place

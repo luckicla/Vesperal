@@ -20,9 +20,11 @@ Fase 2 (menú): menú online, sala previa, amigos, perfil y clasificación dentr
 | `scenes/login.lua` | Pantalla de login. |
 | `mainmenu.lua` | Menú de Vesperal Online: es `scenes/menu.lua` (el del juego) con su columna online: Jugar, Bazar, Tienda, Álbum, Amigos, Clasificación, Mi cuenta, Opciones y Salir; logotipo `art/ui/logo_online.png`. Escena `menu`. |
 | `scenes/lobby.lua` | Sala previa común a todos los modos (jugadores, normas, código, invitar, expulsar, cuenta atrás). |
+| `loadout.lua` | Mazo y baraja de póker de cada jugador en la sala (servidor 0037, `room_set_loadout`): chip en cada fila (caja de su baraja de póker, tipo de mazo y cartas), panel «Elegir mazo» encima de la sala (mazo online guardado, mazo temporal, barajas compradas) y editor del mazo temporal con las normas de la sala (10-17 cartas, copias, rareza máxima; «Guardar también como mi mazo»). Bloqueado con aviso si el anfitrión fija mazo o baraja. Lo usan la sala previa y la inscripción de torneos. Prueba: `tools/integra-test/t_sala_mazos.lua`. |
+| `waitscreen.lua` | Pantalla de espera común (logo del modo, texto con puntitos y tiempo) con el botón **«Cancelar»** común (`onCancel`: rojo, debajo del tiempo; en la versión compacta, a la derecha o debajo), `W.escape` (Escape pulsa «Cancelar») y `W.confirm` (confirmación al abandonar una partida ya creada). |
 | `scenes/friends.lua`, `scenes/profile.lua`, `scenes/leaderboard.lua` | Amigos, perfil (propio o ajeno) y clasificación. |
 | `modes.lua` | Registro de modos (una tabla modo -> definición) y de normas editables. Ver «Modos». |
-| `modepanel.lua` | Selector de modos de Jugar, desplegado en la columna del menú: modos, y por modo crear sala, unirse con código y partida rápida. |
+| `modepanel.lua` | Selector de modos de Jugar, desplegado en la columna del menú: arriba y destacadas las **partidas rápidas** (todo modo con cola: Duelo rápido y Clasificatoria entran ya en la cola), debajo los modos y, por modo, partida rápida (la primera), crear sala y unirse con código. |
 | `social.lua` | Estado social compartido: amigos, solicitudes, invitaciones, búsqueda, sala actual. |
 | `friendspanel.lua` | Panel de amigos reutilizable (búsqueda, lista, solicitudes, invitar). |
 | `notices.lua` | Avisos de invitación (con Aceptar / Rechazar) sobre cualquier pantalla. |

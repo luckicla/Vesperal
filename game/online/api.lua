@@ -117,6 +117,7 @@ local SPEC = {
     room_leave         = {"room_id", retries = 1},
     room_set_ready     = {"room_id", "ready", retries = 1},
     room_set_team      = {"room_id", "team", retries = 1},
+    room_set_loadout   = {"room_id", "loadout", retries = 1},   -- 0037: tu mazo y tu baraja de póker en la sala (nil = lo guardado)
     room_update_rules  = {"room_id", "rules", "bet", retries = 1},
     room_kick          = {"room_id", "user_id"},
     room_start         = {"room_id"},
@@ -161,6 +162,11 @@ function Api.match_act(match_id, version, action, cb)
     Api.edge("match", {op = "act", match_id = match_id, version = version, action = action}, cb, {retries = 1, timeout = 10})
 end
 -- Empareja la siguiente ronda de un torneo.
+-- Retirarse de un torneo en marcha: pierdes tu partida actual y las que te queden (Edge Function tournament, op withdraw).
+function Api.tournament_withdraw(tournament_id, cb)
+    Api.edge("tournament", {op = "withdraw", tournament_id = tournament_id}, cb, {timeout = 12})
+end
+
 function Api.tournament_advance(tournament_id, cb)
     Api.edge("tournament", {op = "advance", tournament_id = tournament_id}, cb, {timeout = 12})
 end
