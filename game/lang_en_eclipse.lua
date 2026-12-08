@@ -7,7 +7,7 @@ return {
     ["¡Combo!"] = "Combo!",
     ["Efecto extra si ya has jugado otra carta en este mismo turno."] = "Extra effect if you have already played another card this turn.",
     ["Silencio"] = "Silence",
-    ["La criatura pierde sus palabras clave, su Égida y sus efectos (al morir, cada turno y aura)."] = "The creature loses its keywords, its Aegis and its effects (on death, each turn and aura).",
+    ["La criatura se queda sin habilidades: deja de tener Vuelo, Prisa y las demás, pierde su Égida y ya no hace nada al morir, en cada turno ni como aura. Sigue con el mismo ataque y vida."] = "The creature loses all its abilities: no more Flying, Haste and the rest, it loses its Aegis and does nothing on death, each turn or as an aura. It keeps the same attack and health.",
     ["Al desvelarse"] = "On reveal",
     ["Efecto que se activa cuando la criatura sale del Acecho al atacar."] = "Effect that triggers when the creature leaves Stealth by attacking.",
     ["Devorar"] = "Devour",

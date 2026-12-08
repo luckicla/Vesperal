@@ -34,7 +34,7 @@ C.keywordOrder = {"haste","flying","stealth","aegis","thorns","deadly","drain","
 C.terms = {
     foresee = {name="Augurio", text="Mira esas cartas de arriba de tu mazo: robas la de más coste y las demás van al fondo."},
     combo   = {name="Combo", text="Efecto extra si ya has jugado otra carta en este mismo turno."},
-    silence = {name="Silencio", text="La criatura pierde sus palabras clave, su Égida y sus efectos (al morir, cada turno y aura)."},
+    silence = {name="Silencio", text="La criatura se queda sin habilidades: deja de tener Vuelo, Prisa y las demás, pierde su Égida y ya no hace nada al morir, en cada turno ni como aura. Sigue con el mismo ataque y vida."},
     unveil  = {name="Al desvelarse", text="Efecto que se activa cuando la criatura sale del Acecho al atacar."},
     devour  = {name="Devorar", text="Destruye a tu otra criatura más débil (primero las fichas) y gana su ataque y su salud."},
     pilfer  = {name="Robar del rival", text="La primera carta del mazo del rival pasa a tu mano (si está llena, a tu descarte)."},
