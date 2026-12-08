@@ -17,6 +17,13 @@ local g = love.graphics
 
 local FX = {}
 FX.enabled = true
+-- SOLO MÓVIL (Android/iOS): presupuesto más bajo (el PC no cambia nada). MOB_MAX = tope de efectos por fotograma para
+-- las cartas normales; MOB_HARD = tope duro también para las prio (el Álbum las marca todas), salvo la carta tocada;
+-- MOB_KMAX = bucket máximo del lienzo (1.5 en vez de 3); MOB_REUSE = el lienzo de la carta se re-pinta cada 2 fotogramas
+-- (el brillo del shader sigue a 60 fps; lo caro, o.fn, va a 30 fps).
+local OS = love.system and love.system.getOS and love.system.getOS()
+local MOBILE = OS == "Android" or OS == "iOS"
+local MOB_MAX, MOB_HARD, MOB_KMAX, MOB_REUSE, MOB_CACHE = 10, 16, 1.5, 2, 14
 FX.MAX = 24          -- máximo de cartas con efecto por fotograma (el resto se pinta sin efecto)
 FX.par = nil         -- {x, y} desplazamiento de la ilustración del full art mientras se pinta con efecto
 FX.parState = {}     -- estado suavizado por carta
@@ -44,6 +51,8 @@ uniform float uP;        // pixel de la ilustracion (rejilla del foil)
 uniform float uPa;       // pixel del contorno
 uniform float uRad;      // radio de las esquinas
 uniform vec4 uCalm;      // caja de texto (x, y, ancho, alto)
+uniform float uStats;
+uniform float uTxtInv;   // 1 solo en cartas normales (caja de pergamino): en full art el texto va sobre el arte y no se invierte    // 1 si la carta lleva ataque y vida (criatura): sus círculos no se invierten en eclipse
 uniform vec4 uCalm2;     // placa del nombre
 uniform vec4 uCalm3;     // fila del tipo / nombre de la ficha
 uniform vec4 uArt;       // hueco de la ilustracion
@@ -284,14 +293,21 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
             // ECLIPSE (negativo): los colores se invierten hacia una paleta de noche, violeta y turquesa
             // (como el Negativo de Balatro), nunca en el texto ni en los numeros. Una franja de "corona"
             // dorada cruza la carta con el movimiento y un halo calido recorre el contorno.
-            float wn = clamp((wgt - 0.62) / 0.33, 0.0, 1.0) * uAmt.x;
+            // la caja de texto (pergamino + texto, que ya esta en la imagen) tambien se invierte: el pergamino claro pasa a
+            // noche y la tinta oscura a turquesa claro por la rampa (sigue leyendose). Los circulos de numeros quedan fuera.
+            float wnTxt = calmIn(q, uCalm, cell) * (1.0 - uStats * step(0.5, max(badgeOne(q, uBd1), badgeOne(q, uBd2))));
+            // la franja del tipo tambien se invierte, a juego con la caja de texto
+            float wtxt = max(wnTxt, calmIn(q, uCalm3, cell)) * uTxtInv;
+            float wn = max(clamp((wgt - 0.62) / 0.33, 0.0, 1.0), wtxt) * uAmt.x;
             vec3 inv = vec3(1.0) - c;
             float li = 1.0 - lumC;
             vec3 nm = negRamp(li * (0.55 + 0.45 * li));
             vec3 ng = mix(inv * 0.85, nm, 0.70);
+            // texto: rampa de mas contraste (pergamino -> noche, tinta -> turquesa claro) para que se lea bien
+            ng = mix(ng, negRamp(smoothstep(0.18, 0.62, li)), wtxt);
             float sw = sd * 1.4 - A.x * 0.65 - A.y * 0.40 - F * 0.10 + warp;
             float bMain = sheen(sw, 1.0);
-            c = mix(c, ng, wn * 0.92);
+            c = mix(c, ng, wn * mix(0.92, 1.0, wtxt));
             c = scr(c, vec3(1.0, 0.82, 0.50) * (qz(bMain, 4.0, cell) * 0.60 * k));
             c = scr(c, vec3(0.45, 0.95, 1.0) * (qz(clamp(1.0 - abs(bMain - 0.25) / 0.18, 0.0, 1.0), 3.0, cell) * 0.22 * k));
             float w1 = 0.5 + 0.5 * cos(TAU * (uPer - lightAng));
@@ -584,10 +600,20 @@ end
 local LOG2 = math.log(2)
 local function bucket(ppu)
     local k = 2 ^ (math.ceil(math.log(math.max(ppu, .05)) / LOG2 * 3 - .02) / 3)
-    return math.max(.4, math.min(3, k))
+    return math.max(.4, math.min(MOBILE and MOB_KMAX or 3, k))
 end
 
 local used, hooked, frameNo = 0, false, 0
+-- caché de lienzos por carta (solo móvil): se descartan los no vistos hace poco (all = también los más viejos si está lleno)
+local MCACHE, mcN = {}, 0
+local function mcSweep(all)
+    local oldest, ok = nil, nil
+    for k, e in pairs(MCACHE) do
+        if frameNo - (e.seen or 0) > 20 then MCACHE[k] = nil; mcN = mcN - 1
+        elseif all and (not oldest or (e.seen or 0) < oldest) then oldest, ok = e.seen or 0, k end
+    end
+    if all and mcN >= MOB_CACHE and ok then MCACHE[ok] = nil; mcN = mcN - 1 end
+end
 function FX.beginFrame() used = 0; hooked = true; frameNo = frameNo + 1 end
 
 -- Una carta fuera de la pantalla (o del recorte de una lista) no gasta efecto.
@@ -647,6 +673,7 @@ end
 --   en   energía (0..1): sube enseguida al moverse y baja despacio al parar.
 FX.motState = {}
 local lastSweep = 0
+local RESP = .58        -- respuesta del brillo al giro, inclinacion y movimiento (1 = la de antes)
 local function motionOf(o, t, seed, x, y, w, rot, flip)
     local fk = hooked and frameNo or t      -- fotograma actual (sin beginFrame, el reloj)
     local id = tostring(o.id or seed)
@@ -689,7 +716,7 @@ local function motionOf(o, t, seed, x, y, w, rot, flip)
         local fv = math.min(8, math.abs(vf))
         local act = math.min(1, sp * .35 + spin * .6 + gr * 1.5 + fv * .5)
         m.en = m.en + (act - m.en) * (1 - math.exp(-dt * (act > m.en and 10 or 2.5)))
-        m.flow = (m.flow + dt * (.14 + sp * .55 + spin * .8 + gr * 1.2 + fv * .6)) % 1000
+        m.flow = (m.flow + dt * (.14 + RESP * (sp * .55 + spin * .8 + gr * 1.2 + fv * .6))) % 1000
     end
     m.x, m.y, m.w, m.rot, m.flip, m.t, m.f, m.seen = x, y, w, rot, flip, t, fk, t
     -- de vez en cuando se olvidan las cartas que ya no se pintan
@@ -701,9 +728,10 @@ local function motionOf(o, t, seed, x, y, w, rot, flip)
         end
     end
     local tl = o.tilt or {}
-    local ax = .30 * math.sin(t * .31 + seed * 6.3) + m.lx + math.sin(rot) * 1.2 + (1 - flip) * .6 + (tl[1] or 0) * .9
-    local ay = .22 * math.sin(t * .23 + 1.7 + seed * 4.1) + m.ly - math.sin(rot) * .4 + (tl[2] or 0) * .9
-    return {ax, ay}, m.flow, m.en
+    -- respuesta al giro/inclinacion moderada (RESP): la deriva en reposo (los senos) no cambia
+    local ax = .30 * math.sin(t * .31 + seed * 6.3) + RESP * (m.lx + math.sin(rot) * 1.2 + (1 - flip) * .6 + (tl[1] or 0) * .9)
+    local ay = .22 * math.sin(t * .23 + 1.7 + seed * 4.1) + RESP * (m.ly - math.sin(rot) * .4 + (tl[2] or 0) * .9)
+    return {ax, ay}, m.flow, m.en * RESP
 end
 
 -- o: {kind, W, H, fn, prio (ignora el tope FX.MAX), foil, foilStyle (nombre o 0..7), sweep, aura (color), seed, x, y, w (ancho en pantalla),
@@ -720,6 +748,13 @@ function FX.card(o)
     if not visible(o.x, o.y, o.w, o.w * H / W) then return false end
     -- pasado el tope por fotograma el resto se pinta sin efecto, salvo la carta con prioridad (la que tiene el ratón encima)
     if hooked and used >= FX.MAX and not o.prio then return false end
+    if MOBILE and hooked then
+        if used >= MOB_MAX and not o.prio then return false end
+        if used >= MOB_HARD then   -- ni las prio pasan del tope duro, salvo la carta bajo el dedo
+            local touched = o.mx and o.my and o.w and math.abs(o.mx - o.x) < o.w * .5 and math.abs(o.my - o.y) < o.w * .7 * o.H / o.W
+            if not touched then return false end
+        end
+    end
 
     local styleIdx = FX.styleIndex(o.id, o.foilStyle)
     local pad = (o.aura or (o.foil and styleIdx == 3)) and K.pad or 0
@@ -791,6 +826,26 @@ function FX.card(o)
     end
 
     -- 1) la carta entera, sin alfa ni atenuación globales, al lienzo
+    -- (móvil: lienzo propio por carta que se reutiliza MOB_REUSE fotogramas; clave = id + posición/tamaño en pantalla)
+    local ent, skipRender
+    if MOBILE then
+        local key = table.concat({o.id or "?", math.floor((o.x or 0) + .5), math.floor((o.y or 0) + .5), math.floor((o.w or 0) + .5),
+            cw, ch, o.foil and 1 or 0, o.foilStyle or "", o.sweep and 1 or 0}, "|")
+        ent = MCACHE[key]
+        if not ent then
+            if mcN >= MOB_CACHE then mcSweep() end   -- lleno y sin caducados (p. ej. scroll): usa el lienzo compartido
+            local okc, c
+            if mcN < MOB_CACHE then okc, c = pcall(g.newCanvas, cw, ch, {dpiscale = 1}) end
+            if okc and c then c:setFilter("linear", "linear"); ent = {cv = c, f = -99}; MCACHE[key] = ent; mcN = mcN + 1 end
+        end
+        if ent then
+            cv = ent.cv
+            skipRender = frameNo - ent.f < MOB_REUSE
+            ent.seen = frameNo
+            if not skipRender then ent.f = frameNo end
+        end
+    end
+    if not skipRender then
     g.push("all")
     local ok, err = pcall(function()
         g.setCanvas(cv)
@@ -811,12 +866,15 @@ function FX.card(o)
     T.gAlpha, T.gDim, T.localScale = oa, od, ol
     FX.par = nil
     if not ok then error(err, 0) end
+    end
 
     -- 2) el lienzo con el shader encima de la carta (mezcla premultiplicada)
     local function send(name, ...) pcall(sh.send, sh, name, ...) end
     send("uSize", {W, H}); send("uPad", pad); send("uP", K.P); send("uPa", K.Pa); send("uRad", K.rad)
     send("uCalm", K.calm); send("uCalm2", K.calm2); send("uCalm3", K.calm3); send("uArt", K.art); send("uLow", K.low)
     send("uBd0", K.bd[1]); send("uBd1", K.bd[2]); send("uBd2", K.bd[3])
+    do local cd = require("data.cards").byId[o.id]; send("uStats", (cd and cd.type == "unit") and 1 or 0) end
+    send("uTxtInv", o.kind == "face" and 1 or 0)
     send("uAng", ang or {0, 0}); send("uFlow", flow or 0); send("uEn", en or 0); send("uT", t % 1000)
     send("uTilt", {tx, ty})
     send("uPh", {ph(.16, seed * .7), ph(.06, seed * .3), ph(.22, seed * .5), motion and ph(1 / 7, seed * .9) or .22})

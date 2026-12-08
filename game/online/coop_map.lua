@@ -147,7 +147,7 @@ function M.draw(S, app, mv, res)
                 local enemy = K.enemyById[n.enemy]
                 if enemy then
                     V.roundPortrait(qx, qy, rr - 2 * P, {.80,.62,.20}, enemy.portrait or (not enemy.mod and ("art/retratos/" .. (enemy.face or enemy.id) .. ".png")) or nil,
-                        enemy.art, past and .4 or (dim and .5 or 1), "boss")
+                        enemy.art, past and .4 or (dim and .5 or 1), "frame")
                 end
             else
                 local ring = visited and T.gold or can and col or {.42,.36,.50}

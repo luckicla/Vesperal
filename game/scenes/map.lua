@@ -141,7 +141,7 @@ function S.draw(app)
                 T.text("?", qx - rr, qy - 14, "display", n.type == "boss" and 34 or 26, {.62,.55,.70}, rr * 2, "center")
             elseif n.type == "boss" then
                 local enemy = K.enemyById[n.enemy]
-                V.roundPortrait(qx, qy, rr - 2 * P, {.80,.62,.20}, enemy.portrait or (not enemy.mod and ("art/retratos/" .. (enemy.face or enemy.id) .. ".png")) or nil, enemy.art, past and .4 or 1, "boss")
+                V.roundPortrait(qx, qy, rr - 2 * P, {.80,.62,.20}, enemy.portrait or (not enemy.mod and ("art/retratos/" .. (enemy.face or enemy.id) .. ".png")) or nil, enemy.art, past and .4 or 1, "frame")
             else
                 local ring = visited and T.gold or can and col or {.42,.36,.50}
                 if frameImg then

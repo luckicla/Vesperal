@@ -149,6 +149,14 @@ app.toVirtual = toVirtual
 -- mantener pulsado = clic derecho (cancelar), botón Atrás = Escape.
 app.mobile = love.system.getOS() == "Android" or love.system.getOS() == "iOS"
 
+-- Diagnóstico SOLO en móvil: si el fondo animado o la música fallan al cargar, el error se ve en pequeño
+-- abajo a la izquierda (en el móvil no hay consola). En PC no se guarda ni se dibuja nada.
+function app:diagAdd(msg)
+    if not self.mobile then return end
+    self.diag = self.diag or {}
+    if #self.diag < 6 then self.diag[#self.diag + 1] = tostring(msg):sub(1, 160) end
+end
+
 function app:applyWindow()
     local o = self.data.options
     if self.mobile then
@@ -239,6 +247,11 @@ function love.load()
         app.logo:setFilter("linear", "linear")
     end
     A.load()
+    if app.mobile then
+        local n = 0
+        for _ in pairs(A.tracks or {}) do n = n + 1 end
+        if n == 0 then app:diagAdd("Música: no se cargó ninguna pista") end
+    end
     -- Escenas según el modo. Vesperal (offline): las del juego normal y NINGUNA del online. Vesperal Online: las del online
     -- y las pantallas de datos personales que necesita (álbum y mazo, bazar, opciones, ayuda, mods), sin menú normal ni
     -- expediciones.
@@ -273,7 +286,7 @@ function love.load()
 end
 
 function love.update(dt)
-    if app.mobile then app.updateHold() end
+    if app.mobile then app.updateHold(); app.updateTouch(dt) end
     if app.audioRetry and love.timer.getTime() > app.audioRetry then app.audioRetry = nil; A.resume() end
     if app.updThread then app:pollUpdates() end
     if app.dlThread then app:pollDownload() end
@@ -286,6 +299,7 @@ function love.update(dt)
     -- modo depuración: oro infinito en local. Con sesión online el oro es del servidor y no se falsea aquí (se vería un número
     -- que el servidor no acepta): online/debug_gold.lua se lo pide al servidor, que solo lo da a las cuentas de desarrollo
     if app.data and app.data.debug and not (app.online and app.online.loggedIn and app.online.loggedIn()) then app.data.oro = 999999 end
+    if app.data and app.mx then T.relicMotion = app.data.options.motion; T.relicMx, T.relicMy = app.mx, app.my end
     if app.data and app.mx then V.mx, V.my = app.mx, app.my; V.eyeFollow = app.data.options.eyeFollow ~= false
         local o = app.data.options
         V.profileStyle.shape, V.profileStyle.color, V.profileStyle.top = o.pfShape or "Cuadrado", o.pfColor or 1, o.pfTop or "Ojo"
@@ -297,6 +311,7 @@ function love.update(dt)
     app.dt = dt
     app.t = app.t + dt
     app.mx, app.my = toVirtual(love.mouse.getPosition())
+    if app.mobile and not app.tid and not love.mouse.isDown(1) then app.mx, app.my = -9999, -9999 end   -- sin hover pegado tras soltar
     local sn = app.sceneName
     local run = app.data and app.data.run
     local music, muffle = "menu", false
@@ -324,6 +339,12 @@ function love.update(dt)
         local fid = run and run.fight and run.fight.enemyId
         local en = fid and require("data.content").enemyById[fid]
         if en and en.mod and en.music then music = en.music end
+        -- ganado: tras «Victoria» y su onda, directo a la pista de la siguiente zona (mapa/botín), con el fundido de siempre
+        local okV, cmb = pcall(require, "scenes.combat")
+        local cv = okV and cmb._view and cmb._view()
+        if run and run.fight and run.fight.outcome == "win" and cv and cv.outcomeAt and app.t - cv.outcomeAt > 1.4 then
+            music, muffle = OUT, false
+        end
     elseif sn and not ({menu=1, help=1, album=1, options=1, stats=1})[sn] then
         -- escenas de Vesperal Online (duelo, relevos, todos contra todos, cooperativo, sala, Tienda...): online/music.lua
         local okM, OM = pcall(require, "online.music")
@@ -375,23 +396,28 @@ extern vec2 center;
 extern number prog;
 extern number aspect;
 extern number seed;
+extern vec3 tint;      // color de la onda (victoria: sin tinte)
+extern number tintAmt; // 0 = sin tinte
+extern number inward;  // 0 = la onda se expande; 1 = se cierra hacia el centro (derrota)
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + seed) * 43758.5453); }
 vec4 effect(vec4 col, Image tex, vec2 tc, vec2 sc) {
     vec2 d = tc - center; d.x *= aspect;
     float dist = max(length(d), 0.0001);
-    float r = prog * 1.7;
+    float r = (inward > 0.5 ? 1.0 - prog : prog) * 1.7;
     float x = (dist - r) / 0.11;
     float band = exp(-x * x * 1.6);
     float fade = (1.0 - prog) * (1.0 - prog);
     vec2 dir = d / dist; dir.x /= aspect;
     float n = h(floor(tc * vec2(320.0, 180.0)) + floor(prog * 50.0));
     vec2 off = dir * 0.045 * band * fade * x + (n - 0.5) * 0.025 * band * fade;
+    if (inward > 0.5) off = -off;
     vec4 c;
     c.r = Texel(tex, tc - off * 1.25).r;
     c.g = Texel(tex, tc - off).g;
     c.b = Texel(tex, tc - off * 0.75).b;
     c.a = 1.0;
     c.rgb += (n - 0.5) * 0.5 * band * fade;
+    c.rgb = mix(c.rgb, vec3(dot(c.rgb, vec3(0.3, 0.55, 0.15))) * tint + tint * 0.08 * band, clamp(tintAmt * band * fade * 1.6, 0.0, 0.85));
     return c * col;
 }
 ]]
@@ -421,6 +447,9 @@ local function shockEnd(s, ox, oy)
     pcall(shockShader.send, shockShader, "prog", (app.t - sh.t0) / sh.dur)
     pcall(shockShader.send, shockShader, "aspect", ww / wh)
     pcall(shockShader.send, shockShader, "seed", sh.seed)
+    pcall(shockShader.send, shockShader, "tint", sh.tint or {1, 1, 1})
+    pcall(shockShader.send, shockShader, "tintAmt", sh.tint and 1 or 0)
+    pcall(shockShader.send, shockShader, "inward", sh.inward and 1 or 0)
     g.setShader(shockShader)
     g.setColor(1, 1, 1)
     g.draw(shockCanvas, 0, 0)
@@ -481,6 +510,11 @@ function love.draw()
             T.text(app.notice.text, T.W/2 - w/2, 28 - (1 - a) * 20, "ui", 17, app.notice.color or T.paper, w, "center", a)
         end
     end
+    if app.mobile and app.diag then
+        for i, line in ipairs(app.diag) do
+            T.text(line, T.X0 + 8, T.Y1 - 8 - (#app.diag - i + 1) * 15, "ui", 11, {1, .55, .55}, T.X1 - T.X0 - 16, "left", .9)
+        end
+    end
     g.pop()
     if shocking then shockEnd(s, ox, oy) end
 end
@@ -499,23 +533,114 @@ local function clickHits(x, y)
 end
 
 app.clickHits = function(x, y) return clickHits(x, y) end
+-- Móvil: un toque no hace clic al pulsar sino al soltar (app.pend). Si el dedo se mueve más de ~10 px (escalado con la densidad)
+-- es un arrastre: se convierte en love.wheelmoved continuo y proporcional (1:1 con el dedo), con inercia al soltar y sin clic.
+-- Factor 1:1: cada escena multiplica la rueda por un paso fijo (60 por defecto); WHEEL_PX guarda ese paso por escena.
+-- Las escenas que ya arrastran con el ratón emulado (listas, cartas...) consumen mousepressed y no pasan por aquí.
+local WHEEL_PX = {album=90, mods=70, online_shop=150, lobby=50, bazaar=120, newrun=104}
+local TG = {inertia=nil}
+local function dpiScale() return (love.window.getDPIScale and love.window.getDPIScale()) or 1 end
+local function wheelPx() if app.modal then return 80 end return WHEEL_PX[app.sceneName] or 60 end
+local function stepped() return (app.modal and app.modal.wheelStep) or (not app.modal and app.sceneName == "newrun") end
+local function scrollable() return (app.modal and app.modal.wheel) or (app.scene and app.scene.wheelmoved) or app.onlineWheel end
+-- d: píxeles virtuales de desplazamiento del dedo en el eje; (vx, vy): posición virtual del dedo (la rueda usa app.mx/my)
+local function emitWheel(p, axis, d, vx, vy)
+    app.mx, app.my = vx, vy
+    local u = d / (stepped() and (app.modal and 90 or 104) or wheelPx())
+    if stepped() then
+        p.acc = (p.acc or 0) + u
+        u = p.acc >= 0 and math.floor(p.acc) or math.ceil(p.acc)
+        p.acc = p.acc - u
+        if u == 0 then return end
+    end
+    if axis == "x" then love.wheelmoved(u, 0) else love.wheelmoved(0, u) end
+end
+local function doClick(x, y)
+    app.mx, app.my = x, y
+    if app.modal then
+        if not clickHits(x, y) and app.modal and app.modal.outside and not app.modal.sticky then app.modal.outside(app) end
+    else clickHits(x, y) end
+end
+-- Fin del toque (lo llaman touchreleased y mousereleased; solo actúa la primera vez).
+function app.touchFinish()
+    local p = app.pend
+    app.pend = nil
+    if not p or p.cancel or app.trans then return end
+    if p.drag then
+        local sm = p.samples
+        local n = #sm
+        if n >= 2 and not stepped() and love.timer.getTime() - sm[n].t < .08 then
+            local i = n
+            while i > 1 and sm[n].t - sm[i - 1].t < .1 do i = i - 1 end
+            local dt = sm[n].t - sm[i].t
+            if dt > .01 then
+                local v = 0
+                for k = i + 1, n do v = v + sm[k].d end
+                v = math.max(-4000, math.min(4000, v / dt))
+                if math.abs(v) > 120 then TG.inertia = {v=v, axis=p.axis, x=p.vx, y=p.vy, scene=app.sceneName, modal=app.modal, p={}} end
+            end
+        end
+        return
+    end
+    doClick(p.x, p.y)
+end
+function app.updateTouch(dt)
+    local I = TG.inertia
+    if not I then return end
+    if app.tid or app.trans or I.scene ~= app.sceneName or I.modal ~= app.modal then TG.inertia = nil; return end
+    I.v = I.v * math.exp(-4 * dt)
+    if math.abs(I.v) < 25 then TG.inertia = nil; return end
+    emitWheel(I.p, I.axis, I.v * dt, I.x, I.y)
+end
+
 -- Mantener el dedo quieto ~0,55 s sobre la pantalla equivale a un clic derecho.
 app.hold = nil
 function love.touchpressed(id, x, y)
+    if app.mobile then
+        TG.inertia = nil
+        if app.tid == nil then app.tid = id; app.tmulti = false else app.pend = nil; app.tmulti = true end   -- segundo dedo (pellizco): sin clic ni scroll
+    end
     app.hold = {id=id, x=x, y=y, t=love.timer.getTime(), fired=false}
 end
 function love.touchmoved(id, x, y)
     local h = app.hold
     if h and h.id == id and ((x - h.x) ^ 2 + (y - h.y) ^ 2) > 400 then app.hold = nil end
+    local p = app.pend
+    if not app.mobile or not p or id ~= app.tid or p.cancel then return end
+    if not p.drag then
+        local dx, dy = x - p.rx, y - p.ry
+        local d2, thr = dx * dx + dy * dy, 10 * dpiScale()
+        if d2 <= thr * thr then return end
+        if scrollable() then
+            p.drag, p.axis = true, (math.abs(dx) > math.abs(dy) and "x" or "y")
+            p.lx, p.ly = p.rx, p.ry   -- el primer desplazamiento incluye el recorrido del umbral
+            app.hold = nil
+        else
+            if d2 > (2.5 * thr) ^ 2 then p.cancel = true end   -- nada que desplazar: toque tolerante, pero no un arrastre largo
+            return
+        end
+    end
+    local d = (p.axis == "x" and x - p.lx or y - p.ly) / (viewport())
+    p.lx, p.ly = x, y
+    local vx, vy = toVirtual(x, y)
+    p.vx, p.vy = vx, vy
+    p.samples[#p.samples + 1] = {t=love.timer.getTime(), d=d}
+    if #p.samples > 12 then table.remove(p.samples, 1) end
+    emitWheel(p, p.axis, d, vx, vy)
 end
 function love.touchreleased(id)
     if app.hold and app.hold.id == id then app.hold = nil end
+    if app.mobile and id == app.tid then
+        app.tid = nil
+        app.touchFinish()
+    end
 end
 function app.updateHold()
     local h = app.hold
-    if h and not h.fired and love.timer.getTime() - h.t > .55 then
+    if h and not h.fired and love.timer.getTime() - h.t > .55 and not (app.pend and app.pend.drag) then
         h.fired = true
         app.longPressed = true
+        app.pend = nil
         love.mousepressed(h.x, h.y, 2)
         pcall(love.system.vibrate, .02)
     end
@@ -523,6 +648,8 @@ end
 
 function love.mousepressed(x, y, b, istouch)
     if app.trans then return end
+    local rx, ry = x, y
+    local defer = app.mobile and b == 1 and (istouch or app.tid ~= nil) and not app.tmulti   -- móvil: clic al soltar
     x, y = toVirtual(x, y)
     app.mx, app.my = x, y
     if app.onlineClick then
@@ -536,17 +663,22 @@ function love.mousepressed(x, y, b, istouch)
     end
     if app.modal then
         if b == 1 then
-            if not clickHits(x, y) and app.modal and app.modal.outside and not app.modal.sticky then app.modal.outside(app) end
+            if defer then app.pend = {x=x, y=y, rx=rx, ry=ry, vx=x, vy=y, samples={}}
+            elseif not clickHits(x, y) and app.modal and app.modal.outside and not app.modal.sticky then app.modal.outside(app) end
         elseif b == 2 and app.modal.outside then app.modal.outside(app) end
         return
     end
     if app.scene.mousepressed and app.scene.mousepressed(app, x, y, b) then return end
-    if b == 1 then clickHits(x, y) end
+    if b == 1 then
+        if not defer then clickHits(x, y)
+        elseif not app.scene.kdrag then app.pend = {x=x, y=y, rx=rx, ry=ry, vx=x, vy=y, samples={}} end   -- kdrag: la Ayuda ya arrastra sola
+    end
 end
 
 function love.mousereleased(x, y, b)
     -- tras una pulsación larga, el levantar el dedo no cuenta como clic
     if app.longPressed and b == 1 then app.longPressed = false; return end
+    if app.pend and b == 1 then app.touchFinish() end   -- móvil: el clic diferido (si no hubo arrastre)
     x, y = toVirtual(x, y)
     if app.onlineRelease and app.onlineRelease(app, x, y, b) then return end
     if app.modal or (app.guide and not Gd.passthrough(app)) then return end

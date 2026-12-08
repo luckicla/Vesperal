@@ -29,6 +29,12 @@ end
 local function toErr(res)
     local code = res.code
     if code == nil then code = res.status == 0 and (res.err or "network") or ("http_" .. tostring(res.status)) end
+    -- P0001: RAISE EXCEPTION de una función del servidor sin código propio. El motivo va en el mensaje:
+    -- si es una clave (deck_invalid, already_in_match...) se usa como código; si es texto, se enseña tal cual (recortado).
+    if tostring(code) == "P0001" and type(res.err) == "string" and res.err ~= "" then
+        local m = res.err:match("^%s*(.-)%s*$")
+        code = m:match("^[%w_]+$") and m or m:sub(1, 90)
+    end
     return {status = res.status, code = tostring(code), message = res.err or tostring(code)}
 end
 

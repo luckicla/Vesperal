@@ -97,6 +97,7 @@ uniform float seed;
 uniform float cnt;      // número de rayos (entero)
 uniform float irid;
 uniform vec3 tint;
+uniform float mob;
 
 vec4 effect(vec4 color, Image tex, vec2 uv, vec2 sc) {
     vec2 q = (uv - 0.5) * 2.0 * R;
@@ -147,7 +148,8 @@ vec4 effect(vec4 color, Image tex, vec2 uv, vec2 sc) {
     float rim = exp(d / 10.0);
     float I = band * (0.45 + 0.55 * rim) * sin(3.14159 * clamp(prog, 0.0, 1.0));
     vec3 c = mix(tint, vec3(1.0), 0.6);
-    return vec4(c * I * power, 1.0);
+    // mob = 1 solo en móvil: el quad es un círculo cuyo borde llega con alfa 0 (ver circleMesh)
+    return vec4(c * I * power * mix(1.0, color.a, mob), 1.0);
 }
 ]]
 
@@ -183,6 +185,44 @@ local function run(s, cx, cy, rot, w, h)
     g.rotate(rot or 0)
     g.draw(white, -w / 2, -h / 2, 0, w, h)
     g.pop()
+    g.setShader(prev)
+    g.setBlendMode(mode, amode)
+    g.setColor(cr, cg, cb, ca)
+end
+
+-- Solo en móvil: en algunas GPU de móvil la luz de los rayos no se apagaba en el borde de su quad
+-- cuadrado y se veía un recuadro más claro detrás de la carta. Allí se pinta sobre un círculo cuyo
+-- anillo exterior va de alfa 1 a 0 (el shader multiplica por ese alfa con mob = 1), así el borde
+-- nunca se nota. En PC no se usa: sigue el quad de siempre.
+local MOBILE = love.system.getOS() == "Android" or love.system.getOS() == "iOS"
+local circle
+local function circleMesh()
+    if circle then return circle end
+    local N, IN, v = 48, .72, {}
+    local function pt(r, k, a)
+        local an = k / N * math.pi * 2
+        local x, y = math.cos(an) * r, math.sin(an) * r
+        return {x, y, .5 + .5 * x, .5 + .5 * y, 1, 1, 1, a}
+    end
+    for k = 0, N - 1 do
+        local c = {0, 0, .5, .5, 1, 1, 1, 1}
+        local a1, a2 = pt(IN, k, 1), pt(IN, k + 1, 1)
+        local b1, b2 = pt(1, k, 0), pt(1, k + 1, 0)
+        v[#v + 1] = c; v[#v + 1] = a1; v[#v + 1] = a2
+        v[#v + 1] = a1; v[#v + 1] = b1; v[#v + 1] = b2
+        v[#v + 1] = a1; v[#v + 1] = b2; v[#v + 1] = a2
+    end
+    circle = g.newMesh(v, "triangles", "static")
+    return circle
+end
+local function runCircle(s, cx, cy, R)
+    local prev = g.getShader()
+    local mode, amode = g.getBlendMode()
+    local cr, cg, cb, ca = g.getColor()
+    g.setShader(s)
+    g.setBlendMode("add")
+    g.setColor(1, 1, 1, 1)
+    g.draw(circleMesh(), cx, cy, 0, R, R)
     g.setShader(prev)
     g.setBlendMode(mode, amode)
     g.setColor(cr, cg, cb, ca)
@@ -257,7 +297,8 @@ function Pf.rays(x, y, R, o)
     send(s, "cnt", o.cnt or 12)
     send(s, "irid", o.irid or 0)
     send(s, "tint", {c[1], c[2], c[3]})
-    run(s, x, y, 0, R * 2, R * 2)
+    send(s, "mob", MOBILE and 1 or 0)
+    if MOBILE then runCircle(s, x, y, R) else run(s, x, y, 0, R * 2, R * 2) end
     return true
 end
 

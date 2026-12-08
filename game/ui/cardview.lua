@@ -518,17 +518,28 @@ function V.pixelRing(cx, cy, r, th, P)
         end
     end
 end
+-- crown == "frame": retrato de jefe con el marco pintado (art/mapa/marco_jefe.png) en vez de los aros en píxeles:
+-- solo el disco con la imagen (llena el hueco del marco) y el marco encima. Si falta el PNG, se usa la corona de siempre.
+local BOSS_FRAME = "art/mapa/marco_jefe.png"
+local BOSS_HOLE = .542            -- radio del hueco transparente / mitad del lado del PNG
 function V.roundPortrait(cx, cy, r, border, path, artId, a, crown)
     local P = 3
     cx, cy = math.floor(cx / P + .5) * P, math.floor(cy / P + .5) * P
     local O = {.04,.02,.05}
+    local frameImg = crown == "frame" and T.image(BOSS_FRAME) or nil
+    if crown == "frame" and not frameImg then crown = "boss" end
+    if frameImg then
+        T.color({0,0,0}, .45 * (a or 1)); pixelDisc(cx + P, cy + 2 * P, r + 3 * P, P)
+        T.color(O, a); pixelDisc(cx, cy, r + P, P)
+    else
     T.color({0,0,0}, .45); pixelDisc(cx + P, cy + 2 * P, r + 3 * P, P)
     T.color(O); pixelDisc(cx, cy, r + 3 * P, P)
     T.color(T.mix(border, {0,0,0}, .4)); pixelDisc(cx, cy + P, r + 2 * P, P)
     T.color(T.mix(border, {1,1,1}, .35)); pixelDisc(cx, cy - P, r + 2 * P, P)
     T.color(border); pixelDisc(cx, cy, r + P, P)
     T.color(O); pixelDisc(cx, cy, r, P)
-    local ir = r - 2 * P
+    end
+    local ir = frameImg and r or r - 2 * P
     local img
     if path and path:sub(1, 5) == "#pix:" then img = V.hasProfile() and pixelated(V.PROFILE, tonumber(path:sub(6)) or 48) or nil
     elseif path and love.filesystem.getInfo(path) then img = pixelated(path, 40) or T.image(path)   -- retratos en pixel art
@@ -556,6 +567,10 @@ function V.roundPortrait(cx, cy, r, border, path, artId, a, crown)
         T.color({1,1,1}, a); g.draw(mesh, cx, cy)
     elseif artId then
         V.portrait(artId, cx, cy, ir + 1, a)
+    end
+    if frameImg then
+        T.drawFit(frameImg, cx, cy, (r + P) / BOSS_HOLE, a or 1)
+        return
     end
     -- filete dorado en píxeles encima del borde de la imagen (esconde el borde liso)
     T.color(O); V.pixelRing(cx, cy, ir + 2 * P, 2 * P, P)
@@ -1011,6 +1026,17 @@ local function joanaSign(y, col)
     T.text("Ilus. Joana Margareta", 70, y, "ui", 8, col, V.CW - 140, "center", .85)
 end
 
+-- Valores ACTUALES de una criatura en la mesa (V.liveStats = {atk, hp, max} mientras se pinta con V.unitCard):
+-- devuelve ataque, vida y los colores de bufo/daño que ya usaba la ficha.
+local function liveValues(ba, bh, lv, numCol)
+    numCol = numCol or {1,1,1}
+    local atk, hp = lv.atk or ba, math.max(0, lv.hp or bh)
+    local max = lv.max or bh
+    local ac = atk > ba and {1,.9,.5} or atk < ba and {1,.6,.6} or numCol
+    local hc = hp < max and {1,.7,.7} or max > bh and {.75,1,.7} or numCol
+    return atk, hp, ac, hc
+end
+
 local function drawFace(id, up)
     local card = C.byId[id]
     V.setPieceStyle(card)
@@ -1134,8 +1160,11 @@ local function drawFace(id, up)
     end
     if (card.type == "unit" or card.type == "reinforce") then
         local a, h = C.stats(id, up)
-        statBadge("atk", 38, H - 36, 24, a, V.atkColor, st.numberColor, im.atkBadge)
-        statBadge("hp", W - 38, H - 36, 24, h, V.hpColor, st.numberColor, im.hpBadge)
+        local ac, hc = st.numberColor, st.numberColor
+        local lv = V.liveStats
+        if lv then a, h, ac, hc = liveValues(a, h, lv, st.numberColor) end
+        statBadge("atk", 38, H - 36, 24, a, V.atkColor, ac, im.atkBadge)
+        statBadge("hp", W - 38, H - 36, 24, h, V.hpColor, hc, im.hpBadge)
     end
     if up then T.star(W - 30, 66, 8, T.gold) end
     if js then joanaDecor(card, false, up); joanaSign(H - 25, {.40,.28,.18}) end
@@ -1241,8 +1270,11 @@ local function drawFull(id, up)
     if card.flavor and text == "" and kwLine ~= "" then T.text(card.flavor, 40, cy + 4, "italic", 15, im.textBox and inkCol or T.muted, W - 80, "center") end
     if (card.type == "unit" or card.type == "reinforce") then
         local a, h = C.stats(id, up)
-        statBadge("atk", 38, H - 36, 24, a, V.atkColor, st.numberColor, im.atkBadge)
-        statBadge("hp", W - 38, H - 36, 24, h, V.hpColor, st.numberColor, im.hpBadge)
+        local ac, hc = st.numberColor, st.numberColor
+        local lv = V.liveStats
+        if lv then a, h, ac, hc = liveValues(a, h, lv, st.numberColor) end
+        statBadge("atk", 38, H - 36, 24, a, V.atkColor, ac, im.atkBadge)
+        statBadge("hp", W - 38, H - 36, 24, h, V.hpColor, hc, im.hpBadge)
     end
     if card.token == true then T.text("FICHA", 0, H - 30, "ui", 13, T.muted, W, "center") end
     if card.joana then joanaDecor(card, true, up); joanaSign(H - 28, {.86,.78,.60}) end
@@ -1797,7 +1829,7 @@ function V.unit(unit, atk, x, y, w, o)
             if FX.card({kind = "token", W = V.TW, H = V.TH, fn = function() drawToken(unit.id, unit.up) end,
                     foil = o.foil and true or nil, foilStyle = o.foil and V.foilStyle(unit.id, o.foilStyle) or nil, id = unit.id,
                     aura = arcano and C.rarities[4].color or nil, seed = FX.seedOf(unit.id), x = x, y = y, w = w * sc, motion = motion, particles = particles,
-                    mx = V.mx, my = V.my}) then return end
+                    mx = V.mx, my = V.my, prio = o.prio}) then return end
         end
         drawToken(unit.id, unit.up)
     end)
@@ -1827,6 +1859,91 @@ function V.unit(unit, atk, x, y, w, o)
     elseif unit.sick and not unit.kw.haste and o.showSick then
         T.color({.03,.02,.05}, .75); chamfer(-w/2 + 14, -h/2 + 12, w - 28, 22, 1, 3)
         T.text("Recién llegada", -w/2, -h/2 + 14, "ui", 12, T.muted, w, "center")
+    end
+    g.pop()
+    T.gAlpha = oa
+end
+
+-- Criatura en la mesa dibujada como la carta COMPLETA de la mano (V.card), escalada al hueco, con ataque/vida actuales
+-- y los indicadores de estado (daño, Égida, aturdida, recién llegada) encima. Mismas opciones que V.unit.
+function V.unitCard(unit, atk, x, y, w, o)
+    o = o or {}
+    local a = o.alpha or 1
+    local rot = o.rot or 0
+    local sc = o.scale or 1
+    local W = w * sc
+    local h = W * V.CH / V.CW
+    local cd = C.byId[unit.id]
+    local base, bhp = C.stats(unit.id, unit.up)
+    V.liveStats = {atk = atk, hp = unit.hp, max = unit.max}
+    local ok, err = pcall(V.card, unit.id, unit.up, x, y, W, {rot = rot, alpha = a, shadow = o.shadow, glow = o.glow,
+        glowPulse = o.glowPulse, flash = o.flash, foil = o.foil, prio = o.prio,
+        dimK = (o.dim and .6 or 1) * (unit.stun and .78 or 1), tilt = o.tilt, outline = o.outline})
+    V.liveStats = nil
+    if not ok then error(err, 0) end
+    local oa = T.gAlpha
+    T.gAlpha = oa * a
+    g.push()
+    g.translate(x, y)
+    g.rotate(rot)
+    local P = math.max(2, math.floor(3 * (W / 136) + .5))
+    -- ficha de estado en pixel art: contorno oscuro y esquinas en escalón, centrada en (cx, cy)
+    local function chip(cx, cy, hw, hh, fill, icon, icol, pulse)
+        local x0, y0 = math.floor((cx - hw) / P) * P, math.floor((cy - hh) / P) * P
+        local w2, h2 = math.floor(hw * 2 / P) * P, math.floor(hh * 2 / P) * P
+        T.color({.03,.02,.05}, .95); chamfer(x0 - P, y0 - P, w2 + 2 * P, h2 + 2 * P, 1, P)
+        T.color(T.gold, .9); chamfer(x0, y0, w2, h2, 1, P)
+        T.color(fill, .98 * (pulse or 1)); chamfer(x0 + P, y0 + P, w2 - 2 * P, h2 - 2 * P, 1, P)
+        if icon then T.icon(icon, x0 + w2 / 2, y0 + h2 / 2, math.min(w2, h2) * .3, icol or {1,1,1}) end
+    end
+    local ci = 9 * (W / 136) + 4
+    if unit.aegis then
+        -- Égida: doble marco escalonado dorado y escudo encajado en el borde superior
+        T.color({.03,.02,.04}, .8); pixelOutline(-W/2 - 2 * P, -h/2 - 2 * P, W + 4 * P, h + 4 * P, P)
+        T.color(T.gold, .95); pixelOutline(-W/2 - P, -h/2 - P, W + 2 * P, h + 2 * P, P)
+        chip(0, -h/2 - P, ci, ci * .85, {.16,.12,.04}, "shield", T.gold)
+    end
+    -- fichas laterales (esquina superior derecha, hacia abajo)
+    local sx, sy = W/2 - ci - P, -h/2 + ci + 4 * P
+    if unit.mute then chip(sx, sy, ci, ci, {.20,.08,.28}, "lock", {.85,.65,1}); sy = sy + ci * 2 + P end
+    if unit.kw and unit.kw.stealth then chip(sx, sy, ci, ci, {.05,.12,.24}, "eye", {.6,.85,1}); sy = sy + ci * 2 + P end
+    if unit.stun then
+        -- aturdida: cinta de peligro en pixel art (contorno escalonado, casillas de P px que avanzan por el borde)
+        local t = V.animTime() or 0
+        local th, n = 2, 0
+        local x0, y0 = -W/2 - th * P, -h/2 - th * P
+        local cw, ch = math.floor((W + 2 * th * P) / P), math.floor((h + 2 * th * P) / P)
+        x0 = x0 - ((W + 2 * th * P) - cw * P) / 2; y0 = y0 - ((h + 2 * th * P) - ch * P) / 2
+        local shift = math.floor(t * 5)
+        local function cell(i, j)
+            local corner = (i < 1 or i > cw - 2) and (j < 1 or j > ch - 2)   -- esquinas recortadas en escalón
+            if corner and (i == 0 or i == cw - 1 or j == 0 or j == ch - 1) then return end
+            T.color(((i + j + shift) % 4 < 2) and {1,.80,.12} or {.07,.05,.05}, .96)
+            g.rectangle("fill", x0 + i * P, y0 + j * P, P, P)
+        end
+        for i = 0, cw - 1 do for k = 0, th - 1 do cell(i, k); cell(i, ch - 1 - k) end end
+        for j = th, ch - 1 - th do for k = 0, th - 1 do cell(k, j); cell(cw - 1 - k, j) end end
+        V.stunIcon(0, -h/2 + 2 * P, math.max(14, 76 * (W / V.TW)), V.animTime(), a)
+    else
+        -- estado de turno en una etiqueta ENCIMA de la carta (abajo, entre los números, no se leía):
+        -- «Recién llegada» (aún no puede atacar) o «Puede atacar» con la espada dorada que palpita
+        local label, fill, tcol, icon, pl
+        if unit.sick and not unit.kw.haste and o.showSick then
+            label, fill, tcol = "Recién llegada", {.10,.08,.16}, {.80,.74,.88}
+        elseif o.ready then
+            label, fill, tcol, icon = "Puede atacar", {.26,.17,.03}, T.gold, "sword"
+            pl = .80 + .20 * math.sin((V.animTime() or 0) * 5)
+        end
+        if label then
+            local fs = 13
+            local tw = T.width(label, "ui", fs)
+            local iw = icon and (fs + 4) or 0
+            local hw, hh = (tw + iw) / 2 + 3 * P, fs / 2 + 2 * P
+            local cy = -h/2 - hh - 2 * P - (unit.aegis and ci * 1.4 or 0)
+            chip(0, cy, hw, hh, fill, nil, nil, pl)
+            if icon then T.icon(icon, -(tw + iw) / 2 + fs / 2, cy, fs * .5, tcol) end
+            T.text(label, -(tw + iw) / 2 + iw, cy - fs * .62, "ui", fs, tcol, tw + 2, "left")
+        end
     end
     g.pop()
     T.gAlpha = oa
@@ -1893,6 +2010,10 @@ function V.keywordHelp(id, x, y, w, extra, maxY)
     local items = {}
     for _, k in ipairs(C.keywordOrder) do
         if card.kw[k] then items[#items+1] = C.keywords[k] end
+    end
+    -- palabra clave que concede un equipo («Equipa: ... y Acecho»)
+    if card.equip and card.equip.kw and C.keywords[card.equip.kw] and not card.kw[card.equip.kw] then
+        items[#items+1] = C.keywords[card.equip.kw]
     end
     -- términos de la Casa de Eclipse (Augurio, Combo, Silencio...)
     for _, k in ipairs(card.terms or {}) do if C.terms and C.terms[k] then items[#items+1] = C.terms[k] end end

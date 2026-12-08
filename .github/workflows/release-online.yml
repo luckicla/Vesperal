@@ -126,8 +126,88 @@ jobs:
             Vesperal-Online-Linux.AppImage
             Vesperal-Online-Mac.zip
 
+  android:
+    # Vesperal Online para Android: mismo love-android que el juego normal, con build_mode «online»,
+    # su propio id de aplicación (se instala al lado de Vesperal) y su icono. Lo instala el launcher de Android.
+    needs: windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: love-android
+        run: |
+          git clone --depth 1 --branch 11.5a --recurse-submodules --shallow-submodules https://github.com/love2d/love-android.git la
+          # lua-https (módulo oficial de LÖVE, compatible con 11.4+): da HTTPS al Online en Android, que LÖVE 11.5 no trae.
+          # love-android lo compila y lo mete en el APK solo con dejarlo en lua-modules. Versión fijada.
+          git clone https://github.com/love2d/lua-https.git la/love/src/jni/lua-modules/lua-https
+          git -C la/love/src/jni/lua-modules/lua-https checkout -q e1b77046dd3cf1a9f61ddeb63cb39d47c844c089
+
+      - name: NDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+
+      - name: Juego e identidad
+        run: |
+          pip install -q pillow
+          V=${{ needs.windows.outputs.v }}
+          echo 'return "online"' > game/build_mode.lua
+          mkdir -p la/app/src/embed/assets
+          cd game && zip -9 -q -r ../la/app/src/embed/assets/game.love . -x "*.DS_Store" && cd ..
+          cd la
+          sed -i 's/^app.name_byte_array=.*/#&/' gradle.properties
+          sed -i 's/^#\?app.name=.*/app.name=Vesperal Online/' gradle.properties
+          grep -q '^app.name=' gradle.properties || echo 'app.name=Vesperal Online' >> gradle.properties
+          sed -i 's/^app.application_id=.*/app.application_id=io.github.luckicla.vesperal.online/' gradle.properties
+          sed -i 's/^app.orientation=.*/app.orientation=sensorLandscape/' gradle.properties
+          CODE=$(echo "$V" | awk -F. '{printf "%d", $1*10000+$2*100+$3}')
+          sed -i "s/^app.version_code=.*/app.version_code=$CODE/" gradle.properties
+          sed -i "s/^app.version_name=.*/app.version_name=$V/" gradle.properties
+          cat gradle.properties | grep '^app\.'
+          for f in $(find app/src -name 'love.png'); do
+            S=$(python3 -c "from PIL import Image; print(Image.open('$f').size[0])" 2>/dev/null || echo 192)
+            python3 -c "from PIL import Image; Image.open('../game/art/vesperal-online-icon.png').convert('RGBA').resize(($S,$S), Image.NEAREST).save('$f')" || true
+          done
+
+      # Misma llave que el juego normal (release.yml): los dos APK quedan firmados igual.
+      - name: Llave de firma
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: vesperal-keystore-v1
+
+      - name: APK
+        run: |
+          mkdir -p ~/.android
+          [ -f ~/.android/debug.keystore ] || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 20000 -dname "CN=Android Debug,O=Android,C=US"
+          cd la
+          echo "org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g" >> gradle.properties
+          chmod +x gradlew && ./gradlew --no-daemon -q assembleEmbedNoRecordDebug
+          cp "$(find app/build/outputs/apk -name '*.apk' | head -1)" ../Vesperal-Online-Android.apk
+
+      # Firma estable: love-android ignora la llave guardada y firmaba cada APK con una distinta, y Android no deja
+      # actualizar si la firma cambia. Se firma aquí con la llave del secreto VESPERAL_KEYSTORE_B64 (alias androiddebugkey,
+      # contraseña android) o, si aún no existe ese secreto, con la llave guardada en caché.
+      - name: Firma estable
+        env:
+          KS_B64: ${{ secrets.VESPERAL_KEYSTORE_B64 }}
+        run: |
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/vesperal.keystore"; KS="$RUNNER_TEMP/vesperal.keystore"; else KS="$HOME/.android/debug.keystore"; fi
+          "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --ks-key-alias androiddebugkey --key-pass pass:android --out signed.apk Vesperal-Online-Android.apk
+          mv signed.apk Vesperal-Online-Android.apk
+          "$BT/apksigner" verify --print-certs Vesperal-Online-Android.apk | grep -i "SHA-256 digest"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: online-android
+          path: Vesperal-Online-Android.apk
+
   publish:
-    needs: [windows, mac-linux]
+    needs: [windows, mac-linux, android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

@@ -43,8 +43,11 @@ end
 
 -- tabla de opciones reutilizada para V.card (sin crear una por carta y fotograma)
 local OPT = {}
-local function copt(rot, alpha, dim, glow, pulse, outline, oa)
+-- prio: las cartas de la rejilla (solo se pintan las que tocan la zona visible: como mucho 5 filas x 7 = 35) ignoran el tope
+-- FX.MAX por fotograma (24), que dejaba sin foil las últimas filas al hacer scroll y la carta realzada (se pinta la última)
+local function copt(rot, alpha, dim, glow, pulse, outline, oa, prio)
     OPT.rot, OPT.alpha, OPT.dim, OPT.glow, OPT.glowPulse, OPT.outline, OPT.outlineAlpha = rot, alpha, dim, glow, pulse, outline, oa
+    OPT.prio = prio or nil
     OPT.back = nil
     return OPT
 end
@@ -80,6 +83,9 @@ local function pixelScrollbar(scrollY, maxS)
     T.color(T.gold); g.rectangle("fill", bx, ky + P, 3 * P, kh - 2 * P)
     T.color({1,.95,.7}); g.rectangle("fill", bx, ky + P, P, kh - 2 * P)
 end
+
+-- piezas del Mazo que reutiliza el visor de mazo del combate (ui/deckview.lua)
+S.copt, S.pixelScrollbar, S.GRID_Y0, S.GRID_Y1, S.GRID_ZONE = copt, pixelScrollbar, GRID_Y0, GRID_Y1, GRID_ZONE
 
 function S.wheelmoved(app, dx, dy)
     S.vs.target = S.vs.target - dy * 90
@@ -208,7 +214,7 @@ function S.draw(app)
         if R.owned(app.data, c.id) then
             V.card(c.id, false, gx, gy, gw, copt(cell.rot, nil, false,
                 glowOn and C.rarities[c.rarity].color or nil, math.max(s, S.sel == c.id and .8 or 0),
-                s > .02 and T.gold or nil, .5 * s))
+                s > .02 and T.gold or nil, .5 * s, true))
             local n = app.data.collection[c.id] or 0
             if n > 1 then
                 T.rrect(gx + gw/2 - 30, gy - gw * .7 - 8, 36, 20, 10, {.05,.03,.07}, .95)
@@ -303,7 +309,8 @@ function S.drawMazo(app)
             if over then hovered, hx, hy, hw = c.id, cell.gx, cell.gy, cell.gw end
             local ox, oy, ow = x, y, w
             T.hit(app, x - w/2, math.max(GRID_Y0, y - w * .7), w, math.min(GRID_Y1, y + w * .7) - math.max(GRID_Y0, y - w * .7), function()
-                S.clickCard(app, c.id, function() S.openCardView(app, c.id, ox, oy, ow) end)
+                -- en la zona de Mazo el doble clic mete la carta en el mazo (la vista grande sigue en la pestaña Cartas)
+                S.clickCard(app, c.id, function() S.addToDeck(app, c.id) end)
             end)
         end
     end
@@ -312,7 +319,7 @@ function S.drawMazo(app)
         -- copias en el mazo / copias que tienes
         local avail, used = Mz.available(d, c.id), Mz.count(d, c.id)
         V.card(c.id, false, gx, gy, gw, copt(cell.rot, nil, used >= avail,
-            s > .02 and C.rarities[c.rarity].color or nil, s, s > .02 and T.gold or nil, .5 * s))
+            s > .02 and C.rarities[c.rarity].color or nil, s, s > .02 and T.gold or nil, .5 * s, true))
         local tx, ty = gx - 26, gy + gw * .7 - 4
         T.color({.03,.02,.05}, .95); V.chamfer(tx, ty, 52, 18, 1, 3)
         T.text(used .. "/" .. avail, tx, ty + 1, "bold", 13, used > 0 and T.gold or T.muted, 52, "center")
@@ -395,7 +402,7 @@ function S.drawMazo(app)
         U.cardTip(app, tip, listHover, rx, ry, rw, rw * 1.4, 890, nil, GRID_Y0 + 2)
         if tip.id == listHover and (tip.a or 0) > .01 then
             local e = tip.a * tip.a * (3 - 2 * tip.a)
-            V.card(listHover, false, rx, ry + (1 - e) * 6, rw, copt(0, e, false, nil, 1, nil, 0))
+            V.card(listHover, false, rx, ry + (1 - e) * 6, rw, copt(0, e, false, nil, 1, nil, 0, true))
         end
     elseif hovered then
         U.cardTip(app, tip, hovered, hx, hy, hw, hw * 1.4, 890, nil, GRID_Y0 + 2)
@@ -512,10 +519,20 @@ local function clickCard(app, id, open)
 end
 S.clickCard = clickCard
 
-function S.openCardView(app, id, ox, oy, ow)
+-- Mete una carta en el mazo de este modo, con los mismos avisos que el botón «Meter en el mazo».
+function S.addToDeck(app, id)
+    local d = Mz.data(app)
+    if #d.mazo >= Mz.SIZE then app:notify("Tu mazo ya tiene 17 cartas. Saca una antes de meter otra."); app:play("error")
+    elseif not Mz.add(d, id) then app:notify("No tienes más copias de esta carta."); app:play("error")
+    else app:play("slide"); S.pop = {id=id, t=app.t}; app:save() end
+end
+
+-- readonly: vista de consulta (visor del combate): sin «Meter en el mazo» y al cerrar vuelve a la ventana que la abrió.
+function S.openCardView(app, id, ox, oy, ow, readonly)
     local d = Mz.data(app)       -- el mazo de este modo (la colección se lee igual en los dos)
     local t0 = app.t
     local closing
+    local prevModal = readonly and app.modal or nil
     local function close() if not closing then closing = app.t; app:play("tap") end end
     local function add()
         if #d.mazo >= Mz.SIZE then app:notify("Tu mazo ya tiene 17 cartas. Saca una antes de meter otra."); app:play("error")
@@ -528,7 +545,7 @@ function S.openCardView(app, id, ox, oy, ow)
         draw = function()
             local k = math.min(1, (app.t - t0) / .22)
             if closing then k = math.max(0, 1 - (app.t - closing) / .18) end
-            if closing and k <= 0 then app.modal = nil; return end
+            if closing and k <= 0 then app.modal = prevModal; return end
             local e = k * k * (3 - 2 * k)
             T.fill({.02,.01,.04}, .82 * e)
             local CW, CX, CY = 250, T.W / 2, 232
@@ -583,14 +600,18 @@ function S.openCardView(app, id, ox, oy, ow)
                 end
                 ty = ty + 22 + extra
             end
-            T.text(C.typeName(id) .. " · " .. C.rarities[card.rarity].name .. " · En tu mazo " .. used .. " de " .. avail,
+            T.text(C.typeName(id) .. " · " .. C.rarities[card.rarity].name .. (readonly and "" or (" · En tu mazo " .. used .. " de " .. avail)),
                 0, ty, "ui", 16, T.muted, T.W, "center")
             local endY = V.keywordHelp(id, CX - 270, ty + 30, 540, nil, 628)
             if endY == ty + 30 and card.flavor and card.flavor ~= "" then
                 T.text(card.flavor, CX - 270, ty + 34, "italic", 16, T.muted, 540, "center")
             end
-            T.button(app, "cv_add", "Meter en el mazo", CX - 230, 648, 220, 50, add, {style="gold", size=17})
-            T.button(app, "cv_close", "Cerrar", CX + 10, 648, 220, 50, close, {style="ghost", size=17})
+            if readonly then
+                T.button(app, "cv_close", "Cerrar", CX - 110, 648, 220, 50, close, {style="ghost", size=17})
+            else
+                T.button(app, "cv_add", "Meter en el mazo", CX - 230, 648, 220, 50, add, {style="gold", size=17})
+                T.button(app, "cv_close", "Cerrar", CX + 10, 648, 220, 50, close, {style="ghost", size=17})
+            end
             T.gAlpha = oa
         end,
     }

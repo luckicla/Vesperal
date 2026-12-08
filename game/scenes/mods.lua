@@ -117,6 +117,7 @@ local function openZoom(app, e, i)
     local function step(d) idx = (idx - 1 + d) % #shots + 1; S.shot[e.file] = idx end
     app.modal = {
         outside = function() app.modal = nil end,
+        wheelStep = true,   -- móvil: la rueda aquí es de pasos enteros
         wheel = function(_, dy) step(dy > 0 and -1 or 1) end,
         draw = function()
             T.fill({.01,.005,.02}, .93)

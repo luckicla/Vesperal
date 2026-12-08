@@ -72,7 +72,11 @@ function E.text(err, fallback)
     local code = tostring(err.message or ""):match("^[%w_]+$") and tostring(err.message) or tostring(err.code or "")
     if MAP[code] then return MAP[code] end
     if err.status == 0 then return MAP[err.code] or MAP.network end
-    return fallback or "No se pudo completar. Inténtalo de nuevo."
+    if fallback then return fallback end
+    -- genérico: con el código técnico entre paréntesis (PGRST202, http_404...) para diagnosticar
+    local tech = code ~= "" and code or (err.status and err.status ~= 0 and ("http_" .. tostring(err.status))) or nil
+    local base = "No se pudo completar. Inténtalo de nuevo."
+    return tech and (require("idioma").tr(base) .. " (" .. tech .. ")") or base
 end
 
 function E.code(err)

@@ -155,7 +155,10 @@ function MU.errorText(code)
     if why and UNDO_WHY[why] then return why end
     if code:find("^illegal") then return "Esa jugada no es válida." end
     if code:find("^http_5") then return "El servidor no responde. Reintentando." end
-    return "No se pudo completar. Inténtalo de nuevo."
+    -- genérico: se añade el código técnico (p. ej. PGRST202, http_404) para poder saber qué pasa
+    local base = Lang.tr("No se pudo completar. Inténtalo de nuevo.")
+    if code ~= "" and code ~= "nil" then return base .. " (" .. code .. ")" end
+    return base
 end
 
 -- Nombre visible de un jugador del contexto de la partida (display_name o username).
