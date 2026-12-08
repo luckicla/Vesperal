@@ -211,12 +211,7 @@ function S.draw(app)
                 T.rrect(gx + gw/2 - 30, gy - gw * .7 - 8, 36, 20, 10, {.05,.03,.07}, .95)
                 T.text("×" .. n, gx + gw/2 - 30, gy - gw * .7 - 6, "bold", 13, T.gold, 36, "center")
             end
-            -- foil: el estilo con el que se ve (nombre y rareza; en la vista grande, todos los que tienes)
-            local fst = (app.data.foils or {})[c.id] and FStyles.shown(app.data, c.id)
-            if fst then
-                local cw = FF.chipWidth(fst, 11)
-                FF.chip(fst, gx - cw / 2, gy + gw * .7 - 8, 1, 11)
-            end
+            -- (el nombre del estilo de foil ya no se pone encima de la carta en la rejilla: se ve en la vista grande)
         else
             V.back(gx, gy, gw, copt(cell.rot, .55, false, nil, 1, s > .02 and T.gold or nil, .5 * s))
             T.rrect(gx - 50, gy - 14, 100, 28, 14, {.04,.03,.06}, .9)

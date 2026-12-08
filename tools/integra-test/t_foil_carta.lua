@@ -319,10 +319,10 @@ do
     if found then found.fn() end
     check(app.data.foilShow and app.data.foilShow.s1_7 == "aurora" and V.foilStyle("s1_7") == "aurora", "elegir el foil que se ve")
     app.modal = nil
-    -- rejilla de la colección: etiqueta del estilo bajo la carta
+    -- rejilla de la colección: SIN etiqueta del estilo encima de la carta (decisión de la usuaria; se ve en la vista grande)
     AL.enter(app, {mode = "cards"}); AL.suit = 1
     for _ = 1, 3 do app.t = app.t + 1/30; REC.reset(); app.hits = {}; pcall(AL.draw, app) end
-    check(texts():find("Aurora", 1, true), "la rejilla del álbum enseña el estilo de la carta foil")
+    check(not texts():find("Aurora", 1, true), "la rejilla del álbum no pone el estilo encima de la carta foil")
     shot("foil-album-rejilla")
 end
 
