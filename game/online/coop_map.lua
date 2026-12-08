@@ -147,7 +147,10 @@ function M.draw(S, app, mv, res)
                 local enemy = K.enemyById[n.enemy]
                 if enemy then
                     V.roundPortrait(qx, qy, rr - 2 * P, {.80,.62,.20}, enemy.portrait or (not enemy.mod and ("art/retratos/" .. (enemy.face or enemy.id) .. ".png")) or nil,
-                        enemy.art, past and .4 or (dim and .5 or 1), "boss")
+                        enemy.art, past and .4 or (dim and .5 or 1), frameImg and "none" or "boss")
+                    -- marco del jefe (art/mapa/marco_jefe.png): el hueco transparente mide el 54 % del lado, así que se escala
+                    -- para que el hueco abrace el retrato; la corona y el velo sobresalen por arriba y por abajo
+                    if frameImg then T.drawFit(frameImg, qx, qy, (rr - P) / .542, past and .5 or (dim and .6 or 1)) end
                 end
             else
                 local ring = visited and T.gold or can and col or {.42,.36,.50}
