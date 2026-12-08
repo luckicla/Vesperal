@@ -518,17 +518,28 @@ function V.pixelRing(cx, cy, r, th, P)
         end
     end
 end
+-- crown == "frame": retrato de jefe con el marco pintado (art/mapa/marco_jefe.png) en vez de los aros en píxeles:
+-- solo el disco con la imagen (llena el hueco del marco) y el marco encima. Si falta el PNG, se usa la corona de siempre.
+local BOSS_FRAME = "art/mapa/marco_jefe.png"
+local BOSS_HOLE = .542            -- radio del hueco transparente / mitad del lado del PNG
 function V.roundPortrait(cx, cy, r, border, path, artId, a, crown)
     local P = 3
     cx, cy = math.floor(cx / P + .5) * P, math.floor(cy / P + .5) * P
     local O = {.04,.02,.05}
+    local frameImg = crown == "frame" and T.image(BOSS_FRAME) or nil
+    if crown == "frame" and not frameImg then crown = "boss" end
+    if frameImg then
+        T.color({0,0,0}, .45 * (a or 1)); pixelDisc(cx + P, cy + 2 * P, r + 3 * P, P)
+        T.color(O, a); pixelDisc(cx, cy, r + P, P)
+    else
     T.color({0,0,0}, .45); pixelDisc(cx + P, cy + 2 * P, r + 3 * P, P)
     T.color(O); pixelDisc(cx, cy, r + 3 * P, P)
     T.color(T.mix(border, {0,0,0}, .4)); pixelDisc(cx, cy + P, r + 2 * P, P)
     T.color(T.mix(border, {1,1,1}, .35)); pixelDisc(cx, cy - P, r + 2 * P, P)
     T.color(border); pixelDisc(cx, cy, r + P, P)
     T.color(O); pixelDisc(cx, cy, r, P)
-    local ir = r - 2 * P
+    end
+    local ir = frameImg and r or r - 2 * P
     local img
     if path and path:sub(1, 5) == "#pix:" then img = V.hasProfile() and pixelated(V.PROFILE, tonumber(path:sub(6)) or 48) or nil
     elseif path and love.filesystem.getInfo(path) then img = pixelated(path, 40) or T.image(path)   -- retratos en pixel art
@@ -556,6 +567,10 @@ function V.roundPortrait(cx, cy, r, border, path, artId, a, crown)
         T.color({1,1,1}, a); g.draw(mesh, cx, cy)
     elseif artId then
         V.portrait(artId, cx, cy, ir + 1, a)
+    end
+    if frameImg then
+        T.drawFit(frameImg, cx, cy, (r + P) / BOSS_HOLE, a or 1)
+        return
     end
     -- filete dorado en píxeles encima del borde de la imagen (esconde el borde liso)
     T.color(O); V.pixelRing(cx, cy, ir + 2 * P, 2 * P, P)
