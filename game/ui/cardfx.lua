@@ -44,6 +44,7 @@ uniform float uP;        // pixel de la ilustracion (rejilla del foil)
 uniform float uPa;       // pixel del contorno
 uniform float uRad;      // radio de las esquinas
 uniform vec4 uCalm;      // caja de texto (x, y, ancho, alto)
+uniform float uStats;    // 1 si la carta lleva ataque y vida (criatura): sus círculos no se invierten en eclipse
 uniform vec4 uCalm2;     // placa del nombre
 uniform vec4 uCalm3;     // fila del tipo / nombre de la ficha
 uniform vec4 uArt;       // hueco de la ilustracion
@@ -286,7 +287,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
             // dorada cruza la carta con el movimiento y un halo calido recorre el contorno.
             // la caja de texto (pergamino + texto, que ya esta en la imagen) tambien se invierte: el pergamino claro pasa a
             // noche y la tinta oscura a turquesa claro por la rampa (sigue leyendose). Los circulos de numeros quedan fuera.
-            float wnTxt = calmIn(q, uCalm, cell) * (1.0 - step(0.5, badgeIn(q)));
+            float wnTxt = calmIn(q, uCalm, cell) * (1.0 - uStats * step(0.5, max(badgeOne(q, uBd1), badgeOne(q, uBd2))));
             float wn = max(clamp((wgt - 0.62) / 0.33, 0.0, 1.0), wnTxt) * uAmt.x;
             vec3 inv = vec3(1.0) - c;
             float li = 1.0 - lumC;
@@ -822,6 +823,7 @@ function FX.card(o)
     send("uSize", {W, H}); send("uPad", pad); send("uP", K.P); send("uPa", K.Pa); send("uRad", K.rad)
     send("uCalm", K.calm); send("uCalm2", K.calm2); send("uCalm3", K.calm3); send("uArt", K.art); send("uLow", K.low)
     send("uBd0", K.bd[1]); send("uBd1", K.bd[2]); send("uBd2", K.bd[3])
+    do local cd = require("data.cards").byId[o.id]; send("uStats", (cd and cd.type == "unit") and 1 or 0) end
     send("uAng", ang or {0, 0}); send("uFlow", flow or 0); send("uEn", en or 0); send("uT", t % 1000)
     send("uTilt", {tx, ty})
     send("uPh", {ph(.16, seed * .7), ph(.06, seed * .3), ph(.22, seed * .5), motion and ph(1 / 7, seed * .9) or .22})
