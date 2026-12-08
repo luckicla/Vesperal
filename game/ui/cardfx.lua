@@ -295,14 +295,18 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
             // la caja de texto (pergamino + texto, que ya esta en la imagen) tambien se invierte: el pergamino claro pasa a
             // noche y la tinta oscura a turquesa claro por la rampa (sigue leyendose). Los circulos de numeros quedan fuera.
             float wnTxt = calmIn(q, uCalm, cell) * (1.0 - uStats * step(0.5, max(badgeOne(q, uBd1), badgeOne(q, uBd2))));
-            float wn = max(clamp((wgt - 0.62) / 0.33, 0.0, 1.0), wnTxt) * uAmt.x;
+            // la franja del tipo tambien se invierte, a juego con la caja de texto
+            float wtxt = max(wnTxt, calmIn(q, uCalm3, cell));
+            float wn = max(clamp((wgt - 0.62) / 0.33, 0.0, 1.0), wtxt) * uAmt.x;
             vec3 inv = vec3(1.0) - c;
             float li = 1.0 - lumC;
             vec3 nm = negRamp(li * (0.55 + 0.45 * li));
             vec3 ng = mix(inv * 0.85, nm, 0.70);
+            // texto: rampa de mas contraste (pergamino -> noche, tinta -> turquesa claro) para que se lea bien
+            ng = mix(ng, negRamp(smoothstep(0.18, 0.62, li)), wtxt);
             float sw = sd * 1.4 - A.x * 0.65 - A.y * 0.40 - F * 0.10 + warp;
             float bMain = sheen(sw, 1.0);
-            c = mix(c, ng, wn * 0.92);
+            c = mix(c, ng, wn * mix(0.92, 1.0, wtxt));
             c = scr(c, vec3(1.0, 0.82, 0.50) * (qz(bMain, 4.0, cell) * 0.60 * k));
             c = scr(c, vec3(0.45, 0.95, 1.0) * (qz(clamp(1.0 - abs(bMain - 0.25) / 0.18, 0.0, 1.0), 3.0, cell) * 0.22 * k));
             float w1 = 0.5 + 0.5 * cos(TAU * (uPer - lightAng));
