@@ -398,7 +398,7 @@ frames(60)
 check(app.guide ~= nil and app.guide.lines == Tut.LINES, "al entrar en el menú online sale el bufón")
 check(app.data.options.tut_online_amigos == true and (app.saves or 0) > saves0, "queda marcado en los ajustes de la cuenta (y se guarda)")
 local seenShift = false
-for _, l in ipairs(Tut.LINES) do if l:find("Mayús derecho", 1, true) then seenShift = true end end
+for _, l in ipairs(Tut.LINES) do if (type(l) == "table" and l.text or l):find("Mayús derecho", 1, true) then seenShift = true end end
 check(seenShift, "explica Mayús derecho")
 frames(30)
 shot("tq-11-bufon")
@@ -412,8 +412,10 @@ check(app.guide == nil, "no vuelve a salir")
 -- desde Ayuda
 enter("scenes.help", {back = "options"}, "help")
 frames(5)
-assert(click("hp_tut"), "Ayuda tiene «Amigos y trueques»")
-frames(20)
+assert(click("hp_tut"), "Ayuda tiene el recorrido del bufón")
+-- (el recorrido señala los botones del menú: desde Ayuda primero lleva al menú)
+if app.sceneName ~= "menu" then enter("scenes.menu", {}, "menu") end
+frames(30)
 check(app.guide ~= nil, "Ayuda vuelve a enseñar la explicación del bufón")
 shot("tq-12-ayuda")
 app.guide = nil

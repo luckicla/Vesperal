@@ -6,7 +6,7 @@
 --     {text = "...",
 --      focus = {x,y,w,h} o function() -> {x,y,w,h} | nil   foco: se oscurece el resto y se enmarca en dorado
 --                                                           (una función se evalúa en cada fotograma: sigue al botón)
---      arrow = true                                         flecha que señala el foco (rebota)
+--      arrow = true | "down" | "up" | "right"               flecha que señala el foco (rebota)
 --      wait = function() -> bool                            paso que espera a que el jugador lo haga: mientras tanto
 --                                                           los clics y teclas llegan a la escena; al cumplirse, sigue
 --      next = true                                          (con wait) botón «Siguiente» para saltarse ese paso
@@ -77,6 +77,7 @@ function Gd.skip(app)
 end
 
 function Gd.advance(app)
+    if not app.guide then return end
     local gd, text, n = current(app)
     local len = #text
     if n < len then
@@ -141,11 +142,12 @@ local function mascot(app, x, y, talking, scale)
 end
 
 -- Flecha pixelada que rebota señalando el rectángulo f (desde arriba, abajo o un lado, donde haya sitio)
-local function arrow(app, f)
+local function arrow(app, f, want)
     local b = math.abs(math.sin(app.t * 5)) * 10
     local cx, cy = f.x + f.w / 2, f.y + f.h / 2
-    local dir
-    if f.y > T.Y0 + 90 then dir = "down"
+    local dir = want
+    if dir then
+    elseif f.y > T.Y0 + 90 then dir = "down"
     elseif f.y + f.h < T.Y1 - 90 then dir = "up"
     else dir = "right" end
     local tx, ty, rot
@@ -214,7 +216,7 @@ function Gd.draw(app)
         g.setLineWidth(3)
         T.rrect(f.x - 4, f.y - 4, f.w + 8, f.h + 8, 10, T.gold, .6 + .4 * p, "line")
         g.setLineWidth(1)
-        if l.arrow then arrow(app, {x=f.x - 4, y=f.y - 4, w=f.w + 8, h=f.h + 8}) end
+        if l.arrow then arrow(app, {x=f.x - 4, y=f.y - 4, w=f.w + 8, h=f.h + 8}, type(l.arrow) == "string" and l.arrow or nil) end
     elseif not l.wait then
         T.fill({.02,.01,.04}, .45)
     end

@@ -426,7 +426,9 @@ local function onEvent(kind, d)
         X.burst(fx, HERO.p.x, HERO.p.y, {1,.6,.3}, 60, 320, 1.2, 7)
     elseif kind == "outcome" then
         view.outcomeAt = app.t
-        if d.result == "win" then app:play("win") else X.defeat(app, fx) end
+        if d.result == "win" then app:play("win")
+        elseif view.practice then app:play("lose")      -- partida de prueba: sin pantalla roja ni música de muerte
+        else X.defeat(app, fx) end
         if d.result == "win" then
             X.shockwave(app, 640, 360, 1.5)
             app:play("chord")
@@ -450,6 +452,7 @@ local function onEvent(kind, d)
             X.float(fx, mx, my, "+" .. d.mana .. " maná", T.violet, 24, {font="ui"})
         end
         if d.side == "p" then
+            view.undos = (view.undos or 0) + 1
             local v = visOf(d.inst.uid, x, y, 1)
             v.x, v.y, v.s, v.flash = x, y, 1, .8
         else
@@ -595,13 +598,20 @@ S._env = env
 S.HERO = HERO          -- retratos de los dos lados (la presentación «VS» online lleva allí las fichas)
 S._onEvent = onEvent
 
-function S.enter(a)
+function S.enter(a, args)
     app = a
     D = nil
-    run = app.data.run
-    require("logic.run").restoreEnemy(run)
+    -- partida de prueba (online/practice.lua): su propio `run` y su guion; la expedición guardada no se toca
+    local practice = type(args) == "table" and args.practice or nil
+    if practice then
+        run = practice.run
+    else
+        run = app.data.run
+        require("logic.run").restoreEnemy(run)
+    end
     f = run.fight
     view = newView()
+    view.practice = practice
     Burn.release()
     F.setEnv(env)
     -- rivales de mods: diálogo de entrada (una sola vez por combate)
@@ -698,6 +708,7 @@ local function handIndexAt(mx, my)
 end
 
 local function finishFight()
+    if view.practice then view.practice.finish(f.outcome); return end
     R.fightOver(run, app.data)
     app.data.run = run
     app:save()
@@ -721,7 +732,7 @@ function S.update(a, dt)
             end
             if coroutine.status(view.co) == "dead" then
                 view.co = nil
-                if not D and not f.outcome and f.active == "p" then app:save() end
+                if not D and not view.practice and not f.outcome and f.active == "p" then app:save() end
             end
         end
     end
@@ -1645,7 +1656,7 @@ function S.draw(a)
     end
     -- aviso sobre la carta que se puede devolver (al pasar el ratón)
     if hoverUnit and hoverUnit.side == "p" and view.undo and view.undo.lane == hoverUnit.lane and view.undo.kind ~= "artifact" then
-        S.undoChip(LANE_X[hoverUnit.lane], ROW_Y.p - UH / 2 - 24)
+        S.undoChip(LANE_X[hoverUnit.lane], ROW_Y.p + UH / 2 + 6)
     end
     for _, gh in ipairs(view.ghosts) do
         local k = (app.t - gh.t0) / .7
@@ -1817,11 +1828,31 @@ function S.draw(a)
             local nl, lh = T.lines("«" .. line .. "»", "body", 18, 800)
             by = math.max(400, 384 + nl * lh + 16)
         end
-        T.button(app, "end_go", win and "Recompensas" or "Ver resumen", T.W/2 - 130, by, 260, 58, finishFight, {style="gold", size=21})
+        T.button(app, "end_go", view.practice and "Volver al menú" or (win and "Recompensas" or "Ver resumen"), T.W/2 - 130, by, 260, 58, finishFight, {style="gold", size=21})
     end
 end
 
 function S.pause()
+    if view.practice then
+        -- partida de prueba: seguir o salir (sin mapa, guardado ni rendición)
+        app.modal = {
+            outside = function() app.modal = nil end,
+            draw = function()
+                T.fill({.02,.01,.03}, .75)
+                local x0, w = T.W/2 - 200, 400
+                T.panel(x0, 200, w, 250, {gold=true})
+                T.text("Partida de prueba", x0, 224, "display", 32, T.gold, w, "center")
+                T.text("No cuenta para nada: sal cuando quieras.", x0, 270, "ui", 16, T.muted, w, "center")
+                local bx, bw = T.W/2 - 150, 300
+                T.button(app, "pz_go", "Continuar", bx, 306, bw, 50, function() app.modal = nil end, {style="gold"})
+                T.button(app, "pz_quit", "Salir de la prueba", bx, 370, bw, 46, function()
+                    app.modal = nil
+                    view.practice.finish(nil)
+                end, {style="danger", size=16})
+            end,
+        }
+        return
+    end
     app.modal = {
         outside = function() app.modal = nil end,
         draw = function()
@@ -1979,6 +2010,9 @@ function S.undoChip(cx, cy, a)
     T.text(text, x, cy + 3, "ui", 13, {.75,.9,1}, w, "center", a)
 end
 S._undo = function(uid) doUndo(uid) end
+-- Zonas de la pantalla de duelo (para que los tutoriales las señalen)
+S.RECTS = {hand = {x=262, y=520, w=640, h=200}, row = {x=262, y=306, w=640, h=200}, table = {x=262, y=306, w=640, h=414},
+    panel = PANEL, endTurn = {x=946, y=222, w=280, h=72}, mana = {x=132, y=616, w=140, h=54}, foe = {x=530, y=8, w=104, h=100}}
 S._play = function(hi, t) return playCard(hi, t) end
 S._run = function(fn) runAction(fn) end
 S._busy = function() return busy() end
@@ -2045,6 +2079,7 @@ end
 local baseUpdate = S.update
 function S.update(a, dt)
     tutorial()
+    if view.practice and view.practice.update then view.practice.update(app, f, view, busy()) end
     if view.press and not view.drag and love.mouse.isDown(1) then
         local dx, dy = app.mx - view.press.x, app.my - view.press.y
         if dx*dx + dy*dy > 64 then

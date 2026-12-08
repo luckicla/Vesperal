@@ -1221,7 +1221,7 @@ function M.draw(S, app)
         end
     end
     if un and F.undoHover == un.lane and hoverUnit then
-        require("scenes.combat").undoChip(LANE_X[un.lane], ROW_Y.p - UH / 2 - 24)
+        require("scenes.combat").undoChip(LANE_X[un.lane], ROW_Y.p + UH / 2 + 6)
     end
     F.undoHover = nil
     for _, gh in ipairs(F.ghosts) do

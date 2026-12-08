@@ -1751,7 +1751,7 @@ local function drawScene(a)
         local un, hu = undoInfo(), st.hoverUnit
         if un and hu and un.lane == hu.lane and un.kind ~= "artifact" and m and v.sides[m] then
             for _, u in ipairs(v.sides[m].laneList or {}) do
-                if u == hu then require("scenes.combat").undoChip(LANE_X[hu.lane], ROW_Y.p - UH / 2 - 24) end
+                if u == hu then require("scenes.combat").undoChip(LANE_X[hu.lane], ROW_Y.p + UH / 2 + 6) end
             end
         end
     end
