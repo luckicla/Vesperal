@@ -131,6 +131,87 @@ local function waited(app)
     return app.t - st.t0
 end
 
+-- Animación de espera: un cubo de pegatinas (tipo cubo de Rubik) en perspectiva isométrica que se va completando pegatina
+-- a pegatina por sus tres caras visibles; al completarse gira sobre sí mismo y enseña otra cara con los colores de otra Casa
+-- (Ascuas, Marea, Zarza, Eclipse) y vuelve a empezar. Se dibuja con polígonos en la rejilla de píxeles, sin arte nuevo.
+local CUBE_COLS = {
+    {{1.00,.58,.24}, {.86,.36,.16}, {.58,.20,.10}},   -- Ascuas: cara de arriba, derecha, izquierda
+    {{.42,.80,.96}, {.22,.56,.82}, {.12,.32,.56}},    -- Marea
+    {{.56,.88,.46}, {.32,.66,.30}, {.18,.42,.20}},    -- Zarza
+    {{.78,.56,1.00}, {.54,.34,.86}, {.32,.18,.58}},   -- Eclipse
+}
+local CUBE_FILL, CUBE_TURN = 2.2, .55                 -- segundos llenando y girando
+local CUBE_ORDER                                      -- orden en que aparecen las 27 pegatinas (barajado fijo)
+do
+    CUBE_ORDER = {}
+    for i = 1, 27 do CUBE_ORDER[i] = i end
+    local seed = 7
+    for i = 27, 2, -1 do
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        local j = seed % i + 1
+        CUBE_ORDER[i], CUBE_ORDER[j] = CUBE_ORDER[j], CUBE_ORDER[i]
+    end
+end
+
+local function drawCube(cx, cy, size, t, motion)
+    local g = love.graphics
+    local cycle = CUBE_FILL + CUBE_TURN
+    local n = math.floor(t / cycle)
+    local p = motion and (t % cycle) or CUBE_FILL * .7
+    local filled = math.floor(math.min(1, p / CUBE_FILL) * 27 + .0001)
+    local turn = p > CUBE_FILL and (p - CUBE_FILL) / CUBE_TURN or 0
+    local pal = CUBE_COLS[(n + (turn >= .5 and 1 or 0)) % #CUBE_COLS + 1]
+    if turn >= .5 then filled = 0 end                 -- la cara nueva empieza vacía
+    local sx = turn > 0 and math.max(.06, math.abs(math.cos(turn * math.pi))) or 1
+    local u = size / 3
+    local c30, s30 = .866 * u, .5 * u
+    local A, B, D = {c30 * sx, -s30}, {-c30 * sx, -s30}, {0, u}
+    local F = {cx, cy - u * .5}                      -- vértice frontal superior: el cubo queda centrado en (cx, cy)
+    local on = {}
+    for i = 1, filled do on[CUBE_ORDER[i]] = true end
+    local function quad(ox, oy, v1, v2, idx, col)
+        local ins = .14
+        local x0, y0 = ox + (v1[1] + v2[1]) * ins, oy + (v1[2] + v2[2]) * ins
+        local a1, a2 = 1 - 2 * ins, 1 - 2 * ins
+        local pts = {
+            x0, y0,
+            x0 + v1[1] * a1, y0 + v1[2] * a1,
+            x0 + v1[1] * a1 + v2[1] * a2, y0 + v1[2] * a1 + v2[2] * a2,
+            x0 + v2[1] * a2, y0 + v2[2] * a2,
+        }
+        for k = 1, #pts do pts[k] = math.floor(pts[k] + .5) end
+        if on[idx] then
+            T.color(col, 1); g.polygon("fill", pts)
+            T.color({1,1,1}, .18); g.polygon("line", pts)
+        else
+            T.color({1,1,1}, .07); g.polygon("fill", pts)
+            T.color({1,1,1}, .16); g.polygon("line", pts)
+        end
+    end
+    -- cuerpo oscuro del cubo
+    local body = {F[1], F[2], F[1] + 3 * A[1], F[2] + 3 * A[2], F[1] + 3 * A[1] + 3 * B[1], F[2] + 3 * A[2] + 3 * B[2],
+        F[1] + 3 * B[1], F[2] + 3 * B[2], F[1] + 3 * B[1] + 3 * D[1], F[2] + 3 * B[2] + 3 * D[2], F[1] + 3 * D[1], F[2] + 3 * D[2],
+        F[1] + 3 * A[1] + 3 * D[1], F[2] + 3 * A[2] + 3 * D[2]}
+    T.color({.04,.03,.07}, .92)
+    g.polygon("fill", body[1], body[2], body[3], body[4], body[5], body[6], body[7], body[8])
+    g.polygon("fill", body[1], body[2], body[3], body[4], body[13], body[14], body[11], body[12])
+    g.polygon("fill", body[1], body[2], body[7], body[8], body[9], body[10], body[11], body[12])
+    local idx = 0
+    for i = 0, 2 do for j = 0, 2 do          -- arriba
+        idx = idx + 1
+        quad(F[1] + i * A[1] + j * B[1], F[2] + i * A[2] + j * B[2], A, B, idx, pal[1])
+    end end
+    for i = 0, 2 do for k = 0, 2 do          -- derecha
+        idx = idx + 1
+        quad(F[1] + i * A[1] + k * D[1], F[2] + i * A[2] + k * D[2], A, D, idx, pal[2])
+    end end
+    for j = 0, 2 do for k = 0, 2 do          -- izquierda
+        idx = idx + 1
+        quad(F[1] + j * B[1] + k * D[1], F[2] + j * B[2] + k * D[2], B, D, idx, pal[3])
+    end end
+    T.color({1,1,1}, 1)
+end
+
 function S.draw(app)
     B.draw(app, "menu", .25)
     if not st then return end
@@ -138,50 +219,31 @@ function S.draw(app)
     local k = motion and ease((app.t - st.t0) / .4) or 1
     local old = T.gAlpha
     T.gAlpha = old * k
-    local PW, PH = 640, 510
-    local px, py = (T.W - PW) / 2, 100 - (1 - k) * 18
+    local PW, PH = 560, 260
+    local px, py = (T.W - PW) / 2, (T.H - PH) / 2 - 20 - (1 - k) * 18
     T.panel(px, py, PW, PH, {gold = true})
-    local ranked = st.mode == "ranked"
-    T.text(ranked and "Clasificatoria" or "Partida rápida", px, py + 24, "display", 44, T.gold, PW, "center")
-    local rating = st.rating
-    local lg = MU.leagueOf(rating or 1000)
-    local cx, cy = px + PW / 2, py + 170
-    -- ondas que salen de la medalla
     local found = st.phase == "found"
-    local col = found and T.green or lg.color
-    if motion then
-        for i = 0, 2 do
-            local ph = ((app.t * .45) + i / 3) % 1
-            local rr = 80 + ph * 150
-            T.glow(cx, cy, rr, col, .34 * (1 - ph) * (found and 1.4 or 1))
-        end
-    else
-        T.glow(cx, cy, 120, col, .25)
-    end
-    MU.badge(app, cx, cy, 52, lg.name, 1, .4)
-    if rating then
-        T.text(lg.name, px, cy + 70, "ui", 20, lg.color, PW, "center")
-        T.text(tostring(rating) .. " puntos", px, cy + 94, "ui", 15, T.muted, PW, "center")
-    end
-    local ty = py + 304
     if st.phase == "error" then
-        T.text(MU.errorText(st.error), px + 40, ty, "ui", 18, T.red, PW - 80, "center")
-        T.button(app, "rq_back", "Volver", px + 190, py + 430, PW - 380, 52, function() leaveQueue(app) end, {style = "gold", size = 19})
+        T.text(MU.errorText(st.error), px + 40, py + 60, "ui", 18, T.red, PW - 80, "center")
+        T.button(app, "rq_back", "Volver", px + 170, py + PH - 82, PW - 340, 52, function() leaveQueue(app) end, {style = "gold", size = 19})
     elseif found then
-        T.text(st.resume and "Reabriendo tu partida" or "Rival encontrado", px, ty - 4, "display", 36, T.green, PW, "center")
-        T.text("Preparando el duelo", px, ty + 44, "ui", 16, T.muted, PW, "center")
+        T.text(st.resume and "Reabriendo tu partida" or "Rival encontrado", px, py + 76, "display", 36, T.green, PW, "center")
+        T.text("Preparando el duelo", px, py + 128, "ui", 16, T.muted, PW, "center")
     else
-        local dots = string.rep(".", math.floor(app.t * 2.5) % 4)
-        T.text("Buscando rival" .. dots, px, ty - 4, "display", 30, T.paper, PW, "center")
+        -- «Buscando rival» con el cubo al lado (el conjunto centrado) y el tiempo debajo
+        local label = "Buscando rival"
+        local fs = 34
+        local tw = T.font("display", fs):getWidth(require("idioma").tr(label))
+        local cubeS = 46
+        local gap = 26
+        local total = tw + gap + cubeS
+        local lx = math.floor(px + PW / 2 - total / 2)
+        local ly = py + 52
+        T.text(label, lx, ly, "display", fs, T.paper, tw + 8, "left")
+        drawCube(lx + tw + gap + cubeS / 2, ly + fs * .62 + 6, cubeS, app.t - (st.t0 or 0), motion)
         local w = math.floor(waited(app))
-        T.text(MU.clock(w), px, ty + 40, "num", 28, T.gold, PW, "center")
-        -- rango de búsqueda
-        if st.window then
-            local bx, bw = px + 110, PW - 220
-            T.bar(bx, py + 388, bw, 8, st.window, WINDOW_MAX, lg.color)
-            T.text("Rango de búsqueda: " .. "±" .. tostring(math.floor(st.window)) .. " puntos", px, py + 402, "ui", 13, T.faint, PW, "center")
-        end
-        T.button(app, "rq_cancel", "Cancelar", px + 220, py + 440, PW - 440, 44, function() leaveQueue(app) end,
+        T.text(MU.clock(w), px, ly + 64, "num", 30, T.gold, PW, "center")
+        T.button(app, "rq_cancel", "Cancelar", px + 180, py + PH - 72, PW - 360, 44, function() leaveQueue(app) end,
             {style = "danger", size = 17})
     end
     T.gAlpha = old
