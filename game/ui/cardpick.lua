@@ -92,7 +92,7 @@ function P.draw(app, st, o)
             local rot = (1 - ak) * (i - 2) * .6 + an.tilt
             local flip = math.min(1, ak * 1.6) * 2 - 1
             V.card(c.id, c.up, x, cy, ww,
-                {alpha=math.min(1, ak * 2.5), flip=flip, rot=rot,
+                {alpha=math.min(1, ak * 2.5), flip=flip, rot=rot, prio=true,
                  glow=an.h > .05 and C.rarities[card.rarity].color or nil, glowPulse=an.h})
             if ak > .3 and ak < .6 and not an.dealt then
                 an.dealt = true; app:play("slide")

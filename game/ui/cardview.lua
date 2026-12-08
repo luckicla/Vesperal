@@ -1797,7 +1797,7 @@ function V.unit(unit, atk, x, y, w, o)
             if FX.card({kind = "token", W = V.TW, H = V.TH, fn = function() drawToken(unit.id, unit.up) end,
                     foil = o.foil and true or nil, foilStyle = o.foil and V.foilStyle(unit.id, o.foilStyle) or nil, id = unit.id,
                     aura = arcano and C.rarities[4].color or nil, seed = FX.seedOf(unit.id), x = x, y = y, w = w * sc, motion = motion, particles = particles,
-                    mx = V.mx, my = V.my}) then return end
+                    mx = V.mx, my = V.my, prio = o.prio}) then return end
         end
         drawToken(unit.id, unit.up)
     end)
