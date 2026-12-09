@@ -72,7 +72,9 @@ function W.field(app, st, id, x, y, w, hint, onFocus)
     if txt == "" and not focused and hint then
         UI.userText(hint, x + 12, y + 11, "ui", 14, T.faint, w - 24)
     else
+        T.noWave = true
         UI.userText(txt, x + 12, y + 8, "bold", 18, T.paper, w - 24)
+        T.noWave = false
         if focused and (not app.data.options.motion or math.floor(app.t * 2) % 2 == 0) then
             T.color(T.gold)
             g.rectangle("fill", x + 13 + UI.userWidth(txt, "bold", 18), y + 8, 2, h - 16)

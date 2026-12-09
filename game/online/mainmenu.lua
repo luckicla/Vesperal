@@ -15,6 +15,7 @@ local Social = require("online.social")
 local Presence = require("online.presence")
 local Modes = require("online.modes")
 local MP = require("online.modepanel")
+local Z = require("ui.sello")
 local g = love.graphics
 
 local M = {}
@@ -90,7 +91,7 @@ local function drawMain(app, BX, BW, y, mob, anim)
         local ox, a = anim(i)
         local old = T.gAlpha
         T.gAlpha = old * a
-        T.button(app, "m_" .. it[1], it[1], bx + ox, by, cw, btnH, it[3], {icon = it[2], size = mob and 22 or 20, disabled = it[4]})
+        Z.button(app, "m_" .. it[1], it[1], bx + ox, by, cw, btnH, it[3], {kind = "normal", icon = it[2], size = mob and 22 or 20, disabled = it[4]})
         if it[5] == "friends" and logged() then
             local n = Social.incomingCount() + #(Social.invites or {}) + require("online.trades").incomingCount()
             if n > 0 then badge(bx + ox + cw - 6, by + 4, n) end
@@ -101,8 +102,8 @@ local function drawMain(app, BX, BW, y, mob, anim)
     local ox, a = anim(7)
     local old = T.gAlpha
     T.gAlpha = old * a
-    T.button(app, "m_options", "Opciones", BX + ox, my2, cw, minorH, function() app:go("options") end, {style = "ghost", size = 17})
-    T.button(app, "m_quit", "Salir", BX + cw + gapX + ox, my2, cw, minorH, function() quit(app) end, {style = "ghost", size = 17})
+    Z.button(app, "m_options", "Opciones", BX + ox, my2, cw, minorH, function() app:go("options") end, {kind = "peq", size = 17})
+    Z.button(app, "m_quit", "Salir", BX + cw + gapX + ox, my2, cw, minorH, function() quit(app) end, {kind = "peq", size = 17})
     T.gAlpha = old
 end
 
@@ -129,8 +130,8 @@ function M.column(app, BX, BW, y, mob)
     if MP.view() == "mode" then
         MP.drawHeader(app, BX, y, BW, 66)
     else
-        T.button(app, "m_new", "Jugar", BX, y, BW, 66, function() play(app) end,
-            {style = "gold", size = 28, font = "display", pulse = not open, selected = open})
+        Z.button(app, "m_new", "Jugar", BX, y, BW, 66, function() play(app) end,
+            {kind = "grande", size = 28, font = "display", pulse = not open, selected = open})
     end
 end
 

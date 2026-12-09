@@ -69,7 +69,9 @@ local function drawSeedField(app)
     if shown == "" and not S.focus then
         T.text("Opcional · vacía = al azar", SX + 10, SY + 8, "ui", 14, T.faint, SW - 20)
     else
+        T.noWave = true
         T.text(shown, SX + 10, SY + 6, "bold", 18, T.paper, SW - 20)
+        T.noWave = false
         if S.focus and math.floor(app.t * 2) % 2 == 0 then
             T.color(T.gold)
             g.rectangle("fill", SX + 11 + T.width(shown, "bold", 18), SY + 7, 2, SH - 14)

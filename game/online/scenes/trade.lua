@@ -245,7 +245,9 @@ local function field(app, id, x, y, w, h, value, placeholder, focused)
     if value == "" and not focused then
         T.text(placeholder, x + 34, y + (h - 18) / 2, "ui", 15, T.faint, w - 44)
     else
+        T.noWave = true
         UI.userText(value, x + 34, y + (h - 20) / 2, "bold", 16, T.paper, w - 44)
+        T.noWave = false
         if focused and (not app.data.options.motion or math.floor(app.t * 2) % 2 == 0) then
             T.color(T.gold); g.rectangle("fill", x + 35 + UI.userWidth(value, "bold", 16), y + 8, 2, h - 16)
         end
@@ -311,7 +313,9 @@ local function drawGold(app, side, x, y, w)
     local focused = S.focus == fid
     T.rrect(vx, y + 5, vw, 30, 6, {.06,.045,.09}, 1)
     T.rrect(vx + .5, y + 5.5, vw - 1, 29, 6, focused and T.gold or T.line, 1, "line")
+    T.noWave = true
     T.text(tostring(col.gold), vx, y + 10, "bold", 17, col.gold > 0 and T.gold or T.paper, vw - 10, "right")
+    T.noWave = false
     if focused and (not app.data.options.motion or math.floor(app.t * 2) % 2 == 0) then T.color(T.gold); g.rectangle("fill", vx + vw - 8, y + 11, 2, 18) end
     T.hit(app, vx, y + 5, vw, 30, function() S.setFocus(app, fid) end, fid)
     local bx = vx + vw + 8

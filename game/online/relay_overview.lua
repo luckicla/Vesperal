@@ -268,7 +268,7 @@ function O.drawTable(app, st, view, ppl, tb, rc, mine, lift)
         local bw = 124
         T.bar(rx + 8, ry + rh - 21, bw, 8, math.max(0, ch.hp), ch.max, tb.open and col or {.4,.3,.3}, nil, a)
         T.text(math.max(0, ch.hp) .. "/" .. ch.max, rx + 8, ry + rh - 12, "num", 12, T.paper, 62, "left")
-        T.icon("mana", rx + 82, ry + rh - 6, 6, {.5,.6,1})
+        T.icon("mana", rx + 82, ry + rh - 6, 6, T.violet)
         T.text(ch.mana .. "/" .. ch.cap, rx + 91, ry + rh - 12, "num", 12, T.muted, 40, "left")
         drawLanes(rx, ry, rw, rh, ch.lanes, tb, side, a)
         if ch.afk and uid then T.text("Inactivo", px - 30, ry + 2, "ui", 10, T.red, 60, "center") end

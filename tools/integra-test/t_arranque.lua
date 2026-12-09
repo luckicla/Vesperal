@@ -56,6 +56,7 @@ local function boot(env, build)
         Auth.on = function(fn) authCb = authCb or fn; return orig(fn) end
     end
     love.load()
+    do local Z = require("ui.sello"); Z.intro, Z.irisR = nil, nil end   -- sin la intro del sello (bloquea clics y teclas)
     return _G.VESPERAL
 end
 
@@ -85,7 +86,7 @@ end
 -- Cambia de escena con transición (app:go) y la deja terminar.
 local function goAndWait(app, name, args)
     app:go(name, args)
-    frames(app, 40)
+    frames(app, 120)
     return app.sceneName
 end
 

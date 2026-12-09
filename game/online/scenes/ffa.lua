@@ -1158,7 +1158,7 @@ local function drawFoePanel()
     T.waveText(tostring(math.max(0, s.hp)) .. " / " .. tostring(s.max), nx, py + 76, "num", 15, T.paper, nil, nil, nil, {seed = 2})
     -- maná, mano, mazo
     local ry = py + 98
-    T.icon("mana", px + 20, ry + 10, 8, {.5, .6, 1})
+    T.icon("mana", px + 20, ry + 10, 8, T.violet)
     T.waveText(tostring(s.mana) .. "/" .. tostring(s.cap), px + 32, ry, "num", 15, T.paper, nil, nil, nil, {seed = 3})
     T.icon("card", px + 94, ry + 10, 8, T.muted)
     T.waveText(tostring(s.handCount), px + 106, ry, "num", 15, T.muted, nil, nil, nil, {seed = 4})
@@ -1267,7 +1267,7 @@ local function drawMyHero()
     T.bar(IX, 580, 116, 12, s.hp, s.max, {.30, .80, .45}, st.lag[m])
     T.waveText(tostring(math.max(0, s.hp)) .. " / " .. tostring(s.max), IX, 594, "num", 16, T.paper, nil, nil, nil, {seed = 6})
     local total = math.max(s.cap, s.mana)
-    T.icon("mana", IX + 7, 631, 8, {.5,.6,1})
+    T.icon("mana", IX + 7, 631, 8, T.violet)
     T.waveText("Maná " .. tostring(s.mana) .. "/" .. tostring(s.cap), IX + 20, 622, "ui", 15, T.violet, nil, nil, nil, {seed = 7})
     for i = 1, total do
         local col = (i - 1) % 5
@@ -1276,7 +1276,7 @@ local function drawMyHero()
         local gy = 652 + row * 22
         local full = i <= s.mana
         local extra = i > s.cap
-        T.icon("mana", gx, gy, 9, full and (extra and T.violet or {.45, .58, 1}) or {.2, .2, .3}, full and 1 or .22)
+        T.icon("mana", gx, gy, 9, full and (extra and T.violet or {.66,.50,.95}) or {.2, .2, .3}, full and 1 or .22)
     end
     -- mazo y usadas
     T.rrect(16, 614, 108, 96, 10, {.04, .03, .06}, .78)
@@ -1772,7 +1772,7 @@ local function drawScene(a)
         local o = T.gAlpha
         T.gAlpha = o * (1 - pa)
         drawFoePanel()
-        drawFeed()
+        T.noWave = true; drawFeed(); T.noWave = false
         T.gAlpha = o
     end
     if pa > .01 and st.prevUnit then

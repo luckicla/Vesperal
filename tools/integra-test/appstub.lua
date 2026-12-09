@@ -1,6 +1,7 @@
 -- app falso para las pruebas (lo mínimo de main.lua)
 local Save = require("save")
 local T = require("ui.theme")
+T.waveAmp = 0   -- pruebas: texto entero en el registro (la onda letra a letra parte las cadenas)
 local app = {data = Save.load(), t = 0, dt = 1/60, mx = 640, my = 360, hits = {}, scenes = {}, sceneName = "x"}
 app.data.options = app.data.options or {}
 local o = app.data.options

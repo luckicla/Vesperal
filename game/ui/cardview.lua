@@ -938,7 +938,9 @@ local function costGem(x, y, r, cost, accent, custom, numCol)
     local img = piece("gema_coste")
     if img then
         local fx, fy = pieceCenter("gema_coste")
+        local tok = T.manaBegin()
         fitPiece(img, x - r * 1.25, y - r * 1.25, r * 2.5, r * 2.5)
+        T.manaEnd(tok)
         bigNumber(cost, x - r * 1.25 + fx * r * 2.5, y - r * 1.25 + fy * r * 2.5, r * 1.15, numCol)
         return
     else
@@ -950,9 +952,9 @@ local function costGem(x, y, r, cost, accent, custom, numCol)
         end
         if r >= 16 then T.color({.04,.03,.08}); g.polygon("fill", oct(r + 4, x, y + 2)) end
         T.color(accent or T.gold); g.polygon("fill", oct(r + 2, x, y))
-        T.color({.14,.20,.52}); g.polygon("fill", oct(r - 1, x, y))
-        T.color({.30,.44,.92}); g.polygon("fill", oct(r * .68, x, y - r * .05))
-        T.color({.55,.70,1}, .9); g.polygon("fill", x - r * .62, y - r * .26, x - r * .26, y - r * .62, x, y - r * .3, x - r * .3, y)
+        T.color({.28,.14,.52}); g.polygon("fill", oct(r - 1, x, y))
+        T.color({.55,.34,.92}); g.polygon("fill", oct(r * .68, x, y - r * .05))
+        T.color({.80,.65,1}, .9); g.polygon("fill", x - r * .62, y - r * .26, x - r * .26, y - r * .62, x, y - r * .3, x - r * .3, y)
         T.color({1,1,1}, .35); g.polygon("fill", x - r * .5, y - r * .2, x - r * .2, y - r * .5, x - r * .1, y - r * .35)
     end
     bigNumber(cost, x, y + r * .02, r * 1.3, numCol)
@@ -1857,7 +1859,8 @@ function V.animTime()
 end
 
 local function withCard(x, y, rot, sx, sy, W, H, alpha, dim, fn)
-    local oa, od, ol = T.gAlpha, T.gDim, T.localScale
+    local oa, od, ol, onw = T.gAlpha, T.gDim, T.localScale, T.noWave
+    T.noWave = true     -- dentro de las cartas el texto no ondula
     g.push()
     g.translate(x, y)
     g.rotate(rot or 0)
@@ -1866,9 +1869,10 @@ local function withCard(x, y, rot, sx, sy, W, H, alpha, dim, fn)
     T.gAlpha = oa * (alpha or 1)
     T.gDim = od * (dim or 1)
     T.localScale = ol * math.max(.05, math.abs(sy))
-    fn()
-    T.gAlpha, T.gDim, T.localScale = oa, od, ol
+    local ok, err = pcall(fn)
+    T.gAlpha, T.gDim, T.localScale, T.noWave = oa, od, ol, onw
     g.pop()
+    if not ok then error(err, 0) end
 end
 
 local function overlay(x, y, rot, w, h, r, color, a, mode)

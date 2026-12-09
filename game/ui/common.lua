@@ -545,7 +545,7 @@ function U.deckSummary(app, cards, x, y, w, label)
         local hh = 110 * curve[k] / maxc
         T.rrect(bx, y + 30, bw, 110, 3, {1,1,1}, .05)
         if curve[k] > 0 then
-            T.rrect(bx, y + 140 - hh, bw, hh, 3, T.blue, .85)
+            T.rrect(bx, y + 140 - hh, bw, hh, 3, T.violet, .85)
             T.text(tostring(curve[k]), bx, y + 120 - hh, "ui", 13, T.paper, bw, "center")
         end
         T.text(k == 6 and "6+" or tostring(k), bx, y + 146, "ui", 13, T.muted, bw, "center")
@@ -559,7 +559,7 @@ function U.deckSummary(app, cards, x, y, w, label)
     line("Criaturas", tostring(units))
     line("Hechizos", tostring(spells))
     line("Mejoradas", tostring(ups), T.green)
-    line("Coste medio", #cards > 0 and string.format("%.1f", total / #cards) or "-", T.blue)
+    line("Coste medio", #cards > 0 and string.format("%.1f", total / #cards) or "-", T.violet)
     y = y + 10
     local counts = {0, 0, 0, 0}
     for _, c in ipairs(cards) do local sidx = C.byId[c.id].suit; counts[sidx] = counts[sidx] + 1 end

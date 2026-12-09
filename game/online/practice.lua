@@ -66,7 +66,7 @@ local function script(ctx)
     local function myTurnIdle() return f().active == "p" and not ctx.busy and not v().reacting end
     return {
         {text = "¡Partida de prueba! Un duelo contra un bot que no cuenta para nada. Te explico lo justo; pulsa «Saltar» cuando quieras."},
-        {text = "Cada carta cuesta maná: la gema azul de su esquina. Tu maná está aquí y sube cada turno.", focus = function() return R().mana end, arrow = true},
+        {text = "Cada carta cuesta maná: la gema morada de su esquina. Tu maná está aquí y sube cada turno.", focus = function() return R().mana end, arrow = true},
         {text = "Arrastra el Fósforo hasta uno de tus carriles (la fila de abajo de la mesa). Tiene Prisa: ataca este mismo turno.",
          focus = function() return R().table end, wait = function() return myUnits() > 0 end, next = true, at = "top", side = "right"},
         {text = "¿Te has equivocado? Doble clic sobre la carta que acabas de poner: vuelve a tu mano y recuperas el maná (mientras no pase nada más). Pruébalo.",

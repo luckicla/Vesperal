@@ -46,8 +46,8 @@ return {
     ["¡Prueba superada! Ya puedes jugar contra gente de verdad."] = "Practice passed! You're ready to play real people.",
     ["¡Partida de prueba! Un duelo contra un bot que no cuenta para nada. Te explico lo justo; pulsa «Saltar» cuando quieras."] =
         "Practice match! A duel against a bot that doesn't count. I'll explain just enough; press «Skip» whenever you like.",
-    ["Cada carta cuesta maná: la gema azul de su esquina. Tu maná está aquí y sube cada turno."] =
-        "Every card costs mana: the blue gem in its corner. Your mana is here and grows every turn.",
+    ["Cada carta cuesta maná: la gema morada de su esquina. Tu maná está aquí y sube cada turno."] =
+        "Every card costs mana: the purple gem in its corner. Your mana is here and grows every turn.",
     ["Arrastra el Fósforo hasta uno de tus carriles (la fila de abajo de la mesa). Tiene Prisa: ataca este mismo turno."] =
         "Drag the Matchstick onto one of your lanes (the bottom row of the table). It has Haste: it attacks this very turn.",
     ["¿Te has equivocado? Doble clic sobre la carta que acabas de poner: vuelve a tu mano y recuperas el maná (mientras no pase nada más). Pruébalo."] =

@@ -182,8 +182,80 @@ local function quantScale(ls)
     if ls > .97 and ls < 1.03 then return 1 end
     return 2 ^ math.ceil(math.log(ls) / LOG2 - .02)
 end
+-- Onda por letra (valor por defecto de T.text / T.shadowText / T.spaced para rótulos cortos de una línea).
+-- T.waveAmp = intensidad global (1 normal; las escenas de carga/espera la bajan a ~0.3).
+-- T.noWave = true apaga la onda mientras se dibuja (cartas, tooltips, registros, cajas de texto...).
+-- Solo cambia el desplazamiento vertical de cada letra al DIBUJAR: medidas, ajuste de línea y alineación no cambian.
+T.waveAmp = 1
+T.noWave = false
+local WAVE_KINDS = {display = 1.35, ui = 1, bold = 1, num = 1}   -- cuerpo/serif/cursiva son texto de lectura: sin onda
+local LOWWAVE = {"^Cargando", "^Conectando", "^Esperando", "^Buscando", "^Loading", "^Connecting", "^Waiting", "^Searching", "^Reservando"}
+local waveCache, waveCount = {}, 0
+local waveSeed, waveSeedN = {}, 0
+local function glyphXs(f, s)
+    local fc = waveCache[f]
+    if not fc then
+        if waveCount > 3000 then waveCache = {}; waveCount = 0 end
+        fc = {}; waveCache[f] = fc
+    end
+    local e = fc[s]
+    if e then return e end
+    local chars, xs, n = {}, {}, 0
+    local pos = 1
+    for ch in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+        n = n + 1
+        chars[n] = ch
+        xs[n] = f:getWidth(s:sub(1, pos - 1))
+        pos = pos + #ch
+    end
+    e = {chars = chars, xs = xs, n = n}
+    fc[s] = e; waveCount = waveCount + 1
+    return e
+end
+local function waveInfo(s, kind, size, w)
+    if T.noWave or T.waveAmp <= 0 or #s == 0 or #s > 90 then return nil end
+    local boost = WAVE_KINDS[kind]
+    if not boost then return nil end
+    if s:find("\n", 1, true) then return nil end
+    local V = package.loaded["ui.cardview"]
+    local op = V and V.profile and V.profile.options
+    if op and op.motion == false then return nil end
+    local info = waveSeed[s]
+    if not info then
+        local low = 1
+        for _, pat in ipairs(LOWWAVE) do if s:find(pat) then low = .3; break end end
+        local ph = 0
+        for i = 1, math.min(#s, 12) do ph = (ph * 31 + s:byte(i)) % 9973 end
+        info = {low, ph * .0063}
+        waveSeed[s] = info; waveSeedN = waveSeedN + 1
+        if waveSeedN > 3000 then waveSeed = {}; waveSeedN = 0 end
+    end
+    local amp = 1.25 * boost * T.waveAmp * info[1]
+    if (T.transFade or 0) > 0 then amp = amp * .3 end
+    return amp, info[2]
+end
+
+local IS_MOBILE = love.system and (love.system.getOS() == "Android" or love.system.getOS() == "iOS")
+local textImpl
 function T.text(s, x, y, kind, size, c, w, align, a)
     s = Lang.tr(s)
+    local amp, ph
+    if T.waveAmp > 0 and not T.noWave and WAVE_KINDS[kind] then
+        if T.waveAmpFix then
+            amp, ph = T.waveAmpFix, T.wavePh or 0            -- T.spaced: la amplitud y la fase las pone él, letra a letra
+        else
+            amp, ph = waveInfo(s, kind, size, w)
+            if amp then
+                if w and rawFont(kind, size):getWidth(s) > w then amp = nil      -- se partiría en varias líneas: texto de lectura
+                elseif IS_MOBILE and #s > 30 and #(s:gsub("[\128-\191]", "")) > 30 then amp = nil end
+                if amp then ph = ph + (x * .013 + y * .019) end
+            end
+        end
+        if amp then return textImpl(s, x, y, kind, size, c, w, align, a, amp, ph) end
+    end
+    return textImpl(s, x, y, kind, size, c, w, align, a)
+end
+textImpl = function(s, x, y, kind, size, c, w, align, a, wamp, wph)
     local dpi = (g.getDPIScale and g.getDPIScale()) or 1
     local k = T.screenScale * quantScale(T.localScale) * dpi
     local f = rawFont(kind, size * k)
@@ -193,6 +265,18 @@ function T.text(s, x, y, kind, size, c, w, align, a)
     -- el corte de líneas se calcula SIEMPRE con la fuente a tamaño base (igual que T.lines),
     -- así el texto ocupa las mismas líneas a cualquier resolución y nunca se sale de su caja
     local wrapped
+    local wt = wamp and love.timer.getTime() * 3 or 0
+    -- dibuja una línea: con onda, letra a letra (misma posición x que el texto entero, solo cambia la y)
+    local function emit(str, px, py)
+        if not wamp then g.print(str, px, py); return end
+        local e = glyphXs(f, str)
+        local chars, xs = e.chars, e.xs
+        local ka = wamp * kk
+        for i = 1, e.n do
+            local ch = chars[i]
+            if ch ~= " " then g.print(ch, px + xs[i], py + math.sin(wt - i * .7 + wph) * ka) end
+        end
+    end
     local function printLines(str, ox, oy)
         if not wrapped then
             local _, ls = rawFont(kind, size):getWrap(str, w)
@@ -204,7 +288,7 @@ function T.text(s, x, y, kind, size, c, w, align, a)
             local lx = 0
             if align == "center" then lx = (W - f:getWidth(line)) / 2
             elseif align == "right" then lx = W - f:getWidth(line) end
-            g.print(line, math.floor(ox + lx + .5), oy + (i - 1) * lh)
+            emit(line, math.floor(ox + lx + .5), oy + (i - 1) * lh)
         end
     end
     g.push()
@@ -215,11 +299,11 @@ function T.text(s, x, y, kind, size, c, w, align, a)
         local o = math.max(1, math.floor(size * kk / 13 + .5))
         T.color({.06,.02,.08}, (a or 1) * .95)
         for _, d in ipairs({{-o,0},{o,0},{0,-o},{0,o},{-o,-o},{o,-o},{-o,o},{o,o},{0,o*2},{o,o*2},{-o,o*2}}) do
-            if w then printLines(s, d[1], d[2]) else g.print(s, d[1], d[2]) end
+            if w then printLines(s, d[1], d[2]) else emit(s, d[1], d[2]) end
         end
     end
     T.color(c or T.paper, a)
-    if w then printLines(s, 0, 0) else g.print(s, 0, 0) end
+    if w then printLines(s, 0, 0) else emit(s, 0, 0) end
     g.pop()
     return rawFont(kind, size)
 end
@@ -256,15 +340,24 @@ function T.spaced(s, x, y, kind, size, c, w, align, track, a, wave)
     if w and align == "center" then cx = x + (w - tw) / 2 elseif w and align == "right" then cx = x + w - tw end
     local nt = T.noOutline; T.noOutline = true
     local wk, wt, wph, wamp = 0, 0, 0, 0
+    local oNW, oFix, oPh = T.noWave, T.waveAmpFix, T.wavePh
     if wave then
         local I = require("ui.idle")
         if I.active then wt, wph, wamp = I.app.t * 3, I.phase(x * .01 + y * .017), (type(wave) == "number" and wave or 1.2) * I.k end
+        T.noWave = true       -- ya tiene su propia onda (combate): sin doble movimiento
+    elseif #chars <= (IS_MOBILE and 30 or 60) then
+        local amp, ph0 = waveInfo(s, kind, size, nil)   -- onda por defecto: una sola fase continua a lo largo del rótulo
+        if amp then T.waveAmpFix = amp; wph = ph0 + x * .013 + y * .019 else T.noWave = true end
+    else
+        T.noWave = true
     end
     for _, ch in ipairs(chars) do
         wk = wk + 1
+        if T.waveAmpFix then T.wavePh = wph - wk * .7 end
         T.text(ch, cx, y + (wamp > 0 and math.sin(wt - wk * .7 + wph) * wamp or 0), kind, size, c, nil, nil, a)
         cx = cx + T.width(ch, kind, size) + track * size
     end
+    T.noWave, T.waveAmpFix, T.wavePh = oNW, oFix, oPh
     T.noOutline = nt
     return size
 end
@@ -291,10 +384,12 @@ function T.waveText(s, x, y, kind, size, c, w, align, a, o)
     local amp = (o.amp or 1.4) * I.k
     local t = I.app.t * (o.speed or 3)
     local ph = I.phase(o.seed or (x * .01 + y * .017))
+    local onw = T.noWave; T.noWave = true     -- ya ondula por su cuenta: T.text no suma otra onda
     for i, ch in ipairs(chars) do
         if ch ~= " " then T.text(ch, cx, y + math.sin(t - i * .7 + ph) * amp, kind, size, c, nil, nil, a) end
         cx = cx + ws[i]
     end
+    T.noWave = onw
     return f
 end
 
@@ -682,6 +777,17 @@ vec4 effect(vec4 col, Image tex, vec2 tc, vec2 sc) {
 ]]
 local hueShader
 local HUE = {mana = .2}
+-- Pinta en morado lo que se dibuje entre manaBegin y manaEnd (gema del coste de las cartas, etc.).
+function T.manaBegin()
+    if T.gGray then return nil end
+    if hueShader == nil then local ok, sh = pcall(g.newShader, HUE_SRC); hueShader = ok and sh or false end
+    if not hueShader then return nil end
+    local prev = g.getShader()
+    pcall(hueShader.send, hueShader, "shift", HUE.mana)
+    g.setShader(hueShader)
+    return {prev}
+end
+function T.manaEnd(tok) if tok then g.setShader(tok[1]) end end
 local iconBody
 -- Cada icono tiene su propio movimiento pequeño (solo en el combate): el maná titila, el corazón late,
 -- el resto se balancea un poco; desfasados por posición.
@@ -1008,6 +1114,12 @@ end
 function T.drawTooltip(app)
     local tip = app.tip
     if not tip then return end
+    local oNW = T.noWave; T.noWave = true     -- tooltips: texto de lectura, sin onda
+    local ok, err = pcall(T.drawTooltipBody, app, tip)
+    T.noWave = oNW
+    if not ok then error(err, 0) end
+end
+function T.drawTooltipBody(app, tip)
     local w = tip.opts.w or 290
     local pad = 12
     -- el título puede ocupar varias líneas: la descripción se coloca debajo de su altura real

@@ -93,6 +93,14 @@ end
 
 -- Confirmación común de las esperas que ya son una partida en juego: o = {title, text, yes, no, onYes, onNo}.
 function W.confirm(app, o)
+    local ow = T.waveAmp
+    T.waveAmp = ow * .3
+    local ok, r = pcall(W.confirmBody, app, o)
+    T.waveAmp = ow
+    if not ok then error(r, 0) end
+    return r
+end
+function W.confirmBody(app, o)
     app.modal = {
         outside = function() app.modal = nil; if o.onNo then o.onNo() end end,
         draw = function()
@@ -120,6 +128,14 @@ end
 
 -- Devuelve el alto ocupado.
 function W.block(app, o)
+    local ow = T.waveAmp
+    T.waveAmp = ow * .3     -- pantallas de espera: la onda apenas se nota
+    local ok, r = pcall(W.blockBody, app, o)
+    T.waveAmp = ow
+    if not ok then error(r, 0) end
+    return r
+end
+function W.blockBody(app, o)
     local motion = app.data.options.motion
     local t = o.t or app.t
     local cx, y = o.x, o.y

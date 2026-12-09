@@ -283,7 +283,7 @@ local function curve(list, x, y, w, h)
         local bx = x + (i - 1) * (bw + 2)
         local bh = math.floor(v / mx * h)
         T.color({.12,.09,.16}); g.rectangle("fill", bx, y, bw, h)
-        T.color(T.blue); g.rectangle("fill", bx, y + h - bh, bw, bh)
+        T.color(T.violet); g.rectangle("fill", bx, y + h - bh, bw, bh)
     end
 end
 

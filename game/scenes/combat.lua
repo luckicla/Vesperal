@@ -1105,7 +1105,7 @@ local function drawHero(side)
         T.bar(330, 66, 190, 14, s.hp, s.max, {.85,.25,.25}, view.lag.e)
         T.waveText(math.max(0, s.hp) .. " / " .. s.max, 330, 82, "bold", 16, T.paper, 190, "right", nil, {seed = 2})
         -- maná y mano del rival
-        T.icon("mana", 646, 50, 9, {.5,.6,1})
+        T.icon("mana", 646, 50, 9, T.violet)
         T.waveText(s.mana .. "/" .. s.cap, 660, 40, "num", 15, T.paper, nil, nil, nil, {seed = 3})
         T.icon("deck", 646, 78, 9, T.muted)
         T.waveText(tostring(s.deckN or #s.deck), 660, 68, "num", 15, T.muted, nil, nil, nil, {seed = 5})
@@ -1125,7 +1125,7 @@ local function drawHero(side)
         T.waveText(math.max(0, s.hp) .. " / " .. s.max, IX, 594, "num", 16, T.paper, nil, nil, nil, {seed = 6})
         -- gemas de maná
         local total = math.max(s.cap, s.mana)
-        T.icon("mana", IX + 7, 631, 8, {.5,.6,1})
+        T.icon("mana", IX + 7, 631, 8, T.violet)
         T.waveText("Maná " .. s.mana .. "/" .. s.cap, IX + 20, 622, "ui", 15, T.violet, nil, nil, nil, {seed = 7})
         for i = 1, total do
             local col = (i - 1) % 5
@@ -1134,7 +1134,7 @@ local function drawHero(side)
             local gy = 652 + row * 22
             local full = i <= s.mana
             local extra = i > s.cap
-            T.icon("mana", x, gy, 9, full and (extra and T.violet or {.45,.58,1}) or {.2,.2,.3}, full and 1 or .22)
+            T.icon("mana", x, gy, 9, full and (extra and T.violet or {.66,.50,.95}) or {.2,.2,.3}, full and 1 or .22)
         end
         g.pop()
         drawPiles()
@@ -1499,7 +1499,7 @@ local function hintText()
         local hasUnit = false
         for l = 1, F.LANES do if p.lanes[l] then hasUnit = true end end
         if f.round == 1 and not view.placed and not hasUnit then
-            return "Paso 1 · Arrastra una criatura de tu mano a uno de tus tres carriles (la fila de abajo). Su coste en maná es la gema azul."
+            return "Paso 1 · Arrastra una criatura de tu mano a uno de tus tres carriles (la fila de abajo). Su coste en maná es la gema morada."
         end
         if f.round <= 2 and not p.poker.used then
             return "Paso 2 · A la derecha tienes tu baza de póker. Pulsa «Usar baza»: la jugada da la potencia y el palo de cada carta decide el efecto."
@@ -2084,7 +2084,7 @@ local function tutorial()
     if f.tut == 0 and f.p.turns >= 1 then
         f.tut = 1
         Gd.say(app, {"¡Hola! Soy El Loco y hoy te enseño a jugar. Tranquilo, es más fácil de lo que parece.",
-            "Abajo está tu mano. La gema azul de cada carta es lo que cuesta en maná. Tu maná está a la izquierda y sube cada turno.",
+            "Abajo está tu mano. La gema morada de cada carta es lo que cuesta en maná. Tu maná está a la izquierda y sube cada turno.",
             "Arrastra una criatura hasta uno de tus 4 carriles: la fila de abajo, la que está iluminada."},
             {focus=handRect, side="right"})
     elseif f.tut == 1 and view.placed then

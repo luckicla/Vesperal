@@ -46,6 +46,7 @@ local V = require("ui.cardview")
 local S = require("save")
 local A = require("audio")
 local Gd = require("ui.guide")
+local Seal = require("ui.sello")
 local g = love.graphics
 
 -- Modo de la aplicación (appmode.lua): «online» si el launcher abre Vesperal Online (VESPERAL_START=online); si no, «offline».
@@ -117,6 +118,11 @@ function app:go(name, args)
     end
     if not self.scene then
         self:switch(name, args)
+        return
+    end
+    -- dentro de las pantallas del menú: carga con el sello (ui/sello.lua); en el resto, el fundido de siempre
+    if Seal.wantsSeal(self, self.sceneName, name) then
+        self.trans = Seal.newTrans(self, name, args)
         return
     end
     self.trans = {to=name, args=args, t=0, switched=false}
@@ -281,6 +287,7 @@ function love.load()
         if okS and n and scenes[n] then startName, startArgs = n, a end
         if not startName then startName = "menu" end
     end
+    app.introPending = true   -- intro del sello en la primera visita al menú de esta ejecución (scenes/menu.lua)
     app:switch(startName or "menu", startArgs)
     -- las actualizaciones ya no se buscan desde el juego: las hace el launcher
 end
@@ -370,14 +377,21 @@ function love.update(dt)
     -- ventana del mazo: la misma música, apagada (como al pausar en Balatro)
     if app.modal and app.modal.music then muffle = true end
     A.update(music, app.data.options.music * (app.data.options.master or 100) / 100, dt, muffle)
+    Seal.update(app, dt)
     if app.trans then
         local tr = app.trans
-        tr.t = tr.t + dt
-        if not tr.switched and tr.t >= .2 then
-            tr.switched = true
-            app:switch(tr.to, tr.args)
+        local finished
+        if tr.kind == "seal" then
+            finished = Seal.updateTrans(app, tr, dt)
+        else
+            tr.t = tr.t + dt
+            if not tr.switched and tr.t >= .2 then
+                tr.switched = true
+                app:switch(tr.to, tr.args)
+            end
+            finished = tr.t >= .45
         end
-        if tr.t >= .45 then
+        if finished then
             app.trans = nil
             if app.pendingGo then
                 local pg = app.pendingGo
@@ -471,19 +485,23 @@ function love.draw()
     g.scale(s)
     app.hits = {}
     app.tip = nil
-    app.blockHover = app.trans ~= nil or (app.onlineBlocks ~= nil and app.onlineBlocks())   -- panel de amigos superpuesto
+    app.blockHover = app.trans ~= nil or Seal.blocking(app) or (app.onlineBlocks ~= nil and app.onlineBlocks())   -- panel de amigos superpuesto
     -- transición: el fondo nunca se va a negro; solo se desvanece el contenido de la
     -- pantalla y el fondo se funde con los colores de la siguiente.
     local fade = 0
-    if app.trans then
+    if app.trans and app.trans.kind ~= "seal" then
         local tr = app.trans
         fade = tr.t < .2 and tr.t / .2 or math.max(0, 1 - (tr.t - .2) / .25)
         fade = fade * fade * (3 - 2 * fade)
     end
     T.transFade = fade
     T.gAlpha = 1 - fade
+    local shx, shy = Seal.shakeOff(app)
+    if shx ~= 0 or shy ~= 0 then g.push(); g.translate(shx, shy) end
     if app.scene then app.scene.draw(app) end
     T.gAlpha = 1
+    Seal.drawOverlay(app)   -- iris de píxeles, sello, trozos y destellos (intro y carga del menú)
+    if shx ~= 0 or shy ~= 0 then g.pop() end
     require("ui.fx").drawDefeat(app)   -- derrota: la pantalla se tiñe de rojo un momento
     T.transFade = 0
     if app.guide then
@@ -647,6 +665,7 @@ function app.updateHold()
 end
 
 function love.mousepressed(x, y, b, istouch)
+    if Seal.blocking(app) then Seal.skip(app); return end   -- clic durante la intro o la carga: se acelera
     if app.trans then return end
     local rx, ry = x, y
     local defer = app.mobile and b == 1 and (istouch or app.tid ~= nil) and not app.tmulti   -- móvil: clic al soltar
@@ -699,6 +718,7 @@ function love.keypressed(key)
         app:applyWindow(); app:save()
         return
     end
+    if Seal.blocking(app) then Seal.skip(app); return end
     if app.onlineKey and app.onlineKey(app, key) then return end   -- Shift derecho: panel de amigos (online/overlay.lua)
     if app.guide and not Gd.passthrough(app) then
         if key == "space" or key == "return" or key == "escape" then Gd.advance(app) end

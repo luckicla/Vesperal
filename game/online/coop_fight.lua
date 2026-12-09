@@ -1309,7 +1309,7 @@ local function drawBody(S, app)
     I.push("einfo", 410, 50, 1.6, {noRot = true})
     drawEnemyBar(S, app)
     -- maná y mazo del enemigo
-    T.icon("mana", 646, 50, 9, {.5,.6,1})
+    T.icon("mana", 646, 50, 9, T.violet)
     T.waveText(tb.e.mana .. "/" .. tb.e.cap, 660, 40, "num", 15, T.paper, nil, nil, nil, {seed = 3})
     T.icon("deck", 646, 78, 9, T.muted)
     T.waveText(tostring(tb.e.deckCount or 0), 660, 68, "num", 15, T.muted, nil, nil, nil, {seed = 5})
@@ -1332,7 +1332,7 @@ local function drawBody(S, app)
         T.bar(IX, 580, 116, 12, sv.hp, sv.max, {.30,.80,.45})
         T.waveText(math.max(0, sv.hp) .. " / " .. sv.max, IX, 594, "num", 16, T.paper, nil, nil, nil, {seed = 6})
         local total = math.max(sv.cap, sv.mana)
-        T.icon("mana", IX + 7, 631, 8, {.5,.6,1})
+        T.icon("mana", IX + 7, 631, 8, T.violet)
         T.waveText("Maná " .. sv.mana .. "/" .. sv.cap, IX + 20, 622, "ui", 15, T.violet, nil, nil, nil, {seed = 7})
         for i = 1, total do
             local col = (i - 1) % 5
@@ -1341,7 +1341,7 @@ local function drawBody(S, app)
             local gy = 652 + row * 22
             local full = i <= sv.mana
             local extra = i > sv.cap
-            T.icon("mana", x, gy, 9, full and (extra and T.violet or {.45,.58,1}) or {.2,.2,.3}, full and 1 or .22)
+            T.icon("mana", x, gy, 9, full and (extra and T.violet or {.66,.50,.95}) or {.2,.2,.3}, full and 1 or .22)
         end
         g.pop()
     end
@@ -1350,7 +1350,7 @@ local function drawBody(S, app)
     -- compañeros, diario, turno y póker
     I.push("team", COLX + COLW / 2, 200, 1.2, {noRot = true, noScale = true})
     local ty = drawTeam(S, app, tb)
-    drawLog(S, app, ty + 2, 342)
+    T.noWave = true; drawLog(S, app, ty + 2, 342); T.noWave = false
     g.pop()
     local label, enabled
     if tb.down or not tableOf(S, me) or tableOf(S, me).down then label = "Has caído"

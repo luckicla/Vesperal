@@ -5,6 +5,7 @@ local I = require("ui.idle")
 local K = require("data.content")
 local C = require("data.cards")
 local Lang = require("idioma")
+local Z = require("ui.sello")
 local g = love.graphics
 local S = {}
 
@@ -27,6 +28,8 @@ function S.enter(app)
     end
     local OM = onlineMenu(app)
     if OM then OM.enter(app) end
+    -- intro del arranque (el sello): solo una vez por partida, nunca al volver al menú
+    if app.introPending then app.introPending = nil; Z.startIntro(app) end   -- main.lua lo marca al arrancar
 end
 
 local function continueRun(app)
@@ -81,19 +84,19 @@ local function drawColumn(app, BX, BW, y, mob)
         -- a partir del 70% del recorrido, el pequeño pasa a su texto corto
         if S.split >= .7 then ln, fn = fit("Nuevo", "Nuevo", wn) end
         if S.split <= -.7 then lc, fc = fit("Continuar", "Continuar", wc) end
-        T.button(app, "m_cont", lc, BX, y + bobC, wc, H, function() continueRun(app) end,
-            {style="gold", size=fc, font="display", pulse=S.split > .5})
-        T.button(app, "m_new", ln, BX + wc + gap, y + bobN, wn, H, function()
+        Z.button(app, "m_cont", lc, BX, y + bobC, wc, H, function() continueRun(app) end,
+            {kind="grande", size=fc, font="display", pulse=true})
+        Z.button(app, "m_new", ln, BX + wc + gap, y + bobN, wn, H, function()
             app.modal = S.confirmModal(app, "¿Abandonar la expedición actual?", "Perderás el progreso de esta expedición.", function()
                 app.data.run = nil; app:save(); app:go("newrun")
             end)
-        end, {size=fn, font="display"})
+        end, {kind="grande", size=fn, font="display"})
         local deck = K.deckById[run.deck]
         T.text(deck.name .. " · Acto " .. run.act .. " · Vida " .. run.hp .. "/" .. run.max, BX, y + H + 8, "ui", 16, T.paper, BW, "center")
         y = y + H + 40
     else
-        T.button(app, "m_new", "Jugar", BX, y, BW, 66, function() app:go("newrun") end,
-            {style="gold", size=28, font="display", pulse=true})
+        Z.button(app, "m_new", "Jugar", BX, y, BW, 66, function() app:go("newrun") end,
+            {kind="grande", size=28, font="display", pulse=true})
         y = y + (mob and 92 or 82)
     end
     local items = {
@@ -109,11 +112,11 @@ local function drawColumn(app, BX, BW, y, mob)
     for i, it in ipairs(items) do
         local bx = BX + ((i - 1) % 2) * (cw + gapX)
         local by = y + math.floor((i - 1) / 2) * rowH
-        T.button(app, "m_" .. it[2], it[1], bx, by, cw, btnH, function() app:go(it[2]) end, {icon=it[3], size=mob and 22 or 20})
+        Z.button(app, "m_" .. it[2], it[1], bx, by, cw, btnH, function() app:go(it[2]) end, {kind="normal", icon=it[3], size=mob and 22 or 20})
     end
     local my2 = y + 2 * rowH + (mob and 10 or 8)
-    T.button(app, "m_credits", "Créditos", BX, my2, cw, minorH, function() app.modal = S.creditsModal(app) end, {style="ghost", size=17})
-    T.button(app, "m_quit", "Salir", BX + cw + gapX, my2, cw, minorH, function() app.modal = S.quitModal(app, 1) end, {style="ghost", size=17})
+    Z.button(app, "m_credits", "Créditos", BX, my2, cw, minorH, function() app.modal = S.creditsModal(app) end, {kind="peq", size=17})
+    Z.button(app, "m_quit", "Salir", BX + cw + gapX, my2, cw, minorH, function() app.modal = S.quitModal(app, 1) end, {kind="peq", size=17})
 end
 
 function S.draw(app)
@@ -127,6 +130,10 @@ function S.draw(app)
     g.pop()
     local k = math.min(1, (app.t - S.t0) / .6)
     local e = 1 - (1 - k) ^ 3
+    -- intro del arranque (ui/sello.lua): el logotipo, los paneles y las cartas entran en su momento
+    local IS = Z.introState()
+    local oldGA = T.gAlpha
+    if IS then e = IS.ui end
     -- en pantallas más anchas que 16:9 (móviles, ultrapanorámicos) se reparte hacia los lados
     local L = math.floor(math.max(T.X0, -240) * .8)
     local R = math.floor(math.min(T.X1 - T.W, 240) * .8)
@@ -140,12 +147,16 @@ function S.draw(app)
         local bob = math.sin(app.t * 1.3) * 4
         local lpx, lpy = I.par(app, 2)
         local lx = 80 + L + (OM and math.floor((556 - w * s) / 2) or 0)
+        local lk, lsc = e, 1
+        if IS then lk = math.min(1, IS.logo * 4); lsc = 1.6 - .6 * (1 + 2.5 * (IS.logo - 1) ^ 3 + 1.5 * (IS.logo - 1) ^ 2) end
+        local lcx, lcy = lx + w * s / 2, (mob and 30 or 50) + h * s / 2 + bob
         g.push(); g.translate(lpx, lpy)
-        T.glow(lx + w * s / 2, 150 + bob, 300, T.gold, .12 + .05 * math.sin(app.t * 2))
-        g.setColor(1, 1, 1, e)
-        g.draw(logo, lx - (1 - e) * 30, (mob and 30 or 50) + bob, 0, s, s)
+        if lsc ~= 1 then g.translate(lcx, lcy); g.scale(lsc); g.translate(-lcx, -lcy) end
+        T.glow(lx + w * s / 2, 150 + bob, 300, T.gold, (.12 + .05 * math.sin(app.t * 2) + (IS and (1 - IS.logo) * .35 or 0)) * (IS and lk or 1))
+        g.setColor(1, 1, 1, lk)
+        g.draw(logo, lx - (IS and 0 or (1 - e) * 30), (mob and 30 or 50) + bob, 0, s, s)
         if OM and logo == app.logo then
-            T.spaced("Online", 80 + L, (mob and 30 or 50) + h * s - 4 + bob, "display", 26, T.gold, 556, "center", .5, e)
+            T.spaced("Online", 80 + L, (mob and 30 or 50) + h * s - 4 + bob, "display", 26, T.gold, 556, "center", .5, lk)
         end
         g.pop()
     else
@@ -156,8 +167,11 @@ function S.draw(app)
     local y = mob and 250 or 270
     local cpx, cpy = I.par(app, 1.5)
     g.push(); g.translate(cpx, cpy)
+    Z.ox, Z.oy = cpx, cpy   -- los hits de los botones con imagen siguen al dibujo
     if OM then OM.column(app, BX, BW, y, mob) else drawColumn(app, BX, BW, y, mob) end
+    Z.ox, Z.oy = 0, 0
     g.pop()
+    if IS then T.gAlpha = oldGA * e end
     -- Mods: botón de icono arriba a la derecha del todo, solo si hay algún mod instalado (activo o no)
     local Mods = require("mods")
     local nMods = Mods.installedCount()
@@ -166,6 +180,8 @@ function S.draw(app)
         local sz = mob and 64 or 54
         local mx0 = math.min(T.X1, T.W + 240) - sz - (mob and 22 or 16)
         local my0 = math.max(T.Y0, 0) + (mob and 18 or 14)
+        local mpx, mpy = I.par(app, 1.8)
+        g.push(); g.translate(mpx, mpy)
         local over = T.button(app, "m_mods", "", mx0, my0, sz, sz, function() app:go("mods") end,
             {icon="mods", size=mob and 30 or 26, style=act > 0 and "normal" or "ghost", r=12})
         -- marca con el número de mods activos
@@ -173,12 +189,15 @@ function S.draw(app)
         T.color({.03,.02,.05}); g.circle("fill", bx, by, 13, 20)
         T.color(act > 0 and T.green or T.faint); g.circle("fill", bx, by, 11, 20)
         T.text(tostring(act), bx - 11, by - 8, "bold", 14, {.04,.12,.06}, 22, "center")
+        g.pop()
         if over then
             T.tooltip(app, "Mods", act .. " / " .. nMods .. " " .. Lang.tr("activos") .. ". " .. Lang.tr("Pulsa para elegir mods, ver sus capturas y qué añaden."),
                 {x=mx0 - 260, y=my0 + sz + 8, w=290})
         end
     end
-    -- versión y aviso de actualización
+    -- versión y aviso de actualización (capa propia del parallax)
+    local vpx, vpy = I.par(app, 1)
+    g.push(); g.translate(vpx, vpy)
     T.text("v" .. (app.version or "?"), T.W - 90, T.H - 26, "ui", 13, T.faint, 70, "right")
     if app.update then
         local u = app.update
@@ -195,8 +214,11 @@ function S.draw(app)
             end, {style="gold", size=15, pulse=true})
         end
     end
-    -- estado del perfil
+    g.pop()
+    -- estado del perfil (barra inferior: capa propia del parallax)
     local d = app.data
+    local ppx, ppy = I.par(app, 1.2)
+    g.push(); g.translate(ppx, ppy)
     T.panel(84 + L, 646, 556, 52, {r=10, fill={.06,.04,.08}, alpha=.85})
     T.icon("coin", 112 + L, 672, 12, T.gold)
     T.text(d.oro .. " oro", 132 + L, 660, "bold", 20, T.gold)
@@ -212,6 +234,7 @@ function S.draw(app)
     T.text(owned .. "/" .. total .. " cartas", 302 + L, 661, "ui", 18, T.paper)
     T.icon("crown", 470 + L, 672, 12, T.gold)
     if OM then OM.drawWins(app, 490 + L, 661, 136) else T.text(d.wins .. " victorias", 490 + L, 661, "ui", 18, T.paper) end
+    g.pop()
     -- cartas flotantes
     local motion = app.data.options.motion
     local t = motion and app.t or 0
@@ -233,6 +256,7 @@ function S.draw(app)
             T.glow(px, py, 6 + (i % 3) * 3, T.gold, .5)
         end
     end
+    T.gAlpha = oldGA
     if OM then OM.overlay(app) end
 end
 

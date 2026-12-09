@@ -536,7 +536,9 @@ function FP:draw(app, x, y, w, h, ctx)
     else
         local show = self.query
         while #show > 1 and UI.userWidth(show, "bold", 18) > fw - 24 - clearW do show = show:sub(2) end
+        T.noWave = true
         UI.userText(show, fx + 12, fy + 8, "bold", 18, T.paper, fw - 24 - clearW)
+        T.noWave = false
         if self.focus and (not app.data.options.motion or math.floor(app.t * 2) % 2 == 0) then
             T.color(T.gold); g.rectangle("fill", fx + 13 + UI.userWidth(show, "bold", 18), fy + 8, 2, fh - 16)
         end

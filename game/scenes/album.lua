@@ -343,7 +343,7 @@ function S.drawMazo(app)
         local bx = px + 24 + (i - 1) * 42
         local bh = math.floor(v / maxC * 48 / 3) * 3
         T.color({.12,.09,.16}); g.rectangle("fill", bx, py + 54, 30, 48)
-        T.color(T.blue); g.rectangle("fill", bx, py + 102 - bh, 30, bh)
+        T.color(T.violet); g.rectangle("fill", bx, py + 102 - bh, 30, bh)
         T.text(i == 7 and "6+" or tostring(i - 1), bx, py + 106, "ui", 12, T.muted, 30, "center")
     end
     -- lista agrupada (pulsa para sacar)

@@ -313,7 +313,9 @@ local function codeField(app, x, y, w, h)
         T.text("Código de 6 letras", x, y + face / 2 - 10, "ui", 16, T.faint, w, "center")
     else
         local nt = T.noOutline; T.noOutline = true
+        local onw = T.noWave; T.noWave = true
         T.spaced(st.code, x + 8, y + face / 2 - 13, "display", 22, T.paper, w - 16, "center", .3)
+        T.noWave = onw
         T.noOutline = nt
         if st.focus and (not app.data.options.motion or math.floor(app.t * 2) % 2 == 0) then
             local tw = st.code == "" and 0 or (T.width(st.code, "display", 22) + .3 * 22 * (#st.code - 1))
