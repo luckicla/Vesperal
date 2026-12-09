@@ -77,6 +77,25 @@ function FS.roll(rnd)
 end
 
 function FS.valid(id) return type(id) == "string" and FS.byId[id] ~= nil end
+
+-- Acabados de las cartas de un jugador que viajan con la partida online (spec.cos del servidor -> vistas -> el rival los ve):
+--   {card_id = {foil = "<id de estilo>", full = true}}. Limpia lo que llegue: solo ids de carta conocidos (isCard(id), si se
+--   da), solo estilos de la lista (FS.valid; foil = true vale "foil"; cualquier otro valor se descarta), nada de otros tipos, como mucho 300 cartas.
+--   Devuelve una tabla nueva (vacia si no hay nada). Sin dependencias de LOVE: la usan el servidor y el cliente.
+function FS.cleanCos(t, isCard)
+    local out, n = {}, 0
+    if type(t) ~= "table" then return out end
+    for id, v in pairs(t) do
+        if n >= 300 then break end
+        if type(id) == "string" and #id <= 48 and type(v) == "table" and (not isCard or isCard(id)) then
+            local e = {}
+            if v.foil == true then e.foil = "foil" elseif FS.valid(v.foil) then e.foil = v.foil end
+            if v.full == true then e.full = true end
+            if e.foil or e.full then out[id] = e; n = n + 1 end
+        end
+    end
+    return out
+end
 function FS.rankOf(id) local s = FS.byId[id]; return s and s.rank or 0 end
 function FS.tierOf(id) local s = FS.byId[id]; return s and FS.TIERS[s.tier] or FS.TIERS[1], s and s.tier or 1 end
 

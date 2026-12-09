@@ -161,6 +161,17 @@ local r = VS.current().list[2].rect
 shot("vs-sinmovimiento", false)
 until_(4)
 frames(10)
+-- foils del rival (0049): sus acabados llegan en la vista del servidor y la escena los guarda para dibujar sus cartas
+do
+    local sf = MD._state()
+    local vv = sf.mc and sf.mc.view
+    local fkey = vv and vv.you == "e" and "p" or "e"
+    local sc = vv and vv.players and vv.players[fkey] and vv.players[fkey].cos
+    assert(type(sc) == "table" and next(sc), "duelo: la vista del servidor trae los acabados del rival")
+    assert(type(sf.foe.cos) == "table" and next(sf.foe.cos), "duelo: la escena guarda los acabados del rival (foe.cos)")
+    local anyId = next(sf.foe.cos)
+    assert(sf.foe.cos[anyId].foil, "duelo: el foil del rival (" .. tostring(anyId) .. ")")
+end
 app.data.options.motion = true
 
 -- ==== 4. Todos contra todos: 3, 4 y 6 jugadores ==========================================================

@@ -1432,8 +1432,17 @@ local function fxOptions()
 end
 
 
+local FStyles = require("data.foilstyles")
 -- Qué versiones especiales tiene el jugador de una carta (se ven en todas sus copias).
-function V.variant(id)
+-- cos (opcional): acabados de OTRO jugador, {card_id = {foil = "estilo", full = true}} (los manda el servidor en las partidas
+-- online: view.players[..].cos). Con cos se dibuja lo que tiene ESE jugador y no lo del perfil local. Devuelve foil, full y el estilo.
+function V.variant(id, cos)
+    if type(cos) == "table" then
+        local e = cos[id]
+        if type(e) ~= "table" then return false, false, nil end
+        local f = e.foil ~= nil and e.foil ~= false
+        return f, e.full == true, f and (FStyles.valid(e.foil) and e.foil or "foil") or nil
+    end
     local pr = V.profile
     if not pr then return false, false end
     return (pr.foils and (pr.foils[id] or 0) > 0) or false, (pr.fullarts and (pr.fullarts[id] or 0) > 0) or false
@@ -1443,7 +1452,6 @@ end
 -- la que miras en el álbum) y si no, el de tus copias foil (data/foilstyles.lua: el que elegiste en el álbum o el más
 -- raro que tengas). Sin copias con estilo (cartas de otros, vistas de ejemplo), uno estable por hash del id.
 -- Devuelve el nombre ("foil", "gold", "holo", "frost", "poly", "aurora", "glass" o "eclipse").
-local FStyles = require("data.foilstyles")
 function V.foilStyle(id, forced)
     return FX.styleOf(id, forced or FStyles.shown(V.profile, id) or nil)
 end
@@ -2034,7 +2042,7 @@ end
 -- de cartas con efecto por fotograma (en una rejilla llena de foils, la grande se pinta la última y se quedaba sin él).
 V.BIG_W = 180
 -- Carta centrada en (x,y) con ancho w. o: {rot, alpha, flip (−1..1), back, glow, dim, shadow, outline, flash, foil, full, foilStyle, prio (la carta nunca pierde el efecto por el tope por fotograma),
---   gray (desaturada y oscurecida: no es tu turno), owner (de quién es el dorso: nil = tú, false = el del juego, ficha de
+--   cos (acabados de otro jugador: ver V.variant), gray (desaturada y oscurecida: no es tu turno), owner (de quién es el dorso: nil = tú, false = el del juego, ficha de
 --   otro jugador o id de cosmético «card_back:...»)}
 -- Carga de una carta con presupuesto por fotograma: decodificar el PNG de la ilustración, pixelarla (getPixel por píxel) y hornear la
 -- capa pop es lo caro de la PRIMERA vez que se ve una carta. En una rejilla de 100+ cartas, al hacer scroll entraban 7 cartas nuevas
@@ -2105,9 +2113,10 @@ function V.card(id, up, x, y, w, o)
     withCard(x, y, rot, s * math.abs(fx), s, V.CW, V.CH, a, o.dimK or (o.dim and .55 or 1), function()
         if showBack then drawBack(o.owner)
         else
-            local vf, vfull = V.variant(id)
+            local vf, vfull, vstyle = V.variant(id, o.cos)
             local foil = o.foil; if foil == nil then foil = vf end
             local full = o.full; if full == nil then full = vfull end
+            local fstyle = o.foilStyle or vstyle
             local cd = C.byId[id]
             -- las cartas «Joana» verticales son siempre full art (con su barrido de luz)
             local always = cd.fullOnly == true
@@ -2123,7 +2132,7 @@ function V.card(id, up, x, y, w, o)
             if (foil or (full and not o.board) or (always and not o.board) or arcano) and not o.gray then
                 local motion, particles = fxOptions()
                 if not FX.card({kind = asFull and "full" or "face", W = V.CW, H = V.CH, fn = body,
-                        foil = foil, foilStyle = foil and V.foilStyle(id, o.foilStyle) or nil, id = id,
+                        foil = foil, foilStyle = foil and V.foilStyle(id, fstyle) or nil, id = id,
                         sweep = ((full or always) and not o.board) and true or nil, aura = arcano and C.rarities[4].color or nil,
                         seed = FX.seedOf(id), x = x, y = y, w = w, ckey = ckey, motion = motion, particles = particles,
                         mx = V.mx, my = V.my, tilt = o.tilt, prio = o.prio or w >= V.BIG_W}) then body() end
@@ -2216,7 +2225,7 @@ function V.unitCard(unit, atk, x, y, w, o)
     local base, bhp = C.stats(unit.id, unit.up)
     V.liveStats = {atk = atk, hp = unit.hp, max = unit.max}
     local ok, err = pcall(V.card, unit.id, unit.up, x, y, W, {rot = rot, alpha = a, shadow = o.shadow, glow = o.glow, shadowDX = o.shadowDX, shadowDY = o.shadowDY, shadowA = o.shadowA,
-        glowPulse = o.glowPulse, flash = o.flash, foil = o.foil, prio = o.prio or o.hover, board = true, flip = flipX,
+        glowPulse = o.glowPulse, flash = o.flash, foil = o.foil, cos = o.cos, prio = o.prio or o.hover, board = true, flip = flipX,
         dimK = (o.dim and .6 or 1) * (unit.stun and .78 or 1), tilt = tilt, outline = o.outline, outlineAlpha = o.outlineAlpha,
         sparkSeed = (unit.uid or 0) * .31,
         -- recién llegada (aún no puede atacar): en gris, sin etiquetas encima

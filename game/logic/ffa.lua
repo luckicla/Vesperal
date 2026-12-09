@@ -266,7 +266,8 @@ function M.new(specs, rules)
     local scale = M.HP_SCALE[n] or .75
     for i, spec in ipairs(specs) do
         S.players[i] = {user_id = spec.user_id, seat = spec.seat or i, alive = true, kills = 0, timeouts = 0, lost = 0,
-                        place = nil, focus = nil}
+                        place = nil, focus = nil,
+                        cos = require("data.foilstyles").cleanCos(spec.cos, function(id) return C.byId[id] ~= nil end)}
         local hero = K.deckById[K.deckById[spec.deck] and spec.deck or "starter"]
         local hp
         if S.rules.hp then hp = S.rules.hp
@@ -861,6 +862,7 @@ function M.view(S, user_id)
         out.players[i] = {
             player = i, user_id = pl.user_id, seat = pl.seat, alive = pl.alive, place = pl.place, kills = pl.kills,
             timeouts = pl.timeouts or 0, focus = pl.focus,
+            cos = next(pl.cos or {}) and pl.cos or nil,   -- acabados (foil/full art) de sus cartas, para que los demas las vean igual
             guard_cap = guardCap(S, i), guard_left = pl.alive and guardLeft(S, i) or 0,
         }
         out.sides[i] = sideView(S, i, you)

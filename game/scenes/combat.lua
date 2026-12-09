@@ -37,6 +37,17 @@ local app, run, f, view
 --   D.kindName()                texto de la cabecera (Duelo, Clasificatoria...)
 local D
 local function foeOf() return D and D.foe or K.enemyById[f.enemyId] end
+-- Acabados (foil con su estilo, full art) de las cartas de un lado. Partida online: las del rival son las que manda el servidor
+-- (D.foe.cos = view.players[..].cos); sin ellas (servidor viejo) se dibujan normales, nunca con TUS foils. Tuyas y contra la IA: nil
+-- (V.card usa tu perfil, como siempre).
+local function cosOfSide(side)
+    if D and side == "e" then return D.foe and D.foe.cos or {} end
+    return nil
+end
+local function sideOfUnit(u)
+    if D and u then for _, x in pairs(f.e.lanes) do if x == u then return "e" end end end
+    return "p"
+end
 -- Dueño de los cosméticos del rival (dorso, marco): en línea, su ficha de la partida; contra la máquina, ninguno (false).
 local function foeOwner()
     local foe = D and D.foe
@@ -348,7 +359,7 @@ local function onEvent(kind, d)
         app:play("death", 1.6)
     elseif kind == "burn" then
         view.burns = view.burns or {}
-        view.burns[#view.burns+1] = {inst=d.inst, t0=app.t, dur=1.3}
+        view.burns[#view.burns+1] = {inst=d.inst, t0=app.t, dur=1.3, side=d.side}
         view.burnedUid = d.inst.uid
         view.showcase = nil
         app:play("burn", .8)
@@ -358,7 +369,7 @@ local function onEvent(kind, d)
         local c = inst and C.byId[inst.id]
         if inst and c and c.type == "spell" and view.burnedUid ~= inst.uid then
             view.burns = view.burns or {}
-            view.burns[#view.burns+1] = {inst=inst, t0=app.t, dur=1.0}
+            view.burns[#view.burns+1] = {inst=inst, t0=app.t, dur=1.0, side=d.side}
             app:play("burn", .8)
         end
         if view.showcase and view.showcase.hold then view.showcase = nil end
@@ -883,7 +894,7 @@ local function drawUnit(side, lane, u, glow, dimmed)
             -- en reposo asoman un poco por arriba a la derecha; al subir se abren en abanico
             local px = cx0 + 10 * k + e * (8 + 18 * (k - 1))
             local py = cy0 - 8 * k - e * (UH * .42 + 22 * (k - 1))
-            V.card(at.id, at.up, px, py, cw, {shadow=e > .1, rot=e * .05 * k, dim=e < .5, glow=e > .6 and T.gold or nil, glowPulse=.4})
+            V.card(at.id, at.up, px, py, cw, {cos=cosOfSide(side), shadow=e > .1, rot=e * .05 * k, dim=e < .5, glow=e > .6 and T.gold or nil, glowPulse=.4})
             if e > .6 then
                 local bc = C.byId[at.id]
                 local tag = at.kind == "reinforce" and "Refuerzo" or "Equipo"
@@ -937,9 +948,8 @@ local function drawUnit(side, lane, u, glow, dimmed)
         alpha=ea, ready=canAtk, outline=pinned and T.gold or nil, outlineAlpha=.9, hover=hovered, key=u.uid or (side .. lane),
         flash=v.flash, glow=glow, glowPulse=math.sin(app.t * 6) * .3 + .7, showSick=side == "p",
         scale=(1 + usc) * isc, prio=true, squash=Dg.squash(land), dim=dimmed or nil,
-        -- foil: en online el servidor no manda los acabados del rival (V.variant lee SOLO el perfil local) -> sin foil;
-        -- contra la IA se mantiene el comportamiento de siempre.
-        foil=((not D or side == "p") and V.variant(u.id)) or false})
+        -- foil: online, el rival lleva los suyos (cos, del servidor); tuyas y contra la IA, los de tu perfil como siempre.
+        cos=cosOfSide(side), foil=(not cosOfSide(side)) and ((not D or side == "p") and V.variant(u.id) or false) or nil})
 end
 
 -- Artefactos: fila discreta de huecos junto a tu retrato (y el del rival si tiene).
@@ -1436,7 +1446,7 @@ local function drawBurnOld(b, k, w, h, cx, cy)
             end
         end, "replace", 1)
         g.setStencilTest("equal", 0)
-        V.card(b.inst.id, b.inst.up, cx, cy, w, {shadow=false})
+        V.card(b.inst.id, b.inst.up, cx, cy, w, {shadow=false, cos=cosOfSide(b.side)})
         -- la zona que rodea cada quemadura se oscurece poco a poco (papel tostado):
         -- capas cada vez más anchas y más suaves, solo sobre lo que queda de carta
         for _, p in ipairs(polys) do
@@ -1457,7 +1467,7 @@ local function drawBurnOld(b, k, w, h, cx, cy)
         g.setLineWidth(1)
         g.setStencilTest()
     end)
-    if not ok then g.setStencilTest(); V.card(b.inst.id, b.inst.up, cx, cy, w, {shadow=false, alpha=math.max(0, 1 - k)}) end
+    if not ok then g.setStencilTest(); V.card(b.inst.id, b.inst.up, cx, cy, w, {shadow=false, alpha=math.max(0, 1 - k), cos=cosOfSide(b.side)}) end
     -- borde incandescente
     local mode = g.getBlendMode()
     g.setBlendMode("add")
@@ -1495,7 +1505,7 @@ local function drawBurns()
             if not b.old then
                 local ok, res = pcall(function()
                     b.st = b.st or Burn.new()
-                    return Burn.draw(b.st, {id=b.inst.id, up=b.inst.up, x=cx, y=cy, w=w, rot=0, k=k, t=app.t, fx=view.fx})
+                    return Burn.draw(b.st, {id=b.inst.id, up=b.inst.up, x=cx, y=cy, w=w, rot=0, k=k, t=app.t, fx=view.fx, cos=cosOfSide(b.side)})
                 end)
                 done = ok and res == true
                 if not done then b.old = true; b.st = nil end
@@ -1522,7 +1532,7 @@ local function drawShowcase()
     end
     local sx, sy, sr, ssc = I.off("showcase", 2)
     V.card(sc.inst.id, sc.inst.up, x + sx, y + sy, w * ssc, {rot=sr, flip=flip, alpha=math.min(1, (1 - k) * 6), glow=suitCol(C.byId[sc.inst.id].suit),
-        owner=sc.side == "e" and foeOwner() or nil})
+        owner=sc.side == "e" and foeOwner() or nil, cos=cosOfSide(sc.side)})
 end
 
 local function hintText()
@@ -1776,13 +1786,13 @@ local function drawCombatBody(a)
     for _, l in ipairs(view.colL) do if l.key == "col" then colOn = l end end
     if not colOn then view.hintL, view.lastL = {}, {} end   -- columna fuera de pantalla: sin restos
     view.colEntering = not colOn or colOn.p < 1   -- si la columna aún entra, sus avisos no se retrasan
-    fadeStep(view.colL, colKey, hov and "card" or "col", hov and {id=hov.id, up=hov.up, stun=hov.stun and true or nil} or nil, false)
+    fadeStep(view.colL, colKey, hov and "card" or "col", hov and {id=hov.id, up=hov.up, stun=hov.stun and true or nil, cos=cosOfSide(sideOfUnit(hov))} or nil, false)
     for _, l in ipairs(view.colL) do
         local a, dx = fadeVis(view.colL, l, colKey, 12)
         fadeDraw(a, dx, function()
             if l.kind == "card" then
                 I.push("leftcard", 133, 207, 2.4)   -- leve tilt de la carta del panel
-                U.preview(app, l.data.id, l.data.up, 28, 60, 210, nil, 560, l.data.stun and {stun=true} or nil)
+                U.preview(app, l.data.id, l.data.up, 28, 60, 210, nil, 560, (l.data.stun or l.data.cos) and {stun=l.data.stun, cos=l.data.cos} or nil)
                 g.pop()
             else
                 I.push("leftcol", 137, 200, 1.4, {noRot = true, noScale = true})

@@ -78,6 +78,16 @@ local function tableOf(S, uid)
     return f and f.tables and f.tables[uid or S.focus or S.view.you]
 end
 
+-- Acabados (foil con estilo, full art) de las cartas de un lado de la mesa que se mira. Mesa tuya: nil (V.card usa tu perfil);
+-- la de un compañero: lo que manda el servidor (view.cos[uid]); el guardián y servidor viejo: {} (nunca con TUS foils).
+local function cosOf(S, side, uid)
+    if side == "e" then return {} end
+    uid = uid or S.focus or S.view.you
+    if uid == S.view.you then return nil end
+    local all = S.view.cos
+    return type(all) == "table" and type(all[uid]) == "table" and all[uid] or {}
+end
+
 local function teamOf(S, uid)
     for _, tm in ipairs(S.view.team) do if tm.user_id == uid then return tm end end
 end
@@ -109,8 +119,8 @@ end
 local GAP = {play = .34, attack = .5, damage = .12, hero_damage = .22, summon = .2, death = .18, round = .55, boss_phase = 1.5,
     player_down = 1.0, fight_start = 1.2, pair = .5, pass = .5, enrage = .6, heal = .15, bolt = .15, punish = .8}
 
-local function addBurn(F, app, inst, dur)
-    Burn.add(F.burns, inst, app.t, dur)
+local function addBurn(F, app, inst, dur, S, side)
+    Burn.add(F.burns, inst, app.t, dur, S and cosOf(S, side or "p"))
 end
 
 function M.event(S, app, ev)
@@ -200,12 +210,12 @@ function M.event(S, app, ev)
                 at(function() F.showcase = {inst = inst, t0 = app.t, side = d.side, dur = 1.0 * sp, hold = sp2 or nil} app:play("place") end)
             end
         elseif k == "burn" then
-            if d.inst then F.burnedUid = d.inst.uid; at(function() F.showcase = nil; addBurn(F, app, d.inst, 1.3); app:play("burn", .8) end) end
+            if d.inst then F.burnedUid = d.inst.uid; at(function() F.showcase = nil; addBurn(F, app, d.inst, 1.3, S, d.side); app:play("burn", .8) end) end
         elseif k == "spell_done" then
             local inst = d.inst
             local c = inst and C.byId[inst.id]
             if inst and c and c.type == "spell" and F.burnedUid ~= inst.uid then
-                at(function() addBurn(F, app, inst, 1.0); app:play("burn", .8) end)
+                at(function() addBurn(F, app, inst, 1.0, S, d.side); app:play("burn", .8) end)
             end
             at(function() if F.showcase and F.showcase.hold then F.showcase = nil end end)
         elseif k == "summon" then
@@ -706,7 +716,7 @@ local function drawUnit(S, app, side, lane, u, atk, glow, un, dimmed)
         r = r + ((hover and 1 or 0) - r) * math.min(1, app.dt * 10)
         F.rise[u.uid] = r
         local e = r * r * (3 - 2 * r)
-        V.card(u.backup.id, u.backup.up, cx0 + 10 + e * 8, cy0 - 8 - e * (UH * .42), cw, {shadow = e > .1, rot = e * .05, dim = e < .5, glow = e > .6 and T.gold or nil, glowPulse = .4})
+        V.card(u.backup.id, u.backup.up, cx0 + 10 + e * 8, cy0 - 8 - e * (UH * .42), cw, {cos = cosOf(S, side), shadow = e > .1, rot = e * .05, dim = e < .5, glow = e > .6 and T.gold or nil, glowPulse = .4})
         if e > .6 then
             local tw = T.width("Refuerzo", "ui", 12) + 14
             T.rrect(cx0 + 18 - tw / 2, cy0 - 8 - e * (UH * .42) - cw * .7 - 18, tw, 16, 4, {.08,.05,.03}, .95)
@@ -745,7 +755,7 @@ local function drawUnit(S, app, side, lane, u, atk, glow, un, dimmed)
         {rot = ir, alpha = ea, flash = F.fl[u.uid], glow = glow, prio = true,
         outline = F.pin == u.uid and T.gold or nil, outlineAlpha = .9, hover = hovered, key = u.uid or (side .. lane),
         glowPulse = math.sin(app.t * 6) * .3 + .7, showSick = side == "p", scale = (1 + usc) * isc, squash = Dg.squash(land), dim = dimmed or nil,
-        foil = (side == "p" and V.variant(u.id)) or false})
+        cos = cosOf(S, side), foil = (cosOf(S, side) == nil and side == "p" and V.variant(u.id) or false) or nil})
 end
 
 local function drawHero(S, app, side, sv, tb)
@@ -1035,7 +1045,7 @@ local function drawLeft(S, app, tb, hovCard)
     if rem then T.text(CU.clock(rem), 170, 20, "num", 18, rem <= 10 and T.red or T.paper, 80, "right") end
     if hovCard then
         I.push("leftcard", 133, 207, 2.4)   -- leve tilt de la carta del panel
-        U.preview(app, hovCard.id, hovCard.up, 28, 60, 210, nil, 560, hovCard.stun and {stun = true} or nil)
+        U.preview(app, hovCard.id, hovCard.up, 28, 60, 210, nil, 560, (hovCard.stun or hovCard.cos) and {stun = hovCard.stun, cos = hovCard.cos} or nil)
         g.pop()
         return
     end
@@ -1168,7 +1178,7 @@ local function drawMateHand(S, app, tb)
     local hov
     for i, inst in ipairs(hand) do
         local x = x0 + (i - 1) * spacing
-        V.card(inst.id, inst.up, x, y, w, {shadow = false})
+        V.card(inst.id, inst.up, x, y, w, {shadow = false, cos = cosOf(S, "p", tb.user_id)})
         if T.inside(x - w / 2, y - w * .7, math.max(spacing, 1), w * 1.4, app.mx, app.my) and not app.modal then hov = inst end
     end
     return hov
@@ -1295,7 +1305,7 @@ local function drawBody(S, app)
         g.setLineWidth(2); T.rrect(TABLE.x + 2.5, TABLE.y + 2.5, TABLE.w - 5, TABLE.h - 5, 26, T.gold, .5 + .3 * p, "line"); g.setLineWidth(1)
         if canAct then T.hit(app, TABLE.x, TABLE.y, TABLE.w, TABLE.h, function() play({none = true}) end) end
     end
-    local hoverUnit
+    local hoverUnit, hoverSide
     local un = undoInfo(S, app)
     for _, side in ipairs({"e", "p"}) do
         local sv = tb[side]
@@ -1306,7 +1316,7 @@ local function drawBody(S, app)
                 local ut = isTarget("unit", side, l)
                 drawUnit(S, app, side, l, u, sv.atk and sv.atk[l], ut and T.gold or nil, un, F.dragI and unitMode and not ut)
                 if T.inside(x, y, w, h, app.mx, app.my) and not app.modal then
-                    hoverUnit = u
+                    hoverUnit = u; hoverSide = side
                     if side == "p" and un and un.lane == l then F.undoHover = l end
                 end
             end
@@ -1448,16 +1458,17 @@ local function drawBody(S, app)
     end
     if not mine then
         local mh = drawMateHand(S, app, tb)
-        if mh and not hov then hov = {inst = mh} end
+        if mh and not hov then hov = {inst = {id = mh.id, up = mh.up, cos = cosOf(S, "p", tb.user_id)}} end
     end
 
     -- columna izquierda (vista previa de una carta si se pasa el ratón por ella)
     local hovCard
-    if hov then hovCard = hov.inst elseif hoverUnit then hovCard = {id = hoverUnit.id, up = hoverUnit.up, stun = hoverUnit.stun}
+    if hov then hovCard = hov.inst elseif hoverUnit then hovCard = {id = hoverUnit.id, up = hoverUnit.up, stun = hoverUnit.stun, cos = cosOf(S, hoverSide)}
     elseif F.pin then
         local pu
-        for _, sd in ipairs({"e", "p"}) do for l = 1, LANES do local u2 = tb[sd].lanes[l]; if u2 and u2.uid == F.pin then pu = u2 end end end
-        if pu then hovCard = {id = pu.id, up = pu.up, stun = pu.stun} else F.pin = nil end
+        local psd
+        for _, sd in ipairs({"e", "p"}) do for l = 1, LANES do local u2 = tb[sd].lanes[l]; if u2 and u2.uid == F.pin then pu = u2; psd = sd end end end
+        if pu then hovCard = {id = pu.id, up = pu.up, stun = pu.stun, cos = cosOf(S, psd)} else F.pin = nil end
     end
     I.push("leftcol", 137, 200, 1.4, {noRot = true, noScale = true})
     drawLeft(S, app, tb, hovCard)
@@ -1491,7 +1502,7 @@ local function drawBody(S, app)
         local flip = sc.side == "e" and (math.min(1, k * 4) * 2 - 1) or 1
         local sx, sy, sr, ssc = I.off("showcase", 2)
         V.card(sc.inst.id, sc.inst.up, 577 + sx, 300 + sy, (190 + appear * 20) * ssc, {rot = sr, flip = flip, alpha = math.min(1, (1 - k) * 6), glow = suitCol(C.byId[sc.inst.id].suit),
-            owner = sc.side == "e" and false or nil})
+            owner = sc.side == "e" and false or nil, cos = cosOf(S, sc.side)})
     end
     Burn.drawList(F.burns, app.t, F.fx, 577, 300, 210)
     X.drawBanners(F.fx)

@@ -522,6 +522,7 @@ local function refreshFoe()
     local name = MU.nameOf(foeP)
     local deckId = nil
     local v = st.mc.view
+    local fk0 = fl("e")
     if v and v.players then
         local fk = fl("e")
         deckId = v.players[fk] and v.players[fk].deck
@@ -540,6 +541,8 @@ local function refreshFoe()
     st.foe.name, st.foe.title, st.foe.portrait = name, title, portrait or nil
     st.foe.user = foeP      -- dorso y marco del rival (ui/cardview.lua: V.cos.of)
     st.foe.art = deck and deck.art or nil
+    -- acabados (foil/full art) de las cartas del rival, que manda el servidor (view.players[..].cos): scenes/combat.lua los dibuja
+    st.foe.cos = (v and v.players and v.players[fk0] and type(v.players[fk0].cos) == "table") and v.players[fk0].cos or nil
     if v and v.players and v.players[fl("p")] and K.deckById[v.players[fl("p")].deck] then
         st.run.deck = v.players[fl("p")].deck
     end

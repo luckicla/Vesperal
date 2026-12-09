@@ -26,6 +26,12 @@ function FS.newMatch(id, mode, uids, rules, bot)
     for i, u in ipairs(uids) do
         local d = DECKS[(i - 1) % #DECKS + 1]
         specs[i] = {user_id = u, seat = i, team = mode == "relay" and ((i - 1) % 2 + 1) or 1, deck = d, poker = "clasica", mazo = K.deckById[d].cards}
+        -- acabados del rival / los compañeros (0049: spec.cos): las cartas de su mazo con foil de distintos estilos
+        if u ~= FS.ME then
+            local cos, styles = {}, {"gold", "eclipse", "holo"}
+            for k, id in ipairs(K.deckById[d].cards) do if k <= 6 then cos[id] = {foil = styles[k % 3 + 1], full = k % 2 == 0 or nil} end end
+            specs[i].cos = cos
+        end
         -- bot (0027): la spec que crea _queue_match_bot (el motor elige baraja y mazo)
         if bot and u == bot.user_id then specs[i] = {user_id = u, seat = i, team = i, bot = true, level = bot.level or 2, deck = "auto", poker = "auto", mazo = {}} end
     end

@@ -59,6 +59,14 @@ local function speed() return app.data.options.speed == "Rápida" and .55 or 1 e
 -- Datos de la partida -----------------------------------------------------------------------------------
 local function view() return st.client.view end
 local function me() local v = view(); return v and v.you end
+-- Acabados (foil con estilo, full art) de las cartas del jugador i: los que manda el servidor (view.players[i].cos). Tuyos: nil
+-- (V.card usa tu perfil); de otro sin datos (servidor viejo): {} (nunca se le pintan TUS foils).
+local function cosOf(i)
+    if i == nil or i == me() then return nil end
+    local v = view()
+    local pl = v and v.players and v.players[i]
+    return pl and type(pl.cos) == "table" and pl.cos or {}
+end
 local function sideOf(i) local v = view(); return v and v.sides[i] end
 local function playerOf(i) local v = view(); return v and v.players[i] end
 local function alive(i) local p = playerOf(i); return p and p.alive end
@@ -561,7 +569,7 @@ local function onEvent(ev)
             st.burnedUid = d.inst.uid
             st.showcase = nil
             st.burns = st.burns or {}
-            Burn.add(st.burns, d.inst, app.t, 1.3)
+            Burn.add(st.burns, d.inst, app.t, 1.3, cosOf(d.side))
             app:play("burn", .8)
         end
     elseif kind == "spell_done" then
@@ -570,7 +578,7 @@ local function onEvent(ev)
         local seen = d.side == m or (st.showcase and inst and st.showcase.inst.uid == inst.uid)
         if inst and c and c.type == "spell" and seen and st.burnedUid ~= inst.uid then
             st.burns = st.burns or {}
-            Burn.add(st.burns, inst, app.t, 1.0)
+            Burn.add(st.burns, inst, app.t, 1.0, cosOf(d.side))
             app:play("burn", .8)
         end
         if st.showcase and st.showcase.hold then st.showcase = nil end
@@ -955,7 +963,7 @@ local function drawUnit(i, u, glow, dimmed)
     for _, id in ipairs(u.equips or {}) do att[#att + 1] = {id = id} end
     local cw = UW * v.s * .9
     for k = #att, 1, -1 do
-        V.card(att[k].id, att[k].up, v.x + ox + 10 * k, v.y + oy - 8 * k, cw, {dim = true})
+        V.card(att[k].id, att[k].up, v.x + ox + 10 * k, v.y + oy - 8 * k, cw, {dim = true, cos = cosOf(i)})
     end
     local ib, ir = 0, 0
     local mine = i == me()
@@ -972,7 +980,7 @@ local function drawUnit(i, u, glow, dimmed)
     V.unit(u, atk, v.x + ox, v.y + oy + ib, UW * v.s * (1 + usc), {rot = ir, flash = v.flash, glow = glow,
         glowPulse = math.sin(app.t * 6) * .3 + .7, showSick = mine, squash = Dg.squash(land), dim = dimmed or nil, prio = true,
         hover = hov, key = u.uid or (i .. ":" .. u.lane),
-        foil = (mine and V.variant(u.id)) or nil})
+        cos = cosOf(i), foil = (mine and V.variant(u.id)) or nil})
 end
 
 -- Una ficha de rival ---------------------------------------------------------------------------------------
@@ -1776,7 +1784,7 @@ local function drawScene(a)
         g.setLineWidth(2); T.rrect(TABLE.x + 2.5, TABLE.y + 2.5, TABLE.w - 5, TABLE.h - 5, 26, T.gold, .5 + .3 * p, "line"); g.setLineWidth(1)
     end
     -- criaturas
-    st.hoverUnit = nil
+    st.hoverUnit, st.hoverCos = nil, nil
     for _, i in ipairs({st.aim, m}) do
         local s = i and v.sides[i]
         if s and (i == m or foeShown) then
@@ -1791,7 +1799,7 @@ local function drawScene(a)
                 if ut then glow = T.gold end
                 drawUnit(i, u, glow, st.drag and unitMode and not ut)
                 local x, y, w, h = slotRect(rowOf(i), u.lane)
-                if T.inside(x, y, w, h, app.mx, app.my) and not st.drag and not st.hoverHand and not app.modal then st.hoverUnit = u end
+                if T.inside(x, y, w, h, app.mx, app.my) and not st.drag and not st.hoverHand and not app.modal then st.hoverUnit = u; st.hoverCos = cosOf(i) end
             end
             if i ~= m then g.pop(); T.gAlpha = oldA end
         end
@@ -1815,7 +1823,7 @@ local function drawScene(a)
         local k = (app.t - sc.t0) / sc.dur
         if sc.hold then k = math.min(k, .2) end
         local appear = math.min(1, k * 5)
-        V.card(sc.inst.id, sc.inst.up, 577, 300, 170 + appear * 20, {alpha = math.min(1, (1 - k) * 6), glow = suitCol(C.byId[sc.inst.id].suit)})
+        V.card(sc.inst.id, sc.inst.up, 577, 300, 170 + appear * 20, {alpha = math.min(1, (1 - k) * 6), glow = suitCol(C.byId[sc.inst.id].suit), cos = cosOf(sc.who)})
     end
     if st.burns then Burn.drawList(st.burns, app.t, st.fx, 577, 300, 190) end
     g.pop()
@@ -1829,7 +1837,7 @@ local function drawScene(a)
     end
     local want = hov and 1 or 0
     st.prevA = (st.prevA or 0) + (want - (st.prevA or 0)) * math.min(1, app.dt * 14)
-    if hov then st.prevUnit = hov end
+    if hov then st.prevUnit = hov; st.prevCos = (hov == st.hoverUnit) and st.hoverCos or nil end
     local pa = ease(st.prevA)
     if pa < .99 then
         local o = T.gAlpha
@@ -1841,7 +1849,7 @@ local function drawScene(a)
     if pa > .01 and st.prevUnit then
         local o = T.gAlpha
         T.gAlpha = o * pa
-        U.preview(app, st.prevUnit.id, st.prevUnit.up, 28, 112, 210, nil, 560, st.prevUnit.stun and {stun = true} or nil)
+        U.preview(app, st.prevUnit.id, st.prevUnit.up, 28, 112, 210, nil, 560, (st.prevUnit.stun or st.prevCos) and {stun = st.prevUnit.stun, cos = st.prevCos} or nil)
         T.gAlpha = o
     end
     drawMyHero()

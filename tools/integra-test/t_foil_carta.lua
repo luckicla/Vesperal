@@ -326,6 +326,72 @@ do
     shot("foil-album-rejilla")
 end
 
+-- 8) los acabados de las cartas llegan al otro lado (0049: spec.cos -> view.players[..].cos / view.cos) ---------------------------
+do
+    package.path = package.path .. ";" .. SRV .. "/supabase/functions/_shared/lua/?.lua"
+    local J = require("json")
+    local COS = {s4_6 = {foil = "eclipse", full = true}, s1_7 = {foil = "gold"}, zz_nope = {foil = "eclipse"},
+        s1_1 = {foil = "hacker"}, s1_2 = "x"}
+    local function spec(uid, seat, deck, cos)
+        return {user_id = uid, seat = seat, team = 1, deck = deck, poker = "clasica", mazo = K.deckById[deck].cards, cos = cos}
+    end
+    local function okCos(c, who)
+        check(type(c) == "table", who .. ": llega cos")
+        if type(c) ~= "table" then return end
+        check(c.s4_6 and c.s4_6.foil == "eclipse" and c.s4_6.full == true, who .. ": foil Eclipse + full art de s4_6")
+        check(c.s1_7 and c.s1_7.foil == "gold" and not c.s1_7.full, who .. ": foil de oro de s1_7")
+        check(c.zz_nope == nil, who .. ": una carta que no existe se descarta")
+        check(c.s1_1 == nil and c.s1_2 == nil, who .. ": un estilo que no es de la lista (o basura) se descarta")
+    end
+    -- duelo (también clasificatoria, rápida, relevos y torneos: usan el mismo motor): cada uno ve los acabados del otro
+    local H = require("headless")
+    local r = J.decode(H.new_match(J.encode({specs = {spec("u-a", 1, "starter", COS), spec("u-b", 2, "ember", nil)}, rules = {best_of = 1}, seed = 5})))
+    check(r.ok, "duelo creado")
+    if r.ok then
+        for _, u in ipairs({"p", "e"}) do
+            local v = r.view[u]
+            okCos(v.players.p.cos, "duelo, vista de " .. u .. " (acabados de A)")
+            check(v.players.e.cos == nil, "duelo: quien no tiene acabados no manda cos")
+        end
+        local v2 = J.decode(H.view(J.encode(r.state), "u-b")).view
+        okCos(v2.players.p.cos, "duelo H.view del rival")
+    end
+    -- servidor viejo (spec sin cos): la vista no trae cos y el cliente no inventa nada
+    local r0 = J.decode(H.new_match(J.encode({specs = {spec("u-a", 1, "starter", nil), spec("u-b", 2, "ember", nil)}, rules = {best_of = 1}, seed = 5})))
+    check(r0.ok and r0.view.e.players.p.cos == nil, "sin cos en la spec, la vista no trae cos")
+    -- todos contra todos
+    local HF = require("ffa_headless")
+    local rf = J.decode(HF.new_match(J.encode({specs = {spec("u-a", 1, "starter", COS), spec("u-b", 2, "ember", nil), spec("u-c", 3, "tide", nil)}, rules = {}})))
+    check(rf.ok, "ffa creada: " .. tostring(rf.error))
+    if rf.ok then
+        local vb = J.decode(HF.view(J.encode(rf.state), "u-b")).view
+        okCos(vb.players[1].cos, "ffa, vista del jugador 2 (acabados del 1)")
+        check(vb.players[2].cos == nil, "ffa: sin cos propio")
+    end
+    -- cooperativo: los compañeros ven los acabados de cada uno
+    local HC = require("coop_headless")
+    local rc = J.decode(HC.new_match(J.encode({specs = {spec("u-a", 1, "starter", COS), spec("u-b", 2, "ember", nil)}, rules = {acts = 1}, seed = 9})))
+    check(rc.ok, "coop creada: " .. tostring(rc.error))
+    if rc.ok then
+        local vb = J.decode(HC.view(J.encode(rc.state), "u-b")).view
+        okCos(vb.cos and vb.cos["u-a"], "coop, vista del compañero")
+        check(vb.cos and vb.cos["u-b"] == nil, "coop: sin cos propio")
+    end
+    -- el cliente: lo del rival se dibuja con SU foil y nunca con el del perfil local
+    app.data.foils, app.data.fullarts = {s1_1 = 2}, {}
+    V.profile = app.data
+    local lf = V.variant("s1_1")
+    check(lf == true, "perfil local: s1_1 con foil")
+    local f1, u1, st1 = V.variant("s1_1", {})
+    check(f1 == false and u1 == false and st1 == nil, "con los acabados de otro, el foil local no cuenta")
+    local f2, u2, st2 = V.variant("s4_6", {s4_6 = {foil = "eclipse", full = true}})
+    check(f2 == true and u2 == true and st2 == "eclipse", "con los acabados de otro se ve su foil Eclipse y su full art")
+    local ok1, e1 = pcall(V.card, "s4_6", false, 300, 300, 200, {cos = {s4_6 = {foil = "eclipse", full = true}}, prio = true})
+    check(ok1, "V.card con cos del rival: " .. tostring(e1))
+    local ok2, e2 = pcall(V.unitCard, {id = "s4_6", up = false, hp = 6, max = 6, atk = 6, uid = 1, kw = {}}, 6, 400, 300, 100, {cos = {s4_6 = {foil = "gold"}}, board = true})
+    check(ok2, "V.unitCard con cos del rival: " .. tostring(e2))
+end
+
 -- 7) inglés ----------------------------------------------------------------------------------------------------------------
 pcall(Lang.set, "en")
 for _, s in ipairs(FSt.LIST) do

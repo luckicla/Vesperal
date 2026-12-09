@@ -281,7 +281,7 @@ end
 
 local function clamp(v, a, b) return v < a and a or (v > b and b or v) end
 
--- Pinta el quemado de una carta. o: {id, up, x, y, w, rot, k (0..1), t (reloj), fx}
+-- Pinta el quemado de una carta. o: {id, up, x, y, w, rot, k (0..1), t (reloj), fx, cos (acabados del dueño si no eres tú)}
 -- Devuelve true si lo ha pintado con shader; false si hay que usar la animación antigua.
 function B.draw(st, o)
     local sh = getShader()
@@ -311,7 +311,7 @@ function B.draw(st, o)
         g.translate(pad, pad)
         T.gAlpha, T.gDim = 1, 1
         T.localScale = (cw / Wp) / T.screenScale
-        V.card(o.id, o.up, CW / 2, CH / 2, CW, {shadow = false, nopop = true})
+        V.card(o.id, o.up, CW / 2, CH / 2, CW, {shadow = false, nopop = true, cos = o.cos})
     end)
     g.pop()
     T.refreshScissor()   -- de vuelta del lienzo: el recorte de quien llama, bien orientado (ver ui/theme.lua)
@@ -348,8 +348,8 @@ function B.draw(st, o)
 end
 
 -- Ayudas para las vistas en línea (cooperativo, todos contra todos): una lista de quemados en curso.
-function B.add(list, inst, t0, dur)
-    list[#list + 1] = {inst = inst, t0 = t0, dur = dur or 1.0}
+function B.add(list, inst, t0, dur, cos)
+    list[#list + 1] = {inst = inst, t0 = t0, dur = dur or 1.0, cos = cos}   -- cos: acabados del dueño de la carta (si no eres tú)
 end
 
 -- Dibuja y avanza la lista; si el shader falla, la carta se desvanece sin más.
@@ -365,12 +365,12 @@ function B.drawList(list, t, fx, cx, cy, w)
             if not b.old then
                 local ok, res = pcall(function()
                     b.st = b.st or B.new()
-                    return B.draw(b.st, {id = b.inst.id, up = b.inst.up, x = cx, y = cy, w = w, rot = 0, k = k, t = t, fx = fx})
+                    return B.draw(b.st, {id = b.inst.id, up = b.inst.up, x = cx, y = cy, w = w, rot = 0, k = k, t = t, fx = fx, cos = b.cos})
                 end)
                 done = ok and res == true
                 if not done then b.old = true; b.st = nil end
             end
-            if not done then V.card(b.inst.id, b.inst.up, cx, cy, w, {alpha = math.max(0, 1 - k), nopop = true}) end
+            if not done then V.card(b.inst.id, b.inst.up, cx, cy, w, {alpha = math.max(0, 1 - k), nopop = true, cos = b.cos}) end
         end
     end
     if #list == 0 then B.release() end

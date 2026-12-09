@@ -1152,6 +1152,15 @@ local function mapView(state)
             reachable = reachableRows(state), votes = copy(state.votes), actName = K.acts[R.enemyAct(run)] or K.acts[run.act]}
 end
 
+local function cosView(state)
+    local out
+    for _, u in ipairs(state.order) do
+        local c = state.players[u] and state.players[u].cos
+        if c and next(c) then out = out or {}; out[u] = copy(c) end
+    end
+    return out
+end
+
 function Coop.view(state, uid)
     local pl = state.players[uid]
     if not pl then return nil, "not_a_player" end
@@ -1159,6 +1168,7 @@ function Coop.view(state, uid)
         v = Coop.VERSION, mode = "coop", you = uid, over = state.over or false, phase = state.phase, phase_n = state.phaseN,
         phase_seconds = state.phase_seconds, rules = copy(state.rules), order = copy(state.order),
         team = teamView(state), stats = copy(state.stats), result = copy(state.result),
+        cos = cosView(state),   -- acabados (foil/full art) de las cartas de cada jugador: {user_id = {card_id = {foil, full}}}
         me = {away = pl.away or false, fichas = pl.run.fichas, hp = pl.run.hp, max = pl.run.max, relics = copy(pl.run.relics),
               cards = #pl.run.cards, poker = #pl.run.poker, deck = copy(pl.run.cards), pokerDeck = copy(pl.run.poker)},
         map = mapView(state),
@@ -1724,7 +1734,8 @@ function Coop.new(input)
         state.order[#state.order + 1] = uid
         -- un bot juega siempre en piloto automático (away): no se le espera en votaciones, botín, hoguera ni mercader
         state.players[uid] = {seat = spec.seat or i, run = newRun(spec, rules), away = spec.bot and true or false,
-                              timeouts = spec.bot and AWAY_AFTER or 0, acted = false, bot = spec.bot and true or nil}
+                              timeouts = spec.bot and AWAY_AFTER or 0, acted = false, bot = spec.bot and true or nil,
+                              cos = not spec.bot and require("data.foilstyles").cleanCos(spec.cos, function(id) return C.byId[id] ~= nil end) or nil}
     end
     -- el mapa y las semillas salen del azar del servidor
     local run = {act = 1, difficulty = rules.difficulty, cols = 6, tutorial = false, stats = {duels = 0, elites = 0, bosses = 0, found = {}, floors = 0}}
