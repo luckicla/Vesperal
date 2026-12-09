@@ -6,6 +6,7 @@
 local T = require("ui.theme")
 local WS = require("online.waitscreen")
 local V = require("ui.cardview")
+local Burn = require("ui.burn")
 local X = require("ui.fx")
 local U = require("ui.common")
 local B = require("ui.backdrop")
@@ -85,7 +86,7 @@ end
 function M.enter(S, app)
     S.focus = S.view.you
     S.f = {t0 = app.t, fx = X.new(app), later = {}, cursor = app.t, hv = {}, fl = {}, lunge = {}, land = {}, ghosts = {},
-        sel = nil, swapSel = {}, passMode = false, log = {}, showcase = nil, heroFlash = {e = 0, p = 0}, lagPool = nil,
+        sel = nil, swapSel = {}, passMode = false, log = {}, showcase = nil, burns = {}, heroFlash = {e = 0, p = 0}, lagPool = nil,
         pokerDeal = app.t, pokerSig = nil, an = {}, rise = {}, flights = {}, msg = nil, lastHand = 0, plateFlash = {},
         press = nil, drag = nil, hover = nil, pile = {}, pend = {}, dest = {}, fly = {}}
 end
@@ -107,6 +108,10 @@ end
 -- Los eventos se encolan con pequeños retrasos para que se lean de uno en uno.
 local GAP = {play = .34, attack = .5, damage = .12, hero_damage = .22, summon = .2, death = .18, round = .55, boss_phase = 1.5,
     player_down = 1.0, fight_start = 1.2, pair = .5, pass = .5, enrage = .6, heal = .15, bolt = .15, punish = .8}
+
+local function addBurn(F, app, inst, dur)
+    Burn.add(F.burns, inst, app.t, dur)
+end
 
 function M.event(S, app, ev)
     local F = S.f
@@ -191,8 +196,18 @@ function M.event(S, app, ev)
                 F.dest[inst.uid] = {x = dx, y = dy, t = app.t}
             end
             if inst and (d.side == "e" or (C.byId[inst.id] and C.byId[inst.id].type == "spell")) then
-                at(function() F.showcase = {inst = inst, t0 = app.t, side = d.side, dur = 1.0 * sp} app:play("place") end)
+                local sp2 = C.byId[inst.id] and C.byId[inst.id].type == "spell"
+                at(function() F.showcase = {inst = inst, t0 = app.t, side = d.side, dur = 1.0 * sp, hold = sp2 or nil} app:play("place") end)
             end
+        elseif k == "burn" then
+            if d.inst then F.burnedUid = d.inst.uid; at(function() F.showcase = nil; addBurn(F, app, d.inst, 1.3); app:play("burn", .8) end) end
+        elseif k == "spell_done" then
+            local inst = d.inst
+            local c = inst and C.byId[inst.id]
+            if inst and c and c.type == "spell" and F.burnedUid ~= inst.uid then
+                at(function() addBurn(F, app, inst, 1.0); app:play("burn", .8) end)
+            end
+            at(function() if F.showcase and F.showcase.hold then F.showcase = nil end end)
         elseif k == "summon" then
             local u = d.unit
             if u then
@@ -344,7 +359,7 @@ function M.update(S, app, dt)
     end
     for uid, t in pairs(F.pend) do if app.t > t then F.pend[uid] = nil end end
     for j = #F.flights, 1, -1 do if app.t - F.flights[j].t0 > .8 then table.remove(F.flights, j) end end
-    if F.showcase and app.t - F.showcase.t0 > F.showcase.dur then F.showcase = nil end
+    if F.showcase and app.t - F.showcase.t0 > (F.showcase.hold and 8 or F.showcase.dur) then F.showcase = nil end
     local tb = tableOf(S)
     if tb then
         local pool = S.view.fight.pool
@@ -865,7 +880,11 @@ local function drawPoker(S, app, tb, mine, canAct)
             local flip = deal * 2 - 1
             local lift = (sel and 14 or 0) + (over and ctrl and 4 or 0)
             local dy, dx, dr, dsc = 0, 0, 0, 1
-            if not sel and flip > .6 then dx, dy, dr, dsc = I.off(60 + i, 2.2) end
+            if not sel and not over and flip > .6 then
+                local w = math.max(0, (flip - .6) / .4)
+                local by, br = I.dance(app, "pkd" .. i, 1.5, 1.5)
+                dy, dr = by * w, br * w
+            end
             V.poker(c, x + dx, y - lift + dy, cw * dsc, {rot = dr, flip = flip, dim = sel, gray = (tb.down or tb.ended or S.view.fight.options == nil) or nil,
                 owner = (not mine) and CU.who(tb.user_id) or nil})
             if scoring[i] and not sel and flip > 0 then T.rrect(x - 16, y + 46 - lift + dy, 32, 4, 2, T.gold, .9) end
@@ -1179,8 +1198,18 @@ local function drawPiles(S, app)
             local layers = math.min(5, math.ceil(n / 4))
             for j = layers - 1, 1, -1 do T.rrect(cx - cw / 2, cy - ch / 2 - j * 1.5, cw, ch, 6, j % 2 == 0 and {.07,.045,.11} or T.goldDk, .9) end
             local sh = id == "deck" and I.shimmer("deckshim", 7, 1) or 0
-            V.back(cx, cy - layers * 1.5 - st.h * 6, cw, {shadow = false, dim = dim, rot = -.08 * st.h + math.sin(sh * 12) * .05 * sh,
-                outline = st.h > .01 and T.gold or nil, outlineAlpha = st.h * .8})
+            local faceUp = id == "disc" and type(list) == "table" and #list > 0   -- usadas boca arriba, la última encima
+            local topO = {shadow = false, dim = dim, rot = -.08 * st.h + math.sin(sh * 12) * .05 * sh,
+                outline = st.h > .01 and T.gold or nil, outlineAlpha = st.h * .8}
+            if faceUp then
+                local prev = #list >= 2 and layers >= 2 and list[#list - 1]
+                if prev then V.card(prev.id, prev.up, cx, cy - layers * 1.5 + 1.5, cw, {shadow = false, rot = .05}) end
+                local tc = list[#list]
+                topO.dim = false
+                V.card(tc.id, tc.up, cx, cy - layers * 1.5 - st.h * 6, cw, topO)
+            else
+                V.back(cx, cy - layers * 1.5 - st.h * 6, cw, topO)
+            end
         end
         local pw, ph, py = 46, 28, PILE.y + PILE.h - 32
         T.rrect(cx - pw / 2, py, pw, ph, 6, {.05,.035,.08}, .97)
@@ -1449,12 +1478,14 @@ local function drawBody(S, app)
     if F.showcase then
         local sc = F.showcase
         local k = (app.t - sc.t0) / sc.dur
+        if sc.hold then k = math.min(k, .2) end
         local appear = math.min(1, k * 5)
         local flip = sc.side == "e" and (math.min(1, k * 4) * 2 - 1) or 1
         local sx, sy, sr, ssc = I.off("showcase", 2)
         V.card(sc.inst.id, sc.inst.up, 577 + sx, 300 + sy, (190 + appear * 20) * ssc, {rot = sr, flip = flip, alpha = math.min(1, (1 - k) * 6), glow = suitCol(C.byId[sc.inst.id].suit),
             owner = sc.side == "e" and false or nil})
     end
+    Burn.drawList(F.burns, app.t, F.fx, 577, 300, 210)
     X.drawBanners(F.fx)
 end
 

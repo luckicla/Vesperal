@@ -161,11 +161,11 @@ local function onEvent(kind, d)
             local x, y = enemyHandPos(#f.e.hand + 1, #f.e.hand + 1)
             local v = visOf(inst.uid, x, y, .15)
             v.x, v.y = x, y
-            view.showcase = {inst=inst, t0=app.t, side="e", dur=1.0 * speed()}
+            view.showcase = {inst=inst, t0=app.t, side="e", dur=1.0 * speed(), hold=C.byId[inst.id].type == "spell" or nil}
             view.extra = .55
         else
             local c = C.byId[inst.id]
-            if c.type == "spell" then view.showcase = {inst=inst, t0=app.t, side="p", dur=.6 * speed()} end
+            if c.type == "spell" then view.showcase = {inst=inst, t0=app.t, side="p", dur=.6 * speed(), hold=true} end
         end
         app:play("place")
     elseif kind == "summon" then
@@ -349,8 +349,19 @@ local function onEvent(kind, d)
     elseif kind == "burn" then
         view.burns = view.burns or {}
         view.burns[#view.burns+1] = {inst=d.inst, t0=app.t, dur=1.3}
+        view.burnedUid = d.inst.uid
         view.showcase = nil
         app:play("burn", .8)
+    elseif kind == "spell_done" then
+        -- todo hechizo resuelto se quema (los de un solo uso ya lo hicieron con el evento "burn")
+        local inst = d.inst
+        local c = inst and C.byId[inst.id]
+        if inst and c and c.type == "spell" and view.burnedUid ~= inst.uid then
+            view.burns = view.burns or {}
+            view.burns[#view.burns+1] = {inst=inst, t0=app.t, dur=1.0}
+            app:play("burn", .8)
+        end
+        if view.showcase and view.showcase.hold then view.showcase = nil end
     elseif kind == "hand_swap" then
         local v = visOf(d.inst.uid, 62, 680, .36); v.r = 0; v.drawn = app.t
         app:play("flip"); app:play("draw")
@@ -794,7 +805,7 @@ function S.update(a, dt)
         view.heroFlash[side] = math.max(0, view.heroFlash[side] - dt * 3)
     end
     if view.pokerShow and app.t - view.pokerShow.t0 > view.pokerShow.dur then view.pokerShow = nil end
-    if view.showcase and app.t - view.showcase.t0 > view.showcase.dur then view.showcase = nil end
+    if view.showcase and app.t - view.showcase.t0 > (view.showcase.hold and 8 or view.showcase.dur) then view.showcase = nil end
 end
 
 -- Dibujo ------------------------------------------------------------------
@@ -997,13 +1008,21 @@ local function drawPile(id, cx, n, o)
         end
         -- alturas de las dos cartas de arriba; la de arriba reacciona al ratón
         local topY = cy - t - hv * 7 * (1 - pr) + pr * (t * .6 + 1)
+        local faceUp = o.cards and #o.cards > 0   -- las usadas se ven boca arriba (la última, encima)
         if layers >= 2 then
-            V.back(cx, cy - math.max(0, t - 1) + pr * t * .4, cw, {shadow=false, dim=o.dim})
+            local prev = faceUp and #o.cards >= 2 and o.cards[#o.cards - 1]
+            if prev then V.card(prev.id, prev.up, cx, cy - math.max(0, t - 1) + pr * t * .4, cw, {shadow=false, rot=.05})
+            else V.back(cx, cy - math.max(0, t - 1) + pr * t * .4, cw, {shadow=false, dim=o.dim}) end
         end
         local ol = hv > .01 and T.gold or nil
         local sh = id == "deck" and I.shimmer("deckshim", 7, 1) or 0   -- destello ocasional: la carta de arriba se menea
-        V.back(cx, topY, cw, {shadow=false, dim=o.dim, rot=-.09 * hv * (1 - pr) + math.sin(sh * 12) * .05 * sh, outline=ol,
-            outlineAlpha=hv * (.6 + .25 * math.sin(app.t * 5))})
+        local topO = {shadow=false, dim=o.dim, rot=-.09 * hv * (1 - pr) + math.sin(sh * 12) * .05 * sh, outline=ol,
+            outlineAlpha=hv * (.6 + .25 * math.sin(app.t * 5))}
+        if faceUp then
+            local tc = o.cards[#o.cards]
+            topO.dim = false
+            V.card(tc.id, tc.up, cx, topY, cw, topO)
+        else V.back(cx, topY, cw, topO) end
     end
     -- placa con el nombre y el número de cartas
     local pw, ph, py = 42, 28, PILE.y + PILE.h - 32
@@ -1031,7 +1050,7 @@ local function drawPiles()
         end})
     g.pop()
     I.sway("pdisc", PILE.x + PILE.w - 26, PILE.cy, .8, 9)   -- las usadas: balanceo lento
-    drawPile("disc", PILE.x + PILE.w - 26, nu, {label="Usadas", dim=true,
+    drawPile("disc", PILE.x + PILE.w - 26, nu, {label="Usadas", dim=true, cards=f.p.discard,
         title="Usadas: " .. nu .. (nu == 1 and " carta" or " cartas") .. " · pulsa para verlas",
         body="Se vuelven a barajar cuando se acaba tu mazo.",
         onClick=function()
@@ -1215,7 +1234,12 @@ local function drawPokerPanel()
             local lift = (sel and 16 or 0) + (over and myTurn and not p.used and 5 or 0)
             local glow = (scoring[i] and not sel) and T.gold or nil
             local rest = restEase("pk" .. i, (sel or (over and myTurn and not p.used)) and 0 or 1)
-            local dy, dr, dx, dsc = idleOf(60 + i, 2.2, math.min(rest, math.max(0, (flip - .6) / .4)))
+            local dy, dr, dx, dsc = 0, 0, 0, 1
+            do
+                local w = math.min(rest, math.max(0, (flip - .6) / .4))
+                local by, br = I.dance(app, "pkd" .. i, 1.5, 1.5)
+                dy, dr = by * w, br * w
+            end
             V.poker(c, x + dx, y - lift + dy, cw * dsc, {flip=flip, glow=glow and nil, dim=sel, rot=dr, gray=notMyTurn()})
             if scoring[i] and not sel and flip > 0 then
                 T.rrect(x - 18, y + 50 - lift + dy, 36, 4, 2, T.gold, .9)
@@ -1464,6 +1488,7 @@ local function drawShowcase()
     local sc = view.showcase
     if not sc then return end
     local k = (app.t - sc.t0) / sc.dur
+    if sc.hold then k = math.min(k, .2) end   -- hechizo: se queda visible hasta que se resuelve y se quema
     local appear = math.min(1, k * 5)
     local flip = sc.side == "e" and (math.min(1, k * 4) * 2 - 1) or 1
     local w = 190 + appear * 20
@@ -1721,6 +1746,9 @@ local function drawCombatBody(a)
             if not hov then hov = pu end
         else view.pin = nil end
     end
+    -- carta de la mano bajo el ratón (no al arrastrar): su ficha también va en la columna izquierda
+    local hh = not view.drag and view.hoverHand and f.p.hand[view.hoverHand]
+    if hh then hov = {id=hh.id, up=hh.up}; view.lastHov, view.lastHovT = hov, app.t end
     local colKey = hov and (tostring(hov.id) .. "|" .. tostring(hov.up) .. (hov.stun and "|aturdida" or "")) or "col"
     local colOn
     for _, l in ipairs(view.colL) do if l.key == "col" then colOn = l end end

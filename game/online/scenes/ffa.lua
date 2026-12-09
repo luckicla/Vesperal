@@ -13,6 +13,7 @@
 local T = require("ui.theme")
 local W = require("online.waitscreen")
 local V = require("ui.cardview")
+local Burn = require("ui.burn")
 local I = require("ui.idle")
 local Dg = require("ui.dragfx")
 local X = require("ui.fx")
@@ -399,6 +400,19 @@ local function onEvent(ev)
     local kind, d = ev.kind, ev.data or {}
     local fx = st.fx
     local m = me()
+    -- últimas cartas usadas (el servidor solo manda el contador): la última queda encima en la pila de usadas
+    if kind == "play" and d.side == m and d.inst and C.byId[d.inst.id] and not d.inst.ghost then
+        local c = C.byId[d.inst.id]
+        if (c.type == "spell" and not c.once) or c.type == "equip" then
+            st.usedTop = st.usedTop or {}
+            st.usedTop[#st.usedTop + 1] = {id = d.inst.id, up = d.inst.up}
+            if #st.usedTop > 2 then table.remove(st.usedTop, 1) end
+        end
+    elseif kind == "death" and d.side == m and d.unit and C.byId[d.unit.id] and C.byId[d.unit.id].token ~= true and not d.unit.ghost then
+        st.usedTop = st.usedTop or {}
+        st.usedTop[#st.usedTop + 1] = {id = d.unit.id, up = d.unit.up}
+        if #st.usedTop > 2 then table.remove(st.usedTop, 1) end
+    end
     if kind == "turn_info" then
         st.actor = d.player
         if d.player == m then
@@ -538,9 +552,28 @@ local function onEvent(ev)
         if d.side and d.side ~= m and d.inst then
             local c = C.byId[d.inst.id]
             if c and (d.side == st.aim or (d.target and (d.target.hero == m or d.target.side == m))) then
-                st.showcase = {inst = d.inst, t0 = app.t, dur = .8 * speed(), who = d.side}
+                st.showcase = {inst = d.inst, t0 = app.t, dur = .8 * speed(), who = d.side, hold = c.type == "spell" or nil}
             end
         end
+    elseif kind == "burn" then
+        -- carta de un solo uso (o copia fugaz): se quema (el evento spell_done de después no la repite)
+        if d.inst and (d.side == m or (st.showcase and st.showcase.inst.uid == d.inst.uid)) then
+            st.burnedUid = d.inst.uid
+            st.showcase = nil
+            st.burns = st.burns or {}
+            Burn.add(st.burns, d.inst, app.t, 1.3)
+            app:play("burn", .8)
+        end
+    elseif kind == "spell_done" then
+        local inst = d.inst
+        local c = inst and C.byId[inst.id]
+        local seen = d.side == m or (st.showcase and inst and st.showcase.inst.uid == inst.uid)
+        if inst and c and c.type == "spell" and seen and st.burnedUid ~= inst.uid then
+            st.burns = st.burns or {}
+            Burn.add(st.burns, inst, app.t, 1.0)
+            app:play("burn", .8)
+        end
+        if st.showcase and st.showcase.hold then st.showcase = nil end
     elseif kind == "poker_play" then
         local res = d.res
         if res then
@@ -847,7 +880,7 @@ function S.update(a, dt)
     end
     for k = #st.ghosts, 1, -1 do if app.t - st.ghosts[k].t0 > .7 then table.remove(st.ghosts, k) end end
     for k = #st.flights, 1, -1 do if app.t - st.flights[k].t0 > .45 then table.remove(st.flights, k) end end
-    if st.showcase and app.t - st.showcase.t0 > st.showcase.dur then st.showcase = nil end
+    if st.showcase and app.t - st.showcase.t0 > (st.showcase.hold and 8 or st.showcase.dur) then st.showcase = nil end
     -- avisos de tiempo
     local rem = c:remaining()
     if rem and myTurn() and rem <= 10 then
@@ -1283,7 +1316,16 @@ local function drawMyHero()
     T.icon("deck", 36, 640, 12, T.muted)
     T.waveText(tostring(s.deckCount), 54, 628, "num", 18, T.paper, nil, nil, nil, {seed = 1})
     T.waveText("Mazo", 54, 652, "ui", 12, T.faint, nil, nil, nil, {seed = 9})
-    T.icon("card", 36, 680, 11, T.muted)
+    -- usadas: las últimas cartas boca arriba (la última, encima)
+    local ut = st.usedTop
+    if (s.discardCount or 0) <= 0 then st.usedTop, ut = nil, nil end
+    if ut and #ut > (s.discardCount or 0) then while #ut > s.discardCount do table.remove(ut, 1) end end
+    if ut and #ut > 0 then
+        if #ut >= 2 then V.card(ut[#ut - 1].id, ut[#ut - 1].up, 35, 681, 28, {shadow = false, rot = .05}) end
+        V.card(ut[#ut].id, ut[#ut].up, 35, 679, 28, {shadow = false})
+    else
+        T.icon("card", 36, 680, 11, T.muted)
+    end
     T.waveText(tostring(s.discardCount), 54, 668, "num", 18, T.paper, nil, nil, nil, {seed = 4})
     T.waveText("Usadas", 54, 692, "ui", 12, T.faint, nil, nil, nil, {seed = 11})
     if T.inside(HERO_P.x - HERO_P.r, HERO_P.y - HERO_P.r, HERO_P.r * 2, HERO_P.r * 2, app.mx, app.my) then
@@ -1420,8 +1462,14 @@ local function drawPokerPanel()
             local flip = deal * 2 - 1
             local lift = (sel and 16 or 0) + (over and can and not p.used and 5 or 0)
             local glow = (scoring[i] and not sel) and T.gold or nil
-            V.poker(c, x, y - lift, cw, {flip = flip, glow = glow and nil, dim = sel, gray = (not myTurn()) or nil})
-            if scoring[i] and not sel and flip > 0 then T.rrect(x - 18, y + 50 - lift, 36, 4, 2, T.gold, .9) end
+            local dy, dr = 0, 0
+            if not sel and not (over and can and not p.used) and flip > .6 then
+                local by, br = I.dance(app, "pkd" .. i, 1.5, 1.5)
+                local w = math.max(0, (flip - .6) / .4)
+                dy, dr = by * w, br * w
+            end
+            V.poker(c, x, y - lift + dy, cw, {flip = flip, glow = glow and nil, dim = sel, rot = dr, gray = (not myTurn()) or nil})
+            if scoring[i] and not sel and flip > 0 then T.rrect(x - 18, y + 50 - lift + dy, 36, 4, 2, T.gold, .9) end
             if sel then
                 T.rrect(x - 30, y - lift - 12, 60, 22, 6, {.05, .03, .08}, .9)
                 T.text("Cambiar", x - 30, y - lift - 9, "ui", 12, T.gold, 60, "center")
@@ -1756,14 +1804,20 @@ local function drawScene(a)
     if st.showcase then
         local sc = st.showcase
         local k = (app.t - sc.t0) / sc.dur
+        if sc.hold then k = math.min(k, .2) end
         local appear = math.min(1, k * 5)
         V.card(sc.inst.id, sc.inst.up, 577, 300, 170 + appear * 20, {alpha = math.min(1, (1 - k) * 6), glow = suitCol(C.byId[sc.inst.id].suit)})
     end
+    if st.burns then Burn.drawList(st.burns, app.t, st.fx, 577, 300, 190) end
     g.pop()
     -- fichas
     drawStrip()
     -- izquierda: rival o vista previa de carta
     local hov = st.hoverUnit
+    if not st.drag and st.hoverHand and hand()[st.hoverHand] then
+        local hi = hand()[st.hoverHand]
+        hov = {id = hi.id, up = hi.up}
+    end
     local want = hov and 1 or 0
     st.prevA = (st.prevA or 0) + (want - (st.prevA or 0)) * math.min(1, app.dt * 14)
     if hov then st.prevUnit = hov end

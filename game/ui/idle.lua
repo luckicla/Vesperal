@@ -66,6 +66,18 @@ function I.pulse(key, cx, cy, amt, period)
     local k = 1 + sin(I.app.t * 6.2832 / (period or 3.6) + ph) * (amt or .02) * I.k
     g.translate(cx, cy); g.scale(k, k); g.translate(-cx, -cy)
 end
+-- Baile de una carta de la baza de póker: vaivén vertical y giro mínimos, con periodo y fase propios.
+-- Devuelve dy (px), rot (rad). Quieto con la opción de movimiento apagada.
+function I.dance(app, key, amp, deg)
+    if not motionOn(app) then return 0, 0 end
+    local ph = phaseOf(key)
+    local per = 2.6 + (ph % 1.7)            -- 2.6..4.3 s, distinto por carta
+    local per2 = 3.4 + ((ph * 1.7) % 2.1)
+    local t = app.t or 0
+    local dy = sin(t * 6.2832 / per + ph) * (amp or 1.5)
+    local r = sin(t * 6.2832 / per2 + ph * 2.3) * (deg or 1.5) * .01745
+    return dy, r
+end
 -- Destello ocasional 0..1: una vez cada `period` s dura `dur` s (el resto del tiempo, 0).
 function I.shimmer(key, period, dur)
     if not I.active then return 0 end

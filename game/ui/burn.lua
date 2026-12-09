@@ -347,4 +347,33 @@ function B.draw(st, o)
     return true
 end
 
+-- Ayudas para las vistas en línea (cooperativo, todos contra todos): una lista de quemados en curso.
+function B.add(list, inst, t0, dur)
+    list[#list + 1] = {inst = inst, t0 = t0, dur = dur or 1.0}
+end
+
+-- Dibuja y avanza la lista; si el shader falla, la carta se desvanece sin más.
+function B.drawList(list, t, fx, cx, cy, w)
+    for i = #list, 1, -1 do
+        local b = list[i]
+        local k = (t - b.t0) / b.dur
+        if k < 0 then
+            -- aún no toca
+        elseif k >= 1.05 then table.remove(list, i)
+        else
+            local done = false
+            if not b.old then
+                local ok, res = pcall(function()
+                    b.st = b.st or B.new()
+                    return B.draw(b.st, {id = b.inst.id, up = b.inst.up, x = cx, y = cy, w = w, rot = 0, k = k, t = t, fx = fx})
+                end)
+                done = ok and res == true
+                if not done then b.old = true; b.st = nil end
+            end
+            if not done then V.card(b.inst.id, b.inst.up, cx, cy, w, {alpha = math.max(0, 1 - k)}) end
+        end
+    end
+    if #list == 0 then B.release() end
+end
+
 return B
