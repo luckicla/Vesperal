@@ -392,7 +392,7 @@ end
 
 -- Editor del mazo temporal ---------------------------------------------------------------------------------------------------------------
 local EX, EY, EW, EH = 30, 24, 1220, 672
-local GX, GY, GW, GH = EX + 20, EY + 124, 820, EH - 124 - 20
+local GX, GY, GW, GH = EX + 20, EY + 124, 830, EH - 124 - 20
 local CW, CSTEP, RSTEP = 92, 102, 140
 
 local function edCount(id)
@@ -453,61 +453,82 @@ function Ld.drawEditor(app)
     local note = I.tr("Solo para esta partida, con tus cartas.") .. " " ..
         I.f("Rareza máxima de la sala: %s.", I.tr(C.rarities[maxr].name))
     T.text(note, EX + 26, EY + 54, "ui", 15, T.muted, 760)
-    -- filtros
+    -- filtros: los mismos botones que la pestaña Mazo del Álbum
     local filters = {{0, "Todas"}}
     for s = 1, 4 do filters[#filters + 1] = {s, C.suits[s].name} end
     for i, f in ipairs(filters) do
         local on = ed.filter == f[1]
-        T.button(app, "lde_f" .. f[1], f[2], GX + (i - 1) * 132, EY + 80, 124, 38, function() ed.filter = f[1]; ed.target = 0; ed.scroll = 0 end,
+        T.button(app, "lde_f" .. f[1], f[2], GX + (i - 1) * 140, EY + 80, 132, 44, function() ed.filter = f[1]; ed.target = 0; ed.scroll = 0 end,
             {selected = on, style = on and "normal" or "ghost", size = 15})
     end
-    -- rejilla de cartas
+    -- rejilla de cartas: la del Álbum (7 por fila, carta que sube y crece al pasar el ratón, copias «en mazo/tengo»)
+    local A = require("scenes.album")
+    ed.hv, ed.cells, ed.tip = ed.hv or {}, ed.cells or {}, ed.tip or {}
     local list = edPool(app)
-    local perRow = math.floor(GW / CSTEP)
+    local perRow = 7
     local rows = math.ceil(#list / perRow)
-    local maxS = math.max(0, rows * RSTEP + 10 - GH)
+    local maxS = math.max(0, rows * 166 + 20 - GH)
     ed.max = maxS
     ed.target = math.max(0, math.min(maxS, ed.target))
-    ed.scroll = ed.scroll + (ed.target - ed.scroll) * math.min(1, app.dt * 14)
+    ed.scroll = ed.scroll + (ed.target - ed.scroll) * math.min(1, math.min(app.dt, .05) * 12)
     if math.abs(ed.target - ed.scroll) < .3 then ed.scroll = ed.target end
-    T.rrect(GX - 6, GY - 4, GW + 12, GH + 8, 8, {.04,.03,.06}, .9)
-    U.scissorVirtual(GX - 4, GY, GW + 8, GH)
-    local hovered
+    local zx0, zx1 = GX - 6, GX + 840
+    U.scissorVirtual(zx0, GY, zx1 - zx0, GH)
+    local hovered, hx, hy, hw
     ed.hov = nil
     local d = online(app)
+    local cells, nc = ed.cells, 0
+    local still = math.abs(ed.target - ed.scroll) > 1.5
     for i, c in ipairs(list) do
         local col, row = (i - 1) % perRow, math.floor((i - 1) / perRow)
-        local cx = GX + col * CSTEP + CSTEP / 2
-        local cy = GY + 8 + row * RSTEP + CW * .7 - ed.scroll
-        if cy + CW * .7 > GY and cy - CW * .7 < GY + GH then
-            local avail, used = Mz.available(d, c.id), edCount(c.id)
-            local full = used >= avail or #ed.list >= Mz.SIZE
-            local over = T.inside(cx - CW / 2, cy - CW * .7, CW, CW * 1.4, app.mx, app.my) and T.inside(GX, GY, GW, GH, app.mx, app.my)
-            V.card(c.id, false, cx, cy, CW, {dim = full})
-            if over then ed.hov = {id = c.id, x = cx, y = cy} end
-            local tx, ty = cx - 22, cy + CW * .7 - 6
-            T.color({.03,.02,.05}, .95); V.chamfer(tx, ty, 44, 16, 1, 3)
-            T.text(used .. "/" .. avail, tx, ty, "bold", 12, used > 0 and T.gold or T.muted, 44, "center")
-            local top = math.max(GY, cy - CW * .7)
-            local bot = math.min(GY + GH, cy + CW * .7)
-            if bot > top then T.hit(app, cx - CW / 2, top, CW, bot - top, function() edAdd(app, c.id) end, "lde_c_" .. c.id) end
+        local w = 104
+        local x = GX + 6 + col * 118 + w / 2
+        local y = GY + 6 + row * 166 + w * .7 - ed.scroll
+        if y + w * .7 > GY and y - w * .7 < GY + GH then
+            local over = not still and T.inside(x - w / 2, y - w * .7, w, w * 1.4, app.mx, app.my) and app.my > GY and app.my < GY + GH
+            local s, dy, rot = U.cardAnim(app, ed.hv, c.id, over, still)
+            nc = nc + 1
+            local cell = cells[nc]
+            if not cell then cell = {}; cells[nc] = cell end
+            cell.c, cell.s, cell.rot = c, s, rot
+            cell.gx, cell.gy, cell.gw = U.cardRaise(x, y + dy, w, s, .20, 8, zx0 + 4, GY + 2, zx1 - 4, GY + GH - 2)
+            if over then hovered, hx, hy, hw = c.id, cell.gx, cell.gy, cell.gw end
+            local top, bot = math.max(GY, y - w * .7), math.min(GY + GH, y + w * .7)
+            if bot > top then
+                T.hit(app, x - w / 2, top, w, bot - top, function()
+                    -- un clic selecciona; doble clic mete la carta en el mazo (como en la zona de Mazo del Álbum)
+                    local lc = ed.lastClick
+                    if lc and lc.id == c.id and app.t - lc.t <= .4 then ed.lastClick = nil; edAdd(app, c.id)
+                    else ed.lastClick = {id = c.id, t = app.t}; ed.selId = c.id; app:play("tap") end
+                end, "lde_c_" .. c.id)
+            end
         end
     end
+    U.drawRaisedLast(cells, nc, function(cell)
+        local c, gx, gy, gw, s = cell.c, cell.gx, cell.gy, cell.gw, cell.s
+        local avail, used = Mz.available(d, c.id), edCount(c.id)
+        local full = used >= avail or #ed.list >= Mz.SIZE
+        V.card(c.id, false, gx, gy, gw, A.copt(cell.rot, nil, full,
+            (s > .02 or ed.selId == c.id) and C.rarities[c.rarity].color or nil, math.max(s, ed.selId == c.id and .8 or 0),
+            s > .02 and T.gold or nil, .5 * s, true))
+        local tx, ty = gx - 26, gy + gw * .7 - 4
+        T.color({.03,.02,.05}, .95); V.chamfer(tx, ty, 52, 18, 1, 3)
+        T.text(used .. "/" .. avail, tx, ty + 1, "bold", 13, used > 0 and T.gold or T.muted, 52, "center")
+    end, {zx0, GY, zx1, GY + GH})
     g.setScissor()
-    -- carta bajo el ratón: crece en su sitio (dentro de la rejilla) para leerla
-    if ed.hov then
-        local hw = CW * 1.75
-        local hx = math.max(GX + hw / 2, math.min(GX + GW - hw / 2, ed.hov.x))
-        local hy = math.max(GY + hw * .7, math.min(GY + GH - hw * .7, ed.hov.y))
-        V.card(ed.hov.id, false, hx, hy, hw, {glow = C.rarities[C.byId[ed.hov.id].rarity].color})
+    U.cardTip(app, ed.tip, hovered, hx, hy, hw, hw and hw * 1.4, GX + 840, nil, GY + 2)
+    if maxS > 0 then
+        local P = 3
+        local bx, by, bh = GX + 823, GY + 6, GH - 12
+        T.color({.04,.02,.05}); g.rectangle("fill", bx, by, 3 * P, bh)
+        T.color({.16,.12,.22}); g.rectangle("fill", bx + P, by + P, P, bh - 2 * P)
+        local kh = math.max(12 * P, math.floor(bh * bh / (bh + maxS) / P) * P)
+        local ky = by + math.floor((bh - kh) * (ed.scroll / maxS) / P) * P
+        T.color({.04,.02,.05}); g.rectangle("fill", bx - P, ky, 5 * P, kh)
+        T.color(T.gold); g.rectangle("fill", bx, ky + P, 3 * P, kh - 2 * P)
+        T.color({1,.95,.7}); g.rectangle("fill", bx, ky + P, P, kh - 2 * P)
     end
     if #list == 0 then T.text("No tienes cartas que valgan con estas normas.", GX, GY + 120, "ui", 17, T.muted, GW, "center") end
-    if maxS > 0 then
-        local bx = GX + GW + 2
-        T.rrect(bx, GY, 5, GH, 2, {.03,.02,.05}, .9)
-        local kh = math.max(30, GH * GH / (GH + maxS))
-        T.rrect(bx, GY + (GH - kh) * (ed.scroll / maxS), 5, kh, 2, T.goldDk, 1)
-    end
     -- panel derecho: el mazo
     local px, py, pw, ph = EX + EW - 360, EY + 16, 340, EH - 32
     T.panel(px, py, pw, ph, {fill = {.06,.045,.085}})
@@ -555,7 +576,7 @@ function Ld.drawEditor(app)
         ed.list = src
         app:play("tap")
     end, {style = "ghost", size = 14})
-    T.button(app, "lde_auto", "Automático", px + 174, by, 152, 40, function() edAuto(app) end, {style = "ghost", size = 14})
+    T.button(app, "lde_auto", "Automático", px + 174, by, 152, 40, function() edAuto(app) end, {style = "gold", size = 14})
     T.button(app, "lde_clear", "Vaciar", px + 14, by + 46, 312, 34, function() ed.list = {}; app:play("tap") end, {style = "ghost", size = 14})
     -- guardar también como mi mazo online
     local sy = by + 92

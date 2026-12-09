@@ -85,6 +85,7 @@ function V.artSource(id)
 end
 
 local pixelArt = {}
+local MOBILE_ART = (love.system.getOS() == "Android" or love.system.getOS() == "iOS") and (2 / 3) or nil
 V.PIXEL = 3 -- tamaño de cada píxel de las ilustraciones
 -- Crea una imagen pequeña (sw x sh) recortada del atlas, con promedio por bloques.
 -- Centro de interés de una ilustración (para recortarla en las fichas de la mesa sin perder el motivo): el centroide de
@@ -230,6 +231,9 @@ function V.art(id, x, y, w, h, fy, a)
             if smoothArt(id, x, y, w, h, fy, a) then return end
         else px = st.pixel end
     end
+    -- en móvil la pantalla es muy densa y las cartas salen grandes: cada píxel del arte quedaba de 9-10 px
+    -- físicos (en PC unos 4). Allí el pixelado es 2/3 más fino para que se vea como en PC. En PC no cambia.
+    if MOBILE_ART then px = px * MOBILE_ART end
     local sw, sh = math.max(4, math.floor(w / px + .5)), math.max(4, math.floor(h / px + .5))
     local img = pixelImage(id, sw, sh, fy)
     if not img then
@@ -345,6 +349,41 @@ local function pixelOutline(x, y, w, h, P)
     g.rectangle("fill", x + P, y + h - 2 * P, P, P); g.rectangle("fill", x + w - 2 * P, y + h - 2 * P, P, P)
 end
 V.pixelOutline = pixelOutline
+
+-- Halos de selección del combate en pixel art (offline, duelo y coop): contorno escalonado de píxeles de tamaño P,
+-- sin brillos difuminados; «respira» por pasos (alterna uno y dos grosores). Los combates lo activan con
+-- V.pixelHalo = true mientras dibujan; el resto de pantallas siguen con el halo suave de siempre.
+V.pixelHalo = false
+local function pixStep()
+    local t = (love.timer and love.timer.getTime and love.timer.getTime()) or 0
+    return math.floor(t * 3) % 2
+end
+-- coordenadas locales (el centro en 0,0), w x h es el rectángulo de la carta
+local function pixelSel(w, h, P, col, a)
+    local two = pixStep() == 1
+    T.color({.03,.02,.04}, .85 * a); pixelOutline(-w / 2 - P, -h / 2 - P, w + 2 * P, h + 2 * P, P)
+    T.color(col, a); pixelOutline(-w / 2 - (two and 2 or 1) * P + (two and 0 or 0), -h / 2 - (two and 2 or 1) * P, w + (two and 4 or 2) * P, h + (two and 4 or 2) * P, P)
+end
+-- rectángulo suelto (esquina x,y): casillas y objetivos
+function V.pixelRect(x, y, w, h, col, a, P)
+    P = P or 3
+    local two = pixStep() == 1
+    T.color(col, a or 1); pixelOutline(x, y, w, h, P)
+    if two then pixelOutline(x + P, y + P, w - 2 * P, h - 2 * P, P) end
+end
+-- anillo de píxeles alrededor de un punto (héroes como objetivo)
+function V.pixelRing(cx, cy, r, col, a, P)
+    P = P or 4
+    local two = pixStep() == 1
+    local r2, r1 = (r + P * (two and 1.2 or .2)) ^ 2, (r - P * .9) ^ 2
+    T.color(col, a or 1)
+    local n = math.ceil((r + 2 * P) / P)
+    local fx, fy = math.floor(cx / P) * P, math.floor(cy / P) * P
+    for i = -n, n do for j = -n, n do
+        local d = (i * P) ^ 2 + (j * P) ^ 2
+        if d <= r2 and d >= r1 then g.rectangle("fill", fx + i * P, fy + j * P, P, P) end
+    end end
+end
 -- Gema de rombo en píxeles (5x5) con contorno oscuro, brillo y engaste dorado.
 local function pixelGem(cx, cy, P, col)
     local x, y = math.floor(cx / P) * P - 3 * P, math.floor(cy / P) * P - 3 * P
@@ -1763,7 +1802,7 @@ function V.card(id, up, x, y, w, o)
     local h = w * V.CH / V.CW
     local ww = w * math.abs(fx)
     if o.shadow ~= false then overlay(x + 6, y + 10, rot, ww, h, 14 * s * 2, {0,0,0}, .35 * a) end
-    if o.glow then T.glow(x, y, w * 1.05, o.glow, .55 * a * (o.glowPulse or 1)) end
+    if o.glow and not V.pixelHalo then T.glow(x, y, w * 1.05, o.glow, .55 * a * (o.glowPulse or 1)) end
     local function draw()
     withCard(x, y, rot, s * math.abs(fx), s, V.CW, V.CH, a, o.dimK or (o.dim and .55 or 1), function()
         if showBack then drawBack(o.owner)
@@ -1792,7 +1831,15 @@ function V.card(id, up, x, y, w, o)
     end
     if o.gray then inGray(draw) else draw() end
     if o.flash and o.flash > 0 then overlay(x, y, rot, ww, h, 14 * s * 2, {1,1,1}, o.flash * .6 * a, "add") end
-    if o.outline then
+    if V.pixelHalo and (o.outline or o.glow) then
+        -- contorno en pixel art: el de selección (outline) manda sobre el halo (glow)
+        local P = math.max(2, math.floor(3 * (w / 136) + .5))
+        local col = o.outline or o.glow
+        local k = o.outline and (o.outlineAlpha or 1) or (o.glowPulse or 1)
+        g.push(); g.translate(x, y); g.rotate(rot)
+        pixelSel(ww, h, P, col, (k >= .75 and 1 or .7) * a)
+        g.pop()
+    elseif o.outline then
         g.push(); g.translate(x, y); g.rotate(rot)
         g.setLineWidth(3)
         T.color(o.outline, (o.outlineAlpha or 1) * a)

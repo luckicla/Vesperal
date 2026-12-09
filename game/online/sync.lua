@@ -36,6 +36,9 @@ local pulling, flushing = false, false
 local pullWaiters = {}
 local retryIn = 0
 local pullSoonIn = nil
+-- Contador de cambios hechos en local que el servidor ya tiene (compra de sobres, regalos...): una lectura que se pidió antes
+-- de uno de ellos trae la colección vieja y NO se aplica (si no, las cartas recién obtenidas desaparecían hasta otra lectura).
+local localGen = 0
 local flushTimer = 0
 local busyBuy = false
 
@@ -528,8 +531,11 @@ function Sync.pull(cb)
                 finalize(data)
             end)
         end
+        local gen0 = localGen
         Api.get_my_state(function(ok, data, err)
             if not ok then return failed(err) end
+            -- cambió algo mientras se leía (p. ej. se abrió un sobre): esta lectura es vieja, se pide otra
+            if gen0 ~= localGen then pulling = false; return Sync.pull() end
             -- primera vez con la cuenta vacía en el servidor: el servidor toma lo local (una sola vez)
             -- ANTES de sustituir nada; si no, la sustitución borraría el perfil local
             if needsImport(data) then
@@ -553,7 +559,7 @@ function Sync.pull(cb)
 end
 
 -- Pide una lectura dentro de un momento (varias peticiones seguidas se juntan en una).
-function Sync.pullSoon(seconds) pullSoonIn = math.min(pullSoonIn or 99, seconds or 1.5) end
+function Sync.pullSoon(seconds) localGen = localGen + 1; pullSoonIn = math.min(pullSoonIn or 99, seconds or 1.5) end
 
 -- Compras (Bazar) ---------------------------------------------------------------------------
 local function buyError(a, err)
@@ -587,6 +593,7 @@ function Sync.cardsFromServer(pack, data)
     local C, K = require("data.cards"), require("data.content")
     local FStyles = require("data.foilstyles")
     local d = app.data
+    localGen = localGen + 1
     d.foils, d.fullarts = d.foils or {}, d.fullarts or {}
     local goldAbs = type(data) == "table" and num(data.gold) or nil
     if not goldAbs then d.oro = d.oro - (pack.price or 0) end

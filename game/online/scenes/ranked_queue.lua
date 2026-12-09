@@ -1,7 +1,10 @@
 -- Búsqueda de rival (clasificatoria o partida rápida): entra en la cola, espera con una pantalla animada, y al
 -- encontrar rival abre la partida. Se puede cancelar en cualquier momento.
+-- Sirve también a la partida rápida de los modos de grupo (servidor 0049): coop, relay y ffa. Ahí el servidor rellena
+-- con bots si no hay gente (mismo criterio que el duelo) y, al emparejar, la partida se abre con la escena del modo
+-- (Modes.open) tras pedir el estado de la sala; la pantalla enseña cuántos jugadores hay en la cola.
 --
---   app:go("ranked_queue", {mode = "ranked" | "duel", back = "menu"})
+--   app:go("ranked_queue", {mode = "ranked" | "duel" | "coop" | "relay" | "ffa", back = "menu"})
 local T = require("ui.theme")
 local B = require("ui.backdrop")
 local Api = require("online.api")
@@ -9,6 +12,8 @@ local Auth = require("online.auth")
 local MU = require("online.match_ui")
 local Presence = require("online.presence")
 local W = require("online.waitscreen")
+local Modes = require("online.modes")
+local I = require("online.i18n")
 
 local S = {}
 local st = nil
@@ -27,8 +32,28 @@ local function openMatch(app, data)
     app:play("chord")
 end
 
+local GROUP = {coop = true, relay = true, ffa = true}
+
+local function isGroup() return GROUP[st.mode] == true end
+
+-- Modos de grupo: se abre con la escena del modo, con el estado de la sala recién creada por el servidor.
+local function goGroup(app)
+    local d = st.found
+    Presence.clear()
+    st.opening = true
+    Api.room_state(d.room_id, function(ok, data)
+        if type(data) == "table" and data.room == nil and type(data[1]) == "table" then data = data[1] end
+        if ok and type(data) == "table" and data.room then
+            data.match_id = data.match_id or d.match_id
+            if Modes.open(app, data, st and st.back or "menu") then return end
+        end
+        if st then st.phase, st.error, st.opening = "error", "error", false; st.leaving = false end
+    end)
+end
+
 local function goMatch(app)
     local d = st.found
+    if isGroup() then return goGroup(app) end
     Presence.clear()
     app:go("match_duel", {match_id = d.match_id, room_id = d.room_id, mode = d.mode or st.mode, fresh = true, back = st.back})
 end
@@ -42,6 +67,7 @@ local function applyStatus(app, data)
         st.rating = tonumber(data.rating) or st.rating
         st.window = tonumber(data.window) or st.window
         if data.waited_s then st.waitedBase = {s = tonumber(data.waited_s) or 0, t = app.t} end
+        if data.group then st.players, st.fill = tonumber(data.players), tonumber(data.fill) end
     elseif data.status == "idle" and st.phase == "waiting" then
         -- la cola caducó: se vuelve a entrar
         st.phase = "expired"
@@ -85,6 +111,7 @@ function S.enter(app, args)
     st = {app = app, mode = args.mode or "ranked", back = args.back or "menu", t0 = app.t, phase = "joining",
         poll = 0, rating = nil, window = nil}
     Presence.set("online", "Buscando partida")
+    if GROUP[st.mode] then st.players = 1 end
     join(app)
 end
 
@@ -94,7 +121,10 @@ local function leaveQueue(app)
     Presence.clear()
     if st.phase == "waiting" or st.phase == "joining" or st.phase == "expired" then
         Api.queue_leave(function(ok, data)
-            if ok and type(data) == "table" and data.status == "matched" and data.match_id then
+            if ok and type(data) == "table" and data.status == "matched" and data.match_id and isGroup() then
+                -- (te habían emparejado justo al cancelar: la partida sigue en «reanudar»)
+                return
+            elseif ok and type(data) == "table" and data.status == "matched" and data.match_id then
                 app:go("match_duel", {match_id = data.match_id, room_id = data.room_id, mode = data.mode or st.mode, fresh = true, back = st.back})
             end
         end)
@@ -122,7 +152,7 @@ function S.update(app, dt)
         end
     elseif st.phase == "expired" and not st.busy then
         join(app)
-    elseif st.phase == "found" and app.t - st.foundAt > 1.1 and not st.leaving then
+    elseif st.phase == "found" and app.t - st.foundAt > 1.1 and not st.leaving and not st.opening then
         st.leaving = true
         goMatch(app)
     end
@@ -149,12 +179,17 @@ function S.draw(app)
         T.text(MU.errorText(st.error), px + 40, py + 60, "ui", 18, T.red, PW - 80, "center")
         T.button(app, "rq_back", "Volver", px + 170, py + PH - 82, PW - 340, 52, function() leaveQueue(app) end, {style = "gold", size = 19})
     elseif found then
-        T.text(st.resume and "Reabriendo tu partida" or "Rival encontrado", px, py + 76, "display", 36, T.green, PW, "center")
-        T.text("Preparando el duelo", px, py + 128, "ui", 16, T.muted, PW, "center")
+        T.text(st.resume and "Reabriendo tu partida" or (isGroup() and "Partida encontrada" or "Rival encontrado"), px, py + 76, "display", 36, T.green, PW, "center")
+        T.text(isGroup() and "Preparando la partida" or "Preparando el duelo", px, py + 128, "ui", 16, T.muted, PW, "center")
     else
         -- bloque común de espera con su «Cancelar» (sale de la cola)
-        W.block(app, {x = px + PW / 2, y = py + 22, logo = W.logo(st.mode), text = "Buscando rival",
+        W.block(app, {x = px + PW / 2, y = py + 22, logo = W.logo(st.mode), text = isGroup() and "Buscando jugadores" or "Buscando rival",
             secs = waited(app), t = app.t - (st.t0 or 0), onCancel = function() leaveQueue(app) end, cancelId = "rq_cancel"})
+    end
+    if isGroup() and st.players and not found and st.phase ~= "error" then
+        local n, f = st.players, math.max(st.players, st.fill or st.players)
+        T.text(string.format(I.tr("En la cola: %d de %d. Si no llega nadie, te acompañan bots."), n, f), px + 20, py + PH - 30, "ui", 13,
+            T.muted, PW - 40, "center", .85)
     end
     T.gAlpha = old
 end

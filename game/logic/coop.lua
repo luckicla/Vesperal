@@ -116,6 +116,26 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- Jugadores
 -- ---------------------------------------------------------------------------------------------
+-- Bot de relleno de la partida rápida (servidor, migración 0049): spec {bot = true, level, deck = "auto", mazo = {}}.
+-- Se le da una baraja según el nivel y juega siempre en piloto automático (ver Coop.new).
+local BOT_DECKS = {{"starter"}, {"starter", "ember", "tide", "thorn"}, {"starter", "ember", "tide", "thorn", "eclipse"}}
+local function botSpec(sp)
+    local lvl = math.tointeger(tonumber(sp.level) or 2) or 2
+    if lvl < 1 then lvl = 1 elseif lvl > 3 then lvl = 3 end
+    sp.level = lvl
+    if not K.deckById[sp.deck] then
+        local pool = {}
+        for _, id in ipairs(BOT_DECKS[lvl]) do if K.deckById[id] and K.deckById[id].cards then pool[#pool + 1] = id end end
+        sp.deck = pool[math.random(math.max(1, #pool))] or "starter"
+    end
+    if not P.deckById[sp.poker] then sp.poker = "clasica" end
+    if type(sp.mazo) ~= "table" or #sp.mazo == 0 then
+        sp.mazo = {}
+        for _, id in ipairs(K.deckById[sp.deck].cards or {}) do sp.mazo[#sp.mazo + 1] = id end
+    end
+    return sp
+end
+
 local function newRun(spec, rules)
     local deckId = K.deckById[spec.deck] and spec.deck or "starter"
     local hero = K.deckById[deckId]
@@ -1700,8 +1720,11 @@ function Coop.new(input)
                    stats = {duels = 0, elites = 0, bosses = 0, floors = 0}, votes = {}, phaseN = 0}
     for i, spec in ipairs(specs) do
         local uid = spec.user_id
+        if spec.bot then botSpec(spec) end
         state.order[#state.order + 1] = uid
-        state.players[uid] = {seat = spec.seat or i, run = newRun(spec, rules), away = false, timeouts = 0, acted = false}
+        -- un bot juega siempre en piloto automático (away): no se le espera en votaciones, botín, hoguera ni mercader
+        state.players[uid] = {seat = spec.seat or i, run = newRun(spec, rules), away = spec.bot and true or false,
+                              timeouts = spec.bot and AWAY_AFTER or 0, acted = false, bot = spec.bot and true or nil}
     end
     -- el mapa y las semillas salen del azar del servidor
     local run = {act = 1, difficulty = rules.difficulty, cols = 6, tutorial = false, stats = {duels = 0, elites = 0, bosses = 0, found = {}, floors = 0}}

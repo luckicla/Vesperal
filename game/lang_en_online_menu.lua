@@ -338,4 +338,11 @@ return {
     ["El servidor no ha aceptado tu mazo online."] = "The server didn't accept your online deck.",
     ["Quitadas del mazo online (no las tienes):"] = "Removed from your online deck (you don't own them):",
     ["Tope de expediciones de hoy: parte del botín no se ha guardado en tu cuenta."] = "Today's expedition cap: part of the loot wasn't saved to your account.",
+    ["Expedición rápida"] = "Quick expedition",
+    ["Relevos rápidos"] = "Quick relay",
+    ["Todos contra todos rápido"] = "Quick free-for-all",
+    ["Con jugadores o bots"] = "With players or bots",
+    ["Entras en la cola del cooperativo: te juntamos con otros jugadores y, si no hay, te acompañan bots hasta completar la partida."] = "You join the co-op queue: we team you up with other players and, if nobody shows up, bots fill the game.",
+    ["Entras en la cola de relevos: te juntamos con otros jugadores y, si no hay, los bots completan los dos equipos."] = "You join the relay queue: we match you with other players and, if nobody shows up, bots complete both teams.",
+    ["Entras en la cola de todos contra todos: te juntamos con otros jugadores y, si no hay, los bots completan la mesa."] = "You join the free-for-all queue: we match you with other players and, if nobody shows up, bots fill the table.",
 }

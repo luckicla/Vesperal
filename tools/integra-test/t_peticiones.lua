@@ -289,6 +289,16 @@ measure("Cola de clasificatoria (esperando)", 1, function()
     run(60)
 end)
 
+-- partida rápida de los modos de grupo (servidor 0049): misma cola y mismo presupuesto que el duelo
+RPC.queue_join = function() return {status = "waiting", group = true, players = 1, min = 3, fill = 4, rating = 1000, window = 50, waited_s = 0} end
+RPC.queue_poll = function() return {status = "waiting", group = true, players = 2, min = 3, fill = 4, rating = 1000, window = 80, waited_s = 10} end
+for _, gm in ipairs({"coop", "relay", "ffa"}) do
+    measure("Cola de partida rápida: " .. gm .. " (esperando)", 1, function()
+        enter("online.scenes.ranked_queue", {mode = gm, back = "menu"})
+        run(60)
+    end)
+end
+
 measure("Tienda (2 visitas en 1 min)", 1, function()
     enter("online.scenes.shop", {back = "menu"}, "online_shop"); run(20)
     enter("scenes.menu", {}, "menu"); run(10)

@@ -802,11 +802,7 @@ local function drawSlot(side, lane, highlight)
     T.rrect(x + .5, y + .5, w - 1, h - 1, 14, c, .28, "line")
     T.suitIcon(4, x + w/2, y + h/2, 14, c, .14)
     if highlight then
-        local p = math.sin(app.t * 6) * .5 + .5
-        T.glow(x + w/2, y + h/2, w * .9, T.gold, .25 + .2 * p)
-        g.setLineWidth(2.5)
-        T.rrect(x + .5, y + .5, w - 1, h - 1, 14, T.gold, .7 + .3 * p, "line")
-        g.setLineWidth(1)
+        V.pixelRect(x - 3, y - 3, w + 6, h + 6, T.gold, 1, 3)
     end
 end
 
@@ -876,7 +872,7 @@ local function drawUnit(side, lane, u, glow)
         local itch = ph < .38 and math.sin(ph * 70) * (1 - ph / .38) or 0
         ir = ir + itch * .035
         usc = math.sin(app.t * 3.2) * .012
-        T.glow(v.x, v.y + drop, UW * .95, T.blue, .16 + .08 * math.sin(app.t * 3.2))
+        V.pixelRect(v.x - UW / 2 - 6, v.y + drop - UH / 2 - 6, UW + 12, UH + 12, T.blue, .85, 3)
     end
     -- misma carta completa que en la mano (V.card con texto, coste y ATK/VIDA actuales), escalada al hueco
     local hovered = not view.drag and not view.hoverHand and not app.modal
@@ -1605,7 +1601,7 @@ local function drawLeftColumn()
     end
 end
 
-function S.draw(a)
+local function drawCombatBody(a)
     local notMine = notMyTurn()
     B.draw(app, "combat", .35)
     local ox, oy = X.offset(view.fx)
@@ -1664,8 +1660,7 @@ function S.draw(a)
     end
     -- héroes
     if isTarget("hero", "e") then
-        local p = math.sin(app.t * 6) * .5 + .5
-        T.glow(HERO.e.x, HERO.e.y, 110, T.gold, .4 + .3 * p)
+        V.pixelRing(HERO.e.x, HERO.e.y, HERO.e.r + 14, T.gold, 1, 4)
     end
     drawHero("e")
     drawHero("p")
@@ -1830,6 +1825,14 @@ function S.draw(a)
         end
         T.button(app, "end_go", view.practice and "Volver al menú" or (win and "Recompensas" or "Ver resumen"), T.W/2 - 130, by, 260, 58, finishFight, {style="gold", size=21})
     end
+end
+
+-- los halos de selección del combate se dibujan en pixel art (ui/cardview.lua: V.pixelHalo)
+function S.draw(a)
+    V.pixelHalo = true
+    local ok, err = xpcall(drawCombatBody, debug.traceback, a)
+    V.pixelHalo = false
+    if not ok then error(err, 0) end
 end
 
 function S.pause()

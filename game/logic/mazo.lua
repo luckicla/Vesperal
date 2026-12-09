@@ -24,7 +24,11 @@ function M.available(profile, id)
     if not C.byId[id] then return 0 end
     -- el servidor solo conoce las cartas del juego: en el mazo online no entran las de los mods
     if C.byId[id].mod and M.isOnline(profile) then return 0 end
-    return math.min(M.MAXCOPY, profile.collection[id] or 0)
+    local n = profile.collection[id] or 0
+    -- las comunes de serie son de todo el mundo desde el principio (como en el Álbum, logic/run.lua R.owned, y en el
+    -- servidor, 0044): se pueden meter en el mazo aunque nunca te hayan salido en un sobre
+    if C.byId[id].rarity == 1 and not C.byId[id].set then n = math.max(n, M.MAXCOPY) end
+    return math.min(M.MAXCOPY, n)
 end
 
 -- Primera vez: regalo de 26 cartas y mazo por defecto.

@@ -211,6 +211,11 @@ function S.update(app, dt)
     maybeVersus(app, S.view)
     VS.update(dt)
     if VS.active() then return end           -- mientras se presenta, los eventos esperan
+    -- eventos del servidor: votos, cambios de fase y, en combate, todas las animaciones (coop_fight.lua)
+    for _, ev in ipairs(c:drain()) do
+        local ok, err = pcall(dispatch, app, ev)
+        if not ok and app.log then app.log("coop evento " .. tostring(ev.kind) .. ": " .. tostring(err)) end
+    end
     if S.hold and app.t > S.hold.t1 then S.hold = nil end
     if S.leaveAt and app.t > S.leaveAt then S.leaveAt = nil; S.exit() end
     X.update(S.fx, dt)

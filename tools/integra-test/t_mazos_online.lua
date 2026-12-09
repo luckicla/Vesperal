@@ -129,7 +129,13 @@ check(callCount("save_inventory") == 1 and #lastCall("save_inventory").args.deck
 check(callCount("save_online_decks") == 0, "offline: ... y no sube nada online")
 local before = Mz.ensure(app.data)
 check(before == 0, "offline: ensure devuelve 0 si no sobra nada")
-local gone, n0 = app.data.mazo[1], #app.data.mazo
+-- (las comunes de serie cuentan siempre como tuyas: se prueba con una carta que no lo sea)
+local C0 = require("data.cards")
+local gone
+for _, c in ipairs(C0.list) do if not c.mod and (c.rarity > 1 or c.set) then gone = c.id; break end end
+app.data.collection[gone] = 1
+app.data.mazo[#app.data.mazo + 1] = gone
+local n0 = #app.data.mazo
 local copies = Mz.count(app.data, gone)
 app.data.collection[gone] = 0
 check(Mz.ensure(app.data) == copies and #app.data.mazo == n0 - copies, "offline: ensure quita lo que ya no tienes (como siempre)")

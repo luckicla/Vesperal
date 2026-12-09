@@ -24,6 +24,7 @@ local ROW_Y = {e = 209, p = 399}
 local UW = 132
 local UH = UW * V.TH / V.TW
 local HERO = {e = {x = 582, y = 58, r = 30}, p = {x = 66, y = 556, r = 40}}
+local PILE = {x = 14, y = 612, w = 114, h = 98}
 local HAND_W, HAND_Y = 128, 598   -- la mano entera dentro de los 720 px (antes 640: se cortaba por abajo en ventanas 16:9)
 local TABLE = {x = 262, y = 106, w = 640, h = 400}
 local COLX, COLW = 912, 356
@@ -84,7 +85,7 @@ function M.enter(S, app)
     S.f = {t0 = app.t, fx = X.new(app), later = {}, cursor = app.t, hv = {}, fl = {}, lunge = {}, land = {}, ghosts = {},
         sel = nil, swapSel = {}, passMode = false, log = {}, showcase = nil, heroFlash = {e = 0, p = 0}, lagPool = nil,
         pokerDeal = app.t, pokerSig = nil, an = {}, rise = {}, flights = {}, msg = nil, lastHand = 0, plateFlash = {},
-        press = nil, drag = nil, hover = nil, pile = {}}
+        press = nil, drag = nil, hover = nil, pile = {}, pend = {}, dest = {}, fly = {}}
 end
 
 local function logLine(S, app, text, col)
@@ -180,14 +181,24 @@ function M.event(S, app, ev)
     if mineT and d.tbl then
         if k == "play" then
             local inst = d.inst
+            if inst and inst.uid and d.tbl == S.view.you then
+                -- adónde vuela la carta que sale de TU mano (se usa cuando la vista ya no la trae)
+                local tg = d.target or {}
+                local dx, dy = 577, 300
+                if tg.lane and not tg.side then dx, dy = LANE_X[tg.lane], ROW_Y.p else dx, dy = posOf(tg) end
+                F.dest[inst.uid] = {x = dx, y = dy, t = app.t}
+            end
             if inst and (d.side == "e" or (C.byId[inst.id] and C.byId[inst.id].type == "spell")) then
                 at(function() F.showcase = {inst = inst, t0 = app.t, side = d.side, dur = 1.0 * sp} app:play("place") end)
             end
         elseif k == "summon" then
             local u = d.unit
             if u then
+                -- la vista ya trae la unidad: se oculta hasta su turno de animación (con tope por si se pierde el evento)
+                if u.uid then F.pend[u.uid] = F.cursor + 2.5 end
                 at(function()
                     local x, y = LANE_X[d.lane], ROW_Y[d.side]
+                    if u.uid then F.pend[u.uid] = nil end
                     F.land[u.uid] = app.t
                     X.burst(fx, x, y + UH / 2 - 10, {.85,.75,.6}, 14, 160, .5, 4)
                     X.burst(fx, x, y, suitCol(C.byId[u.id].suit), 10, 120, .6, 5)
@@ -260,9 +271,12 @@ function M.event(S, app, ev)
         elseif k == "death" then
             local u = d.unit
             if u then
+                -- la vista ya no la tiene: se queda en su casilla (fantasma quieto) hasta que le toca morir
+                local gh = {unit = u, x = LANE_X[d.lane], y = ROW_Y[d.side], t0 = nil, side = d.side, lane = d.lane, until_ = F.cursor + 2.5}
+                F.ghosts[#F.ghosts + 1] = gh
                 at(function()
                     local x, y = LANE_X[d.lane], ROW_Y[d.side]
-                    F.ghosts[#F.ghosts + 1] = {unit = u, x = x, y = y, t0 = app.t}
+                    gh.t0 = app.t
                     local col = suitCol(C.byId[u.id].suit)
                     X.burst(fx, x, y, col, 30, 280, .9, 6)
                     X.ring(fx, x, y, 100, col, .5)
@@ -322,7 +336,11 @@ function M.update(S, app, dt)
     end
     for k2 in pairs(F.fl) do F.fl[k2] = F.fl[k2] - dt * 4; if F.fl[k2] <= 0 then F.fl[k2] = nil end end
     for s in pairs(F.heroFlash) do F.heroFlash[s] = math.max(0, F.heroFlash[s] - dt * 3) end
-    for j = #F.ghosts, 1, -1 do if app.t - F.ghosts[j].t0 > .7 then table.remove(F.ghosts, j) end end
+    for j = #F.ghosts, 1, -1 do
+        local gh = F.ghosts[j]
+        if (gh.t0 and app.t - gh.t0 > .7) or (not gh.t0 and app.t > gh.until_) then table.remove(F.ghosts, j) end
+    end
+    for uid, t in pairs(F.pend) do if app.t > t then F.pend[uid] = nil end end
     for j = #F.flights, 1, -1 do if app.t - F.flights[j].t0 > .8 then table.remove(F.flights, j) end end
     if F.showcase and app.t - F.showcase.t0 > F.showcase.dur then F.showcase = nil end
     local tb = tableOf(S)
@@ -467,9 +485,13 @@ function M.updateHand(S, app, dt)
         alive[inst.uid] = true
         local l = lay[i]
         local v = F.hv[inst.uid]
+        if v then v.inst = inst end
         if not v or not (finite(v.x) and finite(v.y) and finite(v.s) and finite(v.r)) then
             -- nace en su sitio, un poco más abajo (dentro de la pantalla) y se da la vuelta
-            v = {x = l.x, y = l.y + 50, s = .85, r = l.r, born = v and v.born or app.t}
+            -- nace en la pila del mazo (pequeña) y vuela a su sitio dándose la vuelta; al empezar, ya en su sitio
+            local fromDeck = F.handInit and not (v and v.born)
+            v = {x = fromDeck and (PILE.x + 28) or l.x, y = fromDeck and (PILE.y + 38) or (l.y + 50), s = fromDeck and .3 or .85, r = l.r,
+                born = v and v.born or app.t}
             F.hv[inst.uid] = v
         end
         local tx, ty, ts, tr, speed = l.x, l.y, 1, l.r, 14
@@ -484,7 +506,19 @@ function M.updateHand(S, app, dt)
             v.y = math.max(0, math.min(T.H - 40, v.y))
         end
     end
-    for uid in pairs(F.hv) do if not alive[uid] then F.hv[uid] = nil end end
+    F.handInit = true
+    for uid, v in pairs(F.hv) do
+        if not alive[uid] then
+            -- la carta ya no está en la mano: si se ha jugado, vuela a su destino (y se encoge al llegar)
+            local dst = F.dest[uid]
+            if v.inst and finite(v.x) and finite(v.y) and dst then
+                F.fly[#F.fly + 1] = {inst = v.inst, x0 = v.x, y0 = v.y, s0 = v.s, r0 = v.r, x1 = dst and dst.x or 577, y1 = dst and dst.y or 300, t0 = app.t}
+            end
+            F.dest[uid] = nil
+            F.hv[uid] = nil
+        end
+    end
+    for j = #F.fly, 1, -1 do if app.t - F.fly[j].t0 > .42 then table.remove(F.fly, j) end end
 end
 
 -- Pulsación sobre la propia mano: prepara clic o arrastre. Devuelve true si la usa.
@@ -620,11 +654,7 @@ local function drawSlot(app, side, lane, highlight)
     T.rrect(x + .5, y + .5, w - 1, h - 1, 14, c, .28, "line")
     T.suitIcon(4, x + w / 2, y + h / 2, 14, c, .14)
     if highlight then
-        local p = math.sin(app.t * 6) * .5 + .5
-        T.glow(x + w / 2, y + h / 2, w * .9, T.gold, .25 + .2 * p)
-        g.setLineWidth(2.5)
-        T.rrect(x + .5, y + .5, w - 1, h - 1, 14, T.gold, .7 + .3 * p, "line")
-        g.setLineWidth(1)
+        V.pixelRect(x - 3, y - 3, w + 6, h + 6, T.gold, 1, 3)
     end
 end
 
@@ -675,7 +705,7 @@ local function drawUnit(S, app, side, lane, u, atk, glow, un)
         local ph = (app.t * 1.6 + (u.uid or 0) * .37) % 1.6
         ir = ir + (ph < .38 and math.sin(ph * 70) * (1 - ph / .38) or 0) * .035
         usc = math.sin(app.t * 3.2) * .012
-        T.glow(cx0, cy0 + drop, UW * .95, T.blue, .16 + .08 * math.sin(app.t * 3.2))
+        V.pixelRect(cx0 - UW / 2 - 6, cy0 + drop - UH / 2 - 6, UW + 12, UH + 12, T.blue, .85, 3)
     end
     -- misma carta completa que en la mano, con ATK/VIDA actuales y los indicadores de estado encima
     local hovered = not app.modal and T.inside(cx0 - UW / 2 - 4, cy0 - UH / 2 - 4, UW + 8, UH + 8, app.mx, app.my)
@@ -1098,7 +1128,6 @@ local function drawMateHand(S, app, tb)
 end
 
 -- Mazo y usadas (abajo a la izquierda, como en el combate del juego): pulsa para ver las cartas.
-local PILE = {x = 14, y = 612, w = 114, h = 98}
 local function drawPiles(S, app)
     local F = S.f
     local tb = myTable(S)
@@ -1142,7 +1171,7 @@ local function drawPiles(S, app)
     pile("disc", PILE.x + PILE.w - 28, nu, "Usadas", p.discard, "Cartas usadas", "Se vuelven a barajar cuando se acaba tu mazo.", true)
 end
 
-function M.draw(S, app)
+local function drawBody(S, app)
     local F = S.f
     local v = S.view
     local fight = v.fight
@@ -1204,7 +1233,7 @@ function M.draw(S, app)
         for l = 1, LANES do
             local u = sv.lanes[l]
             local x, y, w, h = slotRect(side, l)
-            if u then
+            if u and not F.pend[u.uid] then
                 drawUnit(S, app, side, l, u, sv.atk and sv.atk[l], isTarget("unit", side, l) and T.gold or nil, un)
                 if T.inside(x, y, w, h, app.mx, app.my) and not app.modal then
                     hoverUnit = u
@@ -1225,18 +1254,21 @@ function M.draw(S, app)
     end
     F.undoHover = nil
     for _, gh in ipairs(F.ghosts) do
-        local k = (app.t - gh.t0) / .7
-        V.unit(gh.unit, gh.unit.atk, gh.x, gh.y + k * 20, UW * (1 - k * .3), {alpha = 1 - k, rot = k * .3, flash = 1 - k})
+        local sv = tb[gh.side]
+        local cur = sv and sv.lanes[gh.lane]
+        if not (cur and cur.uid == gh.unit.uid) then
+            local k = gh.t0 and math.min(1, (app.t - gh.t0) / .7) or 0
+            V.unitCard(gh.unit, gh.unit.atk, gh.x, gh.y + k * 20, UH * V.CW / V.CH, {alpha = 1 - k, rot = k * .3, flash = k > 0 and 1 - k or nil,
+                scale = 1 - k * .3, prio = true})
+        end
     end
     -- héroes
     if isTarget("hero", "e") then
-        local p = math.sin(app.t * 6) * .5 + .5
-        T.glow(HERO.e.x, HERO.e.y, 110, T.gold, .4 + .3 * p)
+        V.pixelRing(HERO.e.x, HERO.e.y, HERO.e.r + 14, T.gold, 1, 4)
         if canAct then T.hit(app, HERO.e.x - HERO.e.r, HERO.e.y - HERO.e.r, HERO.e.r * 2, HERO.e.r * 2, function() play({hero = "e"}) end) end
     end
     if isTarget("hero", "p") then
-        local p = math.sin(app.t * 6) * .5 + .5
-        T.glow(HERO.p.x, HERO.p.y, 120, T.gold, .4 + .3 * p)
+        V.pixelRing(HERO.p.x, HERO.p.y, HERO.p.r + 14, T.gold, 1, 4)
         if canAct then T.hit(app, HERO.p.x - HERO.p.r, HERO.p.y - HERO.p.r, HERO.p.r * 2, HERO.p.r * 2, function() play({hero = "p"}) end) end
     end
     drawHero(S, app, "e", tb.e, tb)
@@ -1319,6 +1351,13 @@ function M.draw(S, app)
     local meDown = myTb and myTb.down
     local myCanAct = canActNow(S, app)
     local hov = drawHand(S, app, myCanAct, meDown)
+    for _, fl in ipairs(F.fly) do
+        local k = math.min(1, (app.t - fl.t0) / .38)
+        local e = ease(k)
+        local fs = (fl.s0 or 1) + (.62 - (fl.s0 or 1)) * e
+        V.card(fl.inst.id, fl.inst.up, fl.x0 + (fl.x1 - fl.x0) * e, fl.y0 + (fl.y1 - fl.y0) * e - math.sin(k * math.pi) * 40, HAND_W * fs,
+            {rot = (fl.r0 or 0) * (1 - e), alpha = k < .7 and 1 or math.max(0, 1 - (k - .7) / .3), shadow = true, prio = true})
+    end
     if meDown then
         T.rrect(278, 512, 600, 62, 14, {.10,.04,.05}, .9)
         T.text("Has caído. Tus compañeros siguen luchando.", 278, 520, "display", 22, T.red, 600, "center")
@@ -1372,6 +1411,14 @@ function M.draw(S, app)
             owner = sc.side == "e" and false or nil})
     end
     X.drawBanners(F.fx)
+end
+
+-- los halos de selección del combate se dibujan en pixel art (ui/cardview.lua: V.pixelHalo)
+function M.draw(S, app)
+    V.pixelHalo = true
+    local ok, err = xpcall(drawBody, debug.traceback, S, app)
+    V.pixelHalo = false
+    if not ok then error(err, 0) end
 end
 
 function M.keypressed(S, app, key)

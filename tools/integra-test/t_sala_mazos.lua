@@ -155,9 +155,15 @@ local first = ed.list[1]
 for _ = 1, 3 do click("lde_r_" .. ed.list[1]) ; frames(1, 300, 300) end
 check(#Ld._editor().list == 14, "editor: quitar cartas")
 local before = #Ld._editor().list
+-- como en el Álbum: un clic selecciona y el doble clic mete la carta; la mítica está al final de la rejilla
+Ld._editor().target = 1e6; frames(40, 300, 300)
+local function dclick(id) click(id); frames(1, 300, 300); click(id); frames(1, 300, 300) end
 click("lde_c_" .. MITICA); frames(1, 300, 300)
-check(#Ld._editor().list == before + 1, "editor: añadir carta (segunda copia de la mítica)")
+check(#Ld._editor().list == before, "editor: un clic solo selecciona")
 click("lde_c_" .. MITICA); frames(1, 300, 300)
+check(#Ld._editor().list == before + 1, "editor: doble clic añade carta (segunda copia de la mítica)")
+frames(30, 300, 300)
+dclick("lde_c_" .. MITICA)
 check(#Ld._editor().list == before + 1, "editor: no más copias de las que tienes")
 frames(8, 400, 330)
 shot("sala-editor")

@@ -184,7 +184,7 @@ local function quickList()
     for _, d in ipairs(Modes.list()) do
         local has = false
         for _, e in ipairs(d.entries or {}) do if e == "quick" then has = true end end
-        if has and d.queue then out[#out + 1] = d end
+        if has and d.queue and d.quickTop ~= false then out[#out + 1] = d end
     end
     return out
 end
@@ -351,13 +351,15 @@ local function drawMode(app)
                 function() joinRoom(app) end, {size = 20, icon = "amigos", disabled = st.busy ~= nil or #st.code ~= 6})
         elseif e == "quick" then
             local ranked = d.queue == "ranked"
+            local group = d.quickTop == false
             local ok = d.queueScene and Modes.hasScene(d.queueScene)
-            local over = T.button(app, "mp_queue", ranked and "Buscar rival" or "Partida rápida", geo.x, by, geo.w, h,
+            local over = T.button(app, "mp_queue", ranked and "Buscar rival" or (group and "Partida rápida" or "Partida rápida"), geo.x, by, geo.w, h,
                 function() startQueue(app) end, {style = "gold", size = 20, icon = d.icon or "swords", disabled = st.busy ~= nil or not ok,
                 pulse = ok and st.busy == nil})
             if over then
                 tip(app, ranked and "Buscar rival" or "Partida rápida",
-                    ranked and "Rival de tu nivel. Puntuación Elo, sin apuesta." or "Te emparejamos con otro jugador al instante.", by)
+                    ranked and "Rival de tu nivel. Puntuación Elo, sin apuesta."
+                    or (group and d.quickDesc) or "Te emparejamos con otro jugador al instante.", by)
             end
         end
         T.gAlpha = old

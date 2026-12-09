@@ -104,4 +104,8 @@ return {
     ["Esa jugada no es válida."] = "That move is not valid.",
     ["El servidor no responde. Reintentando."] = "The server is not responding. Retrying.",
     ["No se pudo completar. Inténtalo de nuevo."] = "It could not be completed. Try again.",
+    ["Buscando jugadores"] = "Looking for players",
+    ["Partida encontrada"] = "Match found",
+    ["Preparando la partida"] = "Getting the match ready",
+    ["En la cola: %d de %d. Si no llega nadie, te acompañan bots."] = "In the queue: %d of %d. If nobody shows up, bots will join you.",
 }

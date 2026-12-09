@@ -295,7 +295,10 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
             // dorada cruza la carta con el movimiento y un halo calido recorre el contorno.
             // la caja de texto (pergamino + texto, que ya esta en la imagen) tambien se invierte: el pergamino claro pasa a
             // noche y la tinta oscura a turquesa claro por la rampa (sigue leyendose). Los circulos de numeros quedan fuera.
-            float wnTxt = calmIn(q, uCalm, cell) * (1.0 - uStats * step(0.5, max(badgeOne(q, uBd1), badgeOne(q, uBd2))));
+            // solo el interior de los emblemas de ataque/vida queda sin invertir (antes un círculo más grande dejaba huecos de pergamino)
+            float bCore = max(1.0 - smoothstep(uBd1.z - 9.0, uBd1.z - 4.0, length(q - uBd1.xy)),
+                              1.0 - smoothstep(uBd2.z - 9.0, uBd2.z - 4.0, length(q - uBd2.xy)));
+            float wnTxt = calmIn(q, uCalm, cell) * (1.0 - uStats * bCore);
             // la franja del tipo tambien se invierte, a juego con la caja de texto
             float wtxt = max(wnTxt, calmIn(q, uCalm3, cell)) * uTxtInv;
             float wn = max(clamp((wgt - 0.62) / 0.33, 0.0, 1.0), wtxt) * uAmt.x;

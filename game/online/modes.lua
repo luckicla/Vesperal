@@ -77,7 +77,7 @@ function M.field(key, def) M.FIELDS[key] = def end
 -- Definiciones ------------------------------------------------------------------------------------
 -- label/desc: textos del menú. icon: nombre de un icono que YA existe en art/iconos. players: límites del servidor
 -- (step: de cuánto en cuánto sube; perTeam: se muestra también el tamaño de cada equipo). entries: qué abre el modo.
--- queue: modo de cola para la partida rápida. rules: normas que se envían al crear. fields: normas de la sala previa.
+-- queue: modo de cola para la partida rápida (quickTop = false: no sale en la fila de arriba del menú Jugar, solo dentro del modo). rules: normas que se envían al crear. fields: normas de la sala previa.
 -- scene: nombre de la escena de partida (o lista de candidatas; vale la primera que exista).
 local BASE = {"hp", "turn_seconds", "deck_rule", "poker_deck", "max_rarity", "allow_mods", "bet"}
 local function with(first, extra)
@@ -113,7 +113,10 @@ local DEFAULTS = {
         label = "Cooperativo", icon = "shield", min = 2, max = 4,
         desc = "De 2 a 4 jugadores contra una expedición con jefes más duros: doble línea de carriles, más maná y varias fases.",
         players = {min = 2, max = 4, default = 4},
-        entries = {"create", "join"}, scene = {"coop", "online_coop"},
+        entries = {"create", "join", "quick"}, scene = {"coop", "online_coop"},
+        queue = "coop", queueScene = "ranked_queue", quickTop = false,
+        quickLabel = "Expedición rápida", quickSub = "Con jugadores o bots",
+        quickDesc = "Entras en la cola del cooperativo: te juntamos con otros jugadores y, si no hay, te acompañan bots hasta completar la partida.",
         rules = {difficulty = "Normal", acts = 1, deck_rule = "own", turn_seconds = 90},
         fields = with({"difficulty", "acts"}),
     },
@@ -121,7 +124,10 @@ local DEFAULTS = {
         label = "Relevos", icon = "swap", min = 4, max = 12,
         desc = "Dos equipos, varias mesas de duelo. Cada pocos segundos, ¡relevo!: todos giran a la vez y sigues la partida de tu compañero.",
         players = {min = 4, max = 12, default = 4, step = 2, perTeam = true},
-        entries = {"create", "join"}, scene = {"relay", "online_relay"},
+        entries = {"create", "join", "quick"}, scene = {"relay", "online_relay"},
+        queue = "relay", queueScene = "ranked_queue", quickTop = false,
+        quickLabel = "Relevos rápidos", quickSub = "Con jugadores o bots",
+        quickDesc = "Entras en la cola de relevos: te juntamos con otros jugadores y, si no hay, los bots completan los dos equipos.",
         rules = {win = "team_hp", rounds = 5, team_hp = 80, rotate_seconds = 25, round_turns = 2, rotation = "auto", turn_seconds = 90},
         fields = with({"win", "rounds", "team_hp", "rotate_seconds", "round_turns", "rotation"}),
     },
@@ -129,7 +135,10 @@ local DEFAULTS = {
         label = "Todos contra todos", icon = "skull", min = 3, max = 8,
         desc = "De 3 a 8 jugadores, cada uno con su mesa. Cada turno eliges a quién atacas. Gana el último en pie.",
         players = {min = 3, max = 8, default = 4},
-        entries = {"create", "join"}, scene = {"ffa", "online_ffa"},
+        entries = {"create", "join", "quick"}, scene = {"ffa", "online_ffa"},
+        queue = "ffa", queueScene = "ranked_queue", quickTop = false,
+        quickLabel = "Todos contra todos rápido", quickSub = "Con jugadores o bots",
+        quickDesc = "Entras en la cola de todos contra todos: te juntamos con otros jugadores y, si no hay, los bots completan la mesa.",
         rules = {guard_pct = 40, bounty = true, target = "free"},
         fields = with({"guard_pct", "bounty", "target", "sudden_round"}),
     },
