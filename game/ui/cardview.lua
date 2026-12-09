@@ -547,7 +547,7 @@ local function pixelDisc(cx, cy, r, P)
 end
 V.pixelDisc = pixelDisc
 -- Anillo de píxeles (grosor th) para auras como el escudo.
-function V.pixelRing(cx, cy, r, th, P)
+function V.pixelRingTh(cx, cy, r, th, P)
     P = P or 3
     local n = math.ceil(r / P)
     for j = -n, n - 1 do
@@ -612,8 +612,8 @@ function V.roundPortrait(cx, cy, r, border, path, artId, a, crown)
         return
     end
     -- filete dorado en píxeles encima del borde de la imagen (esconde el borde liso)
-    T.color(O); V.pixelRing(cx, cy, ir + 2 * P, 2 * P, P)
-    T.color(T.gold); V.pixelRing(cx, cy, ir + 2 * P, P, P)
+    T.color(O); V.pixelRingTh(cx, cy, ir + 2 * P, 2 * P, P)
+    T.color(T.gold); V.pixelRingTh(cx, cy, ir + 2 * P, P, P)
     -- adorno de arriba (los jefes llevan corona)
     local kind = crown == "boss" and "crown" or crown == "elite" and "crown_elite" or crown or "dot"
     V.ornament(kind, cx, cy - r - 3 * P, P, border)

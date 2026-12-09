@@ -257,7 +257,8 @@ local function onEvent(kind, d)
         X.embers(fx, x - UW/2, y - UH/2, UW, UH, T.gold, 14)
     elseif kind == "death" then
         local u = d.unit
-        local v = view.vis[u.uid] or {x=LANE_X[d.lane], y=ROW_Y[d.side], s=1, r=0}
+        local v = view.vis[u.uid]
+        if not (v and v.x and v.y) then v = {x=LANE_X[d.lane] or 582, y=ROW_Y[d.side] or 300, s=1, r=0} end
         view.ghosts[#view.ghosts+1] = {unit=u, atk=0, x=v.x, y=v.y, t0=app.t}
         X.burst(fx, v.x, v.y, suitCol(C.byId[u.id].suit), 40, 280, .9, 6)
         X.ring(fx, v.x, v.y, 110, suitCol(C.byId[u.id].suit), .5)
@@ -1089,7 +1090,7 @@ local function drawHero(side)
         -- escudo: marco azul pixelado que late alrededor del retrato
         if side == "e" then
             T.color(T.blue, .45 + .15 * math.sin(app.t * 3))
-            V.pixelRing(math.floor(h.x / 3 + .5) * 3, math.floor(h.y / 3 + .5) * 3, h.r + 18, 4, 3)
+            V.pixelRingTh(math.floor(h.x / 3 + .5) * 3, math.floor(h.y / 3 + .5) * 3, h.r + 18, 4, 3)
         end
         -- con marco de perfil cosmético el escudo es un halo azul detrás (el anillo cuadrado chocaba con el marco)
         local framed = (side == "e" and foeFrame) or (side ~= "e" and V.cosImage("frame", nil))
@@ -1678,7 +1679,7 @@ local function drawCombatBody(a)
     end
     for _, gh in ipairs(view.ghosts) do
         local k = (app.t - gh.t0) / .7
-        V.unitCard(gh.unit, gh.unit.atk, gh.x, gh.y + k * 20, UH * V.CW / V.CH * (1 - k * .3), {alpha=1 - k, rot=k * .3, flash=1 - k, foil=false})
+        if gh.x and gh.y then V.unitCard(gh.unit, gh.unit.atk, gh.x, gh.y + k * 20, UH * V.CW / V.CH * (1 - k * .3), {alpha=1 - k, rot=k * .3, flash=1 - k, foil=false}) end
     end
     -- héroes
     if isTarget("hero", "e") then
