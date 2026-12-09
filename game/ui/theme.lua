@@ -391,7 +391,7 @@ local palettes = {
     danger = {base={.78,.18,.22}, light={.92,.30,.32}, dark={.40,.07,.10}},
     ghost  = {base={.17,.13,.24}, light={.26,.20,.36}, dark={.07,.05,.11}},
 }
-function T.button(app, id, label, x, y, w, h, fn, opts)
+local function buttonBody(app, id, label, x, y, w, h, fn, opts)
     opts = opts or {}
     local enabled = fn ~= nil and not opts.disabled
     local over = enabled and T.inside(x, y, w, h, app.mx, app.my) and not app.blockHover
@@ -474,6 +474,17 @@ function T.button(app, id, label, x, y, w, h, fn, opts)
         app.hits[#app.hits+1] = {x=x, y=y, w=w, h=h, fn=fn, id=id}
     end
     return over, lift
+end
+
+-- En el combate (ui/idle.lua activo) el botón flota y respira un poco; los hits siguen donde estaban.
+function T.button(app, id, label, x, y, w, h, fn, opts)
+    local I = require("ui.idle")
+    if not I.active or (opts and opts.noIdle) then return buttonBody(app, id, label, x, y, w, h, fn, opts) end
+    I.push("btn:" .. tostring(id), x + w / 2, y + h / 2, 1.5, {noRot = true})
+    local ok, a, b = pcall(buttonBody, app, id, label, x, y, w, h, fn, opts)
+    love.graphics.pop()
+    if not ok then error(a, 0) end
+    return a, b
 end
 
 -- Zona clicable sin dibujo.
@@ -621,7 +632,20 @@ vec4 effect(vec4 col, Image tex, vec2 tc, vec2 sc) {
 ]]
 local hueShader
 local HUE = {mana = .2}
+local iconBody
 function T.icon(name, x, y, r, c, a)
+    local I = require("ui.idle")
+    if I.active and not g.getCanvas() then
+        local k = 1 + math.sin(I.app.t * 1.9 + x * .013 + y * .021) * .018 * I.k
+        g.push(); g.translate(x, y); g.scale(k, k); g.translate(-x, -y)
+        local ok, err = pcall(iconBody, name, x, y, r, c, a)
+        g.pop()
+        if not ok then error(err, 0) end
+        return
+    end
+    return iconBody(name, x, y, r, c, a)
+end
+iconBody = function(name, x, y, r, c, a)
     local img = T.pixelImage("art/iconos/" .. name .. ".png", 24) or T.image("art/iconos/" .. name .. ".png")
     if img and HUE[name] and not T.gGray and not (c and c[1] == 0 and c[2] == 0 and c[3] == 0) then   -- en gris no se tiñe
         if hueShader == nil then local ok, sh = pcall(g.newShader, HUE_SRC); hueShader = ok and sh or false end
@@ -892,7 +916,22 @@ function T.relicIcon(n, x, y, r, a, id, opts)
 end
 
 -- Barra de vida con estela de daño reciente.
+local barBody
 function T.bar(x, y, w, h, v, max, c, lag, a)
+    local I = require("ui.idle")
+    if I.active then
+        local cx, cy = x + w / 2, y + h / 2
+        local dx, dy = I.off("bar" .. math.floor(x) .. "_" .. math.floor(y), 1)
+        local pu = 1 + math.sin(I.app.t * 1.6 + x * .02 + y * .03) * .05 * I.k
+        g.push(); g.translate(cx + dx, cy + dy); g.scale(1, pu); g.translate(-cx, -cy)
+        local ok, err = pcall(barBody, x, y, w, h, v, max, c, lag, a)
+        g.pop()
+        if not ok then error(err, 0) end
+        return
+    end
+    return barBody(x, y, w, h, v, max, c, lag, a)
+end
+barBody = function(x, y, w, h, v, max, c, lag, a)
     a = a or 1
     T.rrect(x, y, w, h, h/2, {0,0,0}, .55 * a)
     local f = math.max(0, math.min(1, v / max))

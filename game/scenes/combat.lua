@@ -12,6 +12,7 @@ local K = require("data.content")
 local F = require("logic.fight")
 local R = require("logic.run")
 local Gd = require("ui.guide")
+local I = require("ui.idle")
 local g = love.graphics
 local S = {}
 
@@ -103,11 +104,9 @@ local function phaseOf(k)
 end
 
 local function idleOf(key, amp, rest)
-    if not app.data.options.motion or not rest or rest <= 0 then return 0, 0 end
-    local ph, t = phaseOf(key), app.t
-    local dy = (math.sin(t * 1.25 + ph) * .65 + math.sin(t * .63 + ph * 1.9) * .35) * amp
-    local dr = math.sin(t * .8 + ph * 1.3) * .012 * (amp / 2.4)
-    return dy * rest, dr * rest
+    if not I.active or not rest or rest <= 0 then return 0, 0, 0, 1 end
+    local dx, dy, dr, sc = I.off(key, amp)
+    return dy * rest, dr * rest, dx * rest, 1 + (sc - 1) * rest
 end
 
 -- 1 si la carta ya está en su sitio, bajando hasta 0 mientras viaja
@@ -799,8 +798,11 @@ local function drawSlot(side, lane, highlight)
     local x, y, w, h = slotRect(side, lane)
     local c = side == "p" and {.30,.55,.62} or {.62,.32,.34}
     T.rrect(x, y, w, h, 14, {.02,.015,.04}, .45)
-    T.rrect(x + .5, y + .5, w - 1, h - 1, 14, c, .28, "line")
-    T.suitIcon(4, x + w/2, y + h/2, 14, c, .14)
+    local bt = I.beat("slot" .. side .. lane, 1.3) - .5
+    T.rrect(x + .5, y + .5, w - 1, h - 1, 14, c, .28 + bt * .14, "line")   -- latido de borde muy leve
+    I.push("slotic" .. side .. lane, x + w/2, y + h/2, 1.6, {noMove = true})
+    T.suitIcon(4, x + w/2, y + h/2, 14, c, .14 + bt * .05)
+    g.pop()
     if highlight then
         V.pixelRect(x - 3, y - 3, w + 6, h + 6, T.gold, 1, 3)
     end
@@ -858,11 +860,14 @@ local function drawUnit(side, lane, u, glow)
     end
     local drop = r > 0 and (r * r * (3 - 2 * r)) * 14 or 0
     -- vida en reposo: un balanceo mínimo (menos de 1 px y una décima de grado), solo con la criatura quieta
-    local ib, ir = 0, 0
-    if app.data.options.motion and ox == 0 and oy == 0 and land == 0 and (v.flash or 0) < .01 then
-        local ph = (u.uid or lane) * 1.37
-        ib = math.sin(app.t * 1.1 + ph) * .8
-        ir = math.sin(app.t * .7 + ph * 1.9) * .0035
+    local ib, ir, ix, isc = 0, 0, 0, 1
+    do
+        local calm = I.active and ox == 0 and oy == 0 and land == 0 and (v.flash or 0) < .01
+        local rest = restEase("unit" .. tostring(u.uid or lane), calm and 1 or 0)
+        if I.active and rest > .002 then
+            local dx, dy, dr, sc = I.off((u.uid or lane) * 1.37, 2.2)
+            ib, ir, ix, isc = dy * rest, dr * rest * .8, dx * rest, 1 + (sc - 1) * rest
+        end
     end
     -- carta que aún se puede devolver a la mano: respira (escala) y cada poco se sacude un instante, con un halo azul
     local usc = 0
@@ -894,10 +899,10 @@ local function drawUnit(side, lane, u, glow)
     end
     local canAtk = side == "p" and f.active == "p" and not u.stun and (not u.sick or u.kw.haste) and not busy() and not f.outcome
     local lift = (hovered and app.data.options.motion) and -3 or 0
-    V.unitCard(u, F.attackOf(f, f[side], lane), v.x + ox, v.y + oy + drop + ib + eb + lift, UH * V.CW / V.CH * v.s * 1.0, {rot = ir,
+    V.unitCard(u, F.attackOf(f, f[side], lane), v.x + ox + ix, v.y + oy + drop + ib + eb + lift, UH * V.CW / V.CH * v.s * 1.0, {rot = ir,
         alpha=ea, ready=canAtk, outline=(pinned and T.gold) or (hovered and {1,1,1}) or nil, outlineAlpha=.8,
         flash=v.flash, glow=glow, glowPulse=math.sin(app.t * 6) * .3 + .7, showSick=side == "p",
-        scale=(1 + land * .08) * (hovered and 1.04 or 1) * (1 + usc), prio=true,
+        scale=(1 + land * .08) * (hovered and 1.04 or 1) * (1 + usc) * isc, prio=true,
         -- foil: en online el servidor no manda los acabados del rival (V.variant lee SOLO el perfil local) -> sin foil;
         -- contra la IA se mantiene el comportamiento de siempre.
         foil=((not D or side == "p") and V.variant(u.id)) or false})
@@ -932,6 +937,7 @@ local function drawArtifacts(side)
     for i = 1, n do
         local x, y = x0 + (i - 1) * 40, y0
         local ar = s.artifacts[i]
+        I.push("art" .. side .. i, x, y, 1.8)
         if ar then
             local card = C.byId[ar.id]
             local pulse = view.artPulse and view.artPulse[side .. i] and math.max(0, 1 - (app.t - view.artPulse[side .. i]) / .5) or 0
@@ -951,8 +957,10 @@ local function drawArtifacts(side)
                 T.tooltip(app, card.name .. " · Artefacto", desc, {color=C.suits[card.suit].color})
             end
         else
-            frame(x, y, 36, {.05,.04,.08}, {.22,.18,.28})
+            local bb = (I.beat("artf" .. side .. i, 1.2) - .5) * .2   -- latido de borde muy leve
+            frame(x, y, 36, {.05,.04,.08}, {.22 + bb, .18 + bb, .28 + bb * 1.2})
         end
+        g.pop()
     end
 end
 
@@ -1023,6 +1031,8 @@ local function drawPiles()
     local s = f.p
     T.panel(PILE.x, PILE.y, PILE.w, PILE.h, {r=10, fill={.06,.045,.09}, alpha=.92})
     local nd, nu = s.deckN or #s.deck, s.discN or #s.discard   -- en línea los contadores llegan del servidor
+    I.push("pilebox", PILE.x + PILE.w / 2, PILE.y + PILE.h / 2, 1.1, {noRot = true, noScale = true})
+    I.push("pdeck", PILE.x + 26, PILE.cy, 2.2)
     drawPile("deck", PILE.x + 26, nd, {label="Mazo", dim=false,
         title="Tu mazo: " .. nd .. (nd == 1 and " carta" or " cartas") .. " · pulsa para verlas",
         body="Robas una al empezar cada turno. El orden es secreto.",
@@ -1031,12 +1041,16 @@ local function drawPiles()
             for _, c in ipairs(f.p.deck) do list[#list+1] = c end
             U.openDeck(app, {title="Cartas por robar", subtitle=#list .. " cartas en tu mazo (el orden es secreto)", cards=list})
         end})
+    g.pop()
+    I.push("pdisc", PILE.x + PILE.w - 26, PILE.cy, 2.2)
     drawPile("disc", PILE.x + PILE.w - 26, nu, {label="Usadas", dim=true,
         title="Usadas: " .. nu .. (nu == 1 and " carta" or " cartas") .. " · pulsa para verlas",
         body="Se vuelven a barajar cuando se acaba tu mazo.",
         onClick=function()
             U.openDeck(app, {title="Cartas usadas", subtitle="Se vuelven a barajar cuando se acaba tu mazo.", cards=f.p.discard})
         end})
+    g.pop()
+    g.pop()
 end
 
 local function drawHero(side)
@@ -1056,6 +1070,7 @@ local function drawHero(side)
         path = V.hasProfile() and V.PROFILE or "art/retratos/jugador.png"
     end
     local border = side == "e" and {.72,.26,.26} or {.30,.58,.66}
+    I.push("hero" .. side, h.x, h.y, 2.2)   -- el retrato respira
     -- marco de perfil cosmético: el tuyo (V.playerPortrait) y, en línea, el que tenga equipado el rival
     local foeFrame = side == "e" and V.cosImage("frame", foeOwner()) or nil
     if foeFrame then
@@ -1091,8 +1106,10 @@ local function drawHero(side)
         T.icon("shield", h.x + h.r * .8, h.y + h.r * .75, 16, {.25,.5,.85})
         T.shadowText(tostring(s.shield), h.x + h.r * .8 - 16, h.y + h.r * .75 - 11, "bold", 18, {1,1,1}, 32, "center")
     end
+    g.pop()
     -- vida
     if side == "e" then
+        I.push("einfo", 410, 50, 1.6, {noRot = true})
         local ns = 25
         while T.width(enemy.name, "display", ns) > 225 and ns > 16 do ns = ns - 1 end
         T.shadowText(enemy.name, 290, 14 + (25 - ns) * .6, "display", ns, T.paper, 230, "right")
@@ -1104,6 +1121,7 @@ local function drawHero(side)
         T.text(s.mana .. "/" .. s.cap, 660, 40, "num", 15, T.paper)
         T.icon("deck", 646, 78, 9, T.muted)
         T.text(tostring(s.deckN or #s.deck), 660, 68, "num", 15, T.muted)
+        g.pop()
         if T.inside(h.x - h.r, h.y - h.r, h.r * 2, h.r * 2, app.mx, app.my) or T.inside(300, 10, 220, 90, app.mx, app.my) then
             T.tooltip(app, enemy.name, (enemy.passive and ("Habilidad: " .. enemy.passive .. "\n\n") or "") ..
                 "Vida " .. math.max(0, s.hp) .. "/" .. s.max .. " · Escudo " .. s.shield .. " · Maná " .. s.mana .. "/" .. s.cap ..
@@ -1112,6 +1130,7 @@ local function drawHero(side)
         end
     else
         local IX = 142
+        I.push("pinfo", IX + 59, 627, 1.6, {noRot = true})
         T.rrect(IX - 10, 544, 138, 166, 10, {.04,.03,.06}, .78)
         T.text("Tú", IX, 550, "display", 22, T.paper)
         T.bar(IX, 580, 116, 12, s.hp, s.max, {.30,.80,.45}, view.lag.p)
@@ -1128,6 +1147,7 @@ local function drawHero(side)
             local extra = i > s.cap
             T.icon("mana", x, gy, 9, full and (extra and T.violet or {.45,.58,1}) or {.2,.2,.3}, full and 1 or .22)
         end
+        g.pop()
         drawPiles()
         if T.inside(h.x - h.r, h.y - h.r, h.r * 2, h.r * 2, app.mx, app.my) then
             T.tooltip(app, "Tu héroe", "Vida " .. math.max(0, s.hp) .. "/" .. s.max .. ". El escudo absorbe daño y se pierde al empezar tu siguiente turno." ..
@@ -1206,8 +1226,8 @@ local function drawPokerPanel()
             local lift = (sel and 16 or 0) + (over and myTurn and not p.used and 5 or 0)
             local glow = (scoring[i] and not sel) and T.gold or nil
             local rest = restEase("pk" .. i, (sel or (over and myTurn and not p.used)) and 0 or 1)
-            local dy, dr = idleOf(60 + i, 2.2, math.min(rest, math.max(0, (flip - .6) / .4)))
-            V.poker(c, x, y - lift + dy, cw, {flip=flip, glow=glow and nil, dim=sel, rot=dr, gray=notMyTurn()})
+            local dy, dr, dx, dsc = idleOf(60 + i, 2.2, math.min(rest, math.max(0, (flip - .6) / .4)))
+            V.poker(c, x + dx, y - lift + dy, cw * dsc, {flip=flip, glow=glow and nil, dim=sel, rot=dr, gray=notMyTurn()})
             if scoring[i] and not sel and flip > 0 then
                 T.rrect(x - 18, y + 50 - lift + dy, 36, 4, 2, T.gold, .9)
             end
@@ -1318,7 +1338,8 @@ local function drawPokerShow()
         local x = cx - 150 + (i - 1) * 75
         local appear = math.max(0, math.min(1, (app.t - ps.t0 - i * .04) / .18))
         local jump = scoring[i] and math.max(0, math.sin(math.min(1, (app.t - ps.t0 - .35) / .3) * math.pi)) * 14 or 0
-        V.poker(c, x, cy - 30 - jump, 62, {alpha=a * appear, dim=not scoring[i], glow=scoring[i] and T.gold or nil})
+        local sx, sy, sr, ssc = I.off("pshow" .. i, 2)
+        V.poker(c, x + sx, cy - 30 - jump + sy, 62 * ssc, {rot=sr, alpha=a * appear, dim=not scoring[i], glow=scoring[i] and T.gold or nil})
     end
     T.shadowText((ps.side == "p" and "" or (foeOf().name .. ": ")) .. ps.res.name, 250, cy + 24, "display", 28,
         ps.side == "p" and T.gold or T.red, 655, "center", a)
@@ -1463,7 +1484,8 @@ local function drawShowcase()
         x = sx + (577 - sx) * appear
         y = sy + (300 - sy) * appear
     end
-    V.card(sc.inst.id, sc.inst.up, x, y, w, {flip=flip, alpha=math.min(1, (1 - k) * 6), glow=suitCol(C.byId[sc.inst.id].suit),
+    local sx, sy, sr, ssc = I.off("showcase", 2)
+    V.card(sc.inst.id, sc.inst.up, x + sx, y + sy, w * ssc, {rot=sr, flip=flip, alpha=math.min(1, (1 - k) * 6), glow=suitCol(C.byId[sc.inst.id].suit),
         owner=sc.side == "e" and foeOwner() or nil})
 end
 
@@ -1609,10 +1631,10 @@ local function drawCombatBody(a)
     g.translate(ox, oy)
     -- mesa
     T.rrect(262, 106, 640, 400, 26, {.02,.015,.035}, .55)
-    T.rrect(262.5, 106.5, 639, 399, 26, T.goldDk, .35, "line")
+    T.rrect(262.5, 106.5, 639, 399, 26, T.goldDk, .35 + (I.beat("mesa", .9) - .5) * .16, "line")   -- el borde de la mesa late
     T.color(T.gold, .18); g.rectangle("fill", 280, 304, 604, 1)
-    T.text("RIVAL", 276, 116, "ui", 11, {.85,.45,.45}, nil, nil, .7)
-    T.text("TU LADO", 276, 486, "ui", 11, {.45,.8,.85}, nil, nil, .7)
+    I.push("lblr", 290, 122, 1.2, {noRot = true}); T.text("RIVAL", 276, 116, "ui", 11, {.85,.45,.45}, nil, nil, .7); g.pop()
+    I.push("lblp", 296, 492, 1.2, {noRot = true}); T.text("TU LADO", 276, 486, "ui", 11, {.45,.8,.85}, nil, nil, .7); g.pop()
     -- objetivos
     local activeHi = view.drag and view.drag.hi or view.sel
     local targets = {}
@@ -1671,8 +1693,8 @@ local function drawCombatBody(a)
         local v = view.vis[inst.uid]
         if v then
             local tx, ty = enemyHandPos(i, #f.e.hand)
-            local dy, dr = idleOf(inst.uid, 2, restNear(v, tx, ty))
-            V.back(v.x, v.y + dy, 46 * v.s, {rot=v.r + dr, owner=foeOwner()})
+            local dy, dr, dx, dsc = idleOf(inst.uid, 2, restNear(v, tx, ty))
+            V.back(v.x + dx, v.y + dy, 46 * v.s * dsc, {rot=v.r + dr, owner=foeOwner()})
         end
     end
     -- cartas del rival que vuelven a su mano (deshacer)
@@ -1712,9 +1734,13 @@ local function drawCombatBody(a)
         local a, dx = fadeVis(view.colL, l, colKey, 12)
         fadeDraw(a, dx, function()
             if l.kind == "card" then
+                I.push("leftcard", 133, 207, 2.4)   -- leve tilt de la carta del panel
                 U.preview(app, l.data.id, l.data.up, 28, 60, 210, nil, 560, l.data.stun and {stun=true} or nil)
+                g.pop()
             else
+                I.push("leftcol", 137, 200, 1.4, {noRot = true, noScale = true})
                 drawLeftColumn()
+                g.pop()
             end
         end)
     end
@@ -1728,7 +1754,7 @@ local function drawCombatBody(a)
             if D then D.pass() else view.reacting = false end
         end or nil, {style="danger", size=22, font="display", pulse=true})
         local pul = .6 + .4 * math.sin(app.t * 5)
-        T.text("¡Instantáneo! Lanza uno antes de que ataquen", 950, 294, "ui", 12, T.gold, 272, "center", pul)
+        I.push("st1", 1086, 300, 1.2, {noRot = true}); T.text("¡Instantáneo! Lanza uno antes de que ataquen", 950, 294, "ui", 12, T.gold, 272, "center", pul); g.pop()
     else
     T.button(app, "end_turn", label, 950, 226, 272, 64,
         myTurn and function()
@@ -1736,9 +1762,9 @@ local function drawCombatBody(a)
         end or nil, {style="gold", size=22, font="display", pulse=myTurn and not F.hasMoves(f)})
     if myTurn and not f.p.poker.used and #f.p.poker.hand > 0 then
         local pul = .6 + .4 * math.sin(app.t * 5)
-        T.text("Baza sin usar: el rival ganará +2 de potencia", 950, 294, "ui", 12, T.red, 272, "center", pul)
+        I.push("st2", 1086, 300, 1.2, {noRot = true}); T.text("Baza sin usar: el rival ganará +2 de potencia", 950, 294, "ui", 12, T.red, 272, "center", pul); g.pop()
     else
-        T.text("Espacio", 950, 294, "ui", 12, T.faint, 272, "center")
+        I.push("st3", 1086, 300, 1.2, {noRot = true}); T.text("Espacio", 950, 294, "ui", 12, T.faint, 272, "center", 1 - (I.beat("st3", 1.1) - .5) * .5); g.pop()
     end
     end
     -- reliquias y menú
@@ -1751,11 +1777,13 @@ local function drawCombatBody(a)
         local r = K.relicById[run.relics[i]]
         rx = rx - 36
         if rx > 920 then
-            T.relicIcon(r.icon, rx, 32, 14, nil, r.id)
+            I.push("rel" .. i, rx, 32, 2); T.relicIcon(r.icon, rx, 32, 14, nil, r.id); g.pop()
             if T.inside(rx - 15, 17, 30, 30, app.mx, app.my) then T.relicTip(app, r) end
         end
     end
+    I.push("pokerpanel", PANEL.x + PANEL.w / 2, PANEL.y + PANEL.h / 2, 1.2, {noRot = true, noScale = true})
     drawPokerPanel()
+    g.pop()
     -- mano (fuera de tu turno, en gris: solo quedan en color los instantáneos que puedes lanzar ahora)
     local lay = handLayout(#f.p.hand)
     local order = {}
@@ -1769,9 +1797,9 @@ local function drawCombatBody(a)
                 local can = f.active == "p" and F.costOf(f, f.p, inst) <= f.p.mana and #targetsFor(i) > 0
                 local ready = can and not busy()
                 local fl = v.drawn and math.min(1, (app.t - v.drawn) / .45) * 2 - 1 or 1
-                local dy, dr = idleOf(inst.uid, 2.4, fl >= 1 and restNear(v, lay[i].x, lay[i].y) or 0)
+                local dy, dr, dx, dsc = idleOf(inst.uid, 2.4, fl >= 1 and restNear(v, lay[i].x, lay[i].y) or 0)
                 local reactOk = reactPlayable(inst, i)
-                V.card(inst.id, inst.up, v.x, v.y + dy, HAND_W * v.s, {rot=v.r + dr, flip=fl,
+                V.card(inst.id, inst.up, v.x + dx, v.y + dy, HAND_W * v.s * dsc, {rot=v.r + dr, flip=fl,
                     outline=((ready or reactOk) and fl > 0) and {.45,.9,1} or nil,
                     outlineAlpha=.65 + .35 * math.sin(app.t * 4), dim=f.active == "p" and not can, gray=(notMine or F.costOf(f, f.p, inst) > f.p.mana) and not reactOk})
             end
@@ -1830,7 +1858,9 @@ end
 -- los halos de selección del combate se dibujan en pixel art (ui/cardview.lua: V.pixelHalo)
 function S.draw(a)
     V.pixelHalo = true
+    I.begin(app, view and (view.drag ~= nil or view.sel ~= nil))   -- micro-movimiento (ui/idle.lua); quieto al arrastrar o elegir objetivo
     local ok, err = xpcall(drawCombatBody, debug.traceback, a)
+    I.finish()
     V.pixelHalo = false
     if not ok then error(err, 0) end
 end

@@ -146,7 +146,10 @@ end
 
 -- Ficha de la cuenta (arriba a la izquierda) y lo que va por encima del menú.
 function M.overlay(app)
+    local dx, dy = require("ui.idle").par(app, 1.5)   -- parallax casi imperceptible; los hits no se mueven
+    love.graphics.push(); love.graphics.translate(dx, dy)
     UI.chip(app)
+    love.graphics.pop()
 end
 
 function M.mousepressed(app, x, y, b) return MP.mousepressed(app, x, y, b) end

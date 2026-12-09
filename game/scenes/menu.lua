@@ -1,6 +1,7 @@
 local T = require("ui.theme")
 local V = require("ui.cardview")
 local B = require("ui.backdrop")
+local I = require("ui.idle")
 local K = require("data.content")
 local C = require("data.cards")
 local Lang = require("idioma")
@@ -116,7 +117,14 @@ local function drawColumn(app, BX, BW, y, mob)
 end
 
 function S.draw(app)
+    -- parallax del ratón casi imperceptible (ui/idle.lua): fondo 3.5 px, cartas ~3, logo 2, botones 1.5; solo PC. Los hits no se mueven.
+    local bx, by = I.par(app, 3.5)
+    g.push()
+    if bx ~= 0 or by ~= 0 then
+        g.translate(T.W / 2 + bx, T.H / 2 + by); g.scale(1.012); g.translate(-T.W / 2, -T.H / 2)   -- un poco de margen para que no asomen bordes
+    end
     B.draw(app, "menu", .15)
+    g.pop()
     local k = math.min(1, (app.t - S.t0) / .6)
     local e = 1 - (1 - k) ^ 3
     -- en pantallas más anchas que 16:9 (móviles, ultrapanorámicos) se reparte hacia los lados
@@ -130,20 +138,26 @@ function S.draw(app)
         local w, h = logo:getDimensions()
         local s = math.min(560 / w, 200 / h)
         local bob = math.sin(app.t * 1.3) * 4
+        local lpx, lpy = I.par(app, 2)
         local lx = 80 + L + (OM and math.floor((556 - w * s) / 2) or 0)
+        g.push(); g.translate(lpx, lpy)
         T.glow(lx + w * s / 2, 150 + bob, 300, T.gold, .12 + .05 * math.sin(app.t * 2))
         g.setColor(1, 1, 1, e)
         g.draw(logo, lx - (1 - e) * 30, (mob and 30 or 50) + bob, 0, s, s)
         if OM and logo == app.logo then
             T.spaced("Online", 80 + L, (mob and 30 or 50) + h * s - 4 + bob, "display", 26, T.gold, 556, "center", .5, e)
         end
+        g.pop()
     else
         T.shadowText("VESPERAL", 80, 70, "display", 90, T.gold)
     end
     -- botones (tan anchos como el logotipo)
     local BX, BW = 84 + L, 556
     local y = mob and 250 or 270
+    local cpx, cpy = I.par(app, 1.5)
+    g.push(); g.translate(cpx, cpy)
     if OM then OM.column(app, BX, BW, y, mob) else drawColumn(app, BX, BW, y, mob) end
+    g.pop()
     -- Mods: botón de icono arriba a la derecha del todo, solo si hay algún mod instalado (activo o no)
     local Mods = require("mods")
     local nMods = Mods.installedCount()
@@ -201,14 +215,16 @@ function S.draw(app)
     -- cartas flotantes
     local motion = app.data.options.motion
     local t = motion and app.t or 0
-    local par = motion and (app.mx - 900) / 600 or 0
+    local cdx, cdy = I.par(app, 3)   -- capas de cartas: ~3 px (cada una un poco distinta)
     local cards = {{showcase[1], 790, 380, -.24}, {showcase[3], 1110, 390, .22}, {showcase[2], 950, 350, .02}}
     for i, c in ipairs(cards) do
         local fy = math.sin(t * .9 + i * 1.7) * 8
         local w = i == 3 and 250 or 215
-        local x = c[2] + R + par * (i == 3 and 18 or 10) + (1 - e) * 80
-        T.glow(x, c[3] + fy, w * 1.1, C.suits[C.byId[c[1]].suit].color, .16)
-        V.card(c[1], false, x, c[3] + fy, w, {rot=c[4] + par * .03, alpha=e})
+        local lay = i == 3 and 1.15 or (i == 1 and .8 or .95)
+        local x = c[2] + R + cdx * lay + (1 - e) * 80
+        local py = c[3] + fy + cdy * lay
+        T.glow(x, py, w * 1.1, C.suits[C.byId[c[1]].suit].color, .16)
+        V.card(c[1], false, x, py, w, {rot=c[4], alpha=e})
     end
     if app.data.options.particles and motion then
         for i = 1, 14 do

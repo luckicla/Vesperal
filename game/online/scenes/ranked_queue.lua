@@ -1,6 +1,6 @@
 -- Búsqueda de rival (clasificatoria o partida rápida): entra en la cola, espera con una pantalla animada, y al
 -- encontrar rival abre la partida. Se puede cancelar en cualquier momento.
--- Sirve también a la partida rápida de los modos de grupo (servidor 0049): coop, relay y ffa. Ahí el servidor rellena
+-- Sirve también a la partida rápida de los modos de grupo (servidor 0048): coop, relay y ffa. Ahí el servidor rellena
 -- con bots si no hay gente (mismo criterio que el duelo) y, al emparejar, la partida se abre con la escena del modo
 -- (Modes.open) tras pedir el estado de la sala; la pantalla enseña cuántos jugadores hay en la cola.
 --

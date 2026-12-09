@@ -116,7 +116,7 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- Jugadores
 -- ---------------------------------------------------------------------------------------------
--- Bot de relleno de la partida rápida (servidor, migración 0049): spec {bot = true, level, deck = "auto", mazo = {}}.
+-- Bot de relleno de la partida rápida (servidor, migración 0048): spec {bot = true, level, deck = "auto", mazo = {}}.
 -- Se le da una baraja según el nivel y juega siempre en piloto automático (ver Coop.new).
 local BOT_DECKS = {{"starter"}, {"starter", "ember", "tide", "thorn"}, {"starter", "ember", "tide", "thorn", "eclipse"}}
 local function botSpec(sp)

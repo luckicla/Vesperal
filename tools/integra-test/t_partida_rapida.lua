@@ -1,4 +1,4 @@
--- Arnés de la partida rápida de los modos de grupo (servidor 0049): cooperativo, relevos y todos contra todos tienen su botón en el
+-- Arnés de la partida rápida de los modos de grupo (servidor 0048): cooperativo, relevos y todos contra todos tienen su botón en el
 -- menú Jugar (dentro del modo), usan la cola (scenes/ranked_queue.lua) con el contador de jugadores y, al emparejar, abren la escena del
 -- modo con el estado de la sala. Cancelar sale de la cola; un fallo al abrir la sala enseña el error.
 -- Uso: SRV=<repo del servidor> texlua t_partida_rapida.lua [shots]

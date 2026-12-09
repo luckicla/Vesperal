@@ -9,6 +9,7 @@ local V = require("ui.cardview")
 local X = require("ui.fx")
 local U = require("ui.common")
 local B = require("ui.backdrop")
+local I = require("ui.idle")
 local C = require("data.cards")
 local P = require("data.poker")
 local K = require("data.content")
@@ -651,8 +652,11 @@ local function drawSlot(app, side, lane, highlight)
     local x, y, w, h = slotRect(side, lane)
     local c = side == "p" and {.30,.55,.62} or {.62,.32,.34}
     T.rrect(x, y, w, h, 14, {.02,.015,.04}, .45)
-    T.rrect(x + .5, y + .5, w - 1, h - 1, 14, c, .28, "line")
-    T.suitIcon(4, x + w / 2, y + h / 2, 14, c, .14)
+    local bt = I.beat("slot" .. side .. lane, 1.3) - .5
+    T.rrect(x + .5, y + .5, w - 1, h - 1, 14, c, .28 + bt * .14, "line")   -- latido de borde muy leve
+    I.push("slotic" .. side .. lane, x + w / 2, y + h / 2, 1.6, {noMove = true})
+    T.suitIcon(4, x + w / 2, y + h / 2, 14, c, .14 + bt * .05)
+    g.pop()
     if highlight then
         V.pixelRect(x - 3, y - 3, w + 6, h + 6, T.gold, 1, 3)
     end
@@ -693,11 +697,18 @@ local function drawUnit(S, app, side, lane, u, atk, glow, un)
         end
         drop = e * 14
     end
-    local ib, ir = 0, 0
-    if app.data.options.motion and ox == 0 and oy == 0 and land == 0 then
-        local ph = (u.uid or lane) * 1.37
-        ib = math.sin(app.t * 1.1 + ph) * .8
-        ir = math.sin(app.t * .7 + ph * 1.9) * .0035
+    local ib, ir, ix, isc = 0, 0, 0, 1
+    do
+        F.idleRest = F.idleRest or {}
+        local key = "unit" .. tostring(u.uid or lane)
+        local calm = I.active and ox == 0 and oy == 0 and land == 0
+        local rest = F.idleRest[key] or (calm and 1 or 0)
+        rest = rest + ((calm and 1 or 0) - rest) * math.min(1, (app.dt or .016) * 10)
+        F.idleRest[key] = rest
+        if I.active and rest > .002 then
+            local dx, dy, dr, sc = I.off((u.uid or lane) * 1.37, 2.2)
+            ib, ir, ix, isc = dy * rest, dr * rest * .8, dx * rest, 1 + (sc - 1) * rest
+        end
     end
     local usc = 0
     if side == "p" and un and un.lane == lane then
@@ -713,10 +724,10 @@ local function drawUnit(S, app, side, lane, u, atk, glow, un)
     local ea, eb = 1, 0
     if en < .3 and app.data.options.motion then local k = en / .3; ea = k * k * (3 - 2 * k); eb = (1 - k) * (1 - k) * -14 end
     local canAtk = side == "p" and not u.stun and (not u.sick or u.kw.haste) and false
-    V.unitCard(u, atk or u.atk, cx0 + ox, cy0 + oy + drop + ib + eb + ((hovered and app.data.options.motion) and -3 or 0), UH * V.CW / V.CH,
+    V.unitCard(u, atk or u.atk, cx0 + ox + ix, cy0 + oy + drop + ib + eb + ((hovered and app.data.options.motion) and -3 or 0), UH * V.CW / V.CH,
         {rot = ir, alpha = ea, flash = F.fl[u.uid], glow = glow, prio = true,
         outline = (F.pin == u.uid and T.gold) or (hovered and {1,1,1}) or nil, outlineAlpha = .8,
-        glowPulse = math.sin(app.t * 6) * .3 + .7, showSick = side == "p", scale = (1 + land * .08) * (hovered and 1.04 or 1) * (1 + usc),
+        glowPulse = math.sin(app.t * 6) * .3 + .7, showSick = side == "p", scale = (1 + land * .08) * (hovered and 1.04 or 1) * (1 + usc) * isc,
         foil = (side == "p" and V.variant(u.id)) or false})
 end
 
@@ -727,6 +738,7 @@ local function drawHero(S, app, side, sv, tb)
     local ox = fl > 0 and math.sin(app.t * 80) * fl * 5 or 0
     local fight = S.view.fight
     local enemy = K.enemyById[fight.enemy.id] or {}
+    I.push("hero" .. side, h.x, h.y, 2.2)   -- el retrato respira
     if side == "e" then
         local path = enemy.portrait
         if not path and not enemy.mod then path = "art/retratos/" .. (enemy.face or enemy.id or "farolera") .. ".png" end
@@ -763,6 +775,7 @@ local function drawHero(S, app, side, sv, tb)
         T.icon("shield", h.x + h.r * .8, h.y + h.r * .75, 16, {.25,.5,.85})
         T.shadowText(tostring(sv.shield), h.x + h.r * .8 - 16, h.y + h.r * .75 - 11, "bold", 18, {1,1,1}, 32, "center")
     end
+    g.pop()
 end
 
 -- Vida común del enemigo, con las marcas de las fases del jefe.
@@ -849,9 +862,9 @@ local function drawPoker(S, app, tb, mine, canAct)
             local deal = math.max(0, math.min(1, (app.t - F.pokerDeal - (i - 1) * .07) / .25))
             local flip = deal * 2 - 1
             local lift = (sel and 14 or 0) + (over and ctrl and 4 or 0)
-            local dy = 0
-            if app.data.options.motion and not sel then dy = math.sin(app.t * 1.3 + i * 1.7) * 1.6 end
-            V.poker(c, x, y - lift + dy, cw, {flip = flip, dim = sel, gray = (tb.down or tb.ended or S.view.fight.options == nil) or nil,
+            local dy, dx, dr, dsc = 0, 0, 0, 1
+            if not sel and flip > .6 then dx, dy, dr, dsc = I.off(60 + i, 2.2) end
+            V.poker(c, x + dx, y - lift + dy, cw * dsc, {rot = dr, flip = flip, dim = sel, gray = (tb.down or tb.ended or S.view.fight.options == nil) or nil,
                 owner = (not mine) and CU.who(tb.user_id) or nil})
             if scoring[i] and not sel and flip > 0 then T.rrect(x - 16, y + 46 - lift + dy, 32, 4, 2, T.gold, .9) end
             if sel then
@@ -1000,7 +1013,9 @@ local function drawLeft(S, app, tb, hovCard)
     T.text(kindName .. " · Ronda " .. fight.round, 24, 22, "ui", 15, T.paper, 150)
     if rem then T.text(CU.clock(rem), 170, 20, "num", 18, rem <= 10 and T.red or T.paper, 80, "right") end
     if hovCard then
+        I.push("leftcard", 133, 207, 2.4)   -- leve tilt de la carta del panel
         U.preview(app, hovCard.id, hovCard.up, 28, 60, 210, nil, 560, hovCard.stun and {stun = true} or nil)
+        g.pop()
         return
     end
     local y = 60
@@ -1094,11 +1109,13 @@ local function drawHand(S, app, canAct, down)
         local can = o and o.playable and canAct
         local sel = F.sel == i
         local fl = math.min(1, (app.t - (v.born or app.t)) / .45) * 2 - 1
-        local dy = 0
-        if app.data.options.motion and F.dragI ~= i then dy = math.sin(app.t * 1.5 + (tonumber(inst.uid) or i) * 1.3) * 2 end
+        local dy, dx, dr, dsc = 0, 0, 0, 1
+        if F.dragI ~= i and not sel and fl >= 1 and math.abs(v.x - lay[i].x) + math.abs(v.y - lay[i].y) < 12 then
+            dx, dy, dr, dsc = I.off(tonumber(inst.uid) or i, 2.4)
+        end
         local glow = sel and T.gold or nil
         if F.dragI == i then glow = (o and o.playable) and T.gold or T.red end
-        V.card(inst.id, inst.up, v.x, v.y + dy, HAND_W * v.s, {rot = v.r, flip = fl, glow = glow, glowPulse = .7 + .3 * math.sin(app.t * 5),
+        V.card(inst.id, inst.up, v.x + dx, v.y + dy, HAND_W * v.s * dsc, {rot = v.r + dr, flip = fl, glow = glow, glowPulse = .7 + .3 * math.sin(app.t * 5),
             outline = can and not sel and F.dragI ~= i and fl > 0 and {.45,.9,1} or nil, outlineAlpha = .65 + .35 * math.sin(app.t * 4),
             dim = (down or not can) and not sel and F.dragI ~= i and not gray, prio = top == i or nil,
             gray = (gray or (o and o.cost and o.cost > ((myTable(S) or {p = {}}).p.mana or 0))) or nil})
@@ -1133,6 +1150,7 @@ local function drawPiles(S, app)
     local tb = myTable(S)
     if not tb then return end
     local p = tb.p
+    I.push("pilebox", PILE.x + PILE.w / 2, PILE.y + PILE.h / 2, 1.1, {noRot = true, noScale = true})
     T.panel(PILE.x, PILE.y, PILE.w, PILE.h, {r = 10, fill = {.06,.045,.09}, alpha = .92})
     local function pile(id, cx, n, label, list, title, body, dim)
         local cw = 38
@@ -1140,6 +1158,7 @@ local function drawPiles(S, app)
         local cy = PILE.y + 38
         local st = F.pile[id] or {h = 0}
         F.pile[id] = st
+        I.push("pile" .. id, cx, cy, 2.2)
         local active = n > 0 and type(list) == "table"
         local free = not app.modal and not F.drag and not app.blockHover
         local over = T.inside(cx - 26, PILE.y + 2, 52, PILE.h - 4, app.mx, app.my) and free
@@ -1165,10 +1184,12 @@ local function drawPiles(S, app)
         T.rrect(cx - pw / 2 + .5, py + .5, pw - 1, ph - 1, 6, st.h > .3 and T.gold or T.goldDk, .8, "line")
         T.text(label, cx - pw / 2, py + 2, "ui", 9, st.h > .3 and T.gold or T.muted, pw, "center")
         T.text(tostring(n), cx - pw / 2, py + 12, "num", 15, n > 0 and T.paper or T.faint, pw, "center")
+        g.pop()
     end
     local nd, nu = p.deckCount or #(p.deck or {}), p.discardCount or #(p.discard or {})
     pile("deck", PILE.x + 28, nd, "Mazo", p.deck, "Cartas por robar", nd .. " cartas en tu mazo (el orden es secreto)", false)
     pile("disc", PILE.x + PILE.w - 28, nu, "Usadas", p.discard, "Cartas usadas", "Se vuelven a barajar cuando se acaba tu mazo.", true)
+    g.pop()
 end
 
 local function drawBody(S, app)
@@ -1191,10 +1212,14 @@ local function drawBody(S, app)
     g.translate(ox, oy)
     -- mesa
     T.rrect(TABLE.x, TABLE.y, TABLE.w, TABLE.h, 26, {.02,.015,.035}, .55)
-    T.rrect(TABLE.x + .5, TABLE.y + .5, TABLE.w - 1, TABLE.h - 1, 26, T.goldDk, .35, "line")
+    T.rrect(TABLE.x + .5, TABLE.y + .5, TABLE.w - 1, TABLE.h - 1, 26, T.goldDk, .35 + (I.beat("mesa", .9) - .5) * .16, "line")   -- el borde de la mesa late
     T.color(T.gold, .18); g.rectangle("fill", 280, 304, 604, 1)
+    I.push("lblr", 295, 122, 1.2, {noRot = true})
     T.text("ENEMIGO", 276, 116, "ui", 11, {.85,.45,.45}, nil, nil, .7)
+    g.pop()
+    I.push("lblp", 300, 492, 1.2, {noRot = true})
     T.text(mine and "TU LADO" or ("LADO DE " .. UI.fit(string.upper(nm(S, tb.user_id)), "ui", 11, 300)), 276, 486, "ui", 11, {.45,.8,.85}, nil, nil, .7)
+    g.pop()
     -- objetivos
     -- carta activa: la que se arrastra o la seleccionada (los objetivos válidos se resaltan en dorado)
     local active = F.dragI or F.sel
@@ -1273,12 +1298,14 @@ local function drawBody(S, app)
     end
     drawHero(S, app, "e", tb.e, tb)
     drawHero(S, app, "p", tb.p, tb)
+    I.push("einfo", 410, 50, 1.6, {noRot = true})
     drawEnemyBar(S, app)
     -- maná y mazo del enemigo
     T.icon("mana", 646, 50, 9, {.5,.6,1})
     T.text(tb.e.mana .. "/" .. tb.e.cap, 660, 40, "num", 15, T.paper)
     T.icon("deck", 646, 78, 9, T.muted)
     T.text(tostring(tb.e.deckCount or 0), 660, 68, "num", 15, T.muted)
+    g.pop()
     -- mano oculta del enemigo (solo cantidad)
     for i = 1, tb.e.handCount or 0 do
         local n = tb.e.handCount
@@ -1291,6 +1318,7 @@ local function drawBody(S, app)
     do
         local sv = tb.p
         local IX = 142
+        I.push("pinfo", IX + 59, 627, 1.6, {noRot = true})
         T.rrect(IX - 10, 544, 138, 166, 10, {.04,.03,.06}, .78)
         T.text(mine and "Tú" or UI.fit(nm(S, tb.user_id), "display", 20, 120), IX, 550, "display", 22, T.paper, 118)
         T.bar(IX, 580, 116, 12, sv.hp, sv.max, {.30,.80,.45})
@@ -1306,12 +1334,15 @@ local function drawBody(S, app)
             local extra = i > sv.cap
             T.icon("mana", x, gy, 9, full and (extra and T.violet or {.45,.58,1}) or {.2,.2,.3}, full and 1 or .22)
         end
+        g.pop()
     end
     drawPiles(S, app)
 
     -- compañeros, diario, turno y póker
+    I.push("team", COLX + COLW / 2, 200, 1.2, {noRot = true, noScale = true})
     local ty = drawTeam(S, app, tb)
     drawLog(S, app, ty + 2, 342)
+    g.pop()
     local label, enabled
     if tb.down or not tableOf(S, me) or tableOf(S, me).down then label = "Has caído"
     elseif tableOf(S, me).ended then
@@ -1330,7 +1361,9 @@ local function drawBody(S, app)
             for _, o in ipairs(opts.hand) do if o.playable then return false end end
             return p and (p.used or #(p.hand or {}) == 0) or false
         end)()})
+    I.push("pokerpanel", COLX + COLW / 2, 562, 1.2, {noRot = true, noScale = true})
     drawPoker(S, app, tb, mine, canAct)
+    g.pop()
 
     -- reliquias y menú
     T.button(app, "cb_menu", "", 1222, 12, 44, 40, function()
@@ -1341,7 +1374,7 @@ local function drawBody(S, app)
         local r = K.relicById[v.me.relics[i]]
         rx = rx - 36
         if r and rx > 920 then
-            T.relicIcon(r.icon, rx, 32, 14, nil, r.id)
+            I.push("rel" .. i, rx, 32, 2); T.relicIcon(r.icon, rx, 32, 14, nil, r.id); g.pop()
             if T.inside(rx - 15, 17, 30, 30, app.mx, app.my) then T.relicTip(app, r) end
         end
     end
@@ -1380,7 +1413,9 @@ local function drawBody(S, app)
         for _, sd in ipairs({"e", "p"}) do for l = 1, LANES do local u2 = tb[sd].lanes[l]; if u2 and u2.uid == F.pin then pu = u2 end end end
         if pu then hovCard = {id = pu.id, up = pu.up, stun = pu.stun} else F.pin = nil end
     end
+    I.push("leftcol", 137, 200, 1.4, {noRot = true, noScale = true})
     drawLeft(S, app, tb, hovCard)
+    g.pop()
 
     -- cartas que viajan entre compañeros
     do
@@ -1407,7 +1442,8 @@ local function drawBody(S, app)
         local k = (app.t - sc.t0) / sc.dur
         local appear = math.min(1, k * 5)
         local flip = sc.side == "e" and (math.min(1, k * 4) * 2 - 1) or 1
-        V.card(sc.inst.id, sc.inst.up, 577, 300, 190 + appear * 20, {flip = flip, alpha = math.min(1, (1 - k) * 6), glow = suitCol(C.byId[sc.inst.id].suit),
+        local sx, sy, sr, ssc = I.off("showcase", 2)
+        V.card(sc.inst.id, sc.inst.up, 577 + sx, 300 + sy, (190 + appear * 20) * ssc, {rot = sr, flip = flip, alpha = math.min(1, (1 - k) * 6), glow = suitCol(C.byId[sc.inst.id].suit),
             owner = sc.side == "e" and false or nil})
     end
     X.drawBanners(F.fx)
@@ -1416,7 +1452,10 @@ end
 -- los halos de selección del combate se dibujan en pixel art (ui/cardview.lua: V.pixelHalo)
 function M.draw(S, app)
     V.pixelHalo = true
+    local F = S.f
+    I.begin(app, F ~= nil and (F.dragI ~= nil or F.sel ~= nil))   -- micro-movimiento (ui/idle.lua); quieto al arrastrar o elegir objetivo
     local ok, err = xpcall(drawBody, debug.traceback, S, app)
+    I.finish()
     V.pixelHalo = false
     if not ok then error(err, 0) end
 end
