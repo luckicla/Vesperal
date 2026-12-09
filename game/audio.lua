@@ -426,13 +426,18 @@ function A.resume()
     end
 end
 
-function A.load()
+-- tick(f): opcional, f entre 0 y 1; la pantalla de carga de main.lua lo usa para repartir el trabajo entre frames.
+function A.load(tick)
+    local total, n = 3 + #A.TRACKS, 0
+    for _ in pairs(S) do total = total + 1 end
+    local function step() n = n + 1; if tick then tick(n / total) end end
     for name, layers in pairs(S) do
         local ok, src = pcall(make, name, layers)
         if ok then A.sounds[name] = src end
         loadRecorded(name)
+        step()
     end
-    for _, extra in ipairs({"burn", "shuffle", "coin"}) do loadRecorded(extra) end
+    for _, extra in ipairs({"burn", "shuffle", "coin"}) do loadRecorded(extra); step() end
     A.tracks = {}
     for _, key in ipairs(A.TRACKS) do
         local path = "music/" .. key .. ".ogg"
@@ -446,6 +451,7 @@ function A.load()
                 if app and app.diagAdd then app:diagAdd("Música " .. key .. ": " .. tostring(src)) end
             end
         end
+        step()
     end
 end
 

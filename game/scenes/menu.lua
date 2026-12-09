@@ -114,9 +114,65 @@ local function drawColumn(app, BX, BW, y, mob)
         local by = y + math.floor((i - 1) / 2) * rowH
         Z.button(app, "m_" .. it[2], it[1], bx, by, cw, btnH, function() app:go(it[2]) end, {kind="normal", icon=it[3], size=mob and 22 or 20})
     end
-    local my2 = y + 2 * rowH + (mob and 10 or 8)
-    Z.button(app, "m_credits", "Créditos", BX, my2, cw, minorH, function() app.modal = S.creditsModal(app) end, {kind="peq", size=17})
-    Z.button(app, "m_quit", "Salir", BX + cw + gapX, my2, cw, minorH, function() app.modal = S.quitModal(app, 1) end, {kind="peq", size=17})
+    -- secundarios pequeños, centrados bajo la rejilla
+    local sw, sh = mob and 172 or 150, mob and 42 or 36
+    local sx = BX + (BW - (2 * sw + gapX)) / 2
+    local my2 = y + 2 * rowH + (mob and 14 or 10)
+    Z.button(app, "m_credits", "Créditos", sx, my2, sw, sh, function() app.modal = S.creditsModal(app) end, {kind="peq", size=mob and 17 or 15})
+    Z.button(app, "m_quit", "Salir", sx + sw + gapX, my2, sw, sh, function() app.modal = S.quitModal(app, 1) end, {kind="peq", size=mob and 17 or 15})
+end
+
+-- Intro: el logotipo se monta con piezas (teselas de la propia imagen, en filas con cortes desplazados) que vuelan hasta su sitio.
+local drawLogoTiles
+local logoTiles = {}
+local function tilesOf(logo, cut)
+    cut = cut or 1
+    local key = tostring(logo) .. cut
+    local t = logoTiles[key]
+    if t then return t end
+    t = {}
+    local iw, ih0 = logo:getDimensions()
+    local ih = math.floor(ih0 * cut)              -- solo la parte de arriba (el rótulo ONLINE entra después)
+    local rows, cols = 3, 6
+    local seed = 7
+    local function rnd() seed = (seed * 16807) % 2147483647; return seed / 2147483647 end
+    for r = 1, rows do
+        local cuts = {0}
+        for c = 1, cols - 1 do cuts[#cuts + 1] = (c + (rnd() - .5) * .6) / cols end
+        cuts[#cuts + 1] = 1
+        local y0, y1 = math.floor((r - 1) / rows * ih), math.floor(r / rows * ih)
+        for c = 1, cols do
+            local x0, x1 = math.floor(cuts[c] * iw), math.floor(cuts[c + 1] * iw)
+            local ang = rnd() * math.pi * 2
+            t[#t + 1] = {q = g.newQuad(x0, y0, x1 - x0, y1 - y0, iw, ih0), x = x0, y = y0, w = x1 - x0, h = y1 - y0,
+                dx = math.cos(ang), dy = math.sin(ang), dist = 260 + rnd() * 260, rot = (rnd() - .5) * 1.1, delay = rnd() * .45}
+        end
+    end
+    logoTiles[key] = t
+    return t
+end
+-- logo_online.png: la franja de abajo (ONLINE) se separa del resto para que aparezca después
+local ONLINE_CUT = .865
+local stripQ = {}
+local function drawStrip(logo, lx, ly, s, a, dy)
+    local iw, ih = logo:getDimensions()
+    local y0 = math.floor(ih * ONLINE_CUT)
+    stripQ[logo] = stripQ[logo] or {top = g.newQuad(0, 0, iw, y0, iw, ih), bot = g.newQuad(0, y0, iw, ih - y0, iw, ih), y0 = y0}
+    local Q = stripQ[logo]
+    return Q, y0
+end
+function drawLogoTiles(logo, lx, ly, s, p, cut)
+    for _, t in ipairs(tilesOf(logo, cut)) do
+        local k = math.max(0, math.min(1, (p - t.delay) / .55))
+        if k > 0 then
+            local c = .9
+            local e = 1 + (c + 1) * (k - 1) ^ 3 + c * (k - 1) ^ 2
+            local hx, hy = lx + (t.x + t.w / 2) * s, ly + (t.y + t.h / 2) * s
+            local px, py = hx + t.dx * t.dist * (1 - e), hy + t.dy * t.dist * (1 - e)
+            g.setColor(1, 1, 1, math.min(1, k * 5))
+            g.draw(logo, t.q, px, py, t.rot * (1 - e), s, s, t.w / 2, t.h / 2)
+        end
+    end
 end
 
 function S.draw(app)
@@ -148,15 +204,37 @@ function S.draw(app)
         local lpx, lpy = I.par(app, 2)
         local lx = 80 + L + (OM and math.floor((556 - w * s) / 2) or 0)
         local lk, lsc = e, 1
-        if IS then lk = math.min(1, IS.logo * 4); lsc = 1.6 - .6 * (1 + 2.5 * (IS.logo - 1) ^ 3 + 1.5 * (IS.logo - 1) ^ 2) end
+        if IS then lk = math.min(1, IS.logo * 6) end
         local lcx, lcy = lx + w * s / 2, (mob and 30 or 50) + h * s / 2 + bob
         g.push(); g.translate(lpx, lpy)
         if lsc ~= 1 then g.translate(lcx, lcy); g.scale(lsc); g.translate(-lcx, -lcy) end
         T.glow(lx + w * s / 2, 150 + bob, 300, T.gold, (.12 + .05 * math.sin(app.t * 2) + (IS and (1 - IS.logo) * .35 or 0)) * (IS and lk or 1))
-        g.setColor(1, 1, 1, lk)
-        g.draw(logo, lx - (IS and 0 or (1 - e) * 30), (mob and 30 or 50) + bob, 0, s, s)
+        local split = IS and OM and logo ~= app.logo     -- logo propio de Online: primero VESPERAL, luego ONLINE
+        local ly0 = (mob and 30 or 50) + bob
+        if IS and IS.logo < 1 then
+            drawLogoTiles(logo, lx, ly0, s, IS.logo, split and ONLINE_CUT or 1)
+        elseif split then
+            local Q, y0 = drawStrip(logo)
+            local ok = IS.online or 1
+            g.setColor(1, 1, 1, lk)
+            g.draw(logo, Q.top, lx, ly0, 0, s, s)
+            g.setColor(1, 1, 1, lk * ok)
+            g.draw(logo, Q.bot, lx, ly0 + y0 * s + (1 - ok) * 12, 0, s, s)
+        else
+            g.setColor(1, 1, 1, lk)
+            g.draw(logo, lx - (IS and 0 or (1 - e) * 30), ly0, 0, s, s)
+            if IS and IS.logoT < .25 then   -- destello pequeño al encajar la última pieza
+                local mode = g.getBlendMode()
+                g.setBlendMode("add")
+                g.setColor(1, .93, .75, math.max(0, 1 - IS.logoT * 5) * .45)
+                g.draw(logo, lx, (mob and 30 or 50) + bob, 0, s, s)
+                g.setBlendMode(mode)
+            end
+        end
         if OM and logo == app.logo then
-            T.spaced("Online", 80 + L, (mob and 30 or 50) + h * s - 4 + bob, "display", 26, T.gold, 556, "center", .5, lk)
+            -- «Online» aparece después, ya montado el logotipo
+            local ok = IS and IS.online or 1
+            T.spaced("Online", 80 + L, (mob and 30 or 50) + h * s - 4 + bob + (1 - ok) * 10, "display", 26, T.gold, 556, "center", .5, IS and ok or lk)
         end
         g.pop()
     else

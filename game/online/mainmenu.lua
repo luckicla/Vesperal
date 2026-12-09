@@ -98,12 +98,14 @@ local function drawMain(app, BX, BW, y, mob, anim)
         end
         T.gAlpha = old
     end
-    local my2 = y + 3 * rowH + (mob and 10 or 8)
+    local sw, sh = mob and 172 or 150, mob and 42 or 36
+    local sx = BX + (BW - (2 * sw + gapX)) / 2
+    local my2 = y + 3 * rowH + (mob and 14 or 10)
     local ox, a = anim(7)
     local old = T.gAlpha
     T.gAlpha = old * a
-    Z.button(app, "m_options", "Opciones", BX + ox, my2, cw, minorH, function() app:go("options") end, {kind = "peq", size = 17})
-    Z.button(app, "m_quit", "Salir", BX + cw + gapX + ox, my2, cw, minorH, function() quit(app) end, {kind = "peq", size = 17})
+    Z.button(app, "m_options", "Opciones", sx + ox, my2, sw, sh, function() app:go("options") end, {kind = "peq", size = mob and 17 or 15})
+    Z.button(app, "m_quit", "Salir", sx + sw + gapX + ox, my2, sw, sh, function() quit(app) end, {kind = "peq", size = mob and 17 or 15})
     T.gAlpha = old
 end
 

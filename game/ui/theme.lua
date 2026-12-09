@@ -188,7 +188,7 @@ end
 -- Solo cambia el desplazamiento vertical de cada letra al DIBUJAR: medidas, ajuste de línea y alineación no cambian.
 T.waveAmp = 1
 T.noWave = false
-local WAVE_KINDS = {display = 1.35, ui = 1, bold = 1, num = 1}   -- cuerpo/serif/cursiva son texto de lectura: sin onda
+local WAVE_KINDS = {display = 1.6, ui = 1, bold = 1, num = 1}   -- cuerpo/serif/cursiva son texto de lectura: sin onda
 local LOWWAVE = {"^Cargando", "^Conectando", "^Esperando", "^Buscando", "^Loading", "^Connecting", "^Waiting", "^Searching", "^Reservando"}
 local waveCache, waveCount = {}, 0
 local waveSeed, waveSeedN = {}, 0
@@ -214,6 +214,7 @@ local function glyphXs(f, s)
 end
 local function waveInfo(s, kind, size, w)
     if T.noWave or T.waveAmp <= 0 or #s == 0 or #s > 90 then return nil end
+    if #s > 35 and #(s:gsub("[\128-\191]", "")) > 35 then return nil end   -- frases largas: texto de lectura, sin onda
     local boost = WAVE_KINDS[kind]
     if not boost then return nil end
     if s:find("\n", 1, true) then return nil end
@@ -230,7 +231,7 @@ local function waveInfo(s, kind, size, w)
         waveSeed[s] = info; waveSeedN = waveSeedN + 1
         if waveSeedN > 3000 then waveSeed = {}; waveSeedN = 0 end
     end
-    local amp = 1.25 * boost * T.waveAmp * info[1]
+    local amp = .5 * boost * T.waveAmp * info[1] * (T.waveBtn or 1)   -- sutil; en botones casi nada (T.waveBtn = .4 → 0,2 px)
     if (T.transFade or 0) > 0 then amp = amp * .3 end
     return amp, info[2]
 end
@@ -265,7 +266,7 @@ textImpl = function(s, x, y, kind, size, c, w, align, a, wamp, wph)
     -- el corte de líneas se calcula SIEMPRE con la fuente a tamaño base (igual que T.lines),
     -- así el texto ocupa las mismas líneas a cualquier resolución y nunca se sale de su caja
     local wrapped
-    local wt = wamp and love.timer.getTime() * 3 or 0
+    local wt = wamp and love.timer.getTime() * 1.5 or 0
     -- dibuja una línea: con onda, letra a letra (misma posición x que el texto entero, solo cambia la y)
     local function emit(str, px, py)
         if not wamp then g.print(str, px, py); return end
@@ -274,7 +275,7 @@ textImpl = function(s, x, y, kind, size, c, w, align, a, wamp, wph)
         local ka = wamp * kk
         for i = 1, e.n do
             local ch = chars[i]
-            if ch ~= " " then g.print(ch, px + xs[i], py + math.sin(wt - i * .7 + wph) * ka) end
+            if ch ~= " " then g.print(ch, px + xs[i], py + math.sin(wt - i * .45 + wph) * ka) end
         end
     end
     local function printLines(str, ox, oy)
@@ -353,7 +354,7 @@ function T.spaced(s, x, y, kind, size, c, w, align, track, a, wave)
     end
     for _, ch in ipairs(chars) do
         wk = wk + 1
-        if T.waveAmpFix then T.wavePh = wph - wk * .7 end
+        if T.waveAmpFix then T.wavePh = wph - wk * .45 end
         T.text(ch, cx, y + (wamp > 0 and math.sin(wt - wk * .7 + wph) * wamp or 0), kind, size, c, nil, nil, a)
         cx = cx + T.width(ch, kind, size) + track * size
     end
@@ -623,10 +624,18 @@ end
 -- En el combate (ui/idle.lua activo) cada botón late con un pulso suave y propio; los hits siguen donde estaban.
 function T.button(app, id, label, x, y, w, h, fn, opts)
     local I = require("ui.idle")
-    if not I.active or (opts and opts.noIdle) then return buttonBody(app, id, label, x, y, w, h, fn, opts) end
+    local ob = T.waveBtn
+    T.waveBtn = .4   -- etiquetas de botón: onda mínima
+    if not I.active or (opts and opts.noIdle) then
+        local ok, a, b = pcall(buttonBody, app, id, label, x, y, w, h, fn, opts)
+        T.waveBtn = ob
+        if not ok then error(a, 0) end
+        return a, b
+    end
     local key = "btn:" .. tostring(id)
     I.pulse(key, x + w / 2, y + h / 2, .014, 3 + I.phase(key) % 2)
     local ok, a, b = pcall(buttonBody, app, id, label, x, y, w, h, fn, opts)
+    T.waveBtn = ob
     love.graphics.pop()
     if not ok then error(a, 0) end
     return a, b

@@ -88,17 +88,34 @@ local function hit(app, shake, flash)
     Z.flash = max(Z.flash, flash or 0)
 end
 
+local KINDS_PRE = {"boton_grande_a_", "boton_a_", "boton_peq_a_"}
 -- Trozos del sello ------------------------------------------------------------
-local function explode(app, power)
+local function explode(app, power, every)
     local k = SEAL_S / 512
     local list = shardList()
     Z.shards = {}
     for i, s in ipairs(list) do
+      if not every or i % every == 0 then
         local ox, oy = (s.x + s.w / 2 - 256) * k, (s.y + s.h / 2 - 256) * k
         local a = math.atan2(oy, ox)
         local sp = (420 + rand() * 380) * (power or 1)
         Z.shards[#Z.shards + 1] = {im = img(DIR .. "sello/" .. s.f), x = CX + ox, y = CY + oy, w = s.w * k, h = s.h * k,
             vx = cos(a) * sp, vy = sin(a) * sp - 180, g = 1100, r = 0, vr = (rand() - .5) * 9, age = 0}
+      end
+    end
+end
+
+-- Precarga de las imágenes del sello y de los botones (pantalla de carga de main.lua): tick(f) con f entre 0 y 1.
+function Z.preload(tick)
+    local list = {DIR .. "sello/sello_v.png"}
+    for i = 1, 4 do list[#list + 1] = DIR .. "sello/sello_v_grietas_" .. i .. ".png" end
+    for _, s in ipairs(shardList()) do list[#list + 1] = DIR .. "sello/" .. s.f end
+    for _, K in pairs(KINDS_PRE) do
+        for _, st in ipairs({"normal", "hover", "pulsado", "apagado"}) do list[#list + 1] = DIR .. "botones/" .. K .. st .. ".png" end
+    end
+    for i, p in ipairs(list) do
+        img(p, p:find("botones", 1, true) and "nearest" or nil)
+        if tick then tick(i / #list) end
     end
 end
 
@@ -203,13 +220,13 @@ end
 -- INTRO
 -- ===================================================================================
 local TI = {fall0 = .15, hit = .6, irisA = .65, irisB = 1.75, charge = .9, cracks = {1.0, 1.25, 1.5, 1.75}, brk = 2.0,
-    logo = 2.15, btn = 2.55, gap = .1, dur = .4}
+    logo = 2.15, btn = 2.4, gap = .07, dur = .3}
 
 function Z.startIntro(app)
     if not motionOn(app) then return end
     app.introDone = true
-    Z.intro = {t = 0, speed = 1, skipped = false, ev = {}, order = {}, landed = {}, nBtn = 0, Rmax = irisMax()}
-    Z.irisR = 0
+    Z.intro = {fresh = true, t = 0, speed = 1, skipped = false, ev = {}, order = {}, landed = {}, nBtn = 0, Rmax = irisMax()}
+    Z.dark = 1
     local it = Z.intro
     local function ev(t, f) it.ev[#it.ev + 1] = {t = t, f = f} end
     ev(.12, function() playSfx(app, "whoosh") end)
@@ -222,6 +239,7 @@ function Z.startIntro(app)
     end
     ev(TI.brk, function()
         playSfx(app, "rip"); playSfx(app, "reveal_boom"); hit(app, 22, .6)
+        FX.shockwave(app, CX, CY, 1.5)   -- la misma onda expansiva que la victoria
         explode(app, 1)
         dust(app, CX, CY, 90, 640, 1.2, 8)
         FX.ring(fxOf(app), CX, CY, 220, GOLD2, .7)
@@ -234,7 +252,7 @@ end
 function Z.introState()
     local it = Z.intro
     if not it then return nil end
-    return {logo = prog(it.t, TI.logo, TI.logo + .45), logoT = it.t - TI.logo, ui = prog(it.t, TI.logo + .1, TI.logo + .7), t = it.t}
+    return {logo = prog(it.t, TI.logo, TI.logo + .5), logoT = it.t - TI.logo, ui = prog(it.t, TI.logo + .1, TI.logo + .6), online = prog(it.t, TI.logo + .5, TI.logo + .75), t = it.t}
 end
 
 function Z.blocking(app)
@@ -259,16 +277,16 @@ end
 
 local function updateIntro(app, dt)
     local it = Z.intro
+    if it.fresh then it.fresh = false; return end   -- el primer frame (con el hipo de la primera carga) no cuenta
     it.t = it.t + dt * it.speed
     for _, e in ipairs(it.ev) do
         if not e.done and it.t >= e.t then e.done = true; e.f() end
     end
-    -- iris: sigue al objetivo (al saltar no da un salto brusco)
-    local target = it.Rmax * eio(prog(it.t, TI.irisA, TI.irisB))
-    if it.skipped then target = it.Rmax end
-    local cur = Z.irisR or 0
-    if target > cur then cur = it.skipped and min(target, cur + it.Rmax * dt * 4) or target end
-    Z.irisR = cur
+    -- el fondo empieza a verse en las últimas grietas (no al principio) y se descubre del todo con la onda del estallido
+    local target = 1 - .65 * eio(prog(it.t, 1.5, TI.brk)) - .35 * eio(prog(it.t, TI.brk, TI.brk + .5))
+    local cur = Z.dark or 1
+    if target < cur then cur = it.skipped and max(target, cur - dt * 4) or target end
+    Z.dark = cur
     -- aterrizaje de cada botón: polvo y un golpecito
     for id, i in pairs(it.order) do
         local s = TI.btn + (i - 1) * TI.gap
@@ -280,8 +298,8 @@ local function updateIntro(app, dt)
         end
     end
     local last = TI.btn + max(it.nBtn, 1) * TI.gap + TI.dur + .15
-    if (it.t >= last and it.t >= TI.logo + .7 and it.nBtn > 0) or it.t > 9 then
-        Z.intro = nil; Z.irisR = nil
+    if (it.t >= last and it.t >= TI.logo + .8 and it.nBtn > 0) or it.t > 9 then
+        Z.intro = nil; Z.dark = nil
     end
 end
 
@@ -290,11 +308,18 @@ end
 -- ===================================================================================
 local ZONE = {menu = true, bazaar = true, album = true, options = true, stats = true, newrun = true, mods = true, login = true,
     online_shop = true, friends = true, leaderboard = true, online_inventory = true}
-local TL = {close = .42, flyA = .12, flyB = .52, asm = .52, sw = .56, stages = {.60, .68, .76, .84}, charge = .6, brk = 1.12, openB = 1.58}
+local TL = {close = .55, flyA = .1, flyB = .78, asm = .78, sw = .8, stages = {.88, .97, 1.06, 1.15}, charge = .9, brk = 1.4, openB = 2.1}
+-- Pantallas que cargan recursos de verdad la primera vez que se abren en la sesión (imágenes, mods, listas grandes).
+local HEAVY = {album = true, bazaar = true, newrun = true, mods = true, stats = true, online_shop = true, leaderboard = true, online_inventory = true}
+local visited = {}
 
+-- El sello solo cuando hay algo que cargar de verdad: primera visita de la sesión a una pantalla pesada. Siempre se marca la visita.
 function Z.wantsSeal(app, from, to)
-    return ZONE[from] and ZONE[to] and from ~= to and motionOn(app) and app.scene ~= nil and not Z.intro
+    local first = not visited[to]
+    visited[to] = true
+    return first and HEAVY[to] and ZONE[from] and ZONE[to] and from ~= to and motionOn(app) and app.scene ~= nil and not Z.intro
 end
+function Z.markVisited(name) visited[name] = true end
 
 function Z.newTrans(app, name, args)
     local k = SEAL_S / 512
@@ -302,20 +327,21 @@ function Z.newTrans(app, name, args)
     for i, s in ipairs(shardList()) do
         local ox, oy = (s.x + s.w / 2 - 256) * k, (s.y + s.h / 2 - 256) * k
         local a = math.atan2(oy, ox) + (rand() - .5) * .5
-        local d = 520 + rand() * 380
-        tr.fl[i] = {f = s.f, hx = CX + ox, hy = CY + oy, w = s.w * k, h = s.h * k, sx = CX + ox + cos(a) * d, sy = CY + oy + sin(a) * d - 80,
-            r0 = (rand() - .5) * 9, delay = rand() * .1}
+        local d = 300 + rand() * 160
+        tr.fl[i] = {f = s.f, hx = CX + ox, hy = CY + oy, w = s.w * k, h = s.h * k, sx = CX + ox + cos(a) * d, sy = CY + oy + sin(a) * d - 30,
+            r0 = (rand() - .5) * 3, delay = rand() * .15}
     end
     local function ev(t, f) tr.ev[#tr.ev + 1] = {t = t, f = f} end
-    ev(0, function() playSfx(app, "whoosh") end)
-    ev(TL.asm, function() playSfx(app, "thud"); hit(app, 8, .3); dust(app, CX, CY, 30, 320, .7, 5); FX.ring(fxOf(app), CX, CY, 140, GOLD2, .5) end)
-    for i, c in ipairs(TL.stages) do ev(c, function() playSfx(app, "tap", .8 + i * .12); hit(app, 2, .05) end) end
+    ev(0, function() playSfx(app, "whoosh"); FX.shockwave(app, CX, CY, 1.0, {inward = true}) end)
+    ev(TL.asm, function() playSfx(app, "thud", 1.1); hit(app, 1.5, .15); dust(app, CX, CY, 10, 200, .8, 4); FX.ring(fxOf(app), CX, CY, 120, GOLD2, .4) end)
+    for i, c in ipairs(TL.stages) do ev(c, function() playSfx(app, "tap", .8 + i * .12) end) end
     ev(TL.charge, function() playSfx(app, "reveal_charge") end)
     ev(TL.brk, function()
-        playSfx(app, "rip"); playSfx(app, "reveal_boom"); hit(app, 16, .5)
-        explode(app, .9)
-        dust(app, CX, CY, 70, 560, 1.0, 7)
-        FX.ring(fxOf(app), CX, CY, 200, GOLD2, .6)
+        playSfx(app, "rip", .9); playSfx(app, "reveal_boom", .9); hit(app, 3, .22)
+        FX.shockwave(app, CX, CY, 1.4)
+        explode(app, .5, 2)
+        dust(app, CX, CY, 24, 320, 1.0, 5)
+        FX.ring(fxOf(app), CX, CY, 170, GOLD2, .45)
     end)
     table.sort(tr.ev, function(a, b) return a.t < b.t end)
     return tr
@@ -328,7 +354,7 @@ function Z.skipTrans(app, tr)
         for _, e in ipairs(tr.ev) do if e.t < TL.brk and not e.done then e.done = true end end
         tr.tt = TL.brk - .02
     end
-    tr.speed = 2.6
+    tr.speed = 2.4
 end
 
 -- Devuelve true al terminar.
@@ -345,15 +371,13 @@ function Z.updateTrans(app, tr, dt)
     -- el hold: chispas que convergen en el sello
     if tt > TL.asm and tt < TL.brk and floor(tt * 30) ~= tr.lastSpark then
         tr.lastSpark = floor(tt * 30)
-        if tr.lastSpark % 2 == 0 then FX.inward(fxOf(app), CX, CY, 260, GOLD2, 2) end
+        if tr.lastSpark % 4 == 0 then FX.inward(fxOf(app), CX, CY, 240, GOLD2, 1) end
     end
-    local R
-    if tt < TL.close then R = tr.Rmax * (1 - eio(prog(tt, 0, TL.close)))
-    elseif tt < TL.brk then R = 0
-    else R = tr.Rmax * eio(prog(tt, TL.brk, TL.openB)) end
-    Z.irisR = R
+    if tt < TL.close then Z.dark = eio(prog(tt, 0, TL.close))
+    elseif tt < TL.brk then Z.dark = 1
+    else Z.dark = 1 - eio(prog(tt, TL.brk, TL.openB)) end
     if tt >= TL.openB and tr.switched then
-        Z.irisR = nil
+        Z.dark = nil
         return true
     end
     return false
@@ -366,7 +390,7 @@ local function drawTrans(app, tr)
         for _, s in ipairs(tr.fl) do
             local k = prog(tt, TL.flyA + s.delay, TL.flyB)
             if k > 0 then
-                local e = 1 - (1 - k) ^ 3
+                local e = eio(k)
                 local im = img(DIR .. "sello/" .. s.f)
                 if im then
                     local x, y = lerp(s.sx, s.hx, e), lerp(s.sy, s.hy, e)
@@ -383,11 +407,10 @@ local function drawTrans(app, tr)
         local stage = 4
         for i, c in ipairs(TL.stages) do if tt >= c then stage = 4 - i end end
         local since = tt - TL.asm
-        local sc = 1 + .07 * exp(-since * 9) * cos(since * 40)
+        local sc = 1 + .03 * exp(-since * 6) * cos(since * 18)
         local hold = prog(tt, TL.stages[4], TL.brk)
-        sc = sc * (1 + .035 * sin(tt * 18) * hold)
-        local jit = hold * 2
-        drawSeal(stage, CX + (rand() - .5) * jit, CY + (rand() - .5) * jit, sc, sin(tt * 7) * .02 * hold, hold * .5 * (.6 + .4 * sin(tt * 22)) + max(0, 1 - since * 5) * .5, 1)
+        sc = sc * (1 + .015 * sin(tt * 8) * hold)
+        drawSeal(stage, CX, CY, sc, 0, hold * .3 + max(0, 1 - since * 4) * .2, 1)
     end
 end
 
@@ -395,7 +418,7 @@ end
 -- Actualización y dibujo comunes
 -- ===================================================================================
 function Z.update(app, dt)
-    dt = min(dt, .05)
+    dt = min(dt, 1 / 30)
     if Z.intro then updateIntro(app, dt) end
     -- trozos
     local sh = Z.shards
@@ -418,14 +441,9 @@ end
 
 function Z.drawOverlay(app)
     local it, tr = Z.intro, (app.trans and app.trans.kind == "seal") and app.trans or nil
-    if Z.irisR then
-        local R = Z.irisR
-        local Rmax = it and it.Rmax or (tr and tr.Rmax) or irisMax()
-        if R < Rmax - 40 then
-            local edge = 1
-            if it and R > Rmax * .9 then edge = 0 end
-            drawIris(app, R, edge)
-        end
+    if (it or tr) and Z.dark and Z.dark > .003 then
+        g.setColor(DARK[1], DARK[2], DARK[3], Z.dark)
+        g.rectangle("fill", T.X0 - 2, T.Y0 - 2, T.X1 - T.X0 + 4, T.Y1 - T.Y0 + 4)
     end
     if it then
         local t = it.t
@@ -508,7 +526,7 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
     local it = Z.intro
     local enabled = fn ~= nil and not opts.disabled
     -- animación de entrada (intro): cada botón cae en su turno
-    local ia, idy, irot, iflash = 1, 0, 0, 0
+    local ia, idx, iflash = 1, 0, 0
     if it then
         local ord = it.order[id]
         if not ord then
@@ -522,9 +540,10 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
         if k <= 0 then ia = 0
         else
             local kc = clamp(k)
-            idy = -(1 - bounce(kc)) * 330
-            irot = (1 - eo(kc)) * (ord % 2 == 1 and -.16 or .16)
-            ia = clamp(k * 4)
+            local c = .9   -- entran deslizándose desde la izquierda, con un pequeño pasarse
+            local b = 1 + (c + 1) * (kc - 1) ^ 3 + c * (kc - 1) ^ 2
+            idx = -(1 - b) * 620
+            ia = clamp(k * 6)
             iflash = k >= 1 and max(0, 1 - (k - 1) * 3) or 0
         end
         it.pos = it.pos or {}
@@ -550,8 +569,7 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
     local cx, cy = x + w / 2, y + h / 2
     local oldA = T.gAlpha
     g.push()
-    g.translate(cx, cy + idy + bob)
-    if irot ~= 0 then g.rotate(irot) end
+    g.translate(cx + idx, cy + bob)
     g.scale(pk, pk)
     g.translate(-cx, -cy)
     -- sombra
@@ -592,6 +610,7 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
         size = size - 1
     end
     local f = T.font(fkind, size)
+    local oWB = T.waveBtn; T.waveBtn = .4   -- etiqueta de botón: onda mínima
     local txt = enabled and {1, .97, .88} or {.55, .5, .58}
     if state == "hover" and enabled then txt = {1, 1, .92} end
     local ty = y + lift + (h - f:getHeight()) / 2 + 1
@@ -609,6 +628,7 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
         T.shadowText(label, x + capD * .4, ty, fkind, size, txt, w - capD * .8, "center")
     end
     T.gAlpha = oldA
+    T.waveBtn = oWB
     g.pop()
     if enabled and not it then
         app.hits[#app.hits + 1] = {x = x + ox, y = y + oy, w = w, h = h, fn = fn, id = id}

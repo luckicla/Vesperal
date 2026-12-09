@@ -42,7 +42,7 @@ local function coop(app, OUT, FIGHT)
     if ph == "rest" then return "run_breakdown", false end
     if ph == "shop" then return "run_intro", false end
     if ph == "event" then return OUT, true end
-    return OUT, false                                   -- mapa y botín
+    return "run_intro", false                           -- mapa y botín (igual que el mapa del juego normal)
 end
 
 function Music.pick(app, sn, OUT, FIGHT)
@@ -55,7 +55,7 @@ function Music.pick(app, sn, OUT, FIGHT)
         return FIGHT, false
     end
     if sn == "ffa" or sn == "match_duel" or sn == "duel" then return FIGHT, false end
-    if PREP[sn] then return "run_intro", false end
+    if PREP[sn] then return OUT, false end                -- preparar partida = como preparar la expedición
     if sn == "match_result" then
         local R = loaded("online.scenes.match_result")
         local won = R and R.won and R.won()

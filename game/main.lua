@@ -206,16 +206,23 @@ function app:applyBranding()
     end
 end
 
-function love.load()
+-- Carga del juego (antes todo en love.load: en Mac la ventana se quedaba negra). Ahora corre dentro de una corrutina que
+-- love.update reanuda con un presupuesto de tiempo por frame, mientras love.draw pinta la barra de progreso (drawLoading).
+-- tick(f, a, b): f = avance 0..1 del tramo [a, b] de la barra; cede el control si se agotó el presupuesto del frame.
+local function bootAll(tick)
+    local function span(a, b) return function(f) tick(a + (b - a) * f) end end
     love.math.setRandomSeed(os.time(), math.floor((love.timer.getTime() % 1) * 1e6))
     T.load()
+    tick(.02)
     app.data = S.load()
     S.stats(app.data)   -- estadísticas del perfil (valores por defecto en perfiles viejos)
     app.data.options.language = app.data.options.language or "en"
     app.data.options.master = app.data.options.master or 100
     require("idioma").set(app.data.options.language)
+    tick(.05)
     -- mods: escanea mods/, registra los activados y limpia la partida guardada (todo con pcall)
     pcall(function() require("mods").load(app) end)
+    tick(.08)
     app.data.foils = app.data.foils or {}
     app.data.fullarts = app.data.fullarts or {}
     -- cada copia foil tiene su estilo (data/foilstyles.lua): a las de perfiles de antes se les sortea uno
@@ -234,7 +241,9 @@ function love.load()
     -- los mazos de fantasía ya no se compran: todos disponibles desde el principio
     for _, d in ipairs(require("data.content").decks) do app.data.decks[d.id] = true end
     require("ui.cardview").profile = app.data
+    tick(.1)
     app:applyWindow()
+    tick(.14)
     local okIcon, iconImg = pcall(love.image.newImageData, "art/ui/icono.png")
     if okIcon and iconImg then pcall(love.window.setIcon, iconImg) end
     local icon = love.image.newImageData(32, 32)
@@ -252,7 +261,8 @@ function love.load()
         app.logo = g.newImage(logoPath)
         app.logo:setFilter("linear", "linear")
     end
-    A.load()
+    tick(.18)
+    A.load(span(.18, .62))
     if app.mobile then
         local n = 0
         for _ in pairs(A.tracks or {}) do n = n + 1 end
@@ -262,8 +272,9 @@ function love.load()
     -- y las pantallas de datos personales que necesita (álbum y mazo, bazar, opciones, ayuda, mods), sin menú normal ni
     -- expediciones.
     local function loadScenes()
-        for _, n in ipairs(sceneNames) do
+        for i, n in ipairs(sceneNames) do
             if not scenes[n] and not (app.mode == "online" and Mode.EXPEDITION[n]) then scenes[n] = require("scenes." .. n) end
+            tick(.62 + .22 * i / #sceneNames)
         end
     end
     loadScenes()
@@ -278,8 +289,11 @@ function love.load()
             loadScenes()
         end
     end
+    tick(.88)
     if okOn then pcall(On.boot, app) end
     app:applyBranding()
+    tick(.92)
+    pcall(Seal.preload, span(.92, 1))
     local startName, startArgs
     if app.mode == "online" then
         -- el launcher abre la ficha de Vesperal Online: menú online (o inicio de sesión online)
@@ -287,12 +301,83 @@ function love.load()
         if okS and n and scenes[n] then startName, startArgs = n, a end
         if not startName then startName = "menu" end
     end
+    app.startName, app.startArgs = startName, startArgs
+    tick(1)
+end
+
+-- Último paso (hilo principal): empieza el menú y, con él, la intro. La intro cuenta desde aquí, no desde el arranque.
+local function finishLoad()
+    app.loading = nil
     app.introPending = true   -- intro del sello en la primera visita al menú de esta ejecución (scenes/menu.lua)
-    app:switch(startName or "menu", startArgs)
+    Seal.markVisited(app.startName or "menu")
+    app:switch(app.startName or "menu", app.startArgs)
     -- las actualizaciones ya no se buscan desde el juego: las hace el launcher
 end
 
+-- LÖVE llama a love.load antes del primer frame: aquí solo se prepara la corrutina; el trabajo va en love.update.
+-- Las pruebas (_G.VESPERAL_SYNC_LOAD) cargan todo de golpe, como siempre.
+function love.load()
+    if rawget(_G, "VESPERAL_SYNC_LOAD") then
+        bootAll(function() end)
+        finishLoad()
+        return
+    end
+    local budget = .012
+    local t0
+    local function tick(f)
+        app.loadProg = f
+        if love.timer.getTime() - t0 >= budget then coroutine.yield() end
+    end
+    app.loading = {co = coroutine.create(function() bootAll(tick) end), shown = 0, draws = 0, idle = 0}
+    app.loadResume = function()
+        t0 = love.timer.getTime()
+        local ok, err = coroutine.resume(app.loading.co)
+        if not ok then error(err, 0) end
+        return coroutine.status(app.loading.co) == "dead"
+    end
+end
+
+-- Pantalla de carga (como la de Balatro): fondo oscuro y una barra fina de oro con "Cargando… NN %".
+local function drawLoading()
+    local L = app.loading
+    L.draws = L.draws + 1
+    local s, ox, oy = viewport()
+    local ww, wh = g.getDimensions()
+    T.screenScale = s
+    T.X0, T.Y0, T.X1, T.Y1 = -ox / s, -oy / s, (ww - ox) / s, (wh - oy) / s
+    g.clear(.02, .014, .03)
+    g.push()
+    g.translate(ox, oy)
+    g.scale(s)
+    local bw, bh = 340, 7
+    local x, y = T.W / 2 - bw / 2, T.H / 2 - bh / 2
+    g.setColor(.11, .085, .16)
+    g.rectangle("fill", x, y, bw, bh, bh / 2, bh / 2)
+    local fw = math.max(bh, bw * math.min(1, L.shown))
+    if L.shown > .005 then
+        g.setColor(.83, .67, .31)
+        g.rectangle("fill", x, y, fw, bh, bh / 2, bh / 2)
+        g.setColor(.94, .78, .40, .35)
+        g.rectangle("fill", x + 2, y + 1, math.max(0, fw - 4), 2, 1, 1)
+    end
+    local ow = T.waveAmp; T.waveAmp = 0
+    pcall(T.text, "Cargando…  " .. math.floor(math.min(1, L.shown) * 100 + .5) .. " %", 0, y + 26, "ui", 15, {.62, .56, .70}, T.W, "center")
+    T.waveAmp = ow
+    g.pop()
+end
+
 function love.update(dt)
+    local L = app.loading
+    if L then
+        -- el primer frame se dibuja antes de empezar a cargar (la ventana nunca sale en negro)
+        dt = math.min(dt, 1 / 30)
+        if L.draws >= 1 then
+            if not L.done then L.done = app.loadResume() end
+            L.shown = L.shown + ((L.done and 1 or (app.loadProg or 0)) - L.shown) * math.min(1, dt * 9)
+            if L.done and L.shown > .985 then finishLoad() end
+        end
+        return
+    end
     if app.mobile then app.updateHold(); app.updateTouch(dt) end
     if app.audioRetry and love.timer.getTime() > app.audioRetry then app.audioRetry = nil; A.resume() end
     if app.updThread then app:pollUpdates() end
@@ -328,8 +413,8 @@ function love.update(dt)
     if sn == "menu" or sn == "help" then music = "menu"
     elseif sn == "album" or sn == "options" or sn == "stats" then music = "menu2"
     elseif sn == "bazaar" then music = "bazar"
-    elseif sn == "newrun" then music = "run_intro"          -- preparar la expedición: la de la tienda
-    elseif sn == "map" or sn == "reward" then music = OUT
+    elseif sn == "newrun" then music = OUT                  -- preparar la expedición (antes sonaba en el mapa)
+    elseif sn == "map" or sn == "reward" then music = "run_intro"   -- mapa: la que antes sonaba al preparar la expedición
     elseif sn == "shop" then music = "run_intro"
     elseif sn == "rest" then music = "run_breakdown"          -- descanso: la versión más tranquila
     elseif sn == "event" then music, muffle = OUT, true
@@ -471,6 +556,7 @@ local function shockEnd(s, ox, oy)
 end
 
 function love.draw()
+    if app.loading then drawLoading(); return end
     require("ui.cardview").pokerStyle = app.data and app.data.run and app.data.run.pokerDeck or "clasica"
     require("ui.cardfx").beginFrame()
     local s, ox, oy = viewport()
@@ -982,4 +1068,11 @@ function love.visible(v) if v then backToGame() end end
 
 function love.quit()
     if app.data then app:save() end
+end
+
+-- durante la carga no hay datos ni escenas: se ignoran las entradas
+for _, n in ipairs({"touchpressed", "touchmoved", "touchreleased", "mousepressed", "mousereleased", "wheelmoved", "keypressed",
+    "textinput", "filedropped", "directorydropped"}) do
+    local f = love[n]
+    if f then love[n] = function(...) if app.loading then return end return f(...) end end
 end

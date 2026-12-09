@@ -46,6 +46,7 @@ local gfx = setmetatable({
 }, {__index = function(t, k) return function() return Any end end})
 
 _G.CLOCK = 0
+_G.VESPERAL_SYNC_LOAD = true   -- pruebas: main.lua carga todo dentro de love.load (en el juego real va por frames)
 love = {
     _os = "Linux",
     graphics = gfx,
