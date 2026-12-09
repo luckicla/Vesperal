@@ -78,12 +78,13 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     vec2 pc = tc * (uSize + vec2(2.0 * uPad)) - vec2(uPad);
 
     // celda de 3 unidades (los bloques empiezan en 1, como en el foil)
+    // sin pixelar: coordenadas continuas a la resolución real del lienzo (cell solo sirve de semilla de brasas)
     vec2 cell = floor((pc - vec2(1.0)) / uP);
-    vec2 q = (cell + vec2(0.5)) * uP + vec2(1.0);
+    vec2 q = pc;
 
     float nz = fbm(q * 0.022 + vec2(uSeed, uSeed * 0.7));
     float n2 = vn(q * 0.11 + vec2(3.7, uSeed));
-    float jit = (hash21(cell + vec2(uSeed)) - 0.5) * 1.4;
+    float jit = (vn(pc * 0.35 + vec2(uSeed, 1.3)) - 0.5) * 1.4;
 
     vec2 r0 = focus(uF0, uPh.x, q, nz, jit);
     vec2 r1 = focus(uF1, uPh.y, q, nz, jit);
@@ -101,13 +102,12 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
         // borde incandescente: amarillo, naranja, rojo oscuro (escalones)
         float x = clamp(gn / INC + (n2 - 0.5) * 0.30, 0.0, 1.0);
         res = vec3(1.0, 0.93, 0.50);
-        res = mix(res, vec3(1.0, 0.55, 0.10), step(0.30, x));
-        res = mix(res, vec3(0.55, 0.12, 0.03), step(0.62, x));
+        res = mix(res, vec3(1.0, 0.55, 0.10), smoothstep(0.26, 0.34, x));
+        res = mix(res, vec3(0.55, 0.12, 0.03), smoothstep(0.58, 0.66, x));
     } else if (gn < INC + CHW) {
         // chamuscado: marron cerca del frente, casi negro pegado al borde, con manchas
         float s = 1.0 - (gn - INC) / CHW;
         s = clamp(s * (0.65 + 0.7 * n2), 0.0, 1.0);
-        s = floor(s * 4.0 + 0.5) / 4.0;
         vec3 burnt = mix(vec3(0.30, 0.16, 0.07), vec3(0.06, 0.03, 0.02), s);
         res = mix(c * vec3(1.0, 0.92, 0.80), burnt, s * 0.95);
         // brasas sueltas que titilan en la zona chamuscada

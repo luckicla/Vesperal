@@ -240,7 +240,7 @@ function T.upper(s) return (s:gsub("[\195][\128-\191]", function(ch) return UP[c
 
 -- Rótulo en mayúsculas con letras espaciadas (como el texto impreso de una caja de naipes).
 -- Si no cabe en w, reduce el tamaño. track = espacio extra entre letras (fracción del tamaño).
-function T.spaced(s, x, y, kind, size, c, w, align, track, a)
+function T.spaced(s, x, y, kind, size, c, w, align, track, a, wave)
     s = T.upper(Lang.tr(s))
     track = track or .25
     local chars = {}
@@ -255,12 +255,61 @@ function T.spaced(s, x, y, kind, size, c, w, align, track, a)
     local cx = x
     if w and align == "center" then cx = x + (w - tw) / 2 elseif w and align == "right" then cx = x + w - tw end
     local nt = T.noOutline; T.noOutline = true
+    local wk, wt, wph, wamp = 0, 0, 0, 0
+    if wave then
+        local I = require("ui.idle")
+        if I.active then wt, wph, wamp = I.app.t * 3, I.phase(x * .01 + y * .017), (type(wave) == "number" and wave or 1.2) * I.k end
+    end
     for _, ch in ipairs(chars) do
-        T.text(ch, cx, y, kind, size, c, nil, nil, a)
+        wk = wk + 1
+        T.text(ch, cx, y + (wamp > 0 and math.sin(wt - wk * .7 + wph) * wamp or 0), kind, size, c, nil, nil, a)
         cx = cx + T.width(ch, kind, size) + track * size
     end
     T.noOutline = nt
     return size
+end
+
+
+-- Texto con onda: cada letra sube y baja un poco (1-2 px) con su propio desfase. Misma firma que T.text
+-- (sin ajuste de línea: una sola línea). o = {amp = px, speed = rapidez, seed = fase}. Con el movimiento apagado
+-- (o fuera del combate) es un T.text normal. Recorre el texto por caracteres UTF-8 (á, ñ...) sin la librería utf8.
+local CHAR = "[%z\1-\127\194-\244][\128-\191]*"
+function T.waveText(s, x, y, kind, size, c, w, align, a, o)
+    local I = require("ui.idle")
+    if not I.active then return T.text(s, x, y, kind, size, c, w, align, a) end
+    s = Lang.tr(s)
+    o = o or {}
+    local f = rawFont(kind, size)
+    local chars, ws, total = {}, {}, 0
+    for ch in s:gmatch(CHAR) do
+        chars[#chars + 1] = ch
+        local cw = f:getWidth(ch)
+        ws[#ws + 1] = cw; total = total + cw
+    end
+    local cx = x
+    if w and align == "center" then cx = x + (w - total) / 2 elseif w and align == "right" then cx = x + w - total end
+    local amp = (o.amp or 1.4) * I.k
+    local t = I.app.t * (o.speed or 3)
+    local ph = I.phase(o.seed or (x * .01 + y * .017))
+    for i, ch in ipairs(chars) do
+        if ch ~= " " then T.text(ch, cx, y + math.sin(t - i * .7 + ph) * amp, kind, size, c, nil, nil, a) end
+        cx = cx + ws[i]
+    end
+    return f
+end
+
+-- Cuadradito suave (cajas del HUD: artefactos...): borde de línea redondeada y relleno sin escalones de píxel.
+function T.srect(x, y, w, h, r, c, a, mode)
+    T.color(c, a)
+    g.rectangle(mode or "fill", x, y, w, h, r, r, 16)
+end
+-- Caja de hueco centrada en (cx, cy); devuelve x, y, lado del interior (para dibujar dentro a resolución completa).
+function T.smoothBox(cx, cy, size, fill, border, a)
+    local x, y = cx - size / 2, cy - size / 2
+    T.srect(x - 1.5, y - 1.5, size + 3, size + 3, 9, {.03, .02, .05}, .92 * (a or 1))
+    T.srect(x, y, size, size, 7, fill, a)
+    g.setLineWidth(2); T.srect(x + 1, y + 1, size - 2, size - 2, 6, border, a, "line"); g.setLineWidth(1)
+    return x + 3, y + 3, size - 6
 end
 
 -- Filete fino con un rombo en el centro.
@@ -476,11 +525,12 @@ local function buttonBody(app, id, label, x, y, w, h, fn, opts)
     return over, lift
 end
 
--- En el combate (ui/idle.lua activo) el botón flota y respira un poco; los hits siguen donde estaban.
+-- En el combate (ui/idle.lua activo) cada botón late con un pulso suave y propio; los hits siguen donde estaban.
 function T.button(app, id, label, x, y, w, h, fn, opts)
     local I = require("ui.idle")
     if not I.active or (opts and opts.noIdle) then return buttonBody(app, id, label, x, y, w, h, fn, opts) end
-    I.push("btn:" .. tostring(id), x + w / 2, y + h / 2, 1.5, {noRot = true})
+    local key = "btn:" .. tostring(id)
+    I.pulse(key, x + w / 2, y + h / 2, .014, 3 + I.phase(key) % 2)
     local ok, a, b = pcall(buttonBody, app, id, label, x, y, w, h, fn, opts)
     love.graphics.pop()
     if not ok then error(a, 0) end
@@ -633,11 +683,30 @@ vec4 effect(vec4 col, Image tex, vec2 tc, vec2 sc) {
 local hueShader
 local HUE = {mana = .2}
 local iconBody
+-- Cada icono tiene su propio movimiento pequeño (solo en el combate): el maná titila, el corazón late,
+-- el resto se balancea un poco; desfasados por posición.
+local ICON_ANIM = {mana = "twinkle", heart = "beat", deck = "tilt", shield = "tilt", sword = "tilt", skull = "tilt"}
 function T.icon(name, x, y, r, c, a)
     local I = require("ui.idle")
-    if I.active and not g.getCanvas() then
-        local k = 1 + math.sin(I.app.t * 1.9 + x * .013 + y * .021) * .018 * I.k
-        g.push(); g.translate(x, y); g.scale(k, k); g.translate(-x, -y)
+    if I.active and not g.getCanvas() and name ~= "gear" then
+        local key = name .. math.floor(x) .. "_" .. math.floor(y)
+        local kind = ICON_ANIM[name]
+        local t, ph = I.app.t, I.phase(key)
+        local k, rot = 1, 0
+        if kind == "twinkle" then
+            local tw = I.twinkle(key, 1)
+            k = 1 + (tw - .5) * .16 * I.k
+            a = (a or 1) * (.82 + .18 * tw)
+            rot = math.sin(t * .9 + ph) * .05 * I.k
+        elseif kind == "beat" then
+            local b = math.max(0, math.sin(t * 3.1 + ph)); k = 1 + b * b * .08 * I.k
+        elseif kind == "tilt" then
+            rot = math.sin(t * 1.1 + ph) * .07 * I.k
+        else
+            rot = math.sin(t * .8 + ph) * .035 * I.k
+            k = 1 + math.sin(t * 1.3 + ph * 1.4) * .02 * I.k
+        end
+        g.push(); g.translate(x, y); g.rotate(rot); g.scale(k, k); g.translate(-x, -y)
         local ok, err = pcall(iconBody, name, x, y, r, c, a)
         g.pop()
         if not ok then error(err, 0) end
@@ -916,22 +985,7 @@ function T.relicIcon(n, x, y, r, a, id, opts)
 end
 
 -- Barra de vida con estela de daño reciente.
-local barBody
 function T.bar(x, y, w, h, v, max, c, lag, a)
-    local I = require("ui.idle")
-    if I.active then
-        local cx, cy = x + w / 2, y + h / 2
-        local dx, dy = I.off("bar" .. math.floor(x) .. "_" .. math.floor(y), 1)
-        local pu = 1 + math.sin(I.app.t * 1.6 + x * .02 + y * .03) * .05 * I.k
-        g.push(); g.translate(cx + dx, cy + dy); g.scale(1, pu); g.translate(-cx, -cy)
-        local ok, err = pcall(barBody, x, y, w, h, v, max, c, lag, a)
-        g.pop()
-        if not ok then error(err, 0) end
-        return
-    end
-    return barBody(x, y, w, h, v, max, c, lag, a)
-end
-barBody = function(x, y, w, h, v, max, c, lag, a)
     a = a or 1
     T.rrect(x, y, w, h, h/2, {0,0,0}, .55 * a)
     local f = math.max(0, math.min(1, v / max))

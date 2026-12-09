@@ -47,7 +47,14 @@ end
 
 function Music.pick(app, sn, OUT, FIGHT)
     if sn == "coop" or sn == "coop_game" then return coop(app, OUT, FIGHT) end
-    if sn == "relay" or sn == "ffa" or sn == "match_duel" or sn == "duel" then return FIGHT, false end
+    if sn == "relay" then
+        -- banquillo (esperas a que juegue tu compañero): la pista más tranquila de la familia de la expedición
+        -- (run_breakdown, sincronizada con la de combate: al volver a la mesa solo cambia la versión que se oye)
+        local R = loaded("online.scenes.relay")
+        if R and R.onBench and R.onBench() then return "run_breakdown", false end
+        return FIGHT, false
+    end
+    if sn == "ffa" or sn == "match_duel" or sn == "duel" then return FIGHT, false end
     if PREP[sn] then return "run_intro", false end
     if sn == "match_result" then
         local R = loaded("online.scenes.match_result")

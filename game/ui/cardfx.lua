@@ -139,7 +139,7 @@ vec3 scr(vec3 a, vec3 b) {
 
 // Polvo que flota: una particula por celda, sube a saltos de pixel y titila. Devuelve (nivel 0..1, cruz 0/1).
 vec2 dustLayer(vec2 sp, float cs, float spd, float sd, float armP) {
-    float scroll = floor(uT * spd / uP) * uP;
+    float scroll = uT * spd;
     vec2 p = vec2(sp.x, sp.y + scroll);
     vec2 id = floor(p / cs);
     vec2 fr = p - id * cs;
@@ -148,8 +148,7 @@ vec2 dustLayer(vec2 sp, float cs, float spd, float sd, float armP) {
     float r3 = hash21(id * 2.3 + vec2(9.1 - sd));
     float r4 = hash21(id * 3.1 + vec2(1.7 + sd * 2.0));
     vec2 ctr = vec2(0.12 + 0.76 * r1, 0.12 + 0.76 * r2) * cs;
-    ctr.x += floor(sin(uT * (0.35 + r3 * 0.4) + r4 * TAU) * 1.6 + 0.5) * uP;
-    ctr = (floor(ctr / uP) + vec2(0.5)) * uP;
+    ctr.x += sin(uT * (0.35 + r3 * 0.4) + r4 * TAU) * 1.6 * uP;
     vec2 dd = abs(fr - ctr) / uP;
     float life = 0.5 + 0.5 * sin(uT * (0.9 + r3 * 1.6) * mix(1.0, 0.0, uStatic) + r1 * TAU);
     float lvl = step(0.22, life) * 0.45 + step(0.55, life) * 0.30 + step(0.85, life) * 0.25;
@@ -192,11 +191,12 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     vec2 pc = tc * (uSize + vec2(2.0 * uPad)) - vec2(uPad);
 
     // rejilla de la ilustracion (los bloques de 3 empiezan en 1) y rejilla del contorno
-    vec2 cell = floor((pc - vec2(1.0)) / uP);
-    vec2 q = (cell + vec2(0.5)) * uP + vec2(1.0);
+    // (sin pixelar: las coordenadas son continuas, a la resolucion real del lienzo; los patrones usan la rejilla solo como medida)
+    vec2 cell = (pc - vec2(1.0)) / uP;
+    vec2 q = pc;
     vec2 pu = q;
-    vec2 cellA = floor(pc / uPa);
-    vec2 qa = (cellA + vec2(0.5)) * uPa;
+    vec2 cellA = pc / uPa;
+    vec2 qa = pc;
     float d = sdRound(qa - uSize * 0.5, uSize * 0.5, uRad);
     float inside = step(d, 0.0);
     vec2 pnA = (qa - uSize * 0.5) / (uSize * 0.5);
@@ -386,13 +386,13 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
             c = scr(c, vec3(0.85, 0.97, 1.0) * (ln * qz(bMain * fl, 2.0, cell) * 0.50 * k));
             // escarcha que crece desde el borde (quieta, en pixeles sueltos y mas densa junto al canto)
             float near = clamp(1.0 - (-d) / 30.0, 0.0, 1.0) * inside;
-            float fr = step(1.0 - near * near * 0.85, hash21(cellA * 0.93 + vec2(uSeed * 41.0, 2.0)));
+            float fr = step(1.0 - near * near * 0.85, hash21(floor(cellA) * 0.93 + vec2(uSeed * 41.0, 2.0)));
             c = mix(c, vec3(0.90, 0.98, 1.0), fr * 0.80 * uAmt.x * step(0.55, wgt));
             // copos: cruz de 5 pixeles con aspas en diagonal que titila dentro de la banda
             float cs = uP * 11.0;
             vec2 sc2 = floor(pc / cs);
             float r1 = hash21(sc2 + vec2(uSeed * 29.0, 8.0));
-            vec2 cq = (floor(((sc2 + vec2(0.3) + vec2(0.4) * vec2(hash21(sc2 * 1.9), hash21(sc2 * 2.7))) * cs) / uP) + vec2(0.5)) * uP;
+            vec2 cq = (sc2 + vec2(0.3) + vec2(0.4) * vec2(hash21(sc2 * 1.9), hash21(sc2 * 2.7))) * cs;
             vec2 dd = abs(q - cq) / uP;
             float life = fract(uT * 0.25 * (1.0 - uStatic) + r1);
             float on = step(life, 0.22) * step(0.86, r1);
@@ -423,7 +423,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
             c = scr(c, col2 * (i2 * 0.62 * ka));
             c = scr(c, col1 * (i1 * 0.78 * ka));
             // estrellas: pixeles sueltos que titilan en lo mas oscuro
-            float st = hash21(cell * 0.71 + vec2(uSeed * 13.0, 9.0));
+            float st = hash21(floor(cell) * 0.71 + vec2(uSeed * 13.0, 9.0));
             float tw = 0.5 + 0.5 * sin(uT * (1.2 + st * 3.0) * (1.0 - uStatic) + st * 40.0);
             float dark = step(dot(c, vec3(0.333)), 0.32);
             c = mix(c, vec3(1.0, 0.97, 0.90), step(0.985, st) * step(0.45, tw) * dark * step(0.95, wgt) * 0.90 * uAmt.x);
@@ -483,8 +483,8 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     if (uAmt.w > 0.5 && uAmt.x > 0.001 && uStyle > 0.5 && uStyle < 1.5) {
         float vis = holoVis;
         float tw = floor(uT * 5.0 * (1.0 - uStatic) + 4.0);
-        float rr = hash21(cell * 1.31 + vec2(tw * 0.61, uSeed * 17.0));
-        float rr2 = hash21(cell * 0.77 + vec2(11.0 + tw * 0.13, 3.0));
+        float rr = hash21(floor(cell) * 1.31 + vec2(tw * 0.61, uSeed * 17.0));
+        float rr2 = hash21(floor(cell) * 0.77 + vec2(11.0 + tw * 0.13, 3.0));
         float px = step(1.0 - 0.010 * vis, rr) * step(0.95, wgt);
         vec3 pcol = mix(rainbow(rr2), vec3(1.0), 0.55);
         c = mix(c, pcol, px * 0.92);
@@ -496,7 +496,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
         float r3 = hash21(sc2 * 2.3 + vec2(9.1));
         float r4 = hash21(sc2 * 3.1 + vec2(1.7));
         vec2 ctr = (sc2 + vec2(0.32) + vec2(0.36) * vec2(r2, r3)) * cs;
-        vec2 cq = (floor(ctr / uP) + vec2(0.5)) * uP;
+        vec2 cq = ctr;
         vec2 dd = abs(q - cq) / uP;
         float life = fract(uT * 0.22 + r1);
         float tri = clamp(1.0 - abs(life / 0.16 - 1.0), 0.0, 1.0) * step(life, 0.32);
@@ -555,7 +555,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
         float e2 = sin(ang * 5.0 - TAU * uPh.x + uSeed * 17.0);
         float w01 = 0.5 + 0.5 * (0.6 * e1 + 0.4 * e2);
         w01 = w01 * w01 * (3.0 - 2.0 * w01);
-        float jit = hash21(cellA + vec2(uPh2.y));
+        float jit = hash21(floor(cellA) + vec2(uPh2.y));
         float reach = (1.0 + 2.5 * w01) * (1.0 + (jit - 0.5) * 0.5 * (1.0 - uStatic));
         reach = min(reach, 3.5) * uPa;
         float glow = clamp(1.0 - max(d, 0.0) / reach, 0.0, 1.0);
@@ -886,7 +886,7 @@ function FX.card(o)
     send("uAmt", {o.foil and 1 or 0, o.sweep and 1 or 0, o.aura and 1 or 0, (o.foil and sparks) and 1 or 0})
     send("uAuraCol", o.aura or {1, 1, 1})
     send("uSeed", seed)
-    send("uDith", ppu * K.P >= 1.6 and 1 or 0)
+    send("uDith", 0)   -- sin tramado: degradados suaves a la resolución real
     send("uStatic", (motion and sparks) and 0 or 1)
     local prevSh = g.getShader()
     local bm, am = g.getBlendMode()

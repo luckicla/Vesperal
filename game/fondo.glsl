@@ -19,7 +19,7 @@ float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(p
 float ln(float d, float w) { return smoothstep(w, 0., d); }
 
 vec4 effect(vec4 tint, Image tex, vec2 st, vec2 screen) {
-  vec2 fc = (floor(screen / uPix) + .5) * uPix;           // pixelado en bloques de uPix px internos
+  vec2 fc = screen;                                       // sin pixelar: resolución real (uPix solo escala grosores y tamaños)
   vec2 center = vec2(uFocus.x, 1. - uFocus.y) * uRes;
   float L = length(uRes);
   vec2 p = (fc - center) / L * 2.;

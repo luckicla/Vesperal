@@ -14,6 +14,7 @@ local Presence = require("online.presence")
 local W = require("online.waitscreen")
 local Modes = require("online.modes")
 local I = require("online.i18n")
+local F = require("online.found_anim")
 
 local S = {}
 local st = nil
@@ -29,7 +30,19 @@ local function openMatch(app, data)
     st.phase = "found"
     st.foundAt = app.t
     st.found = data
-    app:play("chord")
+    -- animación de «encontrado» (≤1.5 s, saltable): la partida ya existe; solo se retrasa el cambio de escena
+    st.animDone = false
+    local kind = st.mode == "coop" and "team" or (st.mode == "ffa" and "rivals" or (st.mode == "relay" and "team" or "rival"))
+    F.start(app, {kind = kind, onDone = function() if st then st.animDone = true end end})
+    if data.room_id then
+        Api.room_state(data.room_id, function(ok, rs)
+            if type(rs) == "table" and rs.room == nil and type(rs[1]) == "table" then rs = rs[1] end
+            if st and ok and type(rs) == "table" then
+                st.rs = rs
+                if rs.members then F.setPeople(rs.members) end
+            end
+        end)
+    end
 end
 
 local GROUP = {coop = true, relay = true, ffa = true}
@@ -41,6 +54,11 @@ local function goGroup(app)
     local d = st.found
     Presence.clear()
     st.opening = true
+    local function go(data)
+        data.match_id = data.match_id or d.match_id
+        if Modes.open(app, data, st and st.back or "menu") then return true end
+    end
+    if st.rs and st.rs.room and go(st.rs) then return end
     Api.room_state(d.room_id, function(ok, data)
         if type(data) == "table" and data.room == nil and type(data[1]) == "table" then data = data[1] end
         if ok and type(data) == "table" and data.room then
@@ -134,6 +152,7 @@ end
 
 function S.update(app, dt)
     if not st then return end
+    if F.active() then F.update(app, dt) end
     if st.phase == "waiting" and not st.busy then
         st.poll = st.poll + dt
         if st.poll >= (app.t - st.t0 < POLL_FAST_FOR and POLL_EVERY or POLL_LATER) then
@@ -152,7 +171,7 @@ function S.update(app, dt)
         end
     elseif st.phase == "expired" and not st.busy then
         join(app)
-    elseif st.phase == "found" and app.t - st.foundAt > 1.1 and not st.leaving and not st.opening then
+    elseif st.phase == "found" and not st.leaving and not st.opening and (st.animDone or st.resume) then
         st.leaving = true
         goMatch(app)
     end
@@ -178,7 +197,7 @@ function S.draw(app)
     if st.phase == "error" then
         T.text(MU.errorText(st.error), px + 40, py + 60, "ui", 18, T.red, PW - 80, "center")
         T.button(app, "rq_back", "Volver", px + 170, py + PH - 82, PW - 340, 52, function() leaveQueue(app) end, {style = "gold", size = 19})
-    elseif found then
+    elseif found and not F.active() and not st.animDone then
         T.text(st.resume and "Reabriendo tu partida" or (isGroup() and "Partida encontrada" or "Rival encontrado"), px, py + 76, "display", 36, T.green, PW, "center")
         T.text(isGroup() and "Preparando la partida" or "Preparando el duelo", px, py + 128, "ui", 16, T.muted, PW, "center")
     else
@@ -192,6 +211,7 @@ function S.draw(app)
             T.muted, PW - 40, "center", .85)
     end
     T.gAlpha = old
+    F.draw(app)
 end
 
 function S.keypressed(app, key)

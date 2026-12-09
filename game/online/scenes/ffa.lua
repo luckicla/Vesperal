@@ -13,6 +13,8 @@
 local T = require("ui.theme")
 local W = require("online.waitscreen")
 local V = require("ui.cardview")
+local I = require("ui.idle")
+local Dg = require("ui.dragfx")
 local X = require("ui.fx")
 local B = require("ui.backdrop")
 local U = require("ui.common")
@@ -814,11 +816,16 @@ function S.update(a, dt)
             if st.lastView and app.t - st.t0 > 1 then app:play("draw") end
         end
         local tx, ty, ts, tr = lay[i].x, lay[i].y, 1, lay[i].r
-        if st.drag and st.drag.hi == i then tx, ty, ts, tr = app.mx, app.my, .9, 0
+        local dragging = st.drag and st.drag.hi == i
+        if dragging then tx, ty, ts, tr = app.mx, app.my, 1, 0
         elseif st.hoverHand == i then tx, ty, ts, tr = lay[i].x, 520, 216 / HAND_W, 0
         elseif st.sel == i then ty, ts, tr = lay[i].y - 40, 1.08, 0 end
-        local k = math.min(1, dt * ((st.drag and st.drag.hi == i) and 30 or 14))
-        hv.x, hv.y, hv.s, hv.r = hv.x + (tx - hv.x) * k, hv.y + (ty - hv.y) * k, hv.s + (ts - hv.s) * k, hv.r + (tr - hv.r) * k
+        if dragging then Dg.step(hv, tx, ty, dt, ts)
+        else
+            Dg.release(hv, dt)
+            local k = math.min(1, dt * 14)
+            hv.x, hv.y, hv.s, hv.r = hv.x + (tx - hv.x) * k, hv.y + (ty - hv.y) * k, hv.s + (ts - hv.s) * k, hv.r + (tr - hv.r) * k
+        end
     end
     local live = {}
     for _, inst in ipairs(list) do live["h" .. inst.uid] = true end
@@ -854,7 +861,7 @@ function S.update(a, dt)
         st.standOpen = true
         local won = v.result and v.result.winner == me()
         if won then
-            X.confetti(st.fx, 140, 0, 1280, -20)
+            X.confetti(st.fx, 140, T.X0, T.X1, T.Y0 - 20)
             app:play("win")
             app:play("chord")
         else
@@ -870,13 +877,8 @@ local function drawSlot(side, lane, highlight)
     T.rrect(x, y, w, h, 14, {.02, .015, .04}, .45)
     T.rrect(x + .5, y + .5, w - 1, h - 1, 14, c, .28, "line")
     T.suitIcon(4, x + w / 2, y + h / 2, 14, c, .14)
-    if highlight then
-        local p = math.sin(app.t * 6) * .5 + .5
-        T.glow(x + w / 2, y + h / 2, w * .9, T.gold, .25 + .2 * p)
-        g.setLineWidth(2.5)
-        T.rrect(x + .5, y + .5, w - 1, h - 1, 14, T.gold, .7 + .3 * p, "line")
-        g.setLineWidth(1)
-    end
+    if highlight == true then Dg.slotMark(x, y, w, h, 14, T.gold, lane + (side == "p" and 0 or 5))
+    elseif highlight == "dim" then Dg.slotDim(x, y, w, h, 14) end
 end
 
 local function lungeOffset(v)
@@ -908,7 +910,7 @@ local function undoItch(seed)
     return itch, math.sin(app.t * 3.2)
 end
 
-local function drawUnit(i, u, glow)
+local function drawUnit(i, u, glow, dimmed)
     local row = rowOf(i)
     local v = st.vis[u.uid] or {x = LANE_X[u.lane], y = ROW_Y[row], s = 1, r = 0, flash = 0}
     local ox, oy = lungeOffset(v)
@@ -923,11 +925,6 @@ local function drawUnit(i, u, glow)
         V.card(att[k].id, att[k].up, v.x + ox + 10 * k, v.y + oy - 8 * k, cw, {dim = true})
     end
     local ib, ir = 0, 0
-    if app.data.options.motion and ox == 0 and oy == 0 and land == 0 and (v.flash or 0) < .01 then
-        local ph = (u.uid or u.lane) * 1.37
-        ib = math.sin(app.t * 1.1 + ph) * .8
-        ir = math.sin(app.t * .7 + ph * 1.9) * .0035
-    end
     local mine = i == me()
     local un = mine and undoInfo()
     local usc = 0
@@ -935,10 +932,13 @@ local function drawUnit(i, u, glow)
         local itch, br = undoItch(u.uid)
         ir = ir + itch * .035
         usc = br * .012
-        T.glow(v.x, v.y, UW * .95, T.blue, .16 + .08 * br)
+        V.sparkles(v.x, v.y, UH * V.CW / V.CH, UH, 0, T.blue, .9, u.lane)
     end
+    local sx, sy, sw, sh = slotRect(row, u.lane)
+    local hov = not st.drag and not st.hoverHand and not app.modal and T.inside(sx, sy, sw, sh, app.mx, app.my)
     V.unit(u, atk, v.x + ox, v.y + oy + ib, UW * v.s * (1 + usc), {rot = ir, flash = v.flash, glow = glow,
-        glowPulse = math.sin(app.t * 6) * .3 + .7, showSick = mine, scale = 1 + land * .08,
+        glowPulse = math.sin(app.t * 6) * .3 + .7, showSick = mine, squash = Dg.squash(land), dim = dimmed or nil, prio = true,
+        hover = hov, key = u.uid or (i .. ":" .. u.lane),
         foil = (mine and V.variant(u.id)) or nil})
 end
 
@@ -968,8 +968,6 @@ local function drawTile(i)
     if dead then border = {.25, .2, .3}
     elseif isAim then border = BLUE
     elseif active then border = T.gold end
-    if active and not dead then T.glow(x + w / 2, y + h / 2, w * .75, T.gold, .12 + .08 * math.sin(app.t * 4)) end
-    if isAim and not dead then T.glow(x + w / 2, y + h / 2, w * .7, BLUE, .15 + .06 * math.sin(app.t * 3)) end
     T.rrect(x - (isAim and 3 or 2), y - (isAim and 3 or 2), w + (isAim and 6 or 4), h + (isAim and 6 or 4), 10, border, dead and .6 or 1)
     T.rrect(x, y, w, h, 8, active and {.12, .09, .06} or {.07, .05, .10}, .98)
     if hit > 0 then T.rrect(x, y, w, h, 8, {1, .25, .2}, hit * .35) end
@@ -1097,21 +1095,7 @@ end
 
 -- Columna izquierda: rival elegido ------------------------------------------------------------------------
 local function drawArtifacts(s, x0, y0, size, un)
-    local P3 = 3
-    local function frame(cx, cy, sz, fill, border)
-        local x, y = math.floor((cx - sz / 2) / P3 + .5) * P3, math.floor((cy - sz / 2) / P3 + .5) * P3
-        T.color({.03, .02, .05})
-        g.rectangle("fill", x + P3, y, sz - 2 * P3, sz)
-        g.rectangle("fill", x, y + P3, sz, sz - 2 * P3)
-        T.color(border)
-        g.rectangle("fill", x + 2 * P3, y + P3, sz - 4 * P3, P3)
-        g.rectangle("fill", x + 2 * P3, y + sz - 2 * P3, sz - 4 * P3, P3)
-        g.rectangle("fill", x + P3, y + 2 * P3, P3, sz - 4 * P3)
-        g.rectangle("fill", x + sz - 2 * P3, y + 2 * P3, P3, sz - 4 * P3)
-        T.color(fill)
-        g.rectangle("fill", x + 2 * P3, y + 2 * P3, sz - 4 * P3, sz - 4 * P3)
-        return x + 2 * P3, y + 2 * P3, sz - 4 * P3
-    end
+    local function frame(cx, cy, sz, fill, border) return T.smoothBox(cx, cy, sz, fill, border) end
     for k = 1, F.ARTIFACTS do
         local x, y = x0 + (k - 1) * (size + 4), y0
         local ar = s.artifacts[k]
@@ -1121,10 +1105,10 @@ local function drawArtifacts(s, x0, y0, size, un)
             if undoable then
                 local itch, br = undoItch(0)
                 x = x + itch * 2.2
-                T.glow(x, y, size * 1.3, T.blue, .22 + .1 * br)
+                V.sparkles(x, y, size, size, 0, T.blue, .9, k)
             end
             local ix, iy, is = frame(x, y, size, {.06, .04, .09}, C.rarities[card.rarity].color)
-            V.art(ar.id, ix, iy, is, is, .4)
+            V.artFull(ar.id, ix, iy, is, is, .4)
             if T.inside(x - size / 2, y - size / 2, size, size, app.mx, app.my) then
                 local desc = C.describe(ar.id, ar.up)
                 if undoable then desc = desc .. "\n\nDoble clic: devolver a la mano." end
@@ -1153,8 +1137,7 @@ local function drawFoePanel()
         for _, t in ipairs(targetsFor((st.drag and st.drag.hi) or st.sel)) do if t.hero == "e" then isTarget = true end end
     end
     if isTarget then
-        local pp = math.sin(app.t * 6) * .5 + .5
-        T.glow(FOE.x + FOE.size / 2, FOE.y + FOE.size / 2, 70, T.gold, .4 + .3 * pp)
+        V.sparkles(FOE.x + FOE.size / 2, FOE.y + FOE.size / 2, FOE.size, FOE.size, 0, T.gold, 1, i)
     end
     local fl = st.heroFlash[i] or 0
     local ox = fl > 0 and math.sin(app.t * 80) * fl * 4 or 0
@@ -1172,15 +1155,15 @@ local function drawFoePanel()
         require("online.profileview").hit(app, member(i), nx - 2, py + 26, pw - (nx - px) - 10, 28, {tip = false})
     end
     T.bar(nx, py + 60, pw - (nx - px) - 14, 12, s.hp, s.max, {.85, .25, .25}, st.lag[i])
-    T.text(tostring(math.max(0, s.hp)) .. " / " .. tostring(s.max), nx, py + 76, "num", 15, T.paper, pw - (nx - px) - 14)
+    T.waveText(tostring(math.max(0, s.hp)) .. " / " .. tostring(s.max), nx, py + 76, "num", 15, T.paper, nil, nil, nil, {seed = 2})
     -- maná, mano, mazo
     local ry = py + 98
     T.icon("mana", px + 20, ry + 10, 8, {.5, .6, 1})
-    T.text(tostring(s.mana) .. "/" .. tostring(s.cap), px + 32, ry, "num", 15, T.paper, 50)
+    T.waveText(tostring(s.mana) .. "/" .. tostring(s.cap), px + 32, ry, "num", 15, T.paper, nil, nil, nil, {seed = 3})
     T.icon("card", px + 94, ry + 10, 8, T.muted)
-    T.text(tostring(s.handCount), px + 106, ry, "num", 15, T.muted, 30)
+    T.waveText(tostring(s.handCount), px + 106, ry, "num", 15, T.muted, nil, nil, nil, {seed = 4})
     T.icon("deck", px + 152, ry + 10, 8, T.muted)
-    T.text(tostring(s.deckCount), px + 164, ry, "num", 15, T.muted, 30)
+    T.waveText(tostring(s.deckCount), px + 164, ry, "num", 15, T.muted, nil, nil, nil, {seed = 5})
     -- guardia
     local gy = py + 124
     local capv, left = p.guard_cap or 0, p.guard_left or 0
@@ -1264,8 +1247,10 @@ local function drawMyHero()
     local s = v.sides[m]
     local fl = st.heroFlash[m] or 0
     local ox = fl > 0 and math.sin(app.t * 80) * fl * 5 or 0
+    I.sway("heroP", HERO_P.x, HERO_P.y, 1.1, 8)   -- balanceo lento y sutil del retrato
     local ix, iy, is = V.playerPortrait(HERO_P.x + ox, HERO_P.y, HERO_P.r, nil, 1, app.data.options.portraitRes)
     if fl > 0 then T.color({1, .3, .25}, fl * .5); g.rectangle("fill", ix, iy, is, is) end
+    g.pop()
     if s.shield > 0 then
         local P3, half = 3, HERO_P.r + 15
         local x0, y0 = math.floor((HERO_P.x - half) / P3) * P3, math.floor((HERO_P.y - half) / P3) * P3
@@ -1280,9 +1265,10 @@ local function drawMyHero()
     T.rrect(IX - 10, 544, 138, 166, 10, {.04, .03, .06}, .78)
     T.text("Tú", IX, 550, "display", 22, T.paper)
     T.bar(IX, 580, 116, 12, s.hp, s.max, {.30, .80, .45}, st.lag[m])
-    T.text(tostring(math.max(0, s.hp)) .. " / " .. tostring(s.max), IX, 594, "num", 16, T.paper)
+    T.waveText(tostring(math.max(0, s.hp)) .. " / " .. tostring(s.max), IX, 594, "num", 16, T.paper, nil, nil, nil, {seed = 6})
     local total = math.max(s.cap, s.mana)
-    T.text("Maná " .. tostring(s.mana) .. "/" .. tostring(s.cap), IX, 622, "ui", 15, T.violet)
+    T.icon("mana", IX + 7, 631, 8, {.5,.6,1})
+    T.waveText("Maná " .. tostring(s.mana) .. "/" .. tostring(s.cap), IX + 20, 622, "ui", 15, T.violet, nil, nil, nil, {seed = 7})
     for i = 1, total do
         local col = (i - 1) % 5
         local row = math.floor((i - 1) / 5)
@@ -1295,11 +1281,11 @@ local function drawMyHero()
     -- mazo y usadas
     T.rrect(16, 614, 108, 96, 10, {.04, .03, .06}, .78)
     T.icon("deck", 36, 640, 12, T.muted)
-    T.text(tostring(s.deckCount), 54, 628, "num", 18, T.paper, 60)
-    T.text("Mazo", 54, 652, "ui", 12, T.faint, 60)
+    T.waveText(tostring(s.deckCount), 54, 628, "num", 18, T.paper, nil, nil, nil, {seed = 1})
+    T.waveText("Mazo", 54, 652, "ui", 12, T.faint, nil, nil, nil, {seed = 9})
     T.icon("card", 36, 680, 11, T.muted)
-    T.text(tostring(s.discardCount), 54, 668, "num", 18, T.paper, 60)
-    T.text("Usadas", 54, 692, "ui", 12, T.faint, 60)
+    T.waveText(tostring(s.discardCount), 54, 668, "num", 18, T.paper, nil, nil, nil, {seed = 4})
+    T.waveText("Usadas", 54, 692, "ui", 12, T.faint, nil, nil, nil, {seed = 11})
     if T.inside(HERO_P.x - HERO_P.r, HERO_P.y - HERO_P.r, HERO_P.r * 2, HERO_P.r * 2, app.mx, app.my) then
         T.tooltip(app, "Tu héroe", "Vida " .. tostring(math.max(0, s.hp)) .. "/" .. tostring(s.max) ..
             ". El escudo absorbe daño y se pierde al empezar tu siguiente turno.")
@@ -1317,7 +1303,7 @@ local function drawInfo()
     local v = view()
     local px, py, pw, ph = 912, 106, 356, 112
     T.panel(px, py, pw, ph, {r = 12, fill = {.07, .05, .10}, gold = true})
-    T.text("Ronda " .. tostring(v.round), px + 18, py + 10, "display", 26, T.gold, 150)
+    T.waveText("Ronda " .. tostring(v.round), px + 18, py + 10, "display", 26, T.gold, nil, nil, nil, {seed = 8})
     local nalive = 0
     for _, p in ipairs(v.players) do if p.alive then nalive = nalive + 1 end end
     local alive_txt = tostring(nalive) .. " de " .. tostring(v.n) .. " en pie"
@@ -1563,7 +1549,7 @@ local function drawHand()
     for _, fl in ipairs(st.flights) do
         local k = ease((app.t - fl.t0) / .35)
         local x, y = fl.x + (fl.tx - fl.x) * k, fl.y + (fl.ty - fl.y) * k
-        V.card(fl.inst.id, fl.inst.up, x, y, HAND_W * (fl.s + (.8 - fl.s) * k), {alpha = 1 - k * .85, glow = T.gold})
+        V.card(fl.inst.id, fl.inst.up, x, y, HAND_W * (fl.s + (.8 - fl.s) * k), {alpha = 1 - k * .85})
     end
     return top
 end
@@ -1576,7 +1562,8 @@ local function drawTopCard(top)
         if v then
             local e = optHand(top)
             local can = e and e.cost <= (sideOf(me()).mana or 0)
-            V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot = v.r, glow = st.drag and (can and T.gold or T.red) or nil, gray = (not myTurn()) or nil})
+            local sdx, sdy, sda = Dg.shadow(v)
+            V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot = v.r, glow = (st.drag and not can) and T.red or nil, shadowDX = sdx, shadowDY = sdy, shadowA = sda, gray = (not myTurn()) or nil})
             if not st.drag and st.hoverHand == top then
                 V.keywordHelp(inst.id, v.x + HAND_W * v.s / 2 + 12, 400, 220, nil, 700)
             end
@@ -1711,6 +1698,10 @@ local function drawScene(a)
         end
         return false
     end
+    local laneMode, unitMode = false, false
+    for _, t in ipairs(targets) do
+        if t.lane and not t.side then laneMode = true elseif t.side or t.hero then unitMode = true end
+    end
     local foeShown = st.aim and v.sides[st.aim] and alive(st.aim)
     local bk = ease((app.t - st.aimT) / .3)
     local oldA = T.gAlpha
@@ -1720,7 +1711,7 @@ local function drawScene(a)
             drawSlot("e", l, false)
         end
         T.gAlpha = oldA
-        drawSlot("p", l, isTarget("lane", "p", l))
+        drawSlot("p", l, isTarget("lane", "p", l) or (st.drag and laneMode and "dim") or false)
     end
     if isTarget("none") then
         local p = math.sin(app.t * 5) * .5 + .5
@@ -1739,8 +1730,9 @@ local function drawScene(a)
             end
             for _, u in ipairs(s.laneList or {}) do
                 local glow
-                if isTarget("unit", i == m and "p" or "e", u.lane) then glow = T.gold end
-                drawUnit(i, u, glow)
+                local ut = isTarget("unit", i == m and "p" or "e", u.lane)
+                if ut then glow = T.gold end
+                drawUnit(i, u, glow, st.drag and unitMode and not ut)
                 local x, y, w, h = slotRect(rowOf(i), u.lane)
                 if T.inside(x, y, w, h, app.mx, app.my) and not st.drag and not st.hoverHand and not app.modal then st.hoverUnit = u end
             end
@@ -1854,7 +1846,12 @@ end
 
 -- Menú de pausa: rendirse -----------------------------------------------------------------------------------------
 function S.draw(a)
-    drawScene(a)
+    V.pixelHalo = true   -- halos de selección = brillitos (ui/cardview.lua: V.sparkles)
+    I.begin(app, st ~= nil and (st.drag ~= nil or st.sel ~= nil))   -- animación por elemento (ui/idle.lua)
+    local ok, err = xpcall(drawScene, debug.traceback, a)
+    I.finish()
+    V.pixelHalo = false
+    if not ok then error(err, 0) end
     VS.draw()
 end
 

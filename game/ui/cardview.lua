@@ -244,6 +244,21 @@ function V.art(id, x, y, w, h, fy, a)
     g.draw(img, x, y, 0, w / sw, h / sh)
 end
 
+-- Ilustración a resolución completa (sin pixelar): para cajitas del HUD (artefactos...). Mismo recorte que V.art,
+-- pero muestreada a ~2x los píxeles reales y dibujada con filtro lineal.
+function V.artFull(id, x, y, w, h, fy, a)
+    local card = C.byId[id]
+    if card and card.style and card.style.pixel == 0 and smoothArt(id, x, y, w, h, fy, a) then return end
+    local dpi = (g.getDPIScale and g.getDPIScale()) or 1
+    local k = math.max(1, math.min(3, dpi * (T.screenScale or 1) * 2))
+    local sw, sh = math.max(8, math.floor(w * k + .5)), math.max(8, math.floor(h * k + .5))
+    local img = pixelImage(id, sw, sh, fy)
+    if not img then T.rrect(x, y, w, h, 0, C.suits[card.suit].dark, a); return end
+    img:setFilter("linear", "linear")
+    T.color({1,1,1}, a)
+    g.draw(img, x, y, 0, w / sw, h / sh)
+end
+
 -- Retrato circular a partir de una imagen propia (art/retratos/...).
 local imgMeshes = {}
 -- Versión pixelada de una imagen de retrato: se reduce a n x n, se posteriza y se
@@ -370,6 +385,52 @@ function V.pixelRect(x, y, w, h, col, a, P)
     local two = pixStep() == 1
     T.color(col, a or 1); pixelOutline(x, y, w, h, P)
     if two then pixelOutline(x + P, y + P, w - 2 * P, h - 2 * P, P) end
+end
+-- Brillitos: pocos destellos de píxeles que titilan alrededor del borde de una carta (o casilla) en lugar de un contorno.
+-- Sustituyen a todos los halos/contornos de selección (jugable, elegida, objetivo, devolver...). cx,cy centro, w,h tamaño,
+-- rot giro; col = color con el mismo significado que tenía el halo. Con animaciones desactivadas: menos y quietos.
+-- En móvil (app.mobile / V.mobile) todavía menos, para no gastar.
+local sparkMobile = love.system.getOS() == "Android" or love.system.getOS() == "iOS"
+function V.sparkles(cx, cy, w, h, rot, col, a, seed)
+    a = a or 1
+    if a <= .02 then return end
+    local t = V.animTime()
+    local per = 2 * (w + h)
+    local n = math.max(5, math.min(12, math.floor(per / 80 + .5)))
+    if sparkMobile then n = math.max(4, math.floor(n * .6)) end
+    if not t then n = math.max(3, math.floor(n * .5)) end
+    local P = math.max(2, math.floor(w / 46 + .5))
+    seed = (seed or 0) + w * .013
+    local oa = T.gAlpha
+    g.push(); g.translate(cx, cy); g.rotate(rot or 0)
+    for i = 1, n do
+        local ph = i * 2.399 + seed * 7.1
+        local k
+        if t then k = (math.sin(t * (1.6 + (i % 3) * .55) + ph) + 1) / 2; k = k * k
+        else k = .75 end
+        if k > .08 then
+            -- posición a lo largo del perímetro: deriva muy lenta; el titileo es lo que se nota
+            local u = ((i - 1) / n + seed * .37 + (t and t * .012 or 0)) % 1
+            local d = u * per
+            local out = P * (1 + (i % 3))
+            local x, y
+            if d < w then x, y = -w / 2 + d, -h / 2 - out
+            elseif d < w + h then x, y = w / 2 + out, -h / 2 + (d - w)
+            elseif d < 2 * w + h then x, y = w / 2 - (d - w - h), h / 2 + out
+            else x, y = -w / 2 - out, h / 2 - (d - 2 * w - h) end
+            x, y = math.floor(x / P) * P, math.floor(y / P) * P
+            local arm = (k > .55) and P or 0
+            T.color(col, a * k)
+            g.rectangle("fill", x, y, P, P)
+            if arm > 0 then
+                g.rectangle("fill", x - arm, y, arm, P); g.rectangle("fill", x + P, y, arm, P)
+                g.rectangle("fill", x, y - arm, P, arm); g.rectangle("fill", x, y + P, P, arm)
+                T.color({1, 1, 1}, a * (k - .4) * .9); g.rectangle("fill", x, y, P, P)
+            end
+        end
+    end
+    g.pop()
+    T.gAlpha = oa
 end
 -- anillo de píxeles alrededor de un punto (héroes como objetivo)
 function V.pixelRing(cx, cy, r, col, a, P)
@@ -1211,7 +1272,7 @@ end
 
 -- Versión full art: la ilustración ocupa toda la carta y el texto va sobre un cristal oscuro.
 local fullQuads, parQuads = {}, {}
-local function drawFull(id, up)
+local function drawFull(id, up, board)
     local card = C.byId[id]
     V.setPieceStyle(card)
     local W, H = V.CW, V.CH
@@ -1271,6 +1332,38 @@ local function drawFull(id, up)
     T.vgrad(5, H * .45, W - 10, H * .55, {0,0,0}, .75 * gl, true)
     g.setLineWidth(3); T.rrect(4.5, 4.5, W - 9, H - 9, 17, rar, .95, "line"); g.setLineWidth(1)
     -- marco propio del mod: encima de la ilustración
+    if board then
+        -- diseño SIMPLE de las criaturas en el tablero (todos los modos): arte completo, nombre en una cinta al pie del arte,
+        -- la palabra clave (o su etiqueta) con el icono del palo debajo, ataque abajo a la izquierda y vida abajo a la derecha
+        T.vgrad(5, H * .55, W - 10, H * .45, {0,0,0}, .55, true)
+        local bname = card.name .. (up and "+" or "")
+        local bsize = 34
+        while T.width(bname, "display", bsize) > W - 40 and bsize > 18 do bsize = bsize - 1 end
+        local sy = H - 150
+        T.rrect(14, sy, W - 28, 46, 8, {0,0,0}, .62)
+        T.text(bname, 14, sy + (46 - T.font("display", bsize):getHeight()) / 2 + 1, "display", bsize, st.nameColor or (up and T.gold or T.paper), W - 28, "center")
+        local kw = C.keywordLine(id)
+        local line, kind, col = kw, "bold", T.gold
+        if kw == "" then
+            line = card.death and "Al morir" or card.turn and "Cada turno" or card.aura and "Aura" or card.combo and "Combo" or ""
+            kind, col = "ui", T.paper
+        end
+        if line ~= "" then
+            local ks = 30
+            while T.width(line, kind, ks) > W - 150 and ks > 16 do ks = ks - 1 end
+            T.shadowText(line, 75, sy + 54, kind, ks, col, W - 150, "center")
+        end
+        T.suitIcon(card.suit, W / 2, H - 38, 15, tint, .95)
+        if card.type == "unit" or card.type == "reinforce" then
+            local a, h = C.stats(id, up)
+            local ac, hc = st.numberColor, st.numberColor
+            local lv = V.liveStats
+            if lv then a, h, ac, hc = liveValues(a, h, lv, st.numberColor) end
+            statBadge("atk", 40, H - 40, 30, a, V.atkColor, ac, im.atkBadge)
+            statBadge("hp", W - 40, H - 40, 30, h, V.hpColor, hc, im.hpBadge)
+        end
+        return
+    end
     if im.frame then
         local fw, fh = im.frame:getDimensions()
         T.color({1,1,1}); g.draw(im.frame, 0, 0, 0, W / fw, H / fh)
@@ -1801,8 +1894,9 @@ function V.card(id, up, x, y, w, o)
     local a = o.alpha or 1
     local h = w * V.CH / V.CW
     local ww = w * math.abs(fx)
-    if o.shadow ~= false then overlay(x + 6, y + 10, rot, ww, h, 14 * s * 2, {0,0,0}, .35 * a) end
-    if o.glow and not V.pixelHalo then T.glow(x, y, w * 1.05, o.glow, .55 * a * (o.glowPulse or 1)) end
+    if o.shadow ~= false then overlay(x + (o.shadowDX or 6), y + (o.shadowDY or 10), rot, ww, h, 14 * s * 2, {0,0,0}, (o.shadowA or .35) * a) end
+    -- sin halos grandes detrás de la carta: la selección son brillitos (V.sparkles) en el combate
+    if o.glow and not V.pixelHalo then T.glow(x, y, w * .8, o.glow, .22 * a * (o.glowPulse or 1)) end
     local function draw()
     withCard(x, y, rot, s * math.abs(fx), s, V.CW, V.CH, a, o.dimK or (o.dim and .55 or 1), function()
         if showBack then drawBack(o.owner)
@@ -1813,14 +1907,14 @@ function V.card(id, up, x, y, w, o)
             local cd = C.byId[id]
             -- las cartas «Joana» verticales son siempre full art (con su barrido de luz)
             local always = cd.fullOnly == true
-            local asFull = full or always or cd.token == true
-            local function body() if asFull then drawFull(id, up) else drawFace(id, up) end end
+            local asFull = full or always or cd.token == true or o.board
+            local function body() if o.board then drawFull(id, up, true) elseif asFull then drawFull(id, up) else drawFace(id, up) end end
             local arcano = cd.rarity == 4
-            if (foil or full or always or arcano) and not o.gray then
+            if (foil or (full and not o.board) or (always and not o.board) or arcano) and not o.gray then
                 local motion, particles = fxOptions()
                 if not FX.card({kind = asFull and "full" or "face", W = V.CW, H = V.CH, fn = body,
                         foil = foil, foilStyle = foil and V.foilStyle(id, o.foilStyle) or nil, id = id,
-                        sweep = (full or always) and true or nil, aura = arcano and C.rarities[4].color or nil,
+                        sweep = ((full or always) and not o.board) and true or nil, aura = arcano and C.rarities[4].color or nil,
                         seed = FX.seedOf(id), x = x, y = y, w = w, motion = motion, particles = particles,
                         mx = V.mx, my = V.my, tilt = o.tilt, prio = o.prio or w >= V.BIG_W}) then body() end
             else
@@ -1832,13 +1926,10 @@ function V.card(id, up, x, y, w, o)
     if o.gray then inGray(draw) else draw() end
     if o.flash and o.flash > 0 then overlay(x, y, rot, ww, h, 14 * s * 2, {1,1,1}, o.flash * .6 * a, "add") end
     if V.pixelHalo and (o.outline or o.glow) then
-        -- contorno en pixel art: el de selección (outline) manda sobre el halo (glow)
-        local P = math.max(2, math.floor(3 * (w / 136) + .5))
+        -- brillitos del color del halo/selección (el de selección, outline, manda sobre el glow)
         local col = o.outline or o.glow
         local k = o.outline and (o.outlineAlpha or 1) or (o.glowPulse or 1)
-        g.push(); g.translate(x, y); g.rotate(rot)
-        pixelSel(ww, h, P, col, (k >= .75 and 1 or .7) * a)
-        g.pop()
+        V.sparkles(x, y, ww, h, rot, col, math.min(1, k + .25) * a, o.sparkSeed or (x * .013 + y * .007))
     elseif o.outline then
         g.push(); g.translate(x, y); g.rotate(rot)
         g.setLineWidth(3)
@@ -1855,63 +1946,19 @@ function V.back(x, y, w, o)
     V.card(nil, false, x, y, w, o)
 end
 
--- Ficha de criatura en el tablero con estadísticas actuales.
+-- Ficha de criatura en el tablero con estadísticas actuales. Ya no hay un diseño de «ficha» aparte: es la misma carta simple
+-- del tablero que V.unitCard. w es el ANCHO del hueco (como antes, ratio V.TW:V.TH): la carta ocupa su alto.
 function V.unit(unit, atk, x, y, w, o)
-    o = o or {}
-    V.setPieceStyle(C.byId[unit.id])
-    local s = w / V.TW
-    local h = V.TH * s
-    local a = o.alpha or 1
-    local rot = o.rot or 0
-    local sc = o.scale or 1
-    overlay(x + 5, y + 9, rot, w * sc, h * sc, 12, {0,0,0}, .4 * a)
-    if o.glow then T.glow(x, y, w * 1.1, o.glow, .6 * a * (o.glowPulse or 1)) end
-    -- aturdida: la carta un poco más oscura (y la cinta de peligro alrededor, más abajo)
-    local dimK = (o.dim and .6 or 1) * (unit.stun and .78 or 1)
-    local sick = unit.sick and not (unit.kw and unit.kw.haste) and o.showSick and not unit.stun
-    if sick then dimK = dimK * .55 end   -- recién llegada: apagada, sin etiqueta
-    withCard(x, y, rot, s * sc, s * sc, V.TW, V.TH, a, dimK, function()
-        local cd = C.byId[unit.id]
-        local arcano = cd and cd.rarity == 4
-        if arcano or o.foil then
-            local motion, particles = fxOptions()
-            if FX.card({kind = "token", W = V.TW, H = V.TH, fn = function() drawToken(unit.id, unit.up) end,
-                    foil = o.foil and true or nil, foilStyle = o.foil and V.foilStyle(unit.id, o.foilStyle) or nil, id = unit.id,
-                    aura = arcano and C.rarities[4].color or nil, seed = FX.seedOf(unit.id), x = x, y = y, w = w * sc, motion = motion, particles = particles,
-                    mx = V.mx, my = V.my, prio = o.prio}) then return end
-        end
-        drawToken(unit.id, unit.up)
-    end)
-    if o.flash and o.flash > 0 then overlay(x, y, rot, w * sc, h * sc, 12, {1,.85,.8}, o.flash * .7 * a, "add") end
-    local oa = T.gAlpha
-    T.gAlpha = oa * a
-    g.push()
-    g.translate(x, y)
-    g.rotate(rot)
-    g.scale(sc)
-    local base, bhp = C.stats(unit.id, unit.up)
-    local r = 17 * (w / 136)
-    local st, im = styleImages(C.byId[unit.id])
-    local numCol = st and st.numberColor or {1,1,1}
-    local atkCol = atk > base and {1,.9,.5} or atk < base and {1,.6,.6} or numCol
-    local hpCol = unit.hp < unit.max and {1,.7,.7} or unit.max > bhp and {.75,1,.7} or numCol
-    statBadge("atk", -w/2 + r * .9, h/2 - r * .9, r, atk, V.atkColor, atkCol, im.atkBadge)
-    statBadge("hp", w/2 - r * .9, h/2 - r * .9, r, math.max(0, unit.hp), V.hpColor, hpCol, im.hpBadge)
-    if unit.aegis then
-        local P = math.max(2, math.floor(3 * (w / 136) + .5))
-        T.color({.03,.02,.04}, .8); pixelOutline(-w/2 - 2 * P, -h/2 - 2 * P, w + 4 * P, h + 4 * P, P)
-        T.color(T.gold, .95); pixelOutline(-w/2 - P, -h/2 - P, w + 2 * P, h + 2 * P, P)
-        T.icon("shield", 0, -h/2 + 2, 11 * (w/136), T.gold)
-    end
-    if unit.stun then
-        V.stunMarks(C.byId[unit.id], w, h, a)
-    end
-    g.pop()
-    T.gAlpha = oa
+    local h = w * V.TH / V.TW
+    return V.unitCard(unit, atk, x, y, h * V.CW / V.CH, o)
 end
 
--- Criatura en la mesa dibujada como la carta COMPLETA de la mano (V.card), escalada al hueco, con ataque/vida actuales
+-- Criatura en la mesa con el diseño SIMPLE del tablero (V.card con o.board: arte completo, nombre en cinta, palabra clave con el
+-- icono del palo, ataque y vida en las esquinas de abajo), escalada al hueco, con ataque/vida actuales
 -- y los indicadores de estado (daño, Égida, aturdida, recién llegada) encima. Mismas opciones que V.unit.
+-- o.hover = true: el ratón está encima (la carta sube un poco, crece algo y se inclina hacia el ratón, con transición suave);
+-- o.key identifica la carta para ese estado; o.mx/o.my = ratón (por defecto V.mx/V.my).
+V._bt = V._bt or {}
 function V.unitCard(unit, atk, x, y, w, o)
     o = o or {}
     local a = o.alpha or 1
@@ -1919,12 +1966,44 @@ function V.unitCard(unit, atk, x, y, w, o)
     local sc = o.scale or 1
     local W = w * sc
     local h = W * V.CH / V.CW
+    local flipX, tilt = nil, o.tilt
+    if o.squash and o.squash ~= 0 then   -- aterrizaje: más ancha y más baja un instante (sq > 0)
+        local sq = o.squash
+        flipX = (1 + sq) / (1 - sq); W = W * (1 - sq); h = h * (1 - sq)
+    end
+    do
+        local key = o.key or unit.uid or unit
+        local pv = V._bt[key]
+        if not pv then pv = {x = 0, y = 0, k = 0}; V._bt[key] = pv end
+        local over = o.hover and V.animTime() and true or false
+        local mx, my = o.mx or V.mx, o.my or V.my
+        local tx = over and mx and math.max(-1, math.min(1, (mx - x) / (W / 2))) or 0
+        local ty = over and my and math.max(-1, math.min(1, (my - y) / (h / 2))) or 0
+        local f = math.min(1, (love.timer.getDelta() or 1/60) * 10)
+        pv.x, pv.y = pv.x + (tx - pv.x) * f, pv.y + (ty - pv.y) * f
+        pv.k = pv.k + ((over and 1 or 0) - pv.k) * f
+        pv.seen = love.timer.getTime()
+        if pv.k > .002 then
+            rot = rot + pv.x * .05
+            flipX = 1 - math.abs(pv.x) * .08
+            tilt = {pv.x, pv.y}
+            y = y - pv.k * 5
+            W = W * (1 + pv.k * .05); h = h * (1 + pv.k * .05)
+        end
+        -- olvidar las cartas que ya no están
+        V._btSweep = (V._btSweep or 0)
+        if love.timer.getTime() - V._btSweep > 5 then
+            V._btSweep = love.timer.getTime()
+            for k2, v2 in pairs(V._bt) do if V._btSweep - (v2.seen or 0) > 3 then V._bt[k2] = nil end end
+        end
+    end
     local cd = C.byId[unit.id]
     local base, bhp = C.stats(unit.id, unit.up)
     V.liveStats = {atk = atk, hp = unit.hp, max = unit.max}
-    local ok, err = pcall(V.card, unit.id, unit.up, x, y, W, {rot = rot, alpha = a, shadow = o.shadow, glow = o.glow,
-        glowPulse = o.glowPulse, flash = o.flash, foil = o.foil, prio = o.prio,
-        dimK = (o.dim and .6 or 1) * (unit.stun and .78 or 1), tilt = o.tilt, outline = o.outline,
+    local ok, err = pcall(V.card, unit.id, unit.up, x, y, W, {rot = rot, alpha = a, shadow = o.shadow, glow = o.glow, shadowDX = o.shadowDX, shadowDY = o.shadowDY, shadowA = o.shadowA,
+        glowPulse = o.glowPulse, flash = o.flash, foil = o.foil, prio = o.prio or o.hover, board = true, flip = flipX,
+        dimK = (o.dim and .6 or 1) * (unit.stun and .78 or 1), tilt = tilt, outline = o.outline, outlineAlpha = o.outlineAlpha,
+        sparkSeed = (unit.uid or 0) * .31,
         -- recién llegada (aún no puede atacar): en gris, sin etiquetas encima
         gray = o.gray or (unit.sick and not (unit.kw and unit.kw.haste) and o.showSick and not unit.stun) or nil})
     V.liveStats = nil
@@ -1953,7 +2032,7 @@ function V.unitCard(unit, atk, x, y, w, o)
     end
     if unit.mute then
         -- silenciada: velo morado sobre el recuadro de texto (su habilidad ya no cuenta) con la palabra en medio
-        local bx, by, bw, bh = -W * .40, h * .11, W * .80, h * .25
+        local bx, by, bw, bh = -W * .30, h * .26, W * .60, h * .11
         T.color({.12,.04,.18}, .78); chamfer(math.floor(bx / P) * P, math.floor(by / P) * P, math.floor(bw / P) * P, math.floor(bh / P) * P, 1, P)
         local fs = math.max(10, math.floor(14 * (W / 136) + .5))
         T.text("Silenciada", bx, by + bh / 2 - fs * .62, "ui", fs, {.88,.72,1}, bw, "center")
@@ -2010,7 +2089,7 @@ function V.poker(card, x, y, w, o)
     local rot = o.rot or 0
     local h = w * V.PH / V.PW
     overlay(x + 4, y + 7, rot, w * math.abs(fx), h, 8, {0,0,0}, .35 * a)
-    if o.glow then T.glow(x, y, w * 1.15, o.glow, .7 * a) end
+    if o.glow then T.glow(x, y, w * .85, o.glow, .3 * a) end
     if fx < 0 then
         withCard(x, y, rot, s * math.abs(fx), s, V.PW, V.PH, a, 1, function()
             local own = V.cosImage("poker_back", o.owner)

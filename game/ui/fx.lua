@@ -52,7 +52,7 @@ function X.confetti(fx, n, x0, x1, y)
     if not fx.app.data.options.particles then n = math.floor(n / 4) end
     local cols = {{1,.85,.4}, {1,.45,.35}, {.45,.8,1}, {.55,.95,.5}, {.8,.6,1}, {1,1,1}}
     for _ = 1, n do
-        fx.parts[#fx.parts+1] = {x=rnd(x0 or 0, x1 or 1280), y=(y or -20) - rnd(0, 120), vx=rnd(-60, 60), vy=rnd(40, 160),
+        fx.parts[#fx.parts+1] = {x=rnd(x0 or T.X0, x1 or T.X1), y=(y or (T.Y0 - 20)) - rnd(0, 120), vx=rnd(-60, 60), vy=rnd(40, 160),
             life=rnd(1.8, 3), t=0, size=rnd(4, 8), c=cols[love.math.random(#cols)], drag=.3, grav=220}
     end
 end
@@ -97,7 +97,7 @@ function X.defeat(app, fx)
         X.flashScreen(fx, {.85, .06, .08}, .55)
         if fx.app.data.options.particles then
             for _ = 1, 90 do
-                fx.parts[#fx.parts+1] = {x=rnd(0, 1280), y=rnd(-40, 300), vx=rnd(-25, 25), vy=rnd(40, 140),
+                fx.parts[#fx.parts+1] = {x=rnd(T.X0, T.X1), y=rnd(T.Y0 - 40, 300), vx=rnd(-25, 25), vy=rnd(40, 140),
                     life=rnd(1.2, 2.4), t=0, size=rnd(2, 6), c={.75, .12, .10}, drag=.3, grav=40}
             end
         end
@@ -118,8 +118,9 @@ function X.drawDefeat(app)
         local m = 30 + i * 22
         local a = .07 * k * (1 + .3 * math.sin(t * 9))
         T.color({.25, 0, .02}, a)
-        g.rectangle("fill", 0, 0, 1280, m); g.rectangle("fill", 0, 720 - m, 1280, m)
-        g.rectangle("fill", 0, m, m, 720 - 2 * m); g.rectangle("fill", 1280 - m, m, m, 720 - 2 * m)
+        local x0, y0, x1, y1 = T.X0, T.Y0, T.X1, T.Y1
+        g.rectangle("fill", x0, y0, x1 - x0, m); g.rectangle("fill", x0, y1 - m, x1 - x0, m)
+        g.rectangle("fill", x0, y0 + m, m, y1 - y0 - 2 * m); g.rectangle("fill", x1 - m, y0 + m, m, y1 - y0 - 2 * m)
     end
     T.color({1, 1, 1}, 1)
 end

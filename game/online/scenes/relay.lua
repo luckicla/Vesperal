@@ -37,6 +37,7 @@ local RD = require("online.relay_duel")
 local g = love.graphics
 local VS = require("online.versus")
 local I = require("online.i18n")
+local Idle = require("ui.idle")
 
 local S = {}
 local st
@@ -222,7 +223,7 @@ function S.onView(app, view)
         setMode(app, "overview")
         local winner = view.winner_team
         if winner ~= 0 and view.team == winner then
-            X.confetti(st.ov.fx, 90, 200, 1080, -20)
+            X.confetti(st.ov.fx, 90, 200, 1080, T.Y0 - 20)
             pcall(function() app:play("win") end)
         elseif winner ~= 0 then
             X.defeat(app, st.ov.fx)   -- tu equipo pierde: rojo y música de muerte
@@ -240,11 +241,11 @@ local function setPanel(app, x, y, w)
         -- relevo por reloj: lo que falta para el próximo giro (en rojo los últimos segundos)
         local rem = st.client.rotIn and st.client:rotIn() or nil
         local warn = rem ~= nil and rem <= WARN_S
-        T.text("Mesa " .. (my.table + 1) .. " · Relevo " .. H.clock(rem), x + 16, y + 3, "ui", 14, warn and T.red or T.paper, w - 120, "left")
+        T.waveText("Mesa " .. (my.table + 1) .. " · Relevo " .. H.clock(rem), x + 16, y + 3, "ui", 14, warn and T.red or T.paper, nil, nil, nil, {seed = 8})
     else
         local quota = view.round_turns or 2
         local turn = math.min(((tb.turns or {})[my.side] or 0) + 1, quota)
-        T.text("Mesa " .. (my.table + 1) .. " · Turno " .. turn .. " de " .. quota, x + 16, y + 3, "ui", 14, T.paper, w - 120, "left")
+        T.waveText("Mesa " .. (my.table + 1) .. " · Turno " .. turn .. " de " .. quota, x + 16, y + 3, "ui", 14, T.paper, nil, nil, nil, {seed = 8})
     end
     local mine = view.team == 2 and 2 or 1
     local a, b
@@ -329,6 +330,12 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- Actualización
 -- ---------------------------------------------------------------------------------------------
+-- ¿Estás en el banquillo (sin mesa, esperando a que juegue tu compañero)? Lo lee online/music.lua para la música.
+function S.onBench()
+    local v = st and st.view
+    return v ~= nil and not v.over and v.my == nil and not st.result
+end
+
 function S.update(app, dt)
     local c = st.client
     if c.update then c:update(dt) end
@@ -377,6 +384,15 @@ function S.update(app, dt)
         end
         if t >= sl.out + sl.inn + .15 then st.slide = nil end
     end
+    -- red de seguridad: la rotación de la vista general nunca debe quedarse colgada (mesa congelada / «no relevo»)
+    if st.rotWait and not st.ov.rot then
+        st.rotWaitT = st.rotWaitT or app.t
+        if app.t - st.rotWaitT > 3 and view then
+            st.rotWait = false; st.rotWaitT = nil
+            setMode(app, chooseMode(app, view))
+            S.syncDuel(app, view)
+        end
+    else st.rotWaitT = nil end
     S.countdown(app)
     if view and st.mode == "table" then maybeVersus(app, view) end
     VS.update(dt)
@@ -552,7 +568,10 @@ function S.draw(app)
         X.drawBanners(st.ov.fx)
     else
         O.draw(app, st.ov, view, st.ppl, function(idx) st.manual = true; setMode(app, "table") end)
-        drawOverviewHud(app, view)
+        Idle.begin(app, false)   -- rótulos con onda por letra (ui/idle.lua)
+        local ok, err = pcall(drawOverviewHud, app, view)
+        Idle.finish()
+        if not ok then error(err, 0) end
     end
     T.gAlpha = old
     S.drawCountdown(app, view)

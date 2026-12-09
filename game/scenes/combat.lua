@@ -13,6 +13,7 @@ local F = require("logic.fight")
 local R = require("logic.run")
 local Gd = require("ui.guide")
 local I = require("ui.idle")
+local Dg = require("ui.dragfx")
 local g = love.graphics
 local S = {}
 
@@ -758,14 +759,16 @@ function S.update(a, dt)
     for i, inst in ipairs(f.p.hand) do
         local v = visOf(inst.uid, 60, 720, .2)
         local tx, ty, ts, tr = lay[i].x, lay[i].y, 1, lay[i].r
-        if view.drag and view.drag.hi == i then
-            tx, ty, ts, tr = app.mx, app.my, .9, 0
+        local dragging = view.drag and view.drag.hi == i
+        if dragging then
+            tx, ty, ts, tr = app.mx, app.my, 1, 0
         elseif view.hoverHand == i then
             tx, ty, ts, tr = lay[i].x, 520, 216 / HAND_W, 0
         elseif view.sel == i then
             ty, ts, tr = lay[i].y - 40, 1.08, 0
         end
-        approach(v, tx, ty, ts, tr, dt, view.drag and view.drag.hi == i and 30 or 14)
+        if dragging then Dg.step(v, tx, ty, dt, ts)
+        else Dg.release(v, dt); approach(v, tx, ty, ts, tr, dt, 14) end
     end
     for i, inst in ipairs(f.e.hand) do
         local v = visOf(inst.uid, 900, -40, .2)
@@ -795,21 +798,19 @@ function S.update(a, dt)
 end
 
 -- Dibujo ------------------------------------------------------------------
+-- Hueco del tablero: fondo estático (no se mueve). highlight = true: lugar válido para la carta que arrastras
+-- (borde encendido, relleno suave, brillitos); "dim": no válido mientras arrastras (se apaga).
 local function drawSlot(side, lane, highlight)
     local x, y, w, h = slotRect(side, lane)
     local c = side == "p" and {.30,.55,.62} or {.62,.32,.34}
     T.rrect(x, y, w, h, 14, {.02,.015,.04}, .45)
-    local bt = I.beat("slot" .. side .. lane, 1.3) - .5
-    T.rrect(x + .5, y + .5, w - 1, h - 1, 14, c, .28 + bt * .14, "line")   -- latido de borde muy leve
-    I.push("slotic" .. side .. lane, x + w/2, y + h/2, 1.6, {noMove = true})
-    T.suitIcon(4, x + w/2, y + h/2, 14, c, .14 + bt * .05)
-    g.pop()
-    if highlight then
-        V.pixelRect(x - 3, y - 3, w + 6, h + 6, T.gold, 1, 3)
-    end
+    T.rrect(x + .5, y + .5, w - 1, h - 1, 14, c, .28, "line")
+    T.suitIcon(4, x + w/2, y + h/2, 14, c, .14)
+    if highlight == true then Dg.slotMark(x, y, w, h, 14, T.gold, side == "p" and lane or lane + 5)
+    elseif highlight == "dim" then Dg.slotDim(x, y, w, h, 14) end
 end
 
-local function drawUnit(side, lane, u, glow)
+local function drawUnit(side, lane, u, glow, dimmed)
     local v = view.vis[u.uid] or {x=LANE_X[lane], y=ROW_Y[side], s=1, r=0, flash=0}
     local ox, oy = lungeOffset(v)
     local land = v.landing and math.max(0, 1 - (app.t - v.landing) / .25) or 0
@@ -878,7 +879,7 @@ local function drawUnit(side, lane, u, glow)
         local itch = ph < .38 and math.sin(ph * 70) * (1 - ph / .38) or 0
         ir = ir + itch * .035
         usc = math.sin(app.t * 3.2) * .012
-        V.pixelRect(v.x - UW / 2 - 6, v.y + drop - UH / 2 - 6, UW + 12, UH + 12, T.blue, .85, 3)
+        V.sparkles(v.x, v.y + drop, UH * V.CW / V.CH, UH, 0, T.blue, .9, lane)
     end
     -- misma carta completa que en la mano (V.card con texto, coste y ATK/VIDA actuales), escalada al hueco
     local hovered = not view.drag and not view.hoverHand and not app.modal
@@ -899,11 +900,10 @@ local function drawUnit(side, lane, u, glow)
         elseif m then eb = (1 - ek) * (1 - ek) * -14 end
     end
     local canAtk = side == "p" and f.active == "p" and not u.stun and (not u.sick or u.kw.haste) and not busy() and not f.outcome
-    local lift = (hovered and app.data.options.motion) and -3 or 0
-    V.unitCard(u, F.attackOf(f, f[side], lane), v.x + ox + ix, v.y + oy + drop + ib + eb + lift, UH * V.CW / V.CH * v.s * 1.0, {rot = ir,
-        alpha=ea, ready=canAtk, outline=(pinned and T.gold) or (hovered and {1,1,1}) or nil, outlineAlpha=.8,
+        V.unitCard(u, F.attackOf(f, f[side], lane), v.x + ox + ix, v.y + oy + drop + ib + eb, UH * V.CW / V.CH * v.s * 1.0, {rot = ir,
+        alpha=ea, ready=canAtk, outline=pinned and T.gold or nil, outlineAlpha=.9, hover=hovered, key=u.uid or (side .. lane),
         flash=v.flash, glow=glow, glowPulse=math.sin(app.t * 6) * .3 + .7, showSick=side == "p",
-        scale=(1 + land * .08) * (hovered and 1.04 or 1) * (1 + usc) * isc, prio=true,
+        scale=(1 + usc) * isc, prio=true, squash=Dg.squash(land), dim=dimmed or nil,
         -- foil: en online el servidor no manda los acabados del rival (V.variant lee SOLO el perfil local) -> sin foil;
         -- contra la IA se mantiene el comportamiento de siempre.
         foil=((not D or side == "p") and V.variant(u.id)) or false})
@@ -915,21 +915,9 @@ local function drawArtifacts(side)
     local n = F.ARTIFACTS
     local x0, y0 = side == "p" and 152 or 340, side == "p" and 518 or 108
     if side == "e" and #s.artifacts == 0 then return end
-    -- marco pixelado: rejilla de píxeles de 3, contorno oscuro y esquinas recortadas
-    local P = 3
+    -- cajitas suaves (borde de línea redondeada, sin escalones) con la ilustración a resolución completa
     local function frame(cx, cy, size, fill, border)
-        local x, y = math.floor((cx - size / 2) / P + .5) * P, math.floor((cy - size / 2) / P + .5) * P
-        T.color({.03,.02,.05})
-        g.rectangle("fill", x + P, y, size - 2 * P, size)
-        g.rectangle("fill", x, y + P, size, size - 2 * P)
-        T.color(border)
-        g.rectangle("fill", x + 2 * P, y + P, size - 4 * P, P)
-        g.rectangle("fill", x + 2 * P, y + size - 2 * P, size - 4 * P, P)
-        g.rectangle("fill", x + P, y + 2 * P, P, size - 4 * P)
-        g.rectangle("fill", x + size - 2 * P, y + 2 * P, P, size - 4 * P)
-        T.color(fill)
-        g.rectangle("fill", x + 2 * P, y + 2 * P, size - 4 * P, size - 4 * P)
-        return x + 2 * P, y + 2 * P, size - 4 * P
+        return T.smoothBox(cx, cy, size, fill, border)
     end
     if side == "p" then
         view.undoArts = {}
@@ -938,28 +926,27 @@ local function drawArtifacts(side)
     for i = 1, n do
         local x, y = x0 + (i - 1) * 40, y0
         local ar = s.artifacts[i]
-        I.push("art" .. side .. i, x, y, 1.8)
+        g.push()
         if ar then
             local card = C.byId[ar.id]
             local pulse = view.artPulse and view.artPulse[side .. i] and math.max(0, 1 - (app.t - view.artPulse[side .. i]) / .5) or 0
-            if pulse > 0 then T.glow(x, y, 50, C.suits[card.suit].color, pulse) end
+            if pulse > 0 then V.sparkles(x, y, 36, 36, 0, C.suits[card.suit].color, pulse, i) end
             local un = view.undo
             if side == "p" and un and un.kind == "artifact" and un.uid == ar.uid then
                 local ph = (app.t * 1.6) % 1.6
                 local itch = ph < .38 and math.sin(ph * 70) * (1 - ph / .38) or 0
                 x = x + itch * 2.2
-                T.glow(x, y, 46, T.blue, .22 + .1 * math.sin(app.t * 3.2))
+                V.sparkles(x, y, 36, 36, 0, T.blue, .9, i)
             end
             local ix, iy, is = frame(x, y, 36, {.06,.04,.09}, C.rarities[card.rarity].color)
-            V.art(ar.id, ix, iy, is, is, .4)
+            V.artFull(ar.id, ix, iy, is, is, .4)
             if T.inside(x - 18, y - 18, 36, 36, app.mx, app.my) then
                 local desc = C.describe(ar.id, ar.up)
                 if side == "p" and un and un.kind == "artifact" and un.uid == ar.uid then desc = desc .. "\n\nDoble clic: devolver a la mano." end
                 T.tooltip(app, card.name .. " · Artefacto", desc, {color=C.suits[card.suit].color})
             end
         else
-            local bb = (I.beat("artf" .. side .. i, 1.2) - .5) * .2   -- latido de borde muy leve
-            frame(x, y, 36, {.05,.04,.08}, {.22 + bb, .18 + bb, .28 + bb * 1.2})
+            frame(x, y, 36, {.05,.04,.08}, {.22, .18, .28})
         end
         g.pop()
     end
@@ -1013,9 +1000,9 @@ local function drawPile(id, cx, n, o)
         if layers >= 2 then
             V.back(cx, cy - math.max(0, t - 1) + pr * t * .4, cw, {shadow=false, dim=o.dim})
         end
-        if hv > .01 then T.glow(cx, topY, cw * 1.7, T.gold, .22 * hv) end
         local ol = hv > .01 and T.gold or nil
-        V.back(cx, topY, cw, {shadow=false, dim=o.dim, rot=-.09 * hv * (1 - pr), outline=ol,
+        local sh = id == "deck" and I.shimmer("deckshim", 7, 1) or 0   -- destello ocasional: la carta de arriba se menea
+        V.back(cx, topY, cw, {shadow=false, dim=o.dim, rot=-.09 * hv * (1 - pr) + math.sin(sh * 12) * .05 * sh, outline=ol,
             outlineAlpha=hv * (.6 + .25 * math.sin(app.t * 5))})
     end
     -- placa con el nombre y el número de cartas
@@ -1024,16 +1011,16 @@ local function drawPile(id, cx, n, o)
     T.rrect(px, py + 2, pw, ph, 6, {0,0,0}, .45)
     T.rrect(px, py, pw, ph, 6, {.05,.035,.08}, .97)
     T.rrect(px + .5, py + .5, pw - 1, ph - 1, 6, hv > .3 and T.gold or T.goldDk, hv > .3 and .9 or .75, "line")
-    T.spaced(o.label, px, py + 3, "ui", 9, hv > .3 and T.gold or T.muted, pw, "center", .18)
-    T.text(tostring(n), px, py + 12, "num", 15, n > 0 and T.paper or T.faint, pw, "center")
+    T.spaced(o.label, px, py + 3, "ui", 9, hv > .3 and T.gold or T.muted, pw, "center", .18, nil, .9)
+    T.waveText(tostring(n), px, py + 12, "num", 15, n > 0 and T.paper or T.faint, pw, "center", nil, {amp = 1.2, seed = id == "deck" and 1 or 4})
 end
 
 local function drawPiles()
     local s = f.p
     T.panel(PILE.x, PILE.y, PILE.w, PILE.h, {r=10, fill={.06,.045,.09}, alpha=.92})
     local nd, nu = s.deckN or #s.deck, s.discN or #s.discard   -- en línea los contadores llegan del servidor
-    I.push("pilebox", PILE.x + PILE.w / 2, PILE.y + PILE.h / 2, 1.1, {noRot = true, noScale = true})
-    I.push("pdeck", PILE.x + 26, PILE.cy, 2.2)
+    g.push()   -- caja estática
+    I.sway("pdeck", PILE.x + 26, PILE.cy, 0)   -- el mazo solo destella de vez en cuando (drawPile)
     drawPile("deck", PILE.x + 26, nd, {label="Mazo", dim=false,
         title="Tu mazo: " .. nd .. (nd == 1 and " carta" or " cartas") .. " · pulsa para verlas",
         body="Robas una al empezar cada turno. El orden es secreto.",
@@ -1043,7 +1030,7 @@ local function drawPiles()
             U.openDeck(app, {title="Cartas por robar", subtitle=#list .. " cartas en tu mazo (el orden es secreto)", cards=list})
         end})
     g.pop()
-    I.push("pdisc", PILE.x + PILE.w - 26, PILE.cy, 2.2)
+    I.sway("pdisc", PILE.x + PILE.w - 26, PILE.cy, .8, 9)   -- las usadas: balanceo lento
     drawPile("disc", PILE.x + PILE.w - 26, nu, {label="Usadas", dim=true,
         title="Usadas: " .. nu .. (nu == 1 and " carta" or " cartas") .. " · pulsa para verlas",
         body="Se vuelven a barajar cuando se acaba tu mazo.",
@@ -1071,7 +1058,7 @@ local function drawHero(side)
         path = V.hasProfile() and V.PROFILE or "art/retratos/jugador.png"
     end
     local border = side == "e" and {.72,.26,.26} or {.30,.58,.66}
-    I.push("hero" .. side, h.x, h.y, 2.2)   -- el retrato respira
+    I.sway("hero" .. side, h.x, h.y, 1.1, side == "e" and 6.5 or 8)   -- balanceo lento y sutil del retrato
     -- marco de perfil cosmético: el tuyo (V.playerPortrait) y, en línea, el que tenga equipado el rival
     local foeFrame = side == "e" and V.cosImage("frame", foeOwner()) or nil
     if foeFrame then
@@ -1095,7 +1082,7 @@ local function drawHero(side)
         -- con marco de perfil cosmético el escudo es un halo azul detrás (el anillo cuadrado chocaba con el marco)
         local framed = (side == "e" and foeFrame) or (side ~= "e" and V.cosImage("frame", nil))
         if framed then
-            T.glow(h.x, h.y, h.r * 1.9, T.blue, .32 + .12 * math.sin(app.t * 3))
+            V.pixelRing(h.x, h.y, h.r + 12, T.blue, .6, 3)
         else
             local P, half = 3, h.r + 15
             local x0, y0 = math.floor((h.x - half) / P) * P, math.floor((h.y - half) / P) * P
@@ -1116,12 +1103,12 @@ local function drawHero(side)
         T.shadowText(enemy.name, 290, 14 + (25 - ns) * .6, "display", ns, T.paper, 230, "right")
         T.text(enemy.title, 290, 42, "ui", 13, T.muted, 230, "right")
         T.bar(330, 66, 190, 14, s.hp, s.max, {.85,.25,.25}, view.lag.e)
-        T.text(math.max(0, s.hp) .. " / " .. s.max, 330, 82, "bold", 16, T.paper, 190, "right")
+        T.waveText(math.max(0, s.hp) .. " / " .. s.max, 330, 82, "bold", 16, T.paper, 190, "right", nil, {seed = 2})
         -- maná y mano del rival
         T.icon("mana", 646, 50, 9, {.5,.6,1})
-        T.text(s.mana .. "/" .. s.cap, 660, 40, "num", 15, T.paper)
+        T.waveText(s.mana .. "/" .. s.cap, 660, 40, "num", 15, T.paper, nil, nil, nil, {seed = 3})
         T.icon("deck", 646, 78, 9, T.muted)
-        T.text(tostring(s.deckN or #s.deck), 660, 68, "num", 15, T.muted)
+        T.waveText(tostring(s.deckN or #s.deck), 660, 68, "num", 15, T.muted, nil, nil, nil, {seed = 5})
         g.pop()
         if T.inside(h.x - h.r, h.y - h.r, h.r * 2, h.r * 2, app.mx, app.my) or T.inside(300, 10, 220, 90, app.mx, app.my) then
             T.tooltip(app, enemy.name, (enemy.passive and ("Habilidad: " .. enemy.passive .. "\n\n") or "") ..
@@ -1135,10 +1122,11 @@ local function drawHero(side)
         T.rrect(IX - 10, 544, 138, 166, 10, {.04,.03,.06}, .78)
         T.text("Tú", IX, 550, "display", 22, T.paper)
         T.bar(IX, 580, 116, 12, s.hp, s.max, {.30,.80,.45}, view.lag.p)
-        T.text(math.max(0, s.hp) .. " / " .. s.max, IX, 594, "num", 16, T.paper)
+        T.waveText(math.max(0, s.hp) .. " / " .. s.max, IX, 594, "num", 16, T.paper, nil, nil, nil, {seed = 6})
         -- gemas de maná
         local total = math.max(s.cap, s.mana)
-        T.text("Maná " .. s.mana .. "/" .. s.cap, IX, 622, "ui", 15, T.violet)
+        T.icon("mana", IX + 7, 631, 8, {.5,.6,1})
+        T.waveText("Maná " .. s.mana .. "/" .. s.cap, IX + 20, 622, "ui", 15, T.violet, nil, nil, nil, {seed = 7})
         for i = 1, total do
             local col = (i - 1) % 5
             local row = math.floor((i - 1) / 5)
@@ -1575,7 +1563,7 @@ local function drawLeftColumn()
     local kindName = D and D.kindName() or (run.fightKind == "boss" and "Guardián" or run.fightKind == "elite" and "Élite" or "Duelo")
     -- a la altura del nombre del rival, para que la vista previa de una carta no lo tape
     T.rrect(14, 16, 246, 30, 8, {.04,.03,.06}, .8)
-    T.text(kindName .. " · Ronda " .. f.round, 24, 22, "ui", 15, T.paper)
+    T.waveText(kindName .. " · Ronda " .. f.round, 24, 22, "ui", 15, T.paper, nil, nil, nil, {seed = 8})
     if f.round >= 10 then T.text("La vela se consume en la ronda 12", 22, 50, "ui", 13, f.round >= 12 and T.red or T.faint) end
     local y = 118
     if enemy.passive then
@@ -1651,9 +1639,16 @@ local function drawCombatBody(a)
         end
         return false
     end
+    -- al arrastrar: lo válido se enciende y lo demás se apaga (carriles si es una criatura; criaturas/héroes si es un hechizo con objetivo)
+    local laneMode, unitMode = false, false
+    for _, t in ipairs(targets) do
+        if t.lane and not t.side then laneMode = true elseif t.side or t.hero then unitMode = true end
+    end
+    local dragging = view.drag ~= nil
     for l = 1, F.LANES do
         drawSlot("e", l, false)
-        drawSlot("p", l, isTarget("lane", "p", l))
+        local on = isTarget("lane", "p", l)
+        drawSlot("p", l, on or (dragging and laneMode and "dim") or false)
     end
     if isTarget("none") then
         local p = math.sin(app.t * 5) * .5 + .5
@@ -1667,7 +1662,8 @@ local function drawCombatBody(a)
         for l = 1, F.LANES do
             local u = f[side].lanes[l]
             if u then
-                drawUnit(side, l, u, isTarget("unit", side, l) and T.gold or nil)
+                local ut = isTarget("unit", side, l)
+                drawUnit(side, l, u, ut and T.gold or nil, dragging and unitMode and not ut)
                 local x, y, w, h = slotRect(side, l)
                 if T.inside(x, y, w, h, app.mx, app.my) and not view.drag and not view.hoverHand then hoverUnit = {u=u, side=side, lane=l} end
             end
@@ -1817,8 +1813,9 @@ local function drawCombatBody(a)
         local v = view.vis[inst.uid]
         if v then
             local can = F.costOf(f, f.p, inst) <= f.p.mana
-            V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot=v.r, glow=view.drag and (can and T.gold or T.red) or nil,
-                dim=f.active == "p" and not can and not view.drag, gray=(notMine or not can) and not reactPlayable(inst, top)})
+            local sdx, sdy, sda = Dg.shadow(v)
+            V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot=v.r, glow=(view.drag and not can) and T.red or nil,
+                shadowDX=sdx, shadowDY=sdy, shadowA=sda, dim=f.active == "p" and not can and not view.drag, gray=(notMine or not can) and not reactPlayable(inst, top)})
             if not view.drag and view.hoverHand == top then
                 V.keywordHelp(inst.id, v.x + HAND_W * v.s / 2 + 12, 400, 220, nil, 700)
             end

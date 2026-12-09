@@ -1,9 +1,8 @@
--- Micro-movimiento vivo (solo dibujo; los hits y los clics NUNCA se mueven).
---  * Combate: I.begin(app, still) al empezar a dibujar y I.finish() al acabar. Mientras está activo,
---    I.off(key, amp) da un desplazamiento/giro/escala diminutos y desfasados por clave, I.push/I.pop
---    (o I.wrap) mueven un bloque entero, y ui/theme.lua aplica el idle a botones, barras e iconos.
---    Amplitudes: amp en px (1-3 px, ±1 % de escala por cada 2 de amp, ≤ ±1° de giro).
---    Con la opción de movimiento apagada, o mientras se arrastra / se elige objetivo (still), todo queda quieto.
+-- Animación viva por elemento (solo dibujo; los hits y los clics NUNCA se mueven). Nada rebota todo a la vez:
+-- cada elemento tiene su movimiento (retrato: balanceo, mazo: destello, botones: pulso, maná: titileo,
+-- rótulos: onda por letra con T.waveText) y lo estático no se mueve.
+--  * Combate: I.begin(app, still) al empezar a dibujar y I.finish() al acabar. Con la opción de movimiento apagada,
+--    o mientras se arrastra / se elige objetivo (still), todo queda quieto.
 --  * Menú: I.par(app) da el parallax del ratón (muy sutil, suavizado; en móvil, quieto).
 local g = love.graphics
 local sin, min, max, floor = math.sin, math.min, math.max, math.floor
@@ -35,48 +34,53 @@ function I.begin(app, still)
 end
 function I.finish() I.active = false end
 
--- dx, dy (px), rot (rad) y sc (escala, ~1) de reposo para la clave. amp en px.
-function I.off(key, amp, rate)
-    if not I.active or I.k <= 0 then return 0, 0, 0, 1 end
-    amp = amp or 2
-    local t = I.app.t * (rate or 1)
-    local ph = phaseOf(key)
-    local k = I.k
-    local dx = sin(t * .52 + ph * 1.7) * amp * .45 * k
-    local dy = (sin(t * 1.15 + ph) * .65 + sin(t * .58 + ph * 1.9) * .35) * amp * k
-    local rot = sin(t * .76 + ph * 1.3) * .0175 * min(1, amp / 2.4) * k
-    local sc = 1 + sin(t * .64 + ph * .7) * .012 * min(1.6, amp / 2) * k
-    return dx, dy, rot, sc
-end
-
--- Pulso 0..1 muy lento (alpha, latido de bordes). Devuelve .5 (neutro) si no hay movimiento.
-function I.beat(key, rate)
-    if not I.active then return .5 end
-    return .5 + sin(I.app.t * (rate or 1.7) + phaseOf(key)) * .5 * I.k
-end
-
--- Mueve el dibujo de un bloque alrededor de (cx, cy). o.noRot / o.noScale / o.noMove lo recortan.
-function I.push(key, cx, cy, amp, o)
-    g.push()
-    if not I.active then return end
-    local dx, dy, rot, sc = I.off(key, amp)
-    if o then
-        if o.noRot then rot = 0 end
-        if o.noScale then sc = 1 end
-        if o.noMove then dx, dy = 0, 0 end
-        if o.rot then rot = rot * o.rot end
-    end
-    g.translate(cx + dx, cy + dy)
-    if rot ~= 0 then g.rotate(rot) end
-    if sc ~= 1 then g.scale(sc, sc) end
-    g.translate(-cx, -cy)
-end
+-- Sin vaivén global: el fondo y lo estático (mesa, huecos, paneles, marcos, rótulos) NO se mueven.
+-- Estas funciones se conservan por compatibilidad y devuelven siempre "quieto".
+function I.off() return 0, 0, 0, 1 end
+function I.beat() return .5 end
+-- I.push/I.pop: g.push/g.pop sin movimiento (los bloques estáticos). Para animar un elemento concreto: I.sway, I.pulse, I.twinkle...
+function I.push() g.push() end
 function I.pop() g.pop() end
-function I.wrap(key, cx, cy, amp, fn, o)
-    I.push(key, cx, cy, amp, o)
+function I.wrap(key, cx, cy, amp, fn)
+    g.push()
     local ok, err = pcall(fn)
     g.pop()
     if not ok then error(err, 0) end
+end
+
+-- Animaciones PROPIAS de cada elemento (pequeñas y desincronizadas por clave; solo dibujo).
+-- Cada una necesita su g.pop() y devuelve 0 de movimiento si el combate no está animando.
+-- Balanceo lento del retrato: giro de ±deg grados alrededor de (cx, cy).
+function I.sway(key, cx, cy, deg, period)
+    g.push()
+    if not I.active then return end
+    local ph = phaseOf(key)
+    local r = sin(I.app.t * 6.2832 / (period or 7) + ph) * (deg or 1.2) * .01745 * I.k
+    g.translate(cx, cy); g.rotate(r); g.translate(-cx, -cy)
+end
+-- Pulso suave de escala (botones): amt = fracción (0.02 = 2 %).
+function I.pulse(key, cx, cy, amt, period)
+    g.push()
+    if not I.active then return end
+    local ph = phaseOf(key)
+    local k = 1 + sin(I.app.t * 6.2832 / (period or 3.6) + ph) * (amt or .02) * I.k
+    g.translate(cx, cy); g.scale(k, k); g.translate(-cx, -cy)
+end
+-- Destello ocasional 0..1: una vez cada `period` s dura `dur` s (el resto del tiempo, 0).
+function I.shimmer(key, period, dur)
+    if not I.active then return 0 end
+    period, dur = period or 6, dur or .9
+    local t = (I.app.t + phaseOf(key) * period / 6.2832) % period
+    if t > dur then return 0 end
+    return sin(t / dur * 3.1416)
+end
+-- Titileo 0..1 (centelleo de un icono): rápido e irregular, propio de cada clave.
+function I.twinkle(key, rate)
+    if not I.active then return .5 end
+    local ph = phaseOf(key)
+    local t = I.app.t * (rate or 1)
+    local v = sin(t * 2.3 + ph) * .6 + sin(t * 3.7 + ph * 1.9) * .4
+    return .5 + v * .5
 end
 
 -- Parallax del ratón del menú ---------------------------------------------------

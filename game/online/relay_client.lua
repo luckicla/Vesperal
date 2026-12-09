@@ -80,6 +80,7 @@ end
 function C:poll()
     if self.busy or (self.acting and not self.lp) or not self.match_id then return end
     self.busy = true
+    self.busyT = now(self.app)
     local wait = (self.lp ~= false and self.version > 0) and C.LP_WAIT or 0
     local sentAt, sentVersion = now(self.app), self.version
     Api.match_poll(self.match_id, self.since, function(ok, data, err)
@@ -104,8 +105,41 @@ function C:poll()
     end, wait > 0 and {wait = wait, version = self.version} or nil)
 end
 
+-- Red de seguridad del relevo por reloj (a veces «no se efectúa»): el servidor solo gira cuando alguien le consulta o
+-- vence el plazo dentro de una consulta larga. Si pasa el giro previsto y no llega vista nueva (consulta larga colgada,
+-- respuesta perdida, cola o consulta atascadas), se desbloquea lo atascado y se lanza una consulta corta EXTRA, en
+-- paralelo, que fuerza el giro en el servidor y trae la vista actual (apply descarta lo viejo por versión).
+C.STUCK_S = 20          -- una consulta o acción sin respuesta tanto tiempo se da por perdida
+C.NUDGE_LATE = 2.5      -- s pasados del giro previsto sin vista nueva => consulta de rescate
+C.NUDGE_EVERY = 2.5
+
+function C:watchdog(dt)
+    local t = now(self.app)
+    if self.busy and self.busyT and t - self.busyT > C.STUCK_S then self.busy = false; self.gap = 0 end
+    if self.acting and self.actT and t - self.actT > C.STUCK_S then
+        self.acting = false
+        if #self.queue > 0 then self:pump() end
+    end
+    local v = self.view
+    if not v or v.over or self.finished or not self.match_id then return end
+    local late
+    if v.timed and v.rot_in ~= nil then late = (t - self.recvT) - v.rot_in
+    else late = (t - self.recvT) - 45 end            -- sin reloj: si en 45 s no ha llegado nada, se resincroniza
+    if late < C.NUDGE_LATE and not (v.timed and v.rot_in == nil and t - self.recvT > 12) then return end
+    if self.nudging or (self.nudgeT and t - self.nudgeT < C.NUDGE_EVERY) then return end
+    self.nudging, self.nudgeT = true, t
+    Api.match_poll(self.match_id, self.since, function(ok, data)
+        self.nudging = false
+        if ok and type(data) == "table" then
+            self.fails = 0
+            self:apply(data)
+        end
+    end)
+end
+
 function C:update(dt)
     if self.paused then return end
+    self:watchdog(dt)
     self.timer = self.timer + dt
     if self.lp then
         -- consulta larga siempre abierta; las acciones salen a la vez (su respuesta ya trae la vista nueva)
@@ -129,6 +163,7 @@ function C:pump()
         return self:pump()
     end
     self.acting = true
+    self.actT = now(self.app)
     local function try(n)
         Api.match_act(self.match_id, self.version, job.action, function(ok, data, err)
             local code = (type(data) == "table" and data.error) or (err and err.code) or nil

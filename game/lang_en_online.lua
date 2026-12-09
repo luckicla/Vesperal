@@ -629,4 +629,8 @@ return {
     ["¡Tu mazo online! Es solo para las partidas de Vesperal Online: no se comparte con el juego normal, así que puedes montarte el tuyo."] = "Your online deck! It is only for Vesperal Online matches: it is not shared with the normal game, so you can build your own.",
     ["Empezó como una copia de tu mazo normal. Pulsa una carta de la izquierda para meterla en el mazo y pulsa una de la lista para sacarla. Caben hasta 17."] = "It started as a copy of your normal deck. Click a card on the left to add it to the deck and click one in the list to take it out. Up to 17 fit.",
     ["Las cartas son las de tu colección, que sí es la misma en los dos juegos. El botón «Automático» monta un mazo equilibrado con lo mejor que tengas."] = "The cards come from your collection, which is the same in both games. The \"Auto-build\" button builds a balanced deck from the best you own.",
+    ["¡Rival encontrado!"] = "Opponent found!",
+    ["¡Compañero encontrado!"] = "Teammate found!",
+    ["¡Rivales encontrados!"] = "Opponents found!",
+    ["Pulsa para continuar"] = "Click to continue",
 }

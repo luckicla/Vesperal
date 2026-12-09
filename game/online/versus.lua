@@ -480,7 +480,7 @@ function VS.draw()
     elseif t < VS.COUNT then veil = lerp(.9, .42, easeInOut((t - VS.HOLD) / VS.SLIDE))
     else veil = lerp(.42, 0, clamp((t - VS.COUNT) / (VS.TOTAL - VS.COUNT)) ^ 2) end
     T.color({.02, .01, .04}, veil)
-    g.rectangle("fill", 0, 0, T.W, T.H)
+    g.rectangle("fill", T.X0, T.Y0, T.X1 - T.X0, T.Y1 - T.Y0)
     local ox, oy = X.offset(c.fx)
     g.push()
     g.translate(ox, oy)
@@ -490,24 +490,28 @@ function VS.draw()
         local open = t < VS.HIT and 0 or easeOut((t - VS.HIT) / .3)
         local sl = 90
         local gap = 6 + 10 * open
+        -- la diagonal y las mitades llegan hasta el borde real de la pantalla (16:9, 16:10, 4:3...)
+        local X0, Y0, X1, Y1 = T.X0 - 40, T.Y0 - 4, T.X1 + 40, T.Y1 + 4
+        local function dx(y) return 640 + sl - 2 * sl * y / T.H end
+        local top, bot = dx(Y0), dx(Y1)
         T.color(SIDE_COL[1], .16 * pres * easeOut(t / .3))
-        g.polygon("fill", 0, 0, 640 + sl - gap, 0, 640 - sl - gap, T.H, 0, T.H)
+        g.polygon("fill", X0, Y0, top - gap, Y0, bot - gap, Y1, X0, Y1)
         T.color(SIDE_COL[2], .16 * pres * easeOut(t / .3))
-        g.polygon("fill", 640 + sl + gap, 0, T.W, 0, T.W, T.H, 640 - sl + gap, T.H)
+        g.polygon("fill", top + gap, Y0, X1, Y0, X1, Y1, bot + gap, Y1)
         -- filo de luz en la diagonal
         T.color(GOLD, .55 * pres * open)
-        g.polygon("fill", 640 + sl - gap, 0, 640 + sl + gap, 0, 640 - sl + gap, T.H, 640 - sl - gap, T.H)
+        g.polygon("fill", top - gap, Y0, top + gap, Y0, bot + gap, Y1, bot - gap, Y1)
     elseif pres > 0 then
         T.glow(640, 360, 520, {.55, .30, .80}, .25 * pres)
     end
     -- líneas de velocidad (solo con movimiento)
     if motion and pres > 0 and t > VS.HIT then
         for i = 1, 14 do
-            local yy = (i * 53.7) % T.H
+            local yy = T.Y0 + (i * 53.7) % (T.Y1 - T.Y0)
             local sp = 900 + (i * 37) % 400
-            local xx = ((app.t * sp + i * 211) % (T.W + 400)) - 200
+            local xx = T.X0 + ((app.t * sp + i * 211) % (T.X1 - T.X0 + 400)) - 200
             T.color({1, 1, 1}, .06 * pres)
-            g.rectangle("fill", i % 2 == 0 and xx or T.W - xx, yy, 120 + (i * 13) % 90, 2)
+            g.rectangle("fill", i % 2 == 0 and xx or T.X1 + T.X0 - xx, yy, 120 + (i * 13) % 90, 2)
         end
     end
     -- rótulo del modo arriba
@@ -606,12 +610,12 @@ function VS.draw()
     -- destello del golpe (pantalla completa)
     if c.fx.flash > 0 then
         T.color(c.fx.flashColor, c.fx.flash * .8)
-        g.rectangle("fill", 0, 0, T.W, T.H)
+        g.rectangle("fill", T.X0, T.Y0, T.X1 - T.X0, T.Y1 - T.Y0)
     end
     -- «Clic o Espacio para saltar»
     if t >= VS.SKIP_AFTER and t < VS.COUNT then
         local ha = clamp((t - VS.SKIP_AFTER) / .3) * (1 - clamp((t - VS.HOLD) / .3))
-        T.text("Clic o Espacio para saltar", 0, T.H - 34, "ui", 13, T.muted, T.W - 24, "right", .8 * ha)
+        T.text("Clic o Espacio para saltar", 0, T.Y1 - 34, "ui", 13, T.muted, T.X1 - 24, "right", .8 * ha)
     end
     T.gAlpha = oldA
 end

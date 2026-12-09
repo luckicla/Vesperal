@@ -11,6 +11,7 @@ local B = require("ui.backdrop")
 local FX = require("ui.fx")
 local U = require("ui.common")
 local Auth = require("online.auth")
+local FA = require("online.found_anim")
 local Api = require("online.api")
 local UI = require("online.ui")
 local Model = require("online.tourney_model")
@@ -357,8 +358,21 @@ local function enterMyMatch(app)
         end
         local roomId = S.t and S.t.tournament and S.t.tournament.room_id
         S.gen = S.gen + 1
-        app:go(scene, {mode = "duel", match_id = my.match_id, my_match_id = my.match_id, tournament = true, tournament_id = S.tid,
-            tournament_room = roomId, opponent = my.opponent, back = "tournament", back_args = {tournament_id = S.tid, room_id = roomId, back = S.back}})
+        local function go()
+            app:go(scene, {mode = "duel", match_id = my.match_id, my_match_id = my.match_id, tournament = true, tournament_id = S.tid,
+                tournament_room = roomId, opponent = my.opponent, back = "tournament", back_args = {tournament_id = S.tid, room_id = roomId, back = S.back}})
+        end
+        -- «¡Rival encontrado!» (≤1.5 s, saltable) antes de entrar en la partida
+        local okA = pcall(function()
+            local pl = S.dv and S.dv.players or {}
+            local op = pl[my.opponent] or {}
+            local me = Auth.userId()
+            FA.start(app, {kind = "rival", me = me, onDone = go})
+            FA.setPeople({{user_id = me, display_name = Auth.username()},
+                {user_id = my.opponent, display_name = op.display_name or op.name or op.username, username = op.username,
+                 avatar_path = op.avatar_path or op.avatar}})
+        end)
+        if not okA then go() end
     end)
 end
 S.enterMyMatch = enterMyMatch
@@ -369,7 +383,7 @@ function openChampion(app, uid, instant)
     local me = myUid()
     local t0 = app.t
     local sx = 640
-    FX.confetti(S.fx, 140, 0, 1280, -20)
+    FX.confetti(S.fx, 140, T.X0, T.X1, T.Y0 - 20)
     FX.burst(S.fx, 640, 250, T.gold, 40, 320, 1.2, 7)
     FX.shockwave(app, 640, 280, 1.6)
     app:play("win")
@@ -530,6 +544,7 @@ function S.leave() clearPresence() end
 -- Actualización ---------------------------------------------------------------------------------------------------------
 function S.update(app, dt)
     S.app = app
+    if FA.active() then FA.update(app, dt) end
     FX.update(S.fx, dt)
     if S.view == "hub" then
         if Api.available() and now() - S.listAt > 8 and not S.listLoading then loadLists(app) end
@@ -1099,6 +1114,7 @@ function S.draw(app)
         W.header(app, "Torneos", nil, "Volver", function() toHub(app) end)
         T.text("Abriendo...", 0, 340, "ui", 22, T.muted, 1280, "center")
     end
+    FA.draw(app)
 end
 
 -- Entrada del usuario ------------------------------------------------------------------------------------------------------

@@ -10,6 +10,7 @@ local X = require("ui.fx")
 local U = require("ui.common")
 local B = require("ui.backdrop")
 local I = require("ui.idle")
+local Dg = require("ui.dragfx")
 local C = require("data.cards")
 local P = require("data.poker")
 local K = require("data.content")
@@ -496,11 +497,15 @@ function M.updateHand(S, app, dt)
             F.hv[inst.uid] = v
         end
         local tx, ty, ts, tr, speed = l.x, l.y, 1, l.r, 14
-        if dragI == i then tx, ty, ts, tr, speed = app.mx, app.my, .9, 0, 30
+        if dragI == i then tx, ty, ts, tr = app.mx, app.my, 1, 0
         elseif F.hover == i or F.sel == i then ty, ts = l.y - 26, 1.08 end
-        local k = math.min(1, math.max(0, dt or 0) * speed)
-        v.x, v.y = v.x + (tx - v.x) * k, v.y + (ty - v.y) * k
-        v.s, v.r = v.s + (ts - v.s) * k, v.r + (tr - v.r) * k
+        if dragI == i then Dg.step(v, tx, ty, dt, ts)
+        else
+            Dg.release(v, dt)
+            local k = math.min(1, math.max(0, dt or 0) * speed)
+            v.x, v.y = v.x + (tx - v.x) * k, v.y + (ty - v.y) * k
+            v.s, v.r = v.s + (ts - v.s) * k, v.r + (tr - v.r) * k
+        end
         -- red de seguridad: una carta de la mano nunca se queda fuera de la ventana
         if dragI ~= i then
             v.x = math.max(T.X0 or 0, math.min((T.X1 or T.W), v.x))
@@ -648,18 +653,15 @@ function M.mousereleased(S, app, x, y, b)
 end
 
 -- Dibujo ----------------------------------------------------------------------------------
+-- Hueco del tablero: fondo estático. highlight = true: destino válido al arrastrar; "dim": no válido.
 local function drawSlot(app, side, lane, highlight)
     local x, y, w, h = slotRect(side, lane)
     local c = side == "p" and {.30,.55,.62} or {.62,.32,.34}
     T.rrect(x, y, w, h, 14, {.02,.015,.04}, .45)
-    local bt = I.beat("slot" .. side .. lane, 1.3) - .5
-    T.rrect(x + .5, y + .5, w - 1, h - 1, 14, c, .28 + bt * .14, "line")   -- latido de borde muy leve
-    I.push("slotic" .. side .. lane, x + w / 2, y + h / 2, 1.6, {noMove = true})
-    T.suitIcon(4, x + w / 2, y + h / 2, 14, c, .14 + bt * .05)
-    g.pop()
-    if highlight then
-        V.pixelRect(x - 3, y - 3, w + 6, h + 6, T.gold, 1, 3)
-    end
+    T.rrect(x + .5, y + .5, w - 1, h - 1, 14, c, .28, "line")
+    T.suitIcon(4, x + w / 2, y + h / 2, 14, c, .14)
+    if highlight == true then Dg.slotMark(x, y, w, h, 14, T.gold, x * .01)
+    elseif highlight == "dim" then Dg.slotDim(x, y, w, h, 14) end
 end
 
 local function lungeOffset(app, F, key)
@@ -675,7 +677,7 @@ local function lungeOffset(app, F, key)
 end
 
 
-local function drawUnit(S, app, side, lane, u, atk, glow, un)
+local function drawUnit(S, app, side, lane, u, atk, glow, un, dimmed)
     local F = S.f
     local ox, oy = lungeOffset(app, F, side .. lane)
     local land = F.land[u.uid] and math.max(0, 1 - (app.t - F.land[u.uid]) / .25) or 0
@@ -716,7 +718,7 @@ local function drawUnit(S, app, side, lane, u, atk, glow, un)
         local ph = (app.t * 1.6 + (u.uid or 0) * .37) % 1.6
         ir = ir + (ph < .38 and math.sin(ph * 70) * (1 - ph / .38) or 0) * .035
         usc = math.sin(app.t * 3.2) * .012
-        V.pixelRect(cx0 - UW / 2 - 6, cy0 + drop - UH / 2 - 6, UW + 12, UH + 12, T.blue, .85, 3)
+        V.sparkles(cx0, cy0 + drop, UH * V.CW / V.CH, UH, 0, T.blue, .9, lane)
     end
     -- misma carta completa que en la mano, con ATK/VIDA actuales y los indicadores de estado encima
     local hovered = not app.modal and T.inside(cx0 - UW / 2 - 4, cy0 - UH / 2 - 4, UW + 8, UH + 8, app.mx, app.my)
@@ -724,10 +726,10 @@ local function drawUnit(S, app, side, lane, u, atk, glow, un)
     local ea, eb = 1, 0
     if en < .3 and app.data.options.motion then local k = en / .3; ea = k * k * (3 - 2 * k); eb = (1 - k) * (1 - k) * -14 end
     local canAtk = side == "p" and not u.stun and (not u.sick or u.kw.haste) and false
-    V.unitCard(u, atk or u.atk, cx0 + ox + ix, cy0 + oy + drop + ib + eb + ((hovered and app.data.options.motion) and -3 or 0), UH * V.CW / V.CH,
+    V.unitCard(u, atk or u.atk, cx0 + ox + ix, cy0 + oy + drop + ib + eb, UH * V.CW / V.CH,
         {rot = ir, alpha = ea, flash = F.fl[u.uid], glow = glow, prio = true,
-        outline = (F.pin == u.uid and T.gold) or (hovered and {1,1,1}) or nil, outlineAlpha = .8,
-        glowPulse = math.sin(app.t * 6) * .3 + .7, showSick = side == "p", scale = (1 + land * .08) * (hovered and 1.04 or 1) * (1 + usc) * isc,
+        outline = F.pin == u.uid and T.gold or nil, outlineAlpha = .9, hover = hovered, key = u.uid or (side .. lane),
+        glowPulse = math.sin(app.t * 6) * .3 + .7, showSick = side == "p", scale = (1 + usc) * isc, squash = Dg.squash(land), dim = dimmed or nil,
         foil = (side == "p" and V.variant(u.id)) or false})
 end
 
@@ -738,7 +740,7 @@ local function drawHero(S, app, side, sv, tb)
     local ox = fl > 0 and math.sin(app.t * 80) * fl * 5 or 0
     local fight = S.view.fight
     local enemy = K.enemyById[fight.enemy.id] or {}
-    I.push("hero" .. side, h.x, h.y, 2.2)   -- el retrato respira
+    I.sway("hero" .. side, h.x, h.y, 1.1, side == "e" and 6.5 or 8)   -- balanceo lento y sutil del retrato
     if side == "e" then
         local path = enemy.portrait
         if not path and not enemy.mod then path = "art/retratos/" .. (enemy.face or enemy.id or "farolera") .. ".png" end
@@ -1010,7 +1012,7 @@ local function drawLeft(S, app, tb, hovCard)
     local kindName = fight.kind == "boss" and "Guardián" or fight.kind == "elite" and "Élite" or "Duelo"
     local rem = S.client and S.client:remaining()
     T.rrect(14, 16, 246, 30, 8, {.04,.03,.06}, .8)
-    T.text(kindName .. " · Ronda " .. fight.round, 24, 22, "ui", 15, T.paper, 150)
+    T.waveText(kindName .. " · Ronda " .. fight.round, 24, 22, "ui", 15, T.paper, nil, nil, nil, {seed = 8})
     if rem then T.text(CU.clock(rem), 170, 20, "num", 18, rem <= 10 and T.red or T.paper, 80, "right") end
     if hovCard then
         I.push("leftcard", 133, 207, 2.4)   -- leve tilt de la carta del panel
@@ -1114,8 +1116,9 @@ local function drawHand(S, app, canAct, down)
             dx, dy, dr, dsc = I.off(tonumber(inst.uid) or i, 2.4)
         end
         local glow = sel and T.gold or nil
-        if F.dragI == i then glow = (o and o.playable) and T.gold or T.red end
-        V.card(inst.id, inst.up, v.x + dx, v.y + dy, HAND_W * v.s * dsc, {rot = v.r + dr, flip = fl, glow = glow, glowPulse = .7 + .3 * math.sin(app.t * 5),
+        if F.dragI == i then glow = (not (o and o.playable)) and T.red or nil end
+        local sdx, sdy, sda = Dg.shadow(v)
+        V.card(inst.id, inst.up, v.x + dx, v.y + dy, HAND_W * v.s * dsc, {rot = v.r + dr, flip = fl, glow = glow, shadowDX = sdx, shadowDY = sdy, shadowA = sda, glowPulse = .7 + .3 * math.sin(app.t * 5),
             outline = can and not sel and F.dragI ~= i and fl > 0 and {.45,.9,1} or nil, outlineAlpha = .65 + .35 * math.sin(app.t * 4),
             dim = (down or not can) and not sel and F.dragI ~= i and not gray, prio = top == i or nil,
             gray = (gray or (o and o.cost and o.cost > ((myTable(S) or {p = {}}).p.mana or 0))) or nil})
@@ -1150,7 +1153,7 @@ local function drawPiles(S, app)
     local tb = myTable(S)
     if not tb then return end
     local p = tb.p
-    I.push("pilebox", PILE.x + PILE.w / 2, PILE.y + PILE.h / 2, 1.1, {noRot = true, noScale = true})
+    g.push()   -- caja estática
     T.panel(PILE.x, PILE.y, PILE.w, PILE.h, {r = 10, fill = {.06,.045,.09}, alpha = .92})
     local function pile(id, cx, n, label, list, title, body, dim)
         local cw = 38
@@ -1158,7 +1161,7 @@ local function drawPiles(S, app)
         local cy = PILE.y + 38
         local st = F.pile[id] or {h = 0}
         F.pile[id] = st
-        I.push("pile" .. id, cx, cy, 2.2)
+        if id == "deck" then I.sway("pdeck", cx, cy, 0) else I.sway("pdisc", cx, cy, .8, 9) end   -- mazo: destello ocasional; usadas: balanceo lento
         local active = n > 0 and type(list) == "table"
         local free = not app.modal and not F.drag and not app.blockHover
         local over = T.inside(cx - 26, PILE.y + 2, 52, PILE.h - 4, app.mx, app.my) and free
@@ -1175,15 +1178,15 @@ local function drawPiles(S, app)
         else
             local layers = math.min(5, math.ceil(n / 4))
             for j = layers - 1, 1, -1 do T.rrect(cx - cw / 2, cy - ch / 2 - j * 1.5, cw, ch, 6, j % 2 == 0 and {.07,.045,.11} or T.goldDk, .9) end
-            if st.h > .01 then T.glow(cx, cy, cw * 1.7, T.gold, .22 * st.h) end
-            V.back(cx, cy - layers * 1.5 - st.h * 6, cw, {shadow = false, dim = dim, rot = -.08 * st.h,
+            local sh = id == "deck" and I.shimmer("deckshim", 7, 1) or 0
+            V.back(cx, cy - layers * 1.5 - st.h * 6, cw, {shadow = false, dim = dim, rot = -.08 * st.h + math.sin(sh * 12) * .05 * sh,
                 outline = st.h > .01 and T.gold or nil, outlineAlpha = st.h * .8})
         end
         local pw, ph, py = 46, 28, PILE.y + PILE.h - 32
         T.rrect(cx - pw / 2, py, pw, ph, 6, {.05,.035,.08}, .97)
         T.rrect(cx - pw / 2 + .5, py + .5, pw - 1, ph - 1, 6, st.h > .3 and T.gold or T.goldDk, .8, "line")
-        T.text(label, cx - pw / 2, py + 2, "ui", 9, st.h > .3 and T.gold or T.muted, pw, "center")
-        T.text(tostring(n), cx - pw / 2, py + 12, "num", 15, n > 0 and T.paper or T.faint, pw, "center")
+        T.spaced(label, cx - pw / 2, py + 2, "ui", 9, st.h > .3 and T.gold or T.muted, pw, "center", .12, nil, .9)
+        T.waveText(tostring(n), cx - pw / 2, py + 12, "num", 15, n > 0 and T.paper or T.faint, pw, "center", nil, {amp = 1.2, seed = id == "deck" and 1 or 4})
         g.pop()
     end
     local nd, nu = p.deckCount or #(p.deck or {}), p.discardCount or #(p.discard or {})
@@ -1241,9 +1244,13 @@ local function drawBody(S, app)
         S.act({type = "play", index = F.sel, uid = inst.uid, target = target})
         F.sel = nil
     end
+    local laneMode, unitMode = false, false
+    for _, t in ipairs(targets) do
+        if t.lane and not t.side then laneMode = true elseif t.side or t.hero then unitMode = true end
+    end
     for l = 1, LANES do
         drawSlot(app, "e", l, false)
-        drawSlot(app, "p", l, isTarget("lane", "p", l))
+        drawSlot(app, "p", l, isTarget("lane", "p", l) or (F.dragI and laneMode and "dim") or false)
     end
     if isTarget("none") then
         local p = math.sin(app.t * 5) * .5 + .5
@@ -1259,7 +1266,8 @@ local function drawBody(S, app)
             local u = sv.lanes[l]
             local x, y, w, h = slotRect(side, l)
             if u and not F.pend[u.uid] then
-                drawUnit(S, app, side, l, u, sv.atk and sv.atk[l], isTarget("unit", side, l) and T.gold or nil, un)
+                local ut = isTarget("unit", side, l)
+                drawUnit(S, app, side, l, u, sv.atk and sv.atk[l], ut and T.gold or nil, un, F.dragI and unitMode and not ut)
                 if T.inside(x, y, w, h, app.mx, app.my) and not app.modal then
                     hoverUnit = u
                     if side == "p" and un and un.lane == l then F.undoHover = l end
@@ -1302,9 +1310,9 @@ local function drawBody(S, app)
     drawEnemyBar(S, app)
     -- maná y mazo del enemigo
     T.icon("mana", 646, 50, 9, {.5,.6,1})
-    T.text(tb.e.mana .. "/" .. tb.e.cap, 660, 40, "num", 15, T.paper)
+    T.waveText(tb.e.mana .. "/" .. tb.e.cap, 660, 40, "num", 15, T.paper, nil, nil, nil, {seed = 3})
     T.icon("deck", 646, 78, 9, T.muted)
-    T.text(tostring(tb.e.deckCount or 0), 660, 68, "num", 15, T.muted)
+    T.waveText(tostring(tb.e.deckCount or 0), 660, 68, "num", 15, T.muted, nil, nil, nil, {seed = 5})
     g.pop()
     -- mano oculta del enemigo (solo cantidad)
     for i = 1, tb.e.handCount or 0 do
@@ -1322,9 +1330,10 @@ local function drawBody(S, app)
         T.rrect(IX - 10, 544, 138, 166, 10, {.04,.03,.06}, .78)
         T.text(mine and "Tú" or UI.fit(nm(S, tb.user_id), "display", 20, 120), IX, 550, "display", 22, T.paper, 118)
         T.bar(IX, 580, 116, 12, sv.hp, sv.max, {.30,.80,.45})
-        T.text(math.max(0, sv.hp) .. " / " .. sv.max, IX, 594, "num", 16, T.paper)
+        T.waveText(math.max(0, sv.hp) .. " / " .. sv.max, IX, 594, "num", 16, T.paper, nil, nil, nil, {seed = 6})
         local total = math.max(sv.cap, sv.mana)
-        T.text("Maná " .. sv.mana .. "/" .. sv.cap, IX, 622, "ui", 15, T.violet)
+        T.icon("mana", IX + 7, 631, 8, {.5,.6,1})
+        T.waveText("Maná " .. sv.mana .. "/" .. sv.cap, IX + 20, 622, "ui", 15, T.violet, nil, nil, nil, {seed = 7})
         for i = 1, total do
             local col = (i - 1) % 5
             local row = math.floor((i - 1) / 5)

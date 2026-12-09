@@ -1,11 +1,12 @@
--- Fondo animado: pintura en remolino pixelada con las paletas de Toorband Casino.
+-- Fondo animado: pintura en remolino (shader fondo.glsl) a la resolución real de la pantalla, sin pixelar (en móvil, a la
+-- mitad con filtro lineal), con las paletas de Toorband Casino.
 -- Con la opción «Fondo: Ilustrado» usa art/fondos/<escena>.png.
 local G = love.graphics
 local T = require("ui.theme")
 local B = {}
 local shader, canvas, last
 local cur
-local RW, RH = 640, 360
+local RW, RH = 640, 360   -- (se recalcula: resolución real de la pantalla)
 -- c1 = niebla, c2 = brillo, c3 = fondo oscuro
 -- Paletas y ritmos de las escenas de Toorband Casino.
 local function hex(h)
@@ -71,11 +72,20 @@ function B.draw(app, mode, dim)
         T.gAlpha = oldA
         return
     end
-    if not canvas then
-        -- dpiscale=1: en móvil (highdpi) el lienzo se creaba con 2-3x píxeles y el shader
-        -- (que trabaja en píxeles reales) descentraba el remolino y la viñeta lo dejaba negro.
+    -- lienzo a la resolución real (píxeles físicos de la ventana); en móvil, a la mitad y con filtro lineal
+    local pw, ph = 1280, 720
+    local dw, dh
+    if G.getPixelDimensions then dw, dh = G.getPixelDimensions() end
+    if not (dw and dh) and G.getDimensions then dw, dh = G.getDimensions() end
+    if type(dw) == "number" and type(dh) == "number" and dw > 0 and dh > 0 then pw, ph = dw, dh end
+    local q = app.mobile and .5 or 1
+    local nw, nh = math.max(320, math.floor(pw * q)), math.max(180, math.floor(ph * q))
+    if not canvas or RW ~= nw or RH ~= nh then
+        RW, RH = nw, nh
+        -- dpiscale=1: el lienzo mide exactamente RW x RH píxeles y el shader trabaja en píxeles reales
         canvas = G.newCanvas(RW, RH, {dpiscale = 1})
-        canvas:setFilter("nearest", "nearest")
+        canvas:setFilter("linear", "linear")
+        last = nil
     end
     if shader == nil then
         local ok, s = pcall(G.newShader, "fondo.glsl")
@@ -100,7 +110,7 @@ function B.draw(app, mode, dim)
         if shader then
             G.setShader(shader)
             local pulse = math.max(0, 1 - (app.t - (app.pulseTime or -9)) * 1.2)
-            local params = {uRes={RW, RH}, uTime=app.t, uSpinT=spinT, uFlowT=flowT, uPix=1,
+            local params = {uRes={RW, RH}, uTime=app.t, uSpinT=spinT, uFlowT=flowT, uPix=RH / 360,
                 uC0=cur.c0, uC1=cur.c1, uC2=cur.c2, uGold=cur.gold, uPulseC={1, .8, .4},
                 uGoldAmt=cur.goldAmt, uContrast=cur.contrast, uIntensity=cur.intensity, uZoom=cur.zoom,
                 uSigil=cur.sigil, uStars=app.data.options.particles and cur.stars or 0, uCenter=cur.center,
