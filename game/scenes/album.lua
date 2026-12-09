@@ -49,6 +49,7 @@ local function copt(rot, alpha, dim, glow, pulse, outline, oa, prio)
     OPT.rot, OPT.alpha, OPT.dim, OPT.glow, OPT.glowPulse, OPT.outline, OPT.outlineAlpha = rot, alpha, dim, glow, pulse, outline, oa
     OPT.prio = prio or nil
     OPT.back = nil
+    OPT.float = false      -- la rejilla ya baila con U.cardAnim
     return OPT
 end
 -- Scroll vertical de la rejilla (rueda o arrastre), el mismo en Cartas y Mazo. Devuelve y, max.

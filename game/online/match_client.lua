@@ -31,11 +31,15 @@ MC.POLL_MY_TURN = 2.0       -- en tu turno las respuestas a tus acciones ya trae
 -- Long-polling (servidor 0046): cada sondeo pide `wait` s; el servidor responde en cuanto OTRO cambia la partida (o vence
 -- un plazo), así que basta con tener siempre UNA consulta abierta: ~2-3 peticiones por minuto si no pasa nada, en vez de
 -- 30-60. Las acciones propias salen a la vez (no esperan a que vuelva la consulta) y su respuesta ya trae todo.
-MC.LP_WAIT = 25
+-- 45 s (servidor que acepta hasta 45; uno que solo acepta 25 responde a los 25 y no pasa nada).
+MC.LP_WAIT = 45
 MC.LP_QUICK = 1.0           -- si una espera vuelve enseguida sin nada nuevo (no debería), se espera esto antes de repetir
 MC.BACKOFF = {1, 2, 4, 8}   -- espera tras fallos de red consecutivos
 MC.MORE = 700               -- si una respuesta trae tantos eventos, probablemente hay más: se vuelve a pedir enseguida
-MC.PRESENCE_EVERY = 8
+-- Presencia del rival (get_profile): solo cuando su turno lleva PRESENCE_QUIET s sin ninguna novedad de la partida (si
+-- juega, está ahí; si no, a los 3 plazos sin jugar pierde igual). Antes: cada 8 s toda la partida (7,5 peticiones/min).
+MC.PRESENCE_EVERY = 20
+MC.PRESENCE_QUIET = 20
 
 -- ---------------------------------------------------------------------------------------------
 -- Utilidades
@@ -203,6 +207,7 @@ function MC:consume(data)
         local base = MC.parseTime(m.server_time)
         if base and newer then self.serverBase, self.serverT = base, self.t end
         if newer then
+            if ver ~= self.version then self.changedAt = self.t end
             self.meta = m
             self.version = ver
             self.deadline = MC.parseTime(m.deadline)
@@ -309,6 +314,22 @@ function MC:poll()
     end, {retries = 1, timeout = wait > 0 and wait + 12 or 8})
 end
 
+-- Consulta corta extra, en paralelo a la larga (tras perder la respuesta de una acción: puede que el servidor sí la
+-- aplicara, y la consulta larga no despierta por cambios propios). Una a la vez.
+function MC:resync()
+    if self.resyncing or self.stopped or self.version == nil then return end
+    self.resyncing = true
+    Api.edge("match", {op = "poll", match_id = self.id, since = self.since or 0}, function(ok, data)
+        self.resyncing = false
+        if self.stopped then return end
+        if ok and type(data) == "table" and data.ok ~= false then
+            self.fails = 0
+            self.lastOk = self.t
+            self:consume(data)
+        end
+    end, {retries = 1, timeout = 8})
+end
+
 -- Envía la acción que esperaba a que acabase un sondeo.
 function MC:flush()
     local q = self.queue
@@ -358,6 +379,8 @@ function MC:act(action, cb)
                     if data.error then code = tostring(data.error) end
                 else
                     self:failed(err or {code = code})
+                    -- respuesta perdida: ¿se aplicó o no? Se pregunta ya (si hay una consulta larga abierta, no despertaría)
+                    if self.lp and self.busy then self:resync() end
                 end
             end
             if cb then pcall(cb, code == nil, code, data) end
@@ -418,8 +441,15 @@ function MC:update(dt)
         self:poll()
     end
     if #self.watch > 0 then
-        self.presAcc = self.presAcc + dt
-        if self.presAcc >= MC.PRESENCE_EVERY then self.presAcc = 0; self:pollPresence() end
+        -- solo si el rival tiene el turno y la partida lleva un rato sin novedades
+        local quiet = self.t - (self.changedAt or 0)
+        if self.meta and not self:myTurn() and not self.finished and quiet >= MC.PRESENCE_QUIET then
+            self.presAcc = self.presAcc + dt
+            if self.presAcc >= MC.PRESENCE_EVERY then self.presAcc = 0; self:pollPresence() end
+        else
+            self.presAcc = MC.PRESENCE_EVERY        -- (la primera comprobación, en cuanto toque)
+            for _, p in pairs(self.presence) do p.misses = 0 end      -- hay novedades: nadie está ausente
+        end
     end
 end
 

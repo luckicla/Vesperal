@@ -488,6 +488,13 @@ function T.glow(x, y, r, c, a)
     g.setBlendMode(mode)
 end
 
+-- Sombra suave y redonda (mismo desplazamiento abajo-derecha que la de las cartas): reutiliza el degradado radial T.glowImg en negro.
+function T.softShadow(x, y, r, a)
+    g.setColor(0, 0, 0, (a or .5) * T.gAlpha)
+    local rr = r * 1.18
+    g.draw(T.glowImg, x + r * .14, y + r * .24, 0, rr / 32, rr / 32, 32, 32)
+end
+
 -- Degradado vertical: de c1 (arriba) a transparente, sobre un color base.
 function T.vgrad(x, y, w, h, c, a, flip)
     T.color(c, a)

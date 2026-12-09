@@ -16,6 +16,17 @@ local Api = require("online.api")
 local Err = require("online.errors")
 local Modes = require("online.modes")
 local I = require("online.i18n")
+local Z = require("ui.sello")
+
+-- Botón con la piel NUEVA del menú (art/ui/intro/botones). Acepta las opciones de T.button: style "gold" = marco con un toque cálido,
+-- "ghost" = botón pequeño; content/icon/size/disabled/pulse se pasan tal cual.
+local WARM = {1, .86, .62}
+local function ZB(app, id, label, x, y, w, h, fn, o)
+    o = o or {}
+    local kind = (o.style == "ghost" or w < 150) and "peq" or "normal"
+    return Z.button(app, id, label, x, y, w, h, fn, {kind = kind, size = o.size, icon = o.icon, font = o.font, content = o.content,
+        disabled = o.disabled, pulse = o.pulse, selected = o.selected, tint = o.style == "gold" and WARM or nil})
+end
 local g = love.graphics
 
 local MP = {}
@@ -214,7 +225,7 @@ local function drawQuickRow(app, y0, firstIdx)
         T.gAlpha = old * k
         local ok = quickOk(d)
         local label = d.quickLabel or d.label
-        local over = T.button(app, "mq_" .. d.id, "", bx, by, w, h, function() startQuick(app, d) end, {style = "gold", disabled = not ok,
+        local over = ZB(app, "mq_" .. d.id, "", bx, by, w, h, function() startQuick(app, d) end, {style = "gold", disabled = not ok,
             pulse = ok and i == 1,
             content = function(x, y, ww, hh, txt)
                 local fy = y + (hh - 5) / 2
@@ -258,7 +269,7 @@ local function drawModes(app)
         local avail = Modes.available(d)
         local old = T.gAlpha
         T.gAlpha = old * k
-        local over = T.button(app, "mm_" .. d.id, "", bx, by, cw, h, function() pick(app, d) end, {disabled = not avail,
+        local over = ZB(app, "mm_" .. d.id, "", bx, by, cw, h, function() pick(app, d) end, {disabled = not avail,
             content = function(x, y, w, hh, txt)
                 local fy = y + (hh - 5) / 2
                 T.icon(d.icon or "question", x + 32, fy + 2, 13, {0,0,0}, .35)
@@ -276,7 +287,7 @@ local function drawModes(app)
     local by, k = drop(app, nq + 8, backY)
     local old = T.gAlpha
     T.gAlpha = old * k
-    T.button(app, "mm_back", "Volver", geo.x, by, geo.w, geo.minorH, function() setView(app, "main") end, {style = "ghost", size = 17})
+    ZB(app, "mm_back", "Volver", geo.x, by, geo.w, geo.minorH, function() setView(app, "main") end, {style = "ghost", size = 17})
     T.gAlpha = old
 end
 
@@ -292,9 +303,9 @@ local function stepper(app, d, x, y, w, h)
         return
     end
     local bs = face - 10
-    T.button(app, "mp_pl_m", "<", x + 5, y + 5, bs, bs + 2, function() st.players = math.max(p.min, st.players - step) end,
+    ZB(app, "mp_pl_m", "<", x + 5, y + 5, bs, bs + 2, function() st.players = math.max(p.min, st.players - step) end,
         {style = "ghost", size = 18, font = "bold", disabled = st.players <= p.min})
-    T.button(app, "mp_pl_p", ">", x + w - 5 - bs, y + 5, bs, bs + 2, function() st.players = math.min(p.max, st.players + step) end,
+    ZB(app, "mp_pl_p", ">", x + w - 5 - bs, y + 5, bs, bs + 2, function() st.players = math.min(p.max, st.players + step) end,
         {style = "ghost", size = 18, font = "bold", disabled = st.players >= p.max})
     local tx, tw = x + bs + 10, w - 2 * bs - 20
     T.text(tostring(st.players), tx, y + 3, "bold", 20, T.gold, tw, "center")
@@ -344,18 +355,18 @@ local function drawMode(app)
         T.gAlpha = old * k
         if e == "create" then
             local hasQuick = entries[1] == "quick"
-            T.button(app, "mp_create", st.busy == "create" and I.tr("Creando la sala") .. "..." or "Crear sala", geo.x, by, cw, h,
+            ZB(app, "mp_create", st.busy == "create" and I.tr("Creando la sala") .. "..." or "Crear sala", geo.x, by, cw, h,
                 function() createRoom(app) end, {style = hasQuick and "normal" or "gold", size = 20, icon = "deck", disabled = st.busy ~= nil})
             stepper(app, d, x2, by, cw, h)
         elseif e == "join" then
             codeField(app, geo.x, by, cw, h)
-            T.button(app, "mp_join", st.busy == "join" and I.tr("Entrando en la sala") .. "..." or "Unirse", x2, by, cw, h,
+            ZB(app, "mp_join", st.busy == "join" and I.tr("Entrando en la sala") .. "..." or "Unirse", x2, by, cw, h,
                 function() joinRoom(app) end, {size = 20, icon = "amigos", disabled = st.busy ~= nil or #st.code ~= 6})
         elseif e == "quick" then
             local ranked = d.queue == "ranked"
             local group = d.quickTop == false
             local ok = d.queueScene and Modes.hasScene(d.queueScene)
-            local over = T.button(app, "mp_queue", ranked and "Buscar rival" or (group and "Partida rápida" or "Partida rápida"), geo.x, by, geo.w, h,
+            local over = ZB(app, "mp_queue", ranked and "Buscar rival" or (group and "Partida rápida" or "Partida rápida"), geo.x, by, geo.w, h,
                 function() startQueue(app) end, {style = "gold", size = 20, icon = d.icon or "swords", disabled = st.busy ~= nil or not ok,
                 pulse = ok and st.busy == nil})
             if over then
@@ -369,7 +380,7 @@ local function drawMode(app)
     local by, k = drop(app, row + 1, geo.minorY)
     local old = T.gAlpha
     T.gAlpha = old * k
-    T.button(app, "mp_back", "Volver", geo.x, by, geo.w, geo.minorH, function() setView(app, "modes") end,
+    ZB(app, "mp_back", "Volver", geo.x, by, geo.w, geo.minorH, function() setView(app, "modes") end,
         {style = "ghost", size = 17, disabled = st.busy ~= nil})
     T.gAlpha = old
 end

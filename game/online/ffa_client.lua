@@ -16,7 +16,7 @@ local C = {}
 C.__index = C
 
 local INTERVAL = 1.0        -- contrato: la partida se consulta cada segundo (servidor sin long-polling)
-C.LP_WAIT = 25              -- long-polling (servidor 0046): una consulta abierta que vuelve cuando otro cambia la partida
+C.LP_WAIT = 45              -- long-polling (servidor 0046; hasta 45 s con el servidor nuevo, uno viejo responde a los 25)
 local MAX_SEEN = 4000
 
 -- ISO 8601 UTC -> segundos desde 1970 (sin depender de la zona horaria del sistema)

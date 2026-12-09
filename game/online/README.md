@@ -196,6 +196,16 @@ mc:surrender(cb)                                   -- vale aunque no sea tu turn
   vista actual (sin repetir la partida). Sin `match_id` se puede buscar con `Api.my_active_match(cb)`.
 - **Plazo del turno.** `mc:remaining()` = segundos que quedan al jugador que debe actuar (reloj del servidor + reloj propio, sin saltos);
   `mc:myTurn()`; `mc:reacting()` (ventana de instantáneos del turno rival, `view.options.react`).
+- **Consulta larga y presencia.** Con long-polling se pide `wait = 45` (un servidor que solo acepte 25 responde a los 25). Si se pierde la
+  respuesta de una acción, `mc:resync()` hace una consulta corta en paralelo (la larga no despierta por cambios propios). La presencia del
+  rival (`watch`, `get_profile`) solo se mira cuando su turno lleva 20 s sin novedades (antes, cada 8 s toda la partida).
+- **Juego optimista (`scenes/match_duel.lua`, también en relevos).** La jugada propia (carta, deshacer, baza) se ensaya sobre una copia
+  del tablero con `logic/fight.lua`; si no roba, baraja, tira dados, toca la mano del rival ni acaba el duelo, se anima ya sobre el
+  tablero y la acción sale a la vez. Los eventos del servidor se casan por firma (tipo, lado, carril, cantidad, carta) y no se repiten;
+  si el servidor rechaza o cuenta otra cosa, lo que queda en cola se aplica sin animar y se toma su vista (la carta vuelve a la mano con
+  aviso). Lo no predecible solo adelanta la carta hacia su destino (`Combat._pending`). Tras acciones predichas se pueden encadenar
+  más (salen de una en una). Necesita los contadores `sim` y `uid` de la vista (servidor nuevo); con uno viejo predice a partir del
+  primer `turn` visto y no predice jugadas que creen cartas nuevas. `S.OPTIMISTIC = false` lo apaga. Prueba: `tools/integra-test/t_optimista.lua`.
 - **Datos.** `mc.view` (vista), `mc.meta` (`turn_user`, `deadline`, `finished`, `result`, `version`), `mc.context` (sala, normas y jugadores:
   nombre, foto, puntuación y liga; llega con el primer sondeo), `mc.you` (tu lado en el servidor, `"p"` o `"e"`), `mc.result`.
 - **Presencia del rival (opcional).** `watch = {user_id}`: cada 8 s lee su presencia; `mc:isAway(user_id)` es true tras dos lecturas sin

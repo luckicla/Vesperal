@@ -36,7 +36,12 @@ function I.finish() I.active = false end
 
 -- Sin vaivén global: el fondo y lo estático (mesa, huecos, paneles, marcos, rótulos) NO se mueven.
 -- Estas funciones se conservan por compatibilidad y devuelven siempre "quieto".
-function I.off() return 0, 0, 0, 1 end
+-- I.off(key, amp): baile suave de UNA carta (dx, dy, dr, sc). Cada clave tiene periodo y fase propios; el fondo no usa esto.
+function I.off(key, amp)
+    if not I.active or not I.app then return 0, 0, 0, 1 end
+    local dy, r = I.dance(I.app, key, (amp or 2) * .9, 1.2)
+    return 0, dy * I.k, r * I.k, 1
+end
 function I.beat() return .5 end
 -- I.push/I.pop: g.push/g.pop sin movimiento (los bloques estáticos). Para animar un elemento concreto: I.sway, I.pulse, I.twinkle...
 function I.push() g.push() end

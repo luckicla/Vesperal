@@ -287,7 +287,8 @@ print("-- enganches del online en el juego normal")
 -- scenes/menu.lua: Vesperal Online usa el mismo menú y solo carga online/mainmenu.lua con app.mode == "online" (en el juego
 -- normal no se carga: lo comprueba arriba «offline: sin nada del online cargado»).
 local allowed = {["scenes/bazaar.lua"] = true, ["scenes/summary.lua"] = true, ["save.lua"] = true, ["main.lua"] = true, ["idioma.lua"] = true,
-    ["scenes/menu.lua"] = true, ["scenes/options.lua"] = true, ["scenes/help.lua"] = true}   -- help: botón «Amigos y trueques» solo en Vesperal Online   -- options: rellenar el oro de depuración con sesión (online/debug_gold.lua)
+    ["scenes/menu.lua"] = true, ["scenes/options.lua"] = true, ["scenes/help.lua"] = true,
+    ["ui/runfx.lua"] = true}   -- runfx: la presentación VS de online/versus.lua, reutilizada antes de cada combate de la expedición   -- help: botón «Amigos y trueques» solo en Vesperal Online   -- options: rellenar el oro de depuración con sesión (online/debug_gold.lua)
 local p = io.popen("cd " .. ROOT .. " && grep -rlE '^[^-]*(\"online[.]|require[(]\"online\"|package.loaded\\[\"online)' scenes ui logic data audio.lua mods.lua save.lua idioma.lua main.lua 2>/dev/null")
 local hooks = {}
 for line in p:lines() do hooks[#hooks + 1] = line end

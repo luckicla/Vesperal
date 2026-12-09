@@ -25,8 +25,8 @@ pcall(Lang.set, "es")
 app.data.options.language = "es"
 
 local OLD_SERVER = arg[1] == "viejo"
-local SIM = {lp = not OLD_SERVER, pulse = not OLD_SERVER, lat = .15}
-local PRESUPUESTO_DUELO = 24          -- peticiones / minuto de un jugador en un duelo (antes: ~60)
+local SIM = {lp = not OLD_SERVER, pulse = not OLD_SERVER, lat = .15, lpMax = 45}   -- lpMax: espera máxima del servidor (antes 25)
+local PRESUPUESTO_DUELO = 14          -- peticiones / minuto de un jugador en un duelo (antes: ~60; luego ~19 con la presencia)
 
 -- Sesión y configuración falsas; red y API reales ---------------------------------------------------------------------
 package.loaded["online.auth"] = {userId = function() return ME end, loggedIn = function() return true end, username = function() return "aria" end,
@@ -139,7 +139,7 @@ local function edgeMatch(a, done)
     if a.op == "poll" then
         local wait = tonumber(a.wait) or 0
         if SIM.lp and wait > 0 and a.version == m.version and not m.finished then
-            held[#held + 1] = {m = m, done = done, since = a.since, startC = copy(m.c), till = CLOCK + math.min(wait, 25)}
+            held[#held + 1] = {m = m, done = done, since = a.since, startC = copy(m.c), till = CLOCK + math.min(wait, SIM.lpMax)}
             return
         end
         local out = matchBody(m, a.since)
@@ -288,6 +288,25 @@ measure("Cola de clasificatoria (esperando)", 1, function()
     enter("online.scenes.ranked_queue", {mode = "ranked", back = "menu"})
     run(60)
 end)
+measure("Cola de clasificatoria (espera larga, 3 min)", 3, function()
+    enter("online.scenes.ranked_queue", {mode = "ranked", back = "menu"})
+    run(180)
+end)
+
+-- con la ventana del juego en segundo plano (otra ventana delante): sala y cola sondean más despacio
+measure("Sala previa con la ventana en segundo plano", 2, function()
+    Net.forceUnfocused = true
+    Social.room = nil
+    enter("online.scenes.lobby", {state = ROOM, back = "menu"})
+    run(120)
+    Net.forceUnfocused = nil
+end)
+measure("Cola con la ventana en segundo plano", 1, function()
+    Net.forceUnfocused = true
+    enter("online.scenes.ranked_queue", {mode = "ranked", back = "menu"})
+    run(60)
+    Net.forceUnfocused = nil
+end)
 
 -- partida rápida de los modos de grupo (servidor 0048): misma cola y mismo presupuesto que el duelo
 RPC.queue_join = function() return {status = "waiting", group = true, players = 1, min = 3, fill = 4, rating = 1000, window = 50, waited_s = 0} end
@@ -357,11 +376,12 @@ local function matchScenario(label, minutes, mode, setup)
 end
 
 local MC = require("online.match_client")
-local function duelSetup(rival, turnLen, plays)
+local function duelSetup(rival, turnLen, plays, watch)
     return function()
         local id = "m-" .. rival .. tostring(math.random(100000))
         local m = newMatch(id, "duel", {ME, rival})
-        local mc = MC.new{match_id = id, mode = "duel", fresh = true, watch = {}}
+        -- watch: como la escena del duelo (match_duel), que vigila la presencia del rival
+        local mc = MC.new{match_id = id, mode = "duel", fresh = true, watch = watch and {rival} or {}}
         mc:start()
         local drive = turnScript(m, {rival, ME}, turnLen, plays, function(a)
             if mc.version == nil or mc.actBusy then return false end
@@ -372,6 +392,11 @@ local function duelSetup(rival, turnLen, plays)
 end
 matchScenario("Duelo / clasificatoria (rival humano)", 6, "duel", duelSetup("u-b", 30, {6, 12, 18, 24}))
 matchScenario("Duelo contra bot", 4, "duel", duelSetup("bot-1", 14, {3.5, 6, 8.5, 11}))
+-- la escena del duelo vigila además la presencia del rival (get_profile): antes cada 8 s toda la partida; ahora solo si
+-- su turno lleva 20 s sin novedades. Aquí el rival tarda 30 s en su turno pero juega cada 6 s: no hace falta mirar.
+matchScenario("Duelo con presencia del rival (escena)", 6, "duel", duelSetup("u-b", 30, {6, 12, 18, 24}, true))
+-- rival que se queda quieto en su turno (desconectado): ahí sí se mira, cada 20 s
+matchScenario("Duelo con el rival parado en su turno", 3, "duel", duelSetup("u-b", 170, {}, true))
 
 local RC = require("online.relay_client")
 matchScenario("Relevos 2c2 (dos mesas)", 5, "relay", function()
@@ -432,7 +457,7 @@ print(string.rep("-", 100))
 local duelRate
 for _, r in ipairs(RESULTS) do
     local rate = r.total / r.mins
-    if r.label:find("rival humano", 1, true) then duelRate = rate end
+    if r.label:find("rival humano", 1, true) or r.label:find("presencia del rival", 1, true) then duelRate = math.max(duelRate or 0, rate) end
     local parts = {}
     for i, p in ipairs(r.per) do if i <= 7 then parts[#parts + 1] = string.format("%s %.1f", p[1], p[2] / r.mins) end end
     print(string.format("%-46s %6.1f/min  (%d en %.1f min)  %s", r.label, rate, r.total, r.mins, table.concat(parts, ", ")))

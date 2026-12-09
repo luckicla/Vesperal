@@ -155,6 +155,29 @@ Api.SPEC = SPEC
 Api.BEFORE_PLAY = {room_create = true, room_join = true, room_set_ready = true, room_start = true, room_set_loadout = true,
     queue_join = true}
 
+-- Lecturas: si ya hay una petición idéntica en vuelo (misma RPC y mismos argumentos), no se manda otra: la respuesta
+-- de la primera llega a todos los que la pidieron (dos pantallas o paneles que piden lo mismo a la vez).
+Api.SHARED = {get_profile = true, get_public_profile = true, get_public_profiles = true, friends_list = true,
+    my_invites = true, my_trades = true, room_state = true, get_cosmetics = true, get_shop = true, trade_collection = true,
+    trade_get = true, my_active_match = true, match_result = true, get_foil_styles = true, queue_poll = true}
+local inflight = {}
+Api._inflight = inflight
+local function shared(name, body, cb, go)
+    local okJ, Json = pcall(require, "online.json")
+    local okE, key = false, nil
+    if okJ then okE, key = pcall(Json.encode, body) end
+    if not okE or type(key) ~= "string" then return go(cb) end
+    key = name .. "|" .. key
+    local waiting = inflight[key]
+    if waiting then waiting[#waiting + 1] = cb; return end
+    waiting = {cb}
+    inflight[key] = waiting
+    go(function(...)
+        if inflight[key] == waiting then inflight[key] = nil end
+        for _, c in ipairs(waiting) do if c then pcall(c, ...) end end
+    end)
+end
+
 for name, spec in pairs(SPEC) do
     Api[name] = function(...)
         local n = select("#", ...)
@@ -168,7 +191,13 @@ for name, spec in pairs(SPEC) do
         for i, pname in ipairs(spec) do
             if i <= last and args[i] ~= nil then body[pname] = args[i] end
         end
-        local function go() Api.rpc(name, body, cb, {retries = spec.retries, timeout = spec.timeout}) end
+        local function go()
+            if Api.SHARED[name] then
+                shared(name, body, cb, function(c) Api.rpc(name, body, c, {retries = spec.retries, timeout = spec.timeout}) end)
+            else
+                Api.rpc(name, body, cb, {retries = spec.retries, timeout = spec.timeout})
+            end
+        end
         -- antes de entrar en una partida o sala, lo pendiente (el mazo recién editado) llega primero al servidor:
         -- si no, el servidor validaba el mazo viejo («Tu mazo no vale» con el mazo de antes)
         if Api.BEFORE_PLAY[name] and Api.beforePlay then Api.beforePlay(go) else go() end
@@ -179,7 +208,7 @@ end
 -- Eventos nuevos de la partida y vista del estado para este jugador.
 -- opts.wait (s) y opts.version: long-polling (servidor 0046). El servidor no responde hasta que OTRO cambie la partida, venza
 -- un plazo o pasen `wait` s; un servidor viejo lo ignora y responde al momento (sin `lp` en la respuesta).
-Api.LP_WAIT = 25
+Api.LP_WAIT = 45
 function Api.match_poll(match_id, since, cb, opts)
     local body = {op = "poll", match_id = match_id, since = since or 0}
     local timeout = 8

@@ -1131,8 +1131,16 @@ local function drawHand(S, app, canAct, down)
         local sel = F.sel == i
         local fl = math.min(1, (app.t - (v.born or app.t)) / .45) * 2 - 1
         local dy, dx, dr, dsc = 0, 0, 0, 1
-        if F.dragI ~= i and not sel and fl >= 1 and math.abs(v.x - lay[i].x) + math.abs(v.y - lay[i].y) < 12 then
-            dx, dy, dr, dsc = I.off(tonumber(inst.uid) or i, 2.4)
+        do
+            F.idleRest = F.idleRest or {}
+            local tgt = (F.dragI ~= i and not sel and fl >= 1 and math.abs(v.x - lay[i].x) + math.abs(v.y - lay[i].y) < 12) and 1 or 0
+            local k = F.idleRest["h" .. tostring(inst.uid or i)] or tgt
+            k = k + (tgt - k) * math.min(1, (app.dt or .016) * 10)
+            F.idleRest["h" .. tostring(inst.uid or i)] = k
+            if k > .002 then
+                local ox2, oy2, or2 = I.off(tonumber(inst.uid) or i, 2.4)
+                dx, dy, dr = ox2 * k, oy2 * k, or2 * k
+            end
         end
         local glow = sel and T.gold or nil
         if F.dragI == i then glow = (not (o and o.playable)) and T.red or nil end

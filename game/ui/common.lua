@@ -487,9 +487,9 @@ function U.openDeck(app, opts)
                 -- copias apiladas detrás
                 local extra = math.min(#gr.idx - 1, 3)
                 for k = extra, 1, -1 do
-                    V.card(gr.id, gr.up, x + k * 5, yy - k * 6, w, {alpha=e * .9, dim=true, shadow=false, back=false, rot=cell.rot})
+                    V.card(gr.id, gr.up, x + k * 5, yy - k * 6, w, {float=false, alpha=e * .9, dim=true, shadow=false, back=false, rot=cell.rot})
                 end
-                V.card(gr.id, gr.up, x, yy, w, {alpha=e, dim=not cell.ok, rot=cell.rot,
+                V.card(gr.id, gr.up, x, yy, w, {float=false, alpha=e, dim=not cell.ok, rot=cell.rot,
                     glow=(a > .02 and cell.ok and opts.onPick) and T.gold or nil, glowPulse=a,
                     outline=a > .02 and T.gold or nil, outlineAlpha=.6 * a})
                 if #gr.idx > 1 then

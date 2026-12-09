@@ -1588,7 +1588,16 @@ local function drawHand()
                 local can = turn and canAffordHand(i) and (#targetsFor(i) > 0)
                 local ready = can and not busy()
                 local fl = v.drawn and math.min(1, (app.t - v.drawn) / .45) * 2 - 1 or 1
-                V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot = v.r, flip = fl, outline = ready and fl > 0 and {.45, .9, 1} or nil,
+                local ix, iy, ir = 0, 0, 0
+                do
+                    st.idleRest = st.idleRest or {}
+                    local tgt = (fl >= 1 and not st.drag) and 1 or 0
+                    local kk = st.idleRest[inst.uid] or tgt
+                    kk = kk + (tgt - kk) * math.min(1, (app.dt or .016) * 10)
+                    st.idleRest[inst.uid] = kk
+                    if kk > .002 then local a, b, c = I.off(tonumber(inst.uid) or 1, 2.2); ix, iy, ir = a * kk, b * kk, c * kk end
+                end
+                V.card(inst.id, inst.up, v.x + ix, v.y + iy, HAND_W * v.s, {rot = v.r + ir, flip = fl, outline = ready and fl > 0 and {.45, .9, 1} or nil,
                     outlineAlpha = .65 + .35 * math.sin(app.t * 4), dim = turn and not can, gray = (not turn) or nil})   -- fuera de tu turno, en gris
             end
         end

@@ -6,6 +6,7 @@ local U = require("ui.common")
 local K = require("data.content")
 local R = require("logic.run")
 local Gd = require("ui.guide")
+local RF = require("ui.runfx")
 local g = love.graphics
 local S = {}
 
@@ -54,11 +55,13 @@ function S.enter(app, args)
     end
 end
 
-local function dotted(x1, y1, x2, y2, c, a, w)
+local function dotted(x1, y1, x2, y2, c, a, w, frac)
     local dx, dy = x2 - x1, y2 - y1
     local len = math.sqrt(dx*dx + dy*dy)
     local n = math.floor(len / 12)
-    for i = 1, n - 1 do
+    local last = n - 1
+    if frac then last = math.floor((n - 1) * frac) end
+    for i = 1, last do
         local k = i / n
         local cx = x1 + dx * k
         local cy = y1 + dy * k + math.sin(k * math.pi) * 0
@@ -77,6 +80,19 @@ function S.draw(app)
     local run = app.data.run
     B.draw(app, "map", .3)
     setCols(R.cols(run))
+    -- apertura del mapa (ui/runfx.lua): la niebla se abre desde donde estás y los lugares y caminos aparecen poco a poco
+    local rv = (not S.peek) and RF.mapState(app) or nil
+    local ox, oy = X0, 380
+    if run.pos then
+        local pn = R.node(run, run.pos.col, run.pos.row)
+        if pn then ox, oy = nodePos(pn) end
+    end
+    local function nodeT(x, y)   -- instante (0-1) en que aparece un lugar: antes los más cercanos al origen
+        local d = math.sqrt((x - ox) ^ 2 + (y - oy) ^ 2)
+        return .06 + .5 * math.min(1, d / 1150)
+    end
+    local function ease(k) k = math.max(0, math.min(1, k)); return 1 - (1 - k) ^ 3 end
+    local revealAll = rv and rv.motion
     U.runBar(app, {back=S.peek})
     T.rrect(40, 72, 640, 70, 10, {.04,.03,.06}, .78)
     T.rrect(150, 652, 980, 44, 10, {.04,.03,.06}, .78)
@@ -100,12 +116,19 @@ function S.draw(app)
                 local m = R.node(run, c + 1, r2)
                 if m then
                     local x2, y2 = nodePos(m)
+                    local frac
+                    local ax, ay, bx, by = x1, y1, x2, y2
+                    if revealAll then
+                        local ta, tb = nodeT(x1, y1), nodeT(x2, y2)
+                        if ta > tb then ax, ay, bx, by = x2, y2, x1, y1; ta, tb = tb, ta end
+                        frac = math.max(0, math.min(1, (rv.p - ta) / (tb - ta + .14)))
+                    end
                     local walked = run.visited[c] == n.row and run.visited[c + 1] == r2
                     local open = run.pos and run.pos.col == c and run.pos.row == n.row and reach[m]
-                    if walked then dotted(x1, y1, x2, y2, T.gold, .95, 3)
-                    elseif open then dotted(x1, y1, x2, y2, T.gold, .55 + .3 * math.sin(app.t * 4), 2.6)
-                    elseif hidden(m) then dotted(x1, y1, x2, y2, {.45,.40,.50}, .22, 2)
-                    else dotted(x1, y1, x2, y2, {.62,.55,.66}, .75, 2) end
+                    if walked then dotted(ax, ay, bx, by, T.gold, .95, 3, frac)
+                    elseif open then dotted(ax, ay, bx, by, T.gold, .55 + .3 * math.sin(app.t * 4), 2.6, frac)
+                    elseif hidden(m) then dotted(ax, ay, bx, by, {.45,.40,.50}, .22, 2, frac)
+                    else dotted(ax, ay, bx, by, {.62,.55,.66}, .75, 2, frac) end
                 end
             end
         end
@@ -122,6 +145,14 @@ function S.draw(app)
             local over = can and ((app.mx - x) ^ 2 + (app.my - y) ^ 2 < (r + 6) ^ 2)
             local col = colors[n.type]
             local bob, beat = idle(app, n, can, past)
+            local oldGA = T.gAlpha
+            local popped = false
+            if revealAll then
+                local k = ease((rv.p - nodeT(x, y)) / .3)
+                T.gAlpha = oldGA * k
+                g.push(); g.translate(x, y); local sc = .55 + .45 * k + .12 * math.sin(k * math.pi); g.scale(sc, sc); g.translate(-x, -y)
+                popped = true
+            end
             if can then
                 local p = math.sin(app.t * 3 + c) * .5 + .5
                 T.glow(x, y + bob, r * 2.4, col, .25 + .25 * p + (over and .3 or 0))
@@ -133,15 +164,22 @@ function S.draw(app)
             local qx, qy = sx, math.floor((y + bob) / P + .5) * P
             local fogNode = hidden(n) and not can and not visited
             local frameImg = T.image(n.type == "boss" and "art/mapa/marco_jefe.png" or (can and "art/mapa/marco_activo.png") or "art/mapa/marco.png")
-            T.color({0,0,0}, .5); V.pixelDisc(sx + P, sy + 2 * P, rr + 2 * P, P)
+            -- guardián y élite: el mismo marco que en el combate (roundPortrait con su corona), que ya lleva su sombra suave
+            local foe = (n.type == "boss" or n.type == "elite") and n.enemy and K.enemyById[n.enemy] or nil
+            local portrait = foe and (foe.portrait or (not foe.mod and ("art/retratos/" .. (foe.face or foe.id) .. ".png")) or nil)
+            if not (foe and not fogNode) then
+                -- sombra suave abajo a la derecha (como en las cartas y los paneles)
+                T.softShadow(sx, sy, rr + 2 * P, (past and .3 or .5))
+            end
             if fogNode then
                 -- niebla: disco de píxeles apagado con un «?»
                 T.color({.04,.03,.06}, .9); V.pixelDisc(qx, qy, rr + P, P)
                 T.color({.10,.08,.14}, .9); V.pixelDisc(qx, qy, rr - P, P)
                 T.text("?", qx - rr, qy - 14, "display", n.type == "boss" and 34 or 26, {.62,.55,.70}, rr * 2, "center")
-            elseif n.type == "boss" then
-                local enemy = K.enemyById[n.enemy]
-                V.roundPortrait(qx, qy, rr - 2 * P, {.80,.62,.20}, enemy.portrait or (not enemy.mod and ("art/retratos/" .. (enemy.face or enemy.id) .. ".png")) or nil, enemy.art, past and .4 or 1, "frame")
+            elseif foe then
+                local boss = n.type == "boss"
+                V.roundPortrait(qx, qy, rr - 2 * P, boss and {.80,.62,.20} or {.72,.26,.26}, portrait, foe.art, past and .4 or 1,
+                    boss and "boss" or "elite", true)
             else
                 local ring = visited and T.gold or can and col or {.42,.36,.50}
                 if frameImg then
@@ -159,6 +197,7 @@ function S.draw(app)
                 T.icon(icons[n.type], qx, qy, r * .55 * scale, col, past and .35 or (can and 1 or .75))
             end
             if visited then V.pixelGem(qx + rr * .75, qy - rr * .75, P, T.gold) end
+            if popped then g.pop(); T.gAlpha = oldGA end
             if over then hovered = n end
             if can then
                 T.hit(app, x - r, y - r, r * 2, r * 2, function()
@@ -196,6 +235,7 @@ function S.draw(app)
         T.text(K.nodeTypes[k].name, lx + 16, 666, "ui", 14, T.muted)
         lx = lx + 140
     end
+    RF.mapFog(app, rv, ox, oy)
 end
 
 return S

@@ -606,6 +606,67 @@ local function bucket(ppu)
     return math.max(.4, math.min(MOBILE and MOB_KMAX or 3, k))
 end
 
+-- Caché de la carta ya pintada (cuerpo estático: marco, texto, ilustración) por clave + tamaño de lienzo. En rejillas de 28+ cartas
+-- (Álbum, Mazo) se repintaba cada carta entera en cada fotograma (texto con contorno, getWrap, ~150 llamadas por carta).
+-- Tope por número y por píxeles totales; se vacía al cambiar mods / idioma (FX.clearBodies).
+local BC, bcN, bcPx, bcClock = {}, 0, 0, 0
+local BC_MAX, BC_PX = 120, 14000000
+function FX.clearBodies() BC, bcN, bcPx = {}, 0, 0 end
+local function bcGet(key, cw, ch)
+    local e = BC[key]
+    bcClock = bcClock + 1
+    if e then e.seen = bcClock; return e.cv, true end
+    -- hueco: se descartan las más antiguas
+    while (bcN >= BC_MAX or bcPx + cw * ch > BC_PX) and bcN > 0 do
+        local ok, old
+        for k, v in pairs(BC) do if not old or v.seen < old then old, ok = v.seen, k end end
+        bcPx = bcPx - BC[ok].px; BC[ok] = nil; bcN = bcN - 1
+    end
+    local okc, c = pcall(g.newCanvas, cw, ch, {dpiscale = 1})
+    if not okc or not c then return nil end
+    c:setFilter("linear", "linear")
+    BC[key] = {cv = c, seen = bcClock, px = cw * ch}; bcN = bcN + 1; bcPx = bcPx + cw * ch
+    return c, false
+end
+function FX.cachedCanvas(key, cw, ch, render)
+    local c, hit = bcGet(key, cw, ch)
+    if not c then return nil end
+    if not hit then
+        g.push("all")
+        local ok, err = pcall(function()
+            g.setCanvas(c); g.setStencilTest(); g.setScissor(); g.setShader(); g.setBlendMode("alpha")
+            g.origin(); g.clear(0, 0, 0, 0)
+            render()
+        end)
+        g.pop()
+        T.refreshScissor()
+        if not ok then BC[key] = nil; bcN = bcN - 1; bcPx = bcPx - cw * ch; error(err, 0) end
+    end
+    return c
+end
+
+-- Pinta un cuerpo estático (sin efecto) desde la caché: true si lo ha dibujado. Se llama dentro de la transformación de la carta
+-- (0..W, 0..H) con T.localScale ya puesto. Devuelve false si no hay lienzo (quien llama pinta en directo).
+function FX.plainBody(ckey, W, H, fn)
+    if MOBILE or not ckey then return false end
+    local dpi = g.getDPIScale and g.getDPIScale() or 1
+    local k = bucket(T.screenScale * T.localScale * dpi)
+    local cw, ch = math.ceil(W * k), math.ceil(H * k)
+    local cv = FX.cachedCanvas(ckey .. "|" .. cw .. "x" .. ch .. "|0", cw, ch, function()
+        local oa2, od2, ol2, onw = T.gAlpha, T.gDim, T.localScale, T.noWave
+        g.scale(cw / W, ch / H)
+        T.gAlpha, T.gDim, T.noWave = 1, 1, true
+        T.localScale = (cw / W) / T.screenScale
+        local ok2, e2 = pcall(fn)
+        T.gAlpha, T.gDim, T.localScale, T.noWave = oa2, od2, ol2, onw
+        if not ok2 then error(e2, 0) end
+    end)
+    if not cv then return false end
+    T.color({1, 1, 1}, 1)
+    g.draw(cv, 0, 0, 0, W / cw, H / ch)
+    return true
+end
+
 local used, hooked, frameNo = 0, false, 0
 -- caché de lienzos por carta (solo móvil): se descartan los no vistos hace poco (all = también los más viejos si está lleno)
 local MCACHE, mcN = {}, 0
@@ -617,6 +678,7 @@ local function mcSweep(all)
     end
     if all and mcN >= MOB_CACHE and ok then MCACHE[ok] = nil; mcN = mcN - 1 end
 end
+function FX.frame() return frameNo end
 function FX.beginFrame() used = 0; hooked = true; frameNo = frameNo + 1 end
 
 -- Una carta fuera de la pantalla (o del recorte de una lista) no gasta efecto.
@@ -766,7 +828,8 @@ function FX.card(o)
     local k = bucket(ppu)
     local Wp, Hp = W + 2 * pad, H + 2 * pad
     local cw, ch = math.ceil(Wp * k), math.ceil(Hp * k)
-    local cv = getCanvas(cw, ch)
+    local ckey = (o.ckey and not MOBILE and not o.sweep) and (o.ckey .. "|" .. cw .. "x" .. ch .. "|" .. pad) or nil
+    local cv = ckey and true or getCanvas(cw, ch)
     if not cv then return false end
     used = used + 1
 
@@ -831,7 +894,20 @@ function FX.card(o)
     -- 1) la carta entera, sin alfa ni atenuación globales, al lienzo
     -- (móvil: lienzo propio por carta que se reutiliza MOB_REUSE fotogramas; clave = id + posición/tamaño en pantalla)
     local ent, skipRender
-    if MOBILE then
+    if ckey then
+        cv = FX.cachedCanvas(ckey, cw, ch, function()
+            local oa2, od2, ol2, onw = T.gAlpha, T.gDim, T.localScale, T.noWave
+            g.scale(cw / Wp, ch / Hp)
+            g.translate(pad, pad)
+            T.gAlpha, T.gDim, T.noWave = 1, 1, true
+            T.localScale = (cw / Wp) / T.screenScale
+            local ok2, e2 = pcall(o.fn)
+            T.gAlpha, T.gDim, T.localScale, T.noWave = oa2, od2, ol2, onw
+            if not ok2 then error(e2, 0) end
+        end)
+        if not cv then cv = getCanvas(cw, ch); if not cv then return false end
+        else skipRender = true end
+    elseif MOBILE then
         local key = table.concat({o.id or "?", math.floor((o.x or 0) + .5), math.floor((o.y or 0) + .5), math.floor((o.w or 0) + .5),
             cw, ch, o.foil and 1 or 0, o.foilStyle or "", o.sweep and 1 or 0}, "|")
         ent = MCACHE[key]

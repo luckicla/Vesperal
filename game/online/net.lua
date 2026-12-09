@@ -216,6 +216,18 @@ function Net.available()
     return b ~= "none"
 end
 
+-- ¿La ventana del juego está en segundo plano (otra ventana delante o minimizada)? Los sondeos que no corren prisa
+-- (sala, cola, latido rápido) se espacian entonces. Net.forceUnfocused: para las pruebas.
+function Net.unfocused()
+    if Net.forceUnfocused ~= nil then return Net.forceUnfocused end
+    local w = love and love.window
+    if not w then return false end
+    local ok, v = pcall(function() return w.hasFocus() end)
+    if ok and v == false then return true end
+    local ok2, m = pcall(function() return w.isMinimized() end)
+    return ok2 and m == true
+end
+
 function Net.pending()
     local n = #queue
     for _ in pairs(active) do n = n + 1 end

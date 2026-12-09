@@ -260,8 +260,10 @@ function S.draw(app)
         local my0 = math.max(T.Y0, 0) + (mob and 18 or 14)
         local mpx, mpy = I.par(app, 1.8)
         g.push(); g.translate(mpx, mpy)
-        local over = T.button(app, "m_mods", "", mx0, my0, sz, sz, function() app:go("mods") end,
-            {icon="mods", size=mob and 30 or 26, style=act > 0 and "normal" or "ghost", r=12})
+        Z.ox, Z.oy = mpx, mpy
+        local over = Z.button(app, "m_mods", "", mx0, my0, sz, sz, function() app:go("mods") end,
+            {kind="peq", icon="mods", size=mob and 30 or 26, selected=act > 0})
+        Z.ox, Z.oy = 0, 0
         -- marca con el número de mods activos
         local bx, by = mx0 + sz - 6, my0 + 4
         T.color({.03,.02,.05}); g.circle("fill", bx, by, 13, 20)
@@ -280,16 +282,20 @@ function S.draw(app)
     if app.update then
         local u = app.update
         if u.ready then
-            T.button(app, "m_update", "Versión " .. u.version .. " lista · Reiniciar", T.W - 380, T.H - 76, 360, 44, function()
+            Z.ox, Z.oy = vpx, vpy
+            Z.button(app, "m_update", "Versión " .. u.version .. " lista · Reiniciar", T.W - 380, T.H - 76, 360, 44, function()
                 app:save(); love.event.quit("restart")
-            end, {style="gold", size=15, pulse=true})
+            end, {kind="normal", size=15, pulse=true})
+            Z.ox, Z.oy = 0, 0
         elseif u.downloading then
             local dots = string.rep(".", math.floor(app.t * 2) % 4)
             T.text("Descargando la versión " .. u.version .. dots, T.W - 380, T.H - 62, "ui", 15, T.gold, 360, "right")
         else
-            T.button(app, "m_update", "Nueva versión " .. u.version .. " · Descargar", T.W - 380, T.H - 76, 360, 44, function()
+            Z.ox, Z.oy = vpx, vpy
+            Z.button(app, "m_update", "Nueva versión " .. u.version .. " · Descargar", T.W - 380, T.H - 76, 360, 44, function()
                 love.system.openURL(u.url)
-            end, {style="gold", size=15, pulse=true})
+            end, {kind="normal", size=15, pulse=true})
+            Z.ox, Z.oy = 0, 0
         end
     end
     g.pop()

@@ -3,6 +3,7 @@ local T = require("ui.theme")
 local C = require("data.cards")
 local PK = require("data.poker")
 local FX = require("ui.cardfx")
+local IDLE = require("ui.idle")
 local g = love.graphics
 local V = {}
 
@@ -123,6 +124,7 @@ local function artFocus(id, src, ax, ay, aw, ah)
     return fx, fy
 end
 
+local pixelCrop = setmetatable({}, {__mode = "k"})
 local function pixelImage(id, sw, sh, fy, square)
     -- algunas ilustraciones tienen el motivo arriba o abajo: artY fija el encuadre vertical
     local cd = C.byId[id]
@@ -188,6 +190,7 @@ local function pixelImage(id, sw, sh, fy, square)
     img = g.newImage(out)
     img:setFilter("nearest", "nearest")
     pixelArt[key] = img
+    if not square then pixelCrop[img] = {qx, qy, qw, qh} end   -- ventana de la ilustración original (para la capa pop)
     return img
 end
 
@@ -218,6 +221,14 @@ local function smoothArt(id, x, y, w, h, fy, a)
     T.color({1,1,1}, a)
     g.draw(img, q, x, y, 0, w / qw, h / qh)
     return true
+end
+
+-- Tamaño de la rejilla de píxeles de la ilustración para un recuadro w x h (la misma cuenta que V.art; también la usa la capa pop).
+local function artGrid(id, w, h)
+    local px = V.PIXEL
+    if C.byId[id] and C.byId[id].pixel then px = C.byId[id].pixel end
+    if MOBILE_ART then px = px * MOBILE_ART end
+    return math.max(4, math.floor(w / px + .5)), math.max(4, math.floor(h / px + .5))
 end
 
 -- Dibuja la ilustración recortada para cubrir (x,y,w,h), en estilo pixelado.
@@ -622,26 +633,28 @@ end
 -- solo el disco con la imagen (llena el hueco del marco) y el marco encima. Si falta el PNG, se usa la corona de siempre.
 local BOSS_FRAME = "art/mapa/marco_jefe.png"
 local BOSS_HOLE = .542            -- radio del hueco transparente / mitad del lado del PNG
-function V.roundPortrait(cx, cy, r, border, path, artId, a, crown)
+function V.roundPortrait(cx, cy, r, border, path, artId, a, crown, hires)
     local P = 3
     cx, cy = math.floor(cx / P + .5) * P, math.floor(cy / P + .5) * P
     local O = {.04,.02,.05}
-    local frameImg = crown == "frame" and T.image(BOSS_FRAME) or nil
-    if crown == "frame" and not frameImg then crown = "boss" end
-    if frameImg then
-        T.color({0,0,0}, .45 * (a or 1)); pixelDisc(cx + P, cy + 2 * P, r + 3 * P, P)
-        T.color(O, a); pixelDisc(cx, cy, r + P, P)
+    -- «frame» (mapa, estadísticas): EL MISMO marco del jefe que en el combate (aros en píxeles con corona), pero con el retrato a toda
+    -- resolución (PNG de 512 px con filtro lineal y mipmaps) y la sombra suave en vez del disco de píxeles.
+    if crown == "frame" then crown, hires = "boss", true end
+    if hires then
+        local ao = a or 1
+        T.softShadow(cx, cy, r + 3 * P, .5 * ao)
     else
-    T.color({0,0,0}, .45); pixelDisc(cx + P, cy + 2 * P, r + 3 * P, P)
-    T.color(O); pixelDisc(cx, cy, r + 3 * P, P)
-    T.color(T.mix(border, {0,0,0}, .4)); pixelDisc(cx, cy + P, r + 2 * P, P)
-    T.color(T.mix(border, {1,1,1}, .35)); pixelDisc(cx, cy - P, r + 2 * P, P)
-    T.color(border); pixelDisc(cx, cy, r + P, P)
-    T.color(O); pixelDisc(cx, cy, r, P)
+        T.color({0,0,0}, .45); pixelDisc(cx + P, cy + 2 * P, r + 3 * P, P)
     end
-    local ir = frameImg and r or r - 2 * P
+    T.color(O, hires and a or nil); pixelDisc(cx, cy, r + 3 * P, P)
+    T.color(T.mix(border, {0,0,0}, .4), hires and a or nil); pixelDisc(cx, cy + P, r + 2 * P, P)
+    T.color(T.mix(border, {1,1,1}, .35), hires and a or nil); pixelDisc(cx, cy - P, r + 2 * P, P)
+    T.color(border, hires and a or nil); pixelDisc(cx, cy, r + P, P)
+    T.color(O, hires and a or nil); pixelDisc(cx, cy, r, P)
+    local ir = r - 2 * P
     local img
     if path and path:sub(1, 5) == "#pix:" then img = V.hasProfile() and pixelated(V.PROFILE, tonumber(path:sub(6)) or 48) or nil
+    elseif path and hires and love.filesystem.getInfo(path) then img = T.image(path)   -- resolución completa, sin pixelar
     elseif path and love.filesystem.getInfo(path) then img = pixelated(path, 40) or T.image(path)   -- retratos en pixel art
     end
     if img then
@@ -664,17 +677,14 @@ function V.roundPortrait(cx, cy, r, border, path, artId, a, crown)
             mesh:setTexture(img)
             pixCache[key] = mesh
         end
+        if hires then img:setFilter("linear", "linear") end
         T.color({1,1,1}, a); g.draw(mesh, cx, cy)
     elseif artId then
         V.portrait(artId, cx, cy, ir + 1, a)
     end
-    if frameImg then
-        T.drawFit(frameImg, cx, cy, (r + P) / BOSS_HOLE, a or 1)
-        return
-    end
     -- filete dorado en píxeles encima del borde de la imagen (esconde el borde liso)
-    T.color(O); V.pixelRingTh(cx, cy, ir + 2 * P, 2 * P, P)
-    T.color(T.gold); V.pixelRingTh(cx, cy, ir + 2 * P, P, P)
+    T.color(O, hires and a or nil); V.pixelRingTh(cx, cy, ir + 2 * P, 2 * P, P)
+    T.color(T.gold, hires and a or nil); V.pixelRingTh(cx, cy, ir + 2 * P, P, P)
     -- adorno de arriba (los jefes llevan corona)
     local kind = crown == "boss" and "crown" or crown == "elite" and "crown_elite" or crown or "dot"
     V.ornament(kind, cx, cy - r - 3 * P, P, border)
@@ -1858,6 +1868,143 @@ function V.animTime()
     return love.timer.getTime()
 end
 
+-- ===== Capa «pop-out» (profundidad) =====
+-- art/pop/<id>_pop.png (misma medida y alineación que art/ilustraciones/<id>.png) y art/pop/<id>_fullart_pop.png (que art/fullart/<id>.png)
+-- llevan solo el motivo recortado. Se dibuja ENCIMA de toda la carta (marco, texto, insignias) con el mismo mapeo que la ilustración,
+-- sin el recorte de la ventana (solo se deja salir hacia arriba y a los lados), con un poco de paralaje y una sombra suave.
+-- Se hornea una vez por carta (se recorta la ventana ampliada de la capa) y se cachea; sin fichero no cuesta nada.
+V.POP_MIN_W = 60            -- las cartas más pequeñas no llevan capa
+V.POP_PARALLAX = 3.5        -- unidades de carta (a ancho 300 = 3,5 px)
+V.popLoader = nil           -- solo para pruebas: function(id, full) -> ImageData | nil (en vez de leer art/pop/)
+local popData, popDataF, popBaked = {}, {}, {}
+local function popLoad(id, full)
+    local tb = full and popDataF or popData
+    local d = tb[id]
+    if d ~= nil then return d end
+    d = false
+    if V.popLoader then d = V.popLoader(id, full) or false
+    else
+        local path = "art/pop/" .. id .. (full and "_fullart" or "") .. "_pop.png"
+        if love.filesystem.getInfo(path) then
+            local ok, r = pcall(love.image.newImageData, path)
+            if ok and r then d = r end
+        end
+    end
+    tb[id] = d
+    return d
+end
+
+-- Capa pop de una ilustración pixelada: misma rejilla y ventana que V.art, ampliada hacia arriba y los lados.
+local function bakeFace(id, ax, ay, aw, ah, fy)
+    local d = popLoad(id, false)
+    if not d then return false end
+    local src, _, _, iw, ih = V.artSource(id)
+    if not src or not customData[id] then return false end   -- solo ilustraciones propias (la capa casa con ellas)
+    local sw, sh = artGrid(id, aw, ah)
+    local img = pixelImage(id, sw, sh, fy)
+    local crop = img and pixelCrop[img]
+    if not crop then return false end
+    local c = aw / sw
+    local el = 10
+    local et = math.min(.18 * V.CH, ay + 10)
+    local nl, nt = math.ceil(el / c), math.ceil(et / c)
+    local ow, oh = sw + 2 * nl, sh + nt
+    local out = love.image.newImageData(ow, oh)
+    local pw, ph = d:getWidth(), d:getHeight()
+    local rx, ry = pw / iw, ph / ih
+    local bw, bh = crop[3] / sw, crop[4] / sh
+    for y = 0, oh - 1 do
+        for x = 0, ow - 1 do
+            local sr, sg, sb, sa = 0, 0, 0, 0
+            for j = 0, 1 do
+                for i = 0, 1 do
+                    local px = math.floor((crop[1] + (x - nl + .25 + i * .5) * bw) * rx)
+                    local py = math.floor((crop[2] + (y - nt + .25 + j * .5) * bh) * ry)
+                    if px >= 0 and py >= 0 and px < pw and py < ph then
+                        local r, g2, b, a = d:getPixel(px, py)
+                        sr, sg, sb, sa = sr + r * a, sg + g2 * a, sb + b * a, sa + a
+                    end
+                end
+            end
+            if sa > 0 then out:setPixel(x, y, sr / sa, sg / sa, sb / sa, sa / 4) else out:setPixel(x, y, 0, 0, 0, 0) end
+        end
+    end
+    local im = g.newImage(out)
+    im:setFilter("nearest", "nearest")
+    return {img = im, x = ax - nl * c, y = ay - nt * c, s = c}
+end
+
+-- Capa pop de un full art (imagen sin pixelar, recortada para cubrir la carta menos 5 px de marco).
+local function bakeFull(id, fimg)
+    local d = popLoad(id, true)
+    if not d then return false end
+    local iw, ih = fimg:getDimensions()
+    local W, H = V.CW, V.CH
+    local aw, ah = W - 10, H - 10
+    local sc = math.max(aw / iw, ah / ih)
+    local pw, ph = d:getWidth(), d:getHeight()
+    local rx, ry = pw / iw, ph / ih
+    local cx0, cy0 = (iw - aw / sc) / 2, (ih - ah / sc) / 2     -- ventana en píxeles de la ilustración
+    local el, et = 8 / sc, .08 * H / sc
+    local x0 = math.max(0, math.floor((cx0 - el) * rx))
+    local y0 = math.max(0, math.floor((cy0 - et) * ry))
+    local x1 = math.min(pw, math.ceil((cx0 + aw / sc + el) * rx))
+    local y1 = math.min(ph, math.ceil((cy0 + ah / sc) * ry))
+    if x1 <= x0 or y1 <= y0 then return false end
+    local out = love.image.newImageData(x1 - x0, y1 - y0)
+    out:paste(d, 0, 0, x0, y0, x1 - x0, y1 - y0)
+    local im = g.newImage(out)
+    im:setFilter("linear", "linear")
+    return {img = im, x = 5 + (x0 / rx - cx0) * sc, y = 5 + (y0 / ry - cy0) * sc, s = sc / rx, sy = sc / ry}
+end
+
+-- Capa pop de una carta (o false). kind: «full» (full art / ficha del tablero) o «face» (cara normal).
+local function popFor(id, asFull)
+    local key = asFull and ("f/" .. id) or id
+    local sp = popBaked[key]
+    if sp ~= nil then return sp end
+    sp = false
+    local cd = C.byId[id]
+    if cd and not cd.mod then
+        local ok, r = pcall(function()
+            if asFull then
+                local fimg = T.image("art/fullart/" .. id .. ".png")
+                if fimg then return bakeFull(id, fimg) end
+                return bakeFace(id, 5, 5, V.CW - 10, V.CH - 10, .3)
+            end
+            return bakeFace(id, 16, 52, V.CW - 32, 201, .45)
+        end)
+        if ok and r then sp = r elseif not ok then print("pop: " .. tostring(r)) end
+    end
+    popBaked[key] = sp
+    return sp
+end
+-- Ya sabe de antemano si una carta tiene capa pop (barato: una búsqueda en tabla tras la primera vez).
+local function hasPop(id, asFull)
+    if popData[id] == false and popDataF[id] == false then return false end
+    return popFor(id, asFull)
+end
+
+-- Se dibuja en el sistema de la carta (después de todo lo demás), dentro del withCard de V.card.
+local function drawPop(sp, o, x, y, w)
+    local tx, ty = 0, 0
+    if V.animTime() then
+        if o.tilt then tx, ty = o.tilt[1] or 0, o.tilt[2] or 0
+        elseif not o.board and V.mx and V.my then
+            local H = V.CH
+            local dx, dy = (V.mx - x) / (w * 1.3), (V.my - y) / (w * 1.3 * H / V.CW)
+            local kk = math.max(0, math.min(1, 1.6 - math.sqrt(dx * dx + dy * dy) * 1.1))
+            tx, ty = math.max(-1, math.min(1, dx)) * kk, math.max(-1, math.min(1, dy)) * kk
+        end
+    end
+    local P = V.POP_PARALLAX
+    local sx, sy = sp.s, sp.sy or sp.s
+    T.color({0, 0, 0}, .35)
+    g.draw(sp.img, sp.x + 2.5, sp.y + 2.5, 0, sx, sy)
+    T.color({1, 1, 1}, 1)
+    g.draw(sp.img, sp.x + tx * P, sp.y + ty * P, 0, sx, sy)
+end
+
 local function withCard(x, y, rot, sx, sy, W, H, alpha, dim, fn)
     local oa, od, ol, onw = T.gAlpha, T.gDim, T.localScale, T.noWave
     T.noWave = true     -- dentro de las cartas el texto no ondula
@@ -1889,10 +2036,63 @@ V.BIG_W = 180
 -- Carta centrada en (x,y) con ancho w. o: {rot, alpha, flip (−1..1), back, glow, dim, shadow, outline, flash, foil, full, foilStyle, prio (la carta nunca pierde el efecto por el tope por fotograma),
 --   gray (desaturada y oscurecida: no es tu turno), owner (de quién es el dorso: nil = tú, false = el del juego, ficha de
 --   otro jugador o id de cosmético «card_back:...»)}
+-- Carga de una carta con presupuesto por fotograma: decodificar el PNG de la ilustración, pixelarla (getPixel por píxel) y hornear la
+-- capa pop es lo caro de la PRIMERA vez que se ve una carta. En una rejilla de 100+ cartas, al hacer scroll entraban 7 cartas nuevas
+-- de golpe en un solo fotograma y el juego se congelaba. Ahora se reparte: pasados ~6 ms de carga en un fotograma, las demás cartas
+-- nuevas se pintan de dorso un instante y aparecen en los siguientes fotogramas (la primera de cada fotograma siempre se carga).
+local warmed, warmFrame, warmSpent, warmT = {}, -1, 0, 0
+V.WARM_BUDGET = .006
+function V.warm(id, asFull, w)
+    local key = asFull and ("f/" .. id) or id
+    if warmed[key] then return true end
+    local fr = FX.frame()
+    local t0 = love.timer.getTime()
+    if warmFrame ~= fr or t0 - warmT > .1 then warmFrame, warmSpent, warmT = fr, 0, t0 end   -- (el reloj cubre el caso sin beginFrame)
+    if warmSpent > V.WARM_BUDGET then return false end
+    pcall(function()
+        local cd = C.byId[id]
+        if asFull then
+            local fpath = cd and (cd.mod and cd.fullartPath or (not cd.mod and ("art/fullart/" .. id .. ".png"))) or nil
+            if not (fpath and T.image(fpath)) then V.art(id, 5, 5, V.CW - 10, V.CH - 10, .3, 0) end
+        else
+            V.art(id, 16, 52, V.CW - 32, 201, .45, 0)
+        end
+        if w and w >= V.POP_MIN_W then hasPop(id, asFull) end
+    end)
+    warmSpent = warmSpent + (love.timer.getTime() - t0)
+    warmed[key] = true
+    return true
+end
+
+-- Baile suave de cada carta fuera del combate (el combate ya aplica el suyo con I.off y I.active). Cada carta tiene periodo y
+-- fase propios; con el ratón encima se calma poco a poco (sin saltos). Se apaga con la opción de movimiento, o con o.float == false.
+local floatHov, floatT = {}, -1
+function V.floatOf(id, x, y, w, o)
+    if o.float == false or o.nopop or not id or o.back or (o.flip and o.flip < 0) or w < 36 then return 0, 0 end
+    if IDLE.active then return 0, 0 end
+    local t = V.animTime()
+    if not t then return 0, 0 end
+    local key = tostring(o.fkey or id)
+    local dt = 0
+    if t ~= floatT then dt = math.min(.05, math.max(0, t - (floatT > 0 and floatT or t))); floatT = t end
+    local h = w * V.CH / V.CW
+    local over = V.mx and V.my and math.abs(V.mx - x) < w / 2 and math.abs(V.my - y) < h / 2
+    local k = floatHov[key] or 1
+    if dt > 0 then k = k + ((over and 0 or 1) - k) * math.min(1, dt * 8); floatHov[key] = k end
+    local ph = IDLE.phase(key)
+    local per = 2.6 + (ph % 1.7)
+    local per2 = 3.4 + ((ph * 1.7) % 2.1)
+    local dy = math.sin(t * 6.2832 / per + ph) * 2
+    local r = math.sin(t * 6.2832 / per2 + ph * 2.3) * 1.2 * .01745
+    return dy * k, r * k
+end
+
 function V.card(id, up, x, y, w, o)
     o = o or {}
+    local fdy, frot = V.floatOf(id, x, y, w, o)
+    y = y + fdy
     local s = w / V.CW
-    local rot = o.rot or 0
+    local rot = (o.rot or 0) + frot
     local fx = o.flip or 1
     local showBack = o.back or fx < 0 or not id
     local a = o.alpha or 1
@@ -1914,15 +2114,26 @@ function V.card(id, up, x, y, w, o)
             local asFull = full or always or cd.token == true or o.board
             local function body() if o.board then drawFull(id, up, true) elseif asFull then drawFull(id, up) else drawFace(id, up) end end
             local arcano = cd.rarity == 4
+            if not V.warm(id, asFull, w) then drawBack(o.owner); return end   -- carga repartida entre fotogramas
+            -- cuerpo estático: se pinta una vez a un lienzo y se reutiliza (sin valores vivos de criatura; las cartas grandes, en directo)
+            local ckey
+            if not V.liveStats and not o.noCache and cd and w <= 330 then
+                ckey = table.concat({id, up and "+" or "", asFull and "f" or "n", o.board and "b" or "", require("idioma").lang or "es"}, "|")
+            end
             if (foil or (full and not o.board) or (always and not o.board) or arcano) and not o.gray then
                 local motion, particles = fxOptions()
                 if not FX.card({kind = asFull and "full" or "face", W = V.CW, H = V.CH, fn = body,
                         foil = foil, foilStyle = foil and V.foilStyle(id, o.foilStyle) or nil, id = id,
                         sweep = ((full or always) and not o.board) and true or nil, aura = arcano and C.rarities[4].color or nil,
-                        seed = FX.seedOf(id), x = x, y = y, w = w, motion = motion, particles = particles,
+                        seed = FX.seedOf(id), x = x, y = y, w = w, ckey = ckey, motion = motion, particles = particles,
                         mx = V.mx, my = V.my, tilt = o.tilt, prio = o.prio or w >= V.BIG_W}) then body() end
             else
-                body()
+                if not (ckey and FX.plainBody(ckey, V.CW, V.CH, body)) then body() end
+            end
+            -- capa pop-out por encima de todo (nunca con el dorso, ni en cartas pequeñas, ni mientras arde)
+            if not o.nopop and w >= V.POP_MIN_W then
+                local sp = hasPop(id, asFull)
+                if sp then drawPop(sp, o, x, y, w) end
             end
         end
     end)
@@ -2160,6 +2371,8 @@ function V.resetArt()
     for k in pairs(fullQuads) do fullQuads[k] = nil end
     for k in pairs(parQuads) do parQuads[k] = nil end
     for k in pairs(smoothQuads) do smoothQuads[k] = nil end
+    FX.clearBodies()
+    for k in pairs(warmed) do warmed[k] = nil end
 end
 
 return V

@@ -22,6 +22,16 @@ local st = nil
 local POLL_EVERY = 2.0      -- los primeros segundos (lo normal es emparejar enseguida)
 local POLL_LATER = 3.0      -- pasados POLL_FAST_FOR s en la cola
 local POLL_FAST_FOR = 12
+local POLL_SLOW = 4.0       -- pasado POLL_SLOW_AFTER s (esperas largas) o con la ventana en segundo plano
+local POLL_SLOW_AFTER = 45
+local Net = require("online.net")
+
+-- Segundos entre consultas de la cola ahora mismo.
+function S.pollEvery(app)
+    local waitedS = app.t - st.t0
+    if (Net.unfocused and Net.unfocused()) or waitedS >= POLL_SLOW_AFTER then return POLL_SLOW end
+    return waitedS < POLL_FAST_FOR and POLL_EVERY or POLL_LATER
+end
 local WINDOW_MAX = 600      -- server_config.queue.window_max
 
 local function ease(t) return MU.ease(t) end
@@ -155,7 +165,7 @@ function S.update(app, dt)
     if F.active() then F.update(app, dt) end
     if st.phase == "waiting" and not st.busy then
         st.poll = st.poll + dt
-        if st.poll >= (app.t - st.t0 < POLL_FAST_FOR and POLL_EVERY or POLL_LATER) then
+        if st.poll >= S.pollEvery(app) then
             st.poll = 0
             st.busy = true
             Api.queue_poll(function(ok, data, err)

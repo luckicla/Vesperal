@@ -149,9 +149,12 @@ end
 -- Sondeo de la sala: cada 3 s mientras se mueve (alguien entra, sale, cambia de equipo, de mazo o se prepara) y en el
 -- primer medio minuto; si lleva rato quieta, cada 6 s (y 10 s pasado un minuto). Tus propias acciones ya devuelven el
 -- estado nuevo y piden uno enseguida.
+-- Con la ventana en segundo plano, siempre el ritmo lento.
 S.POLL_FAST, S.POLL_IDLE, S.POLL_SLEEP = 3, 6, 10
 function S.pollEvery(app)
     local t = app.t
+    local okN, Net = pcall(require, "online.net")
+    if okN and Net.unfocused and Net.unfocused() then return S.POLL_SLEEP end
     local quiet = t - (S.changedAt or S.enteredAt or t)
     if quiet < 30 or t - (S.enteredAt or t) < 30 then return S.POLL_FAST end
     if quiet < 60 then return S.POLL_IDLE end

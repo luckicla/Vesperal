@@ -149,6 +149,9 @@ end
 
 -- ¿Alguna lista pide pulsos rápidos (panel de amigos a la vista)?
 local function wantFast()
+    -- (con la ventana en segundo plano nadie mira el panel de amigos: latido normal)
+    local okN, Net = pcall(require, "online.net")
+    if okN and Net.unfocused and Net.unfocused() then return false end
     for _, p in pairs(providers) do
         if p.fast then local ok, v = pcall(p.fast); if ok and v then return true end end
     end

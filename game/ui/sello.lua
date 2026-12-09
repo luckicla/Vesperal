@@ -519,7 +519,7 @@ local WHITE = {1, 1, 1}
 local BLACK = {0, 0, 0}
 
 -- Z.button(app, id, label, x, y, w, h, fn, opts): igual que T.button. opts: kind ("grande" | "normal" | "peq"), icon, size, font,
--- disabled, selected, pulse. Devuelve over, lift.
+-- disabled, selected, pulse, tint (color que multiplica el marco), content (function(x, y, w, h, txtColor) dibuja el interior). Devuelve over, lift.
 function Z.button(app, id, label, x, y, w, h, fn, opts)
     opts = opts or {}
     local kind = opts.kind or "normal"
@@ -582,7 +582,7 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
         -- sombra: el mismo marco en negro, desplazado
         drawFrame(kind, "normal", x + 1, y + 6, w, h, 0, BLACK, .38 * alpha)
     end
-    okk = drawFrame(kind, state, x, y + lift, w, h, 0, (kind == "peq" and not enabled) and {.5, .5, .55} or WHITE, alpha)
+    okk = drawFrame(kind, state, x, y + lift, w, h, 0, (kind == "peq" and not enabled) and {.5, .5, .55} or (opts.tint and enabled and opts.tint) or WHITE, alpha)
     -- pulso dorado de los botones principales / seleccionado
     if enabled and (opts.pulse or opts.selected) and okk then
         local p = sin(app.t * 5) * .5 + .5
@@ -616,7 +616,10 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
     local ty = y + lift + (h - f:getHeight()) / 2 + 1
     local cyy = y + lift + h / 2
     T.gAlpha = oldA * ia
-    if opts.icon then
+    if opts.content then
+        -- contenido propio (icono + título + subtítulo): content(x, y, w, h, color) en el hueco del botón
+        opts.content(x + capD * .35, y + lift, w - capD * .5, h, txt)
+    elseif opts.icon then
         local tw = label ~= "" and f:getWidth(label) or 0
         local iw = size * 1.05
         local total = tw + iw + (label ~= "" and 8 or 0)

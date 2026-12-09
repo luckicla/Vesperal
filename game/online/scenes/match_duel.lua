@@ -77,7 +77,11 @@ local function resetFight()
         cv.pokerShow, cv.showcase, cv.combo, cv.outcomeAt = nil, nil, nil, nil
         cv.swapSel, cv.sel, cv.drag, cv.press = {}, nil, nil, nil
         cv.lag = {p = 0, e = 0}
+        cv.pending = nil
     end
+    -- jugadas predichas: un duelo nuevo empieza sin nada pendiente de casar
+    st.preds, st.undoStack = {}, {}
+    st.countsKnown, st.uidKnown = false, false
 end
 
 local function setFoeHand(n)
@@ -142,6 +146,14 @@ local function applyView(v)
                 side.mods = m
             end
             side.deckN, side.discN = sv.deckCount or 0, sv.discardCount or 0
+            -- contadores del motor que no se ven en la mesa (servidor nuevo): para predecir las jugadas igual que él
+            local sim = sv.sim
+            if type(sim) == "table" then
+                side.playsThisTurn, side.spellsThisTurn = tonumber(sim.plays) or 0, tonumber(sim.spells) or 0
+                side.capBonus = tonumber(sim.capBonus) or 0
+                if type(sim.rs) == "table" then side.rs = sim.rs end
+                st.countsKnown = true
+            end
             local pk = sv.poker or {}
             side.poker.used = pk.used and true or false
             side.poker.swapsLeft, side.poker.bonus = pk.swapsLeft or 0, pk.bonus or 0
@@ -160,6 +172,7 @@ local function applyView(v)
         end
     end
     f.round = v.round or f.round
+    if tonumber(v.uid) then f.uid, st.uidKnown = tonumber(v.uid), true end
     f.active = fl(v.active or "p")
     f.first = fl(v.first or "p")
     local oc = v.outcome
@@ -342,24 +355,123 @@ local function pre(kind, d)
     return false
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- Jugadas predichas (juego optimista)
+-- ---------------------------------------------------------------------------------------------
+-- Al jugar, la escena no espera al servidor: ejecuta la MISMA regla (logic/fight.lua) sobre su copia del tablero y la anima
+-- al momento, y la acción sale a la vez. Solo se predice lo que no depende de nada oculto: primero se ensaya sobre una
+-- copia sin animar (dryRun) y, si la jugada roba, baraja, tira dados, toca la mano del rival o acaba el duelo, no se
+-- predice (la carta solo se adelanta hacia su destino: Combat._pending, y el servidor rellena el resultado).
+-- Cada predicción guarda la firma de sus eventos (st.preds). Cuando llegan los del servidor se casan uno a uno: si
+-- coinciden no se vuelven a animar (ni a aplicar: la vista final, igual, no cambia nada a la vista). Si el servidor
+-- rechaza la acción o cuenta otra cosa, se deja de casar, lo que quede en cola se aplica sin animar y se toma la vista del
+-- servidor tal cual (la carta vuelve sola a la mano, con un aviso).
+S.OPTIMISTIC = true
+local UNSAFE = {draw = true, hand_swap = true, reshuffle = true, outcome = true, curse_add = true, glass_break = true,
+    poker_new = true, phoenix = true}
+
+local function dcopy(v, depth)
+    if type(v) ~= "table" then return v end
+    depth = (depth or 0) + 1
+    if depth > 24 then return nil end
+    local o = {}
+    for k, x in pairs(v) do o[k] = dcopy(x, depth) end
+    return o
+end
+
+-- Firma de un evento (ya orientado: «p» eres tú): tipo, lado, carril, cantidad y carta.
+local function sigOf(kind, d)
+    local u = (type(d.unit) == "table" and d.unit) or (type(d.inst) == "table" and d.inst) or nil
+    return tostring(kind) .. "|" .. tostring(d.side) .. "|" .. tostring(d.lane) .. "|" .. tostring(d.n) .. "|" .. tostring(u and u.uid)
+end
+
+-- Ensaya fn(copia) sin animar. Devuelve la lista de firmas si es seguro predecirla; nil si no.
+local function dryRun(fn)
+    local g = dcopy(f)
+    local sigs, unsafe = {}, false
+    local cap = {emit = function(kind, d)
+        d = d or {}
+        if UNSAFE[kind] then unsafe = true end
+        sigs[#sigs + 1] = sigOf(kind, d)
+    end, wait = function() end}
+    local rnd, rng0 = F.random, F.rngCount
+    -- azar = no se predice (y no se toca el generador de ninguna partida)
+    F.random = function(a, b) unsafe = true; F.rngCount = F.rngCount + 1; if a == nil then return .5 end; return b and a or 1 end
+    F.setEnv(cap)
+    st.dryEnv = cap
+    local ok, res = pcall(fn, g)
+    st.dryEnv = nil
+    F.random, F.rngCount = rnd, rng0
+    F.setEnv(Combat._env)
+    if not ok or res == false or unsafe or g.outcome or #sigs == 0 then return nil end
+    if #g.e.hand ~= #f.e.hand or #g.p.deck ~= #f.p.deck or #(g.e.deck or {}) ~= #(f.e.deck or {}) then return nil end
+    if g.uid ~= f.uid and not st.uidKnown then return nil end      -- crea cartas nuevas y no se sabe su número
+    return sigs
+end
+
+-- Firma casada: true. Distinta: se abandona la predicción (lo que queda en cola se aplica sin animar).
+local function diverge()
+    st.preds, st.undoStack = {}, {}
+    st.silentN = #st.queue
+    st.forceView = true
+    st.countsKnown = st.uidKnown       -- (con un servidor viejo los contadores ya no son fiables hasta el próximo turno)
+end
+
+local function trackCounts(kind, d)
+    local side = d.side and f[d.side]
+    if not side then return end
+    if kind == "turn" then
+        side.playsThisTurn, side.spellsThisTurn = 0, 0
+        st.countsKnown = true
+    elseif kind == "play" and type(d.inst) == "table" then
+        side.playsThisTurn = (side.playsThisTurn or 0) + 1
+        local c = require("data.cards").byId[d.inst.id]
+        if c and c.type == "spell" then side.spellsThisTurn = (side.spellsThisTurn or 0) + 1 end
+    end
+end
+
 local function playItem(ev)
     local kind, d = ev.kind, ev.data or {}
+    local P = st.preds[1]
+    if P and not ev._silent then
+        if kind == "priv" or kind == "wait" then return end       -- lo privado llega igual con la vista final
+        orientEvent(kind, d)
+        if P.sigs[P.i] == sigOf(kind, d) then
+            P.i = P.i + 1
+            if P.i > #P.sigs then table.remove(st.preds, 1) end
+            return
+        end
+        diverge()
+        ev._silent = true
+    elseif kind ~= "priv" then
+        orientEvent(kind, d)
+    end
     if kind == "priv" then
         applyPriv(d)
         return
     end
-    orientEvent(kind, d)
     if kind == "game_start" then resetFight() end
     applySnap(orientSnap(ev.s))
     st.ready = true
+    if kind ~= "wait" then
+        -- algo que no venía de una predicción: lo que se pudiera devolver a la mano ya no lo sabe la escena
+        st.undoStack = {}
+        if not ev._silent then trackCounts(kind, d) end
+        if kind == "play" and d.side == "p" and type(d.inst) == "table" then Combat._pending(d.inst.uid, false) end
+    end
     if kind == "wait" then
-        if not st.fast and d.t then Combat._env.wait(d.t) end
+        if not st.fast and not ev._silent and d.t then Combat._env.wait(d.t) end
         return
     end
-    if st.fast then
+    if st.fast or ev._silent then
         -- retraso grande (reconexión): solo se actualiza el estado, sin animar
         if kind == "outcome" then f.outcome = d.result end
-        if kind == "game_start" or kind == "game_end" or kind == "match_end" then serverEvent(kind, d) end
+        if kind == "game_start" or kind == "game_end" or kind == "match_end" then
+            local was = st.fast
+            st.fast = true          -- (sin pausas)
+            serverEvent(kind, d)
+            st.fast = was
+        end
         return
     end
     if serverEvent(kind, d) then return end
@@ -370,7 +482,8 @@ end
 local function pump()
     while true do
         local ev = table.remove(st.queue, 1)
-        if not ev then return end
+        if not ev then st.silentN = 0; return end
+        if (st.silentN or 0) > 0 then st.silentN = st.silentN - 1; ev._silent = true end
         local ok, err = pcall(playItem, ev)
         if not ok then st.errors[#st.errors + 1] = tostring(ev.kind) .. ": " .. tostring(err) end
     end
@@ -527,11 +640,21 @@ local function startClient(app)
     st.mc:start()
 end
 
--- Reconcilia con la vista del servidor cuando ya no queda nada por animar.
+-- Acciones enviadas y aún sin respuesta (la que está en vuelo y las que esperan detrás de ella).
+local function outstanding() return st.inflight ~= nil or #st.outbox > 0 end
+
+-- Reconcilia con la vista del servidor cuando ya no queda nada por animar ni por confirmar. Tras una jugada predicha
+-- que el servidor confirma tal cual, la vista es la misma que ya se ve (las cartas se reconocen por su uid): no cambia
+-- nada en pantalla. Tras un rechazo o una diferencia (forceView), se toma la última vista del servidor.
 local function reconcile()
-    if st.pendingView and replayIdle() and not st.acting then
-        local v = st.pendingView
+    if not replayIdle() or outstanding() then return end
+    local v = st.pendingView
+    if not v and st.forceView then v = st.mc and st.mc.view end
+    st.forceView = nil
+    if #st.preds > 0 then st.preds = {} end
+    if v then
         st.pendingView = nil
+        Combat._pending(nil)
         applyView(v)
         st.ready = true
     end
@@ -540,20 +663,86 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- Acciones del jugador
 -- ---------------------------------------------------------------------------------------------
-local function send(action)
+-- ¿Se puede encadenar otra acción sin esperar la respuesta? Solo detrás de acciones predichas (su resultado ya se ve).
+local function chainable()
+    if st.inflight and not st.inflight.predicted then return false end
+    for _, j in ipairs(st.outbox) do if not j.predicted then return false end end
+    return #st.outbox < 3
+end
+
+-- El servidor no aceptó una acción: lo que se predijo se deshace tomando su vista (la carta vuelve a la mano sola,
+-- desde donde esté: su dibujo se reconoce por el uid) y lo que esperaba detrás se descarta.
+local function rollback(job, code)
     local cv = st.cv
-    if st.acting or st.finished or st.leaving then return end
+    local hadPred = job.predicted or #st.preds > 0 or #st.outbox > 0
+    st.outbox = {}
+    st.preds, st.undoStack = {}, {}
+    if cv and st.predCo and cv.co == st.predCo then cv.co = nil end      -- su animación se corta
+    st.predCo = nil
+    Combat._pending(nil)
+    if hadPred then
+        st.forceView = true
+        st.silentN = #st.queue       -- lo ya recibido de antes se aplica sin volver a animarlo
+        if cv then cv.showcase = nil end
+    end
+    if cv then
+        cv.msg = {text = MU.errorText(code), t = st.app.t}
+        cv.sel = nil
+    end
+    -- relevos por reloj: una jugada que el giro deja sin efecto no es un error del jugador (sin pitido)
+    if code ~= "rotated" and code ~= "rotating" then st.app:play("error") end
+    -- sin red: puede que el servidor sí la aplicara; se pide la partida ya (sin esperar a la consulta larga)
+    if (code == "network" or code == "timeout" or code == "bad_response") and st.mc.resync then pcall(st.mc.resync, st.mc) end
+end
+
+local dispatch
+local function actDone(job, good, code)
+    if st.inflight ~= job then return end
+    st.inflight = nil
+    if good then
+        local nxt = table.remove(st.outbox, 1)
+        if nxt then dispatch(nxt) else st.acting = false end
+        return
+    end
+    st.acting = false
+    rollback(job, code)
+end
+
+function dispatch(job)
+    st.inflight = job
     st.acting = true
-    local ok = st.mc:act(action, function(good, code)
-        st.acting = false
-        if not good then
-            cv.msg = {text = MU.errorText(code), t = st.app.t}
-            -- relevos por reloj: una jugada que el giro deja sin efecto no es un error del jugador (sin pitido)
-            if code ~= "rotated" and code ~= "rotating" then st.app:play("error") end
-            cv.sel = nil
-        end
-    end)
-    if ok == false then st.acting = false end
+    st.sent = (st.sent or 0) + 1
+    local ok = st.mc:act(job.action, function(good, code) actDone(job, good, code) end)
+    if ok == false and st.inflight == job then actDone(job, false, "busy") end
+end
+
+local function canPredict()
+    return S.OPTIMISTIC and st.countsKnown and st.ready and st.cv ~= nil and st.cv.co == nil and #st.queue == 0
+        and not st.fast and not f.outcome and not VS.active()
+end
+
+-- Envía una acción. predict(g) (opcional) la aplica a un tablero g con las reglas del juego: si es seguro, se anima ya
+-- sobre el tablero de la escena. after() se ejecuta tras la animación predicha. hold = {uid, target, inst}: si no se
+-- pudo predecir, esa carta se adelanta hacia su destino mientras responde el servidor.
+local function send(action, predict, after, hold)
+    if st.finished or st.leaving then return end
+    if st.acting and not chainable() then return end
+    local sigs = predict and canPredict() and dryRun(predict) or nil
+    if sigs then
+        st.preds[#st.preds + 1] = {sigs = sigs, i = 1}
+        st.predicted = (st.predicted or 0) + 1
+        Combat._replay(function()
+            F.setEnv(Combat._env)      -- (las reglas avisan al combate: otro módulo pudo cambiar el entorno entretanto)
+            predict(f)
+            if after then after() end
+        end)
+        st.predCo = st.cv.co
+    else
+        st.undoStack = {}
+        if hold and hold.uid then Combat._pending(hold.uid, hold.target, hold.inst) end
+    end
+    local job = {action = action, predicted = sigs ~= nil}
+    if st.inflight then st.outbox[#st.outbox + 1] = job else dispatch(job) end
 end
 
 local function openPause()
@@ -618,22 +807,72 @@ local function openPause()
     }
 end
 
+-- Tras una jugada predicha: lo que se podría devolver a la mano (como lo calcula fight.lua) pasa a la escena.
+local function afterPlay()
+    local top = f.p.undo and f.p.undo[#f.p.undo]
+    if top then
+        st.undoStack[#st.undoStack + 1] = top
+        f.p.undoInfo = {uid = top.uid, kind = top.kind, lane = top.lane}
+    else
+        st.undoStack = {}
+        f.p.undoInfo = nil
+    end
+    f.p.undo = nil
+    -- instantáneo en la ventana del rival: si ya no te queda ninguno, el servidor la cierra
+    local cv = st.cv
+    if cv and cv.reacting and not F.hasInstant(f, f.p) then cv.reacting = false end
+end
+
+-- Deshacer predicho: la última jugada predicha (y aún en lo alto de la pila del servidor) vuelve a la mano con la
+-- instantánea que tomó fight.lua al jugarla (igual que F.undo).
+local function undoPredictor(uid)
+    local top = st.undoStack[#st.undoStack]
+    local u = f.p.undoInfo
+    if not top or top.uid ~= uid or type(u) ~= "table" or u.uid ~= uid or f.active ~= "p" or (st.cv and st.cv.reacting) then return nil end
+    local data = {side = "p", inst = dcopy(top.inst), kind = top.kind, lane = top.lane, mana = top.mana}
+    return function(g)
+        local side = g.p
+        local snap = dcopy(top.snap)
+        for k in pairs(side) do
+            if k ~= "key" and k ~= "deck" and k ~= "poker" and k ~= "undo" and snap[k] == nil then side[k] = nil end
+        end
+        for k, v in pairs(snap) do if k ~= "key" then side[k] = v end end
+        g.uid = top.fuid
+        -- (en el ensayo los avisos van al entorno de captura de dryRun)
+        local env = (g == f) and Combat._env or st.dryEnv
+        if g == f then
+            table.remove(st.undoStack)
+            local nxt = st.undoStack[#st.undoStack]
+            side.undoInfo = nxt and {uid = nxt.uid, kind = nxt.kind, lane = nxt.lane} or nil
+        end
+        env.emit("undo", dcopy(data))
+        env.wait(.35)
+        return true
+    end
+end
+
 local driver = {}
 function driver.play(hi, target)
     local inst = f.p.hand[hi]
     if not inst then return end
-    send({type = "play", index = hi, uid = inst.uid, target = orientTarget(target)})
+    send({type = "play", index = hi, uid = inst.uid, target = orientTarget(target)},
+        function(g) return F.play(g, g.p, hi, target) end, afterPlay, {uid = inst.uid, target = target, inst = inst})
 end
 function driver.swap(idx) send({type = "poker_swap", idx = idx}) end
-function driver.undo(uid) send({type = "undo", uid = uid}) end
+function driver.undo(uid)
+    local fn = undoPredictor(uid)
+    send({type = "undo", uid = uid}, fn)
+end
 function driver.revert() send({type = "poker_revert"}) end
-function driver.pokerPlay() send({type = "poker_play"}) end
+function driver.pokerPlay() send({type = "poker_play"}, function(g) return F.pokerPlay(g, g.p) end,
+    function() st.undoStack = {}; f.p.undo = nil; f.p.undoInfo = nil end) end
 function driver.endTurn() send({type = "end_turn"}) end
 function driver.pass() send({type = "react_pass"}) end
 function driver.busy()
     if not st then return true end
-    return st.acting or #st.queue > 0 or st.finished or st.leaving or st.surrendering
-        or (st.react ~= nil and st.react.side == "e") or false
+    if st.finished or st.leaving or st.surrendering or #st.queue > 0 or (st.react ~= nil and st.react.side == "e") then return true end
+    if st.acting and not chainable() then return true end
+    return false
 end
 function driver.pause() openPause() end
 function driver.quiet() return VS.active() end
@@ -651,7 +890,7 @@ driver.f = f
 -- ---------------------------------------------------------------------------------------------
 function S.enter(app, args)
     args = args or {}
-    st = {app = app, args = args, queue = {}, errors = {}, mode = args.mode or (args.room and args.room.mode) or "duel",
+    st = {app = app, args = args, queue = {}, errors = {}, outbox = {}, preds = {}, undoStack = {}, mode = args.mode or (args.room and args.room.mode) or "duel",
         matchId = args.match_id, roomId = args.room_id or (args.room and args.room.id), t0 = app.t,
         series = {best_of = 1, game = 1, wins = {p = 0, e = 0}}, you = nil,
         run = {deck = "starter", pokerDeck = "clasica", cards = {}, relics = {}, poker = {}, hp = 1, max = 1, mode = "pvp",

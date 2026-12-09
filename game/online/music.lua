@@ -33,8 +33,7 @@ local function coop(app, OUT, FIGHT)
     if ph == "fight" and v.fight then
         local f = v.fight
         local music = f.kind == "boss" and "run_neuro" or f.kind == "elite" and "run_intro" or FIGHT
-        -- jefe del último acto: la música rápida del jefe final
-        if f.kind == "boss" and v.map and v.map.act and v.map.acts and v.map.act >= v.map.acts then music = "jefefinal" end
+        -- el jefe final usa la misma música que los demás jefes
         local mine = f.tables and v.you and f.tables[v.you]
         if f.kind ~= "boss" and mine and mine.p and dying(mine.p) then music = "derrota" end
         return music, false

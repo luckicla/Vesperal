@@ -95,7 +95,7 @@ function S.draw(app)
         local it, gx, gy, gw, s = cell.it, cell.gx, cell.gy, cell.gw, cell.s
         local rc = C.rarities[C.byId[it.id].rarity].color
         if s > .02 then T.glow(gx, gy, gw * .95, rc, .16 * s * cell.ee) end
-        V.card(it.id, it.up, gx, gy, gw, {rot=cell.rot, prio=true, alpha=cell.ee, dim=not cell.afford,
+        V.card(it.id, it.up, gx, gy, gw, {rot=cell.rot, prio=true, float=false, alpha=cell.ee, dim=not cell.afford,
             glow=(s > .05 and cell.afford) and rc or nil, glowPulse=s})
         if not R.owned(app.data, it.id) and cell.ee >= 1 then
             T.newTag(gx, gy - gw * .7 - 16)

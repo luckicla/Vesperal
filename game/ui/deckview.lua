@@ -123,12 +123,16 @@ function D.open(app, opts)
             T.panel(px, py, pw, ph, {fill={.06,.045,.085}})
             T.text(opts.title or "Mazo", px + 20, py + 14, "display", 26, T.gold)
             T.text(tostring(#cards), px + pw - 120, py + 18, "bold", 22, T.gold, 100, "right")
-            local curve = {0, 0, 0, 0, 0, 0, 0}
-            for _, c in ipairs(cards) do
-                local k = math.min(7, C.cost(c.id, c.up) + 1); curve[k] = curve[k] + 1
+            if not st.curve or st.curveN ~= #cards then   -- curva de coste: una vez (no recorrer el mazo entero en cada fotograma)
+                local cv = {0, 0, 0, 0, 0, 0, 0}
+                for _, c in ipairs(cards) do
+                    local k = math.min(7, C.cost(c.id, c.up) + 1); cv[k] = cv[k] + 1
+                end
+                local mx = 1
+                for _, v in ipairs(cv) do mx = math.max(mx, v) end
+                st.curve, st.curveN, st.maxC = cv, #cards, mx
             end
-            local maxC = 1
-            for _, v in ipairs(curve) do maxC = math.max(maxC, v) end
+            local curve, maxC = st.curve, st.maxC
             for i, v in ipairs(curve) do
                 local bx = px + 24 + (i - 1) * 42
                 local bh = math.floor(v / maxC * 48 / 3) * 3

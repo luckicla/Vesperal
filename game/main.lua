@@ -47,6 +47,7 @@ local S = require("save")
 local A = require("audio")
 local Gd = require("ui.guide")
 local Seal = require("ui.sello")
+local RF = require("ui.runfx")
 local g = love.graphics
 
 -- Modo de la aplicación (appmode.lua): «online» si el launcher abre Vesperal Online (VESPERAL_START=online); si no, «offline».
@@ -55,7 +56,7 @@ local Mode = require("appmode")
 local app = {t=0, dt=0, mx=0, my=0, hits={}, scene=nil, sceneName=nil, data=nil, fade=0, mode=Mode.detect()}
 _G.VESPERAL = app
 
-local sceneNames = {"menu","bazaar","album","newrun","map","combat","reward","shop","rest","event","summary","options","help","cashout","mods","stats"}
+local sceneNames = {"menu","bazaar","album","newrun","map","combat","reward","shop","rest","event","summary","options","help","cashout","mods","stats","runstart"}
 local scenes = {}
 
 function app:save()
@@ -130,6 +131,7 @@ end
 
 function app:switch(name, args)
     name = route(name)
+    local prev = self.sceneName
     self.sceneName = name
     self.scene = scenes[name]
     self.hits = {}
@@ -137,6 +139,7 @@ function app:switch(name, args)
     self.modal = nil
     self.guide = nil
     if self.scene.enter then self.scene.enter(self, args) end
+    RF.onSwitch(self, prev, name, args)   -- VS antes del combate y apertura del mapa (ui/runfx.lua)
 end
 
 -- Ventana virtual 1280x720 escalada.
@@ -413,7 +416,7 @@ function love.update(dt)
     if sn == "menu" or sn == "help" then music = "menu"
     elseif sn == "album" or sn == "options" or sn == "stats" then music = "menu2"
     elseif sn == "bazaar" then music = "bazar"
-    elseif sn == "newrun" then music = OUT                  -- preparar la expedición (antes sonaba en el mapa)
+    elseif sn == "newrun" or sn == "runstart" then music = OUT                  -- preparar la expedición (antes sonaba en el mapa)
     elseif sn == "map" or sn == "reward" then music = "run_intro"   -- mapa: la que antes sonaba al preparar la expedición
     elseif sn == "shop" then music = "run_intro"
     elseif sn == "rest" then music = "run_breakdown"          -- descanso: la versión más tranquila
@@ -423,10 +426,7 @@ function love.update(dt)
     elseif sn == "combat" then
         local kind = run and run.fightKind
         music = kind == "boss" and "run_neuro" or kind == "elite" and "run_intro" or FIGHT
-        -- jefe final (acto 3, o cada tercer jefe del modo infinito): la música rápida
-        if kind == "boss" and run and ((run.mode ~= "infinito" and run.act >= (run.custom and #run.custom.acts or 3)) or (run.mode == "infinito" and run.act % 3 == 0)) then
-            music = "jefefinal"
-        end
+        -- el jefe final usa la misma música que los demás jefes
         -- jefes de mods con «music» (boss o final): su pista, si existe en el juego
         local fid = run and run.fight and run.fight.enemyId
         local en = fid and require("data.content").enemyById[fid]
@@ -485,7 +485,8 @@ function love.update(dt)
             end
         end
     end
-    if app.scene and app.scene.update then app.scene.update(app, dt) end
+    RF.update(app, dt)
+    if app.scene and app.scene.update and not RF.blocksScene() then app.scene.update(app, dt) end
     Gd.update(app)
 end
 
@@ -599,6 +600,7 @@ function love.draw()
         app.hits = {}
         app.modal.draw(app)
     end
+    RF.draw(app)   -- VS y cuenta atrás antes del combate (encima de todo)
     T.drawTooltip(app)
     if app.data.options.fps then
         T.text(love.timer.getFPS() .. " FPS", T.X1 - 90, T.Y0 + 4, "ui", 13, T.green, 84, "right")
@@ -752,6 +754,10 @@ end
 
 function love.mousepressed(x, y, b, istouch)
     if Seal.blocking(app) then Seal.skip(app); return end   -- clic durante la intro o la carga: se acelera
+    do
+        local vx, vy = toVirtual(x, y)
+        if RF.mousepressed(app, vx, vy, b) then return end   -- VS / apertura del mapa: un clic los salta
+    end
     if app.trans then return end
     local rx, ry = x, y
     local defer = app.mobile and b == 1 and (istouch or app.tid ~= nil) and not app.tmulti   -- móvil: clic al soltar
@@ -805,6 +811,7 @@ function love.keypressed(key)
         return
     end
     if Seal.blocking(app) then Seal.skip(app); return end
+    if RF.keypressed(app, key) then return end
     if app.onlineKey and app.onlineKey(app, key) then return end   -- Shift derecho: panel de amigos (online/overlay.lua)
     if app.guide and not Gd.passthrough(app) then
         if key == "space" or key == "return" or key == "escape" then Gd.advance(app) end

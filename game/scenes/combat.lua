@@ -606,6 +606,24 @@ function S._replay(fn)
     view.co = coroutine.create(fn)
     view.wait = 0
 end
+-- Jugada online en espera (no se pudo predecir: roba, azar...): la carta de la mano `uid` va ya hacia su destino y espera
+-- ahí; los eventos del servidor la recogen desde ese sitio (o vuelve sola a la mano si se quita la marca).
+function S._pending(uid, target, inst)
+    if not view then return end
+    view.pending = view.pending or {}
+    if uid == nil then view.pending = {}; return end
+    if target == false then view.pending[uid] = nil; return end
+    local x, y = 577, 300
+    local c = inst and C.byId[inst.id]
+    if type(target) == "table" and target.lane and not target.side and not target.hero then
+        x, y = LANE_X[target.lane] or x, ROW_Y.p
+    elseif type(target) == "table" and (target.side or target.hero) then
+        x, y = posOf(target)
+    elseif c and c.type == "artifact" then
+        x, y = 152 + #f.p.artifacts * 40, 518
+    end
+    view.pending[uid] = {x = x, y = y - 24, s = c and c.type == "unit" and .95 or .8}
+end
 S._env = env
 S.HERO = HERO          -- retratos de los dos lados (la presentación «VS» online lleva allí las fichas)
 S._onEvent = onEvent
@@ -771,7 +789,11 @@ function S.update(a, dt)
         local v = visOf(inst.uid, 60, 720, .2)
         local tx, ty, ts, tr = lay[i].x, lay[i].y, 1, lay[i].r
         local dragging = view.drag and view.drag.hi == i
-        if dragging then
+        local pend = view.pending and view.pending[inst.uid]
+        if pend then
+            -- en línea: jugada enviada que no se pudo predecir; la carta espera junto a su destino a que responda el servidor
+            tx, ty, ts, tr = pend.x, pend.y, pend.s, 0
+        elseif dragging then
             tx, ty, ts, tr = app.mx, app.my, 1, 0
         elseif view.hoverHand == i then
             tx, ty, ts, tr = lay[i].x, 520, 216 / HAND_W, 0

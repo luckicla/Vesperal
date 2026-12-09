@@ -15,7 +15,9 @@
 --                  entries = {{who = fila del jugador, me = true, side = 1, target = function() return x, y, size end}, ...}})
 --     entry: who = {user_id, username, display_name, avatar_path, avatar_art, frame_item, title_item, emblem_item,
 --                   nameplate_item, background_item, cosmetics, rating, league}
---            side = 1 (tu lado / tu equipo) o 2 (rivales); boss = {name, title, portrait, art} para el jefe del cooperativo;
+--            side = 1 (tu lado / tu equipo) o 2 (rivales); boss = {name, title, portrait, art, kind, border} para el jefe del
+--            cooperativo y para los rivales de la expedición offline (scenes/combat.lua; ui/runfx.lua): kind = "boss"/"elite"/nil
+--            (corona del retrato), border = color del marco;
 --            sub = texto bajo el nombre en lugar de la liga; target() = caja del retrato en la mesa (nil: se desvanece).
 --   VS.active()  -> true mientras se presenta (la escena bloquea su entrada y su reproducción de eventos)
 --   VS.update(dt) / VS.draw() (encima de todo) / VS.mousepressed(x, y, b) / VS.keypressed(key) (true = consumido)
@@ -333,7 +335,7 @@ end
 local function drawPortrait(c, e, x, y, size, a)
     if e.boss then
         local r = size / 2
-        V.roundPortrait(x + r, y + r, r, {.80, .62, .20}, e.boss.portrait, e.boss.art, a, "boss")
+        V.roundPortrait(x + r, y + r, r, e.boss.border or {.80, .62, .20}, e.boss.portrait, e.boss.art, a, e.boss.kind or "boss")
         return
     end
     local eq = eqOf(e)

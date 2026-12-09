@@ -21,7 +21,7 @@ local C = {}
 C.__index = C
 
 C.POLL = 1.0            -- contrato: la partida se consulta cada 1 s (servidor sin long-polling)
-C.LP_WAIT = 25          -- long-polling (servidor 0046): una consulta abierta que vuelve cuando otro cambia la partida
+C.LP_WAIT = 45          -- long-polling (servidor 0046; hasta 45 s con el servidor nuevo, uno viejo responde a los 25)
 local MAX_RETRY = 3     -- reintentos tras version_mismatch
 
 local function now(app) return (app and app.t) or 0 end
@@ -82,6 +82,7 @@ function C:poll()
     self.busy = true
     self.busyT = now(self.app)
     local wait = (self.lp ~= false and self.version > 0) and C.LP_WAIT or 0
+    self.busyWait = wait
     local sentAt, sentVersion = now(self.app), self.version
     Api.match_poll(self.match_id, self.since, function(ok, data, err)
         self.busy = false
@@ -115,7 +116,9 @@ C.NUDGE_EVERY = 2.5
 
 function C:watchdog(dt)
     local t = now(self.app)
-    if self.busy and self.busyT and t - self.busyT > C.STUCK_S then self.busy = false; self.gap = 0 end
+    -- (una consulta larga dura hasta LP_WAIT s: no está atascada antes; si no, se abría otra a la vez cada 20 s)
+    local stuck = C.STUCK_S + ((self.lp and self.busyWait) or 0)
+    if self.busy and self.busyT and t - self.busyT > stuck then self.busy = false; self.gap = 0 end
     if self.acting and self.actT and t - self.actT > C.STUCK_S then
         self.acting = false
         if #self.queue > 0 then self:pump() end
@@ -124,7 +127,7 @@ function C:watchdog(dt)
     if not v or v.over or self.finished or not self.match_id then return end
     local late
     if v.timed and v.rot_in ~= nil then late = (t - self.recvT) - v.rot_in
-    else late = (t - self.recvT) - 45 end            -- sin reloj: si en 45 s no ha llegado nada, se resincroniza
+    else late = (t - self.recvT) - (C.LP_WAIT + 15) end    -- sin reloj: si en ese rato no ha llegado nada, se resincroniza
     if late < C.NUDGE_LATE and not (v.timed and v.rot_in == nil and t - self.recvT > 12) then return end
     if self.nudging or (self.nudgeT and t - self.nudgeT < C.NUDGE_EVERY) then return end
     self.nudging, self.nudgeT = true, t
