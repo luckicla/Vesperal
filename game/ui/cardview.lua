@@ -2183,7 +2183,7 @@ end
 -- calculados), noTilt = true (nunca). Sin animaciones (Opciones > Movimiento) no hay inclinación.
 V.TILT_MAX = .30            -- ángulo (rad) con el ratón en el borde de la carta
 V.TILT_D = 800              -- distancia de la cámara, en unidades de carta (menor = más perspectiva)
-V.BADGE_Z = 22              -- cuánto flotan las insignias sobre la cara (unidades de carta)
+V.BADGE_Z = 14              -- cuánto flotan las insignias sobre la cara (unidades de carta)
 V.TILT_LIFT = .018          -- la carta sube (fracción de su ancho) y crece un poco con el ratón encima
 V.TILT_GROW = .035
 V.blockHover = false        -- main.lua: hay una transición, un panel o una ventana modal por encima
@@ -2505,7 +2505,7 @@ local function badgeLayer(id, up, asFull, board, x, y, rot, sx, sy, a, dim, tx, 
                 T.gDim = 0
                 local oa2 = T.gAlpha
                 T.gAlpha = oa2 * .42
-                g.translate(shx + 2, shy + 4)
+                g.translate(shx + 1.5, shy + 3)
                 if tilted and math.abs(ba) > .05 then g.shear(0, bc / ba); g.scale(ba, bd - bb * bc / ba); g.shear(bb / ba, 0) end
                 badgeDraw(b, 0, 0)
                 T.gAlpha = oa2
