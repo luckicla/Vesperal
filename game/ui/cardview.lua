@@ -163,7 +163,7 @@ local function pixelImage(id, sw, sh, fy, square)
     end
     local out = love.image.newImageData(sw, sh)
     local gray = C.byId[id] and C.byId[id].gray
-    local inv = C.byId[id] and C.byId[id].invert and not customData[id]   -- variante invertida (si no hay dibujo propio)
+    local inv = false   -- variante invertida: ahora se invierte la carta entera en V.card (las insignias, aparte, no)
     local bw, bh = qw / sw, qh / sh
     local W, H = src:getWidth(), src:getHeight()
     for y = 0, sh - 1 do
@@ -1868,6 +1868,26 @@ local function inGray(fn)
     if not ok then error(err, 0) end
 end
 V.inGray = inGray
+-- Carta en negativo (cartas «invertidas»): toda la carta, no solo la ilustración; las insignias van aparte y no se invierten.
+local INV_SRC = [[
+vec4 effect(vec4 col, Image tex, vec2 tc, vec2 sc) {
+    vec4 t = Texel(tex, tc) * col;
+    return vec4(vec3(1.0) - t.rgb, t.a);
+}
+]]
+local invShader
+local function inInvert(fn)
+    if invShader == nil then
+        local ok, sh = pcall(g.newShader, INV_SRC)
+        invShader = ok and sh or false
+    end
+    if not invShader then fn(); return end
+    local prev = g.getShader()
+    g.setShader(invShader)
+    local ok, err = pcall(fn)
+    g.setShader(prev)
+    if not ok then error(err, 0) end
+end
 
 -- ===== Criatura aturdida: cinta de peligro animada alrededor de la carta =====
 -- La cinta es una malla que da la vuelta a la carta; cada vértice lleva su distancia recorrida por el perímetro (u) y la
@@ -2379,7 +2399,7 @@ local function drawTilted(inner, x, y, rot, sx, sy, tx, ty, k, A, D, gray, tpts)
         T.gAlpha, T.gDim, T.noWave, T.gGray = 1, 1, true, nil
         T.localScale = (cw / (W + 2 * TM)) / (T.screenScale or 1)
         tiltFx = tpts
-        if gray then inGray(inner) else inner() end
+        if gray == "inv" then inInvert(inner) elseif gray then inGray(inner) else inner() end
     end)
     tiltFx = nil
     T.gAlpha, T.gDim, T.localScale, T.noWave, T.gGray = oa, od, ol, onw, gg0
@@ -2603,6 +2623,7 @@ function V.card(id, up, x, y, w, o)
     local rot = (o.rot or 0) + frot
     local fx = o.flip or 1
     local showBack = o.back or fx < 0 or not id
+    local invAll = (not showBack) and (not o.gray) and C.byId[id] and C.byId[id].invert and true or false
     local a = o.alpha or 1
     local h = w * V.CH / V.CW
     local ww = w * math.abs(fx)
@@ -2677,7 +2698,7 @@ function V.card(id, up, x, y, w, o)
             if V.FACE_CACHE and not V.liveStats and not o.noCache and cd and w <= 330 then   -- caché de caras APAGADA: daba cartas vacías o negras
                 ckey = table.concat({id, up and "+" or "", asFull and "f" or "n", o.board and "b" or "", require("idioma").lang or "es"}, "|")
             end
-            if (foil or (full and not o.board) or (always and not o.board) or arcano) and not o.gray then
+            if (foil or (full and not o.board) or (always and not o.board) or arcano) and not o.gray and not invAll then
                 local motion, particles = fxOptions()
                 if not FX.card({kind = asFull and "full" or "face", W = V.CW, H = V.CH, fn = body,
                         foil = foil, foilStyle = foil and V.foilStyle(id, fstyle) or nil, id = id,
@@ -2714,7 +2735,7 @@ function V.card(id, up, x, y, w, o)
         g.pop()
         if type(cx) == "number" and type(ey) == "number" and type(bx) == "number" and type(by) == "number" then tpts = {cx, cy, ex, ey, bx, by} end
         local od = T.gDim
-        local ok = drawTilted(inner, x, y, rot, s * math.abs(fx), s, tx, ty, math.min(1, tk), T.gAlpha * a, od * dimk, o.gray, tpts)
+        local ok = drawTilted(inner, x, y, rot, s * math.abs(fx), s, tx, ty, math.min(1, tk), T.gAlpha * a, od * dimk, o.gray or (invAll and "inv") or nil, tpts)
         if ok then
             drawn = true
             local okb, errb
@@ -2724,7 +2745,7 @@ function V.card(id, up, x, y, w, o)
     end
     if not drawn then
         local okd, errd
-        if o.gray then okd, errd = pcall(inGray, draw) else okd, errd = pcall(draw) end
+        if o.gray then okd, errd = pcall(inGray, draw) elseif invAll then okd, errd = pcall(inInvert, draw) else okd, errd = pcall(draw) end
         if not okd then error(errd, 0) end
         local okb, errb
         if o.gray then okb, errb = pcall(inGray, function() drawBadges(nil, nil, 0) end) else okb, errb = pcall(drawBadges, nil, nil, 0) end

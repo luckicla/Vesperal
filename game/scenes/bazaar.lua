@@ -2045,11 +2045,7 @@ local function drawCards(app, o)
         if not c.shown then
             lift = math.sin(c.fp * math.pi)
         else
-            fparam = 1
-            -- se ladea un poco hacia el puntero para que el foil / full art brille
-            local tilt = clamp((app.mx - x) / 700, -.4, .4)
-            fparam = fparam * math.cos(tilt * .9)
-            rot = tilt * .1
+            fparam = 1   -- ya vista: la inclinación hacia el ratón la pone V.card (3D); sin el estrechado de antes, que se sumaba y la deformaba
         end
         o.topRect = {x - w / 2, y - w * .7, w, w * 1.4}
         y = y - lift * 26 * (1 + .3 * (lvl - 1) / 3)
