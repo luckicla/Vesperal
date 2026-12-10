@@ -1246,8 +1246,10 @@ local function chips(split, x, y, size, center, w)
 end
 
 local drawPokerPanelBody
+-- Móvil (de momento solo offline): columna derecha más grande y clara (botón de turno que ocupa todo el ancho, botones de la baza grandes)
+local function bigRight() return app.mobile and not D end
 -- la baza de póker, un pelín más pequeña (escala desde su esquina de abajo a la derecha; el ratón y las zonas de clic se ajustan)
-local PK_SCALE = .9
+local PK_SCALE = 1   -- el panel a tamaño normal (las que se han hecho más pequeñas son las cartas de dentro)
 local function drawPokerPanel()
     local ax, ay = PANEL.x + PANEL.w, PANEL.y + PANEL.h
     local n0 = #app.hits
@@ -1267,14 +1269,17 @@ function drawPokerPanelBody()
     local p = f.p.poker
     local px, py, pw, ph = PANEL.x, PANEL.y, PANEL.w, PANEL.h
     T.panel(px, py, pw, ph, {fill={.07,.05,.10}, gold=true})
-    T.text("Baza de póker", px + 16, py + 10, "display", 22, T.gold)
+    local big = bigRight()
+    T.text("Baza de póker", px + 16, py + (big and 8 or 10), "display", big and 26 or 22, T.gold)
     local info = p.used and "Usada este turno" or ("Cambios: " .. p.swapsLeft)
-    T.text(info, px + pw - 176, py + 16, "ui", 13, T.muted, 160, "right")
+    T.text(info, px + pw - 176, py + (big and 15 or 16), "ui", big and 16 or 13, big and T.paper or T.muted, 160, "right")
     local res = (#p.hand > 0) and F.pokerResult(f, f.p) or nil
     local scoring = {}
     if res then for _, i in ipairs(res.scoring) do scoring[i] = true end end
     -- cartas
-    local cw = 58
+    local cw = big and 56 or 52         -- cartas un poco más pequeñas (el panel sigue igual de grande): no tocan el borde
+    local ch = math.floor(cw * 92 / 58 + .5)
+    local hh = ch / 2
     local myTurn = f.active == "p" and not busy() and not f.outcome
     local step = (pw - 52) / 5          -- las 5 cartas centradas dentro del marco (sin pisar el borde dorado)
     for i = 1, 5 do
@@ -1282,7 +1287,7 @@ function drawPokerPanelBody()
         local x = px + 26 + (i - .5) * step
         local y = py + 100
         if c then
-            local over = T.inside(x - cw/2, y - 46, cw, 92, app.mx, app.my) and not view.drag
+            local over = T.inside(x - cw/2, y - hh, cw, ch, app.mx, app.my) and not view.drag
             local sel = view.swapSel[i]
             local deal = math.max(0, math.min(1, (app.t - view.pokerDeal - (i - 1) * .07) / .25))
             local flipT = view.pokerFlip[i] and math.min(1, (app.t - view.pokerFlip[i]) / .35) or 1
@@ -1313,14 +1318,14 @@ function drawPokerPanelBody()
                 T.tooltip(app, "Carta " .. m.name, m.text .. extra, {color=m.color})
             end
             if myTurn and not p.used and p.swapsLeft > 0 then
-                T.hit(app, x - cw/2, y - 46 - lift, cw, 92, function()
+                T.hit(app, x - cw/2, y - hh - lift, cw, ch, function()
                     view.swapSel[i] = not view.swapSel[i] or nil
                     app:play("flip")
                 end)
             end
         else
-            T.rrect(x - cw/2, y - 46, cw, 92, 8, {0,0,0}, .25)
-            T.rrect(x - cw/2 + .5, y - 45.5, cw - 1, 91, 8, T.line, .5, "line")
+            T.rrect(x - cw/2, y - hh, cw, ch, 8, {0,0,0}, .25)
+            T.rrect(x - cw/2 + .5, y - hh + .5, cw - 1, ch - 1, 8, T.line, .5, "line")
         end
     end
     -- resultado
@@ -1344,47 +1349,53 @@ function drawPokerPanelBody()
         end
         chips(res.split, px + 10, ry + 60, 16, true, pw - 20)
     elseif p.used then
-        T.text("Vuelve a tener cartas en tu próximo turno.", px + 20, ry + 22, "ui", 15, T.muted, pw - 40, "center")
+        T.text("Vuelve a tener cartas en tu próximo turno.", px + 20, ry + 22, "ui", big and 18 or 15, big and T.paper or T.muted, pw - 40, "center")
     end
     -- botones
     local nsel = 0
     for _ in pairs(view.swapSel) do nsel = nsel + 1 end
     local by = py + ph - 108
-    T.button(app, "pk_swap", nsel > 0 and ("Cambiar " .. nsel) or "Cambiar", px + 16, by, 104, 42,
+    -- posiciones: [cambiar, sugerir / volver, usar baza] (en móvil: dos grandes arriba y «Usar baza» a todo el ancho debajo)
+    local half = (pw - 40) / 2
+    local B = big and {{px + 16, by - 22, half, 52}, {px + 24 + half, by - 22, half, 52}, {px + 16, by + 38, pw - 32, 60}, 19, 24}
+        or {{px + 16, by, 104, 42}, {px + 126, by, 92, 42}, {px + 224, by, 120, 42}, 15, 16}
+    T.button(app, "pk_swap", nsel > 0 and ("Cambiar " .. nsel) or "Cambiar", B[1][1], B[1][2], B[1][3], B[1][4],
         (myTurn and not p.used and p.swapsLeft > 0 and nsel > 0) and function()
             local idx = {}
             for i = 1, 5 do if view.swapSel[i] then idx[#idx+1] = i end end
             doSwap(idx)
-        end or nil, {size=15})
+        end or nil, {size=B[4]})
     if p.canRevert and not p.used then
-        T.button(app, "pk_revert", "Volver", px + 126, by, 92, 42, myTurn and function()
+        T.button(app, "pk_revert", "Volver", B[2][1], B[2][2], B[2][3], B[2][4], myTurn and function()
             doRevert()
-        end or nil, {style="danger", size=15})
-        if T.inside(px + 126, by, 92, 42, app.mx, app.my) then
+        end or nil, {style="danger", size=B[4]})
+        if T.inside(B[2][1], B[2][2], B[2][3], B[2][4], app.mx, app.my) then
             T.tooltip(app, "Volver a la mano anterior", "Recuperas la mano de antes del cambio, pero tú y el rival recuperáis " ..
                 F.REVERT_HEAL .. " de vida cada uno. Si te quedas con la nueva, tendrás un cambio extra el próximo turno.", {w=300})
         end
     else
-    T.button(app, "pk_suggest", "Sugerir", px + 126, by, 92, 42,
+    T.button(app, "pk_suggest", "Sugerir", B[2][1], B[2][2], B[2][3], B[2][4],
         (myTurn and not p.used and p.swapsLeft > 0) and function()
             view.swapSel = {}
             local list = P.suggestSwap(p.hand, K.deckById[run.deck].suit)
             for _, i in ipairs(list) do view.swapSel[i] = true end
             if #list == 0 then app:notify("Tu jugada ya es buena: úsala.") end
-        end or nil, {style="ghost", size=15})
+        end or nil, {style="ghost", size=B[4]})
     end
-    T.button(app, "pk_play", "Usar baza", px + 224, by, 120, 42,
+    T.button(app, "pk_play", "Usar baza", B[3][1], B[3][2], B[3][3], B[3][4],
         (myTurn and not p.used and #p.hand > 0) and function()
             doPokerPlay()
-        end or nil, {style="gold", size=16})
-    -- leyenda
+        end or nil, {style="gold", size=B[5]})
+    -- leyenda (en móvil no cabe con los botones grandes: el tooltip del título lo explica)
     local ly = py + ph - 50
+    if not big then
     T.divider(px + 16, ly - 6, pw - 32, T.goldDk, .6)
     local names = {"Daño", "Escudo", "Vida", "Maná"}
     for s = 1, 4 do
         local x = px + 22 + (s - 1) * 84
         T.suitIcon(s, x + 8, ly + 18, 9, suitCol(s))
         T.text(names[s], x + 22, ly + 9, "ui", 14, T.paper)
+    end
     end
     if T.inside(px, py, pw, 60, app.mx, app.my) then
         T.tooltip(app, "Cómo funciona el póker", "Cada turno recibes 5 cartas. La jugada (pareja, trío, escalera…) da la potencia. " ..
@@ -1841,15 +1852,20 @@ local function drawCombatBody(a)
         local pul = .6 + .4 * math.sin(app.t * 5)
         I.push("st1", 1086, 300, 1.2, {noRot = true}); T.text("¡Instantáneo! Lanza uno antes de que ataquen", 950, 294, "ui", 12, T.gold, 272, "center", pul); g.pop()
     else
-    T.button(app, "end_turn", label, 950, 226, 272, 64,
+    local bigT = bigRight()
+    local ex, ey, ew, eh = 950, 226, 272, 64
+    if bigT then ex, ey, ew, eh = PANEL.x, 196, PANEL.w, 100 end   -- móvil: ocupa todo el ancho de la columna
+    T.button(app, "end_turn", label, ex, ey, ew, eh,
         myTurn and function()
             doEndTurn()
-        end or nil, {style="gold", size=22, font="display", pulse=myTurn and not F.hasMoves(f)})
+        end or nil, {style="gold", size=bigT and 32 or 22, font="display", pulse=myTurn and not F.hasMoves(f)})
     if myTurn and not f.p.poker.used and #f.p.poker.hand > 0 then
         local pul = .6 + .4 * math.sin(app.t * 5)
-        I.push("st2", 1086, 300, 1.2, {noRot = true}); T.text("Baza sin usar: el rival ganará +2 de potencia", 950, 294, "ui", 12, T.red, 272, "center", pul); g.pop()
+        I.push("st2", 1086, 300, 1.2, {noRot = true}); T.text("Baza sin usar: el rival ganará +2 de potencia", bigT and PANEL.x or 950, bigT and 300 or 294, "ui", bigT and 14 or 12, T.red, bigT and PANEL.w or 272, "center", pul); g.pop()
     else
+        if not bigT then   -- en móvil no hay tecla Espacio
         I.push("st3", 1086, 300, 1.2, {noRot = true}); T.text("Espacio", 950, 294, "ui", 12, T.faint, 272, "center", 1 - (I.beat("st3", 1.1) - .5) * .5); g.pop()
+        end
     end
     end
     -- reliquias y menú

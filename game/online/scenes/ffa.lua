@@ -1453,15 +1453,18 @@ local function drawPokerPanel()
     local res = (#cards > 0) and p.result or nil
     local scoring = {}
     if res and res.scoring then for _, i in ipairs(res.scoring) do scoring[i] = true end end
-    local cw = 64
+    local cw = 52                       -- cartas un poco más pequeñas y centradas (el panel sigue igual): no tocan el borde
+    local ch = math.floor(cw * 92 / 58 + .5)
+    local hh = ch / 2
+    local step = (pw - 52) / 5
     local can = myTurn() and not busy()
     local o = v.options
     for i = 1, 5 do
         local c = cards[i]
-        local x = px + 40 + (i - 1) * 70
+        local x = px + 26 + (i - .5) * step
         local y = py + 100
         if c then
-            local over = T.inside(x - cw / 2, y - 46, cw, 92, app.mx, app.my) and not st.drag and not st.standOpen
+            local over = T.inside(x - cw / 2, y - hh, cw, ch, app.mx, app.my) and not st.drag and not st.standOpen
             local sel = st.swapSel[i]
             local deal = math.max(0, math.min(1, (app.t - st.pokerDeal - (i - 1) * .07) / .25))
             local flip = deal * 2 - 1
@@ -1484,14 +1487,14 @@ local function drawPokerPanel()
                 T.tooltip(app, "Carta " .. mm.name, mm.text, {color = mm.color})
             end
             if can and o and o.poker and o.poker.canSwap then
-                T.hit(app, x - cw / 2, y - 46 - lift, cw, 92, function()
+                T.hit(app, x - cw / 2, y - hh - lift, cw, ch, function()
                     st.swapSel[i] = not st.swapSel[i] or nil
                     app:play("flip")
                 end)
             end
         else
-            T.rrect(x - cw / 2, y - 46, cw, 92, 8, {0, 0, 0}, .25)
-            T.rrect(x - cw / 2 + .5, y - 45.5, cw - 1, 91, 8, T.line, .5, "line")
+            T.rrect(x - cw / 2, y - hh, cw, ch, 8, {0, 0, 0}, .25)
+            T.rrect(x - cw / 2 + .5, y - hh + .5, cw - 1, ch - 1, 8, T.line, .5, "line")
         end
     end
     local ry = py + 162

@@ -532,6 +532,27 @@ vec4 effect(vec4 col, Image tex, vec2 tc, vec2 sc) {
 }
 ]]
 local shockShader, shockCanvas
+-- Lienzo «detrás»: si el fotograma anterior tuvo una ventana con interior translúcido (ui/ventana.lua), este fotograma se
+-- dibuja en un lienzo para que la ventana pueda desenfocar lo que tiene literalmente detrás (no solo el fondo).
+local behindCanvas
+local function behindBegin()
+    local Vn = package.loaded["ui.ventana"]
+    if not (Vn and Vn.wantBehind and Vn.wantBehind()) then return false end
+    local ww, wh = g.getDimensions()
+    if not behindCanvas or behindCanvas:getWidth() ~= ww or behindCanvas:getHeight() ~= wh then
+        local ok, cv = pcall(g.newCanvas, ww, wh)
+        behindCanvas = ok and cv or false
+    end
+    if not behindCanvas then return false end
+    g.setCanvas({behindCanvas, stencil = true})
+    return true
+end
+local function behindEnd()
+    g.setCanvas()
+    g.push("all"); g.origin(); g.setShader(); g.setBlendMode("alpha", "premultiplied"); g.setColor(1, 1, 1, 1)
+    g.draw(behindCanvas, 0, 0)
+    g.pop()
+end
 local function shockBegin()
     local sh = app.shock
     if not sh then return false end
@@ -574,6 +595,7 @@ function love.draw()
     local ww, wh = g.getDimensions()
     T.screenScale = s
     local shocking = shockBegin()
+    local behind = not shocking and behindBegin()
     T.X0, T.Y0 = -ox / s, -oy / s
     T.X1, T.Y1 = (ww - ox) / s, (wh - oy) / s
     g.clear(.02, .014, .03)
@@ -651,6 +673,7 @@ function love.draw()
     end
     g.pop()
     if shocking then shockEnd(s, ox, oy) end
+    if behind then behindEnd() end
     Cur.update(app)   -- cursor del ratón según el contexto (ui/cursor.lua)
 end
 
@@ -1093,14 +1116,23 @@ end
 
 function love.resize() end
 
--- volver al juego tras salir a otra app: recuperar el sonido
+-- salir a otra app / volver: el sonido se pausa a mano al salir y se reanuda al volver (en LÖVE 11 no existe
+-- love.audio.resume(): lo de antes no hacía nada y en Android el juego se quedaba mudo)
+local pausedSrc
+local function leaveGame()
+    if pausedSrc then return end
+    local ok, list = pcall(love.audio.pause)
+    pausedSrc = ok and list or {}
+end
 local function backToGame()
-    pcall(love.audio.resume)
+    local list = pausedSrc
+    pausedSrc = nil
+    if list and #list > 0 then pcall(love.audio.play, list) end
     A.resume()
     app.audioRetry = love.timer.getTime() + .6   -- segundo intento por si el sistema tarda
 end
-function love.focus(f) if f and app.mobile then backToGame() end end
-function love.visible(v) if v then backToGame() end end
+function love.focus(f) if app.mobile then if f then backToGame() else leaveGame() end end end
+function love.visible(v) if v then backToGame() else leaveGame() end end
 
 function love.quit()
     if app.data then app:save() end

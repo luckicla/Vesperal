@@ -26,6 +26,7 @@ local MARG = 4                   -- margen transparente de la imagen
 local INSET = 10                 -- del borde visible al interior (el anillo oscuro empieza a 10 px)
 local GEMS = {{32.5, 28.5}, {566.5, 28.5}, {32.5, 370.5}, {566.5, 370.5}}   -- centros de las gemas (px de la imagen)
 local FRAME_A = .9            -- opacidad del marco dorado
+local KEEP_GEMS = true        -- gemas de las esquinas en todos los paneles (false = se borran del marco)
 local OPEN_T, CLOSE_T = .30, .16
 V.CLOSE_T = CLOSE_T
 
@@ -50,7 +51,7 @@ local function frame(smooth)
             local W0, H0 = data:getDimensions()
             local RG, TB = 24, 17
             pcall(data.mapPixel, data, function(x, y, r, gg, b, a)
-                for i = 1, 4 do
+                for i = 1, KEEP_GEMS and 0 or 4 do
                     local gm = GEMS[i]
                     if math.abs(x + .5 - gm[1]) + math.abs(y + .5 - gm[2]) <= RG then
                         local sx = gm[1] < W0 / 2 and 1 or -1
@@ -85,6 +86,29 @@ local function frame(smooth)
         end
     end
     return (smooth and frameSmooth) or frameImg, frameQ
+end
+
+-- Gemas: centelleo suave (brillo aditivo y, de vez en cuando, destello en cruz). fx..fh = rectángulo del marco, s = escala.
+local function gemSparkle(fx, fy, fw, fh, s, now, ph)
+    if not KEEP_GEMS then return end
+    for i, gm in ipairs(GEMS) do
+        local gx = fx + (gm[1] <= IW / 2 and gm[1] * s or fw - (IW - gm[1]) * s)
+        local gy = fy + (gm[2] <= IH / 2 and gm[2] * s or fh - (IH - gm[2]) * s)
+        local k = .5 + .5 * math.sin(now * 1.7 + i * 1.9 + ph)
+        T.glow(gx, gy, 15 * s * 2 * (.8 + .25 * k), {.55, 1, .93}, .10 + .20 * k)
+        local f = (now * .35 + i * .27 + ph) % 1
+        if f < .12 then
+            local ka = math.sin(f / .12 * math.pi)
+            local r = 13 * s * (1 + ka)
+            T.color({.85, 1, .95}, .75 * ka)
+            local mode = g.getBlendMode()
+            g.setBlendMode("add")
+            g.rectangle("fill", gx - r, gy - s, r * 2, 2 * s)
+            g.rectangle("fill", gx - s, gy - r, 2 * s, r * 2)
+            g.setBlendMode(mode)
+        end
+    end
+    T.color({1, 1, 1}, 1)
 end
 
 -- Marco en 9 trozos en el rectángulo exterior (x, y, w, h) (incluye el margen transparente), a escala s: las esquinas nunca se deforman.
@@ -307,7 +331,33 @@ local function isCalm(opts)
 end
 V.isCalm = isCalm
 
-local function sendBg(fsh, app, motion, st, ix, iy, iw, ih, cham, dark, calm)
+-- Ventanas: copia de lo ya dibujado en este fotograma (lo que la ventana tiene detrás). main.lua dibuja en un lienzo cuando
+-- V.wantBehind() dice que el fotograma anterior tuvo una ventana; si no hay lienzo (primer fotograma) se usa el fondo.
+local snapCanvas, behindAt = nil, -1
+local frameNo = 0
+function V.wantBehind()
+    frameNo = frameNo + 1
+    return frameNo - behindAt <= 2
+end
+local function snapBehind(tgt)
+    local w, h = tgt:getDimensions()
+    if not snapCanvas or snapCanvas:getWidth() ~= w or snapCanvas:getHeight() ~= h then
+        local ok, cv = pcall(g.newCanvas, w, h)
+        snapCanvas = ok and cv or false
+    end
+    if not snapCanvas then return nil end
+    local ok = pcall(function()
+        g.push("all")
+        g.setCanvas(snapCanvas); g.origin(); g.setShader(); g.setScissor()
+        g.setBlendMode("replace", "premultiplied"); g.setColor(1, 1, 1, 1)
+        g.draw(tgt, 0, 0)
+        g.pop()
+    end)
+    if not ok then pcall(g.pop); return nil end
+    return snapCanvas
+end
+
+local function sendBg(fsh, app, motion, st, ix, iy, iw, ih, cham, dark, calm, behind)
     pcall(fsh.send, fsh, "dark", math.max(0, math.min(.8, (dark or 0) + (calm and CALM_DARK or 0))))
     if st then
         mouseLiquid(st, app, motion, ix, iy, iw, ih)
@@ -328,7 +378,13 @@ local function sendBg(fsh, app, motion, st, ix, iy, iw, ih, cham, dark, calm)
         local pw, ph = g.getDimensions()
         if g.getPixelDimensions then pw, ph = g.getPixelDimensions() end
         local tgt = g.getCanvas and g.getCanvas()
-        if cv and (not tgt or (tgt.getPixelWidth and tgt:getPixelWidth() == pw and tgt:getPixelHeight() == ph)) then
+        local snap
+        if behind then
+            behindAt = frameNo
+            if tgt and tgt.getPixelWidth and tgt:getPixelWidth() == pw and tgt:getPixelHeight() == ph then snap = snapBehind(tgt) end
+            if snap then cv, dim = snap, 0 end
+        end
+        if cv and (snap or not tgt or (tgt.getPixelWidth and tgt:getPixelWidth() == pw and tgt:getPixelHeight() == ph)) then
             use = pcall(function()
                 fsh:send("bg", cv)
                 fsh:send("scr", {pw, ph})
@@ -520,7 +576,7 @@ function V.begin(app, x, y, w, h, opts)
             fsh:send("c0", c0); fsh:send("c1", c1); fsh:send("c2", c2); fsh:send("boost", 0)
         end)
         if okS then
-            sendBg(fsh, app, motion, st, ix, iy, iw, ih, 12 * s, opts.dark, calm)
+            sendBg(fsh, app, motion, st, ix, iy, iw, ih, 12 * s, opts.dark, calm, true)
             g.setShader(fsh)
             T.color({1, 1, 1}, 1)
             g.draw(wimg, ix, iy, 0, iw, ih)
@@ -544,6 +600,7 @@ function V.begin(app, x, y, w, h, opts)
     end
     T.color({1, 1, 1}, 1)
     if motion and alpha > .9 then
+        gemSparkle(fx, fy, fw, fh, s, now, st.ph)
         -- destello que recorre el marco cada pocos segundos
         if ssh and frame() then
             local period = 5.5
@@ -704,6 +761,7 @@ function V.flat(app, x, y, w, h, opts)
     T.color({1, 1, 1}, FRAME_A)
     drawFrame(FX, FY, FW, FH, s)
     T.color({1, 1, 1}, 1)
+    if motion and s >= .3 then gemSparkle(FX, FY, FW, FH, s, app.t or 0, (X * .013 + Y * .007) % 6) end
     if opts.hl then
         local mode = g.getBlendMode()
         g.setBlendMode("add")
