@@ -444,12 +444,13 @@ local function lightPass(w, h, m, ox, oy)
         if not (i == 2 and j == 2) then g.draw(img, e[1], xs[i] + ox, ys[j] + oy, 0, ws[i] / (i == 2 and (64 - 2 * LIGHT_B) or LIGHT_B), hs[j] / (j == 2 and (64 - 2 * LIGHT_B) or LIGHT_B)) end
     end
 end
-function V.cardLight(cx, cy, w, h, rot, col, a, seed, under)
+-- ms (opcional) = escala del margen del resplandor (por defecto 1); con ms pequeño solo asoma un poco por detrás de los bordes
+function V.cardLight(cx, cy, w, h, rot, col, a, seed, under, ms)
     a = a or 1
     if a <= .02 or not lightTex() then return end
     local t = V.animTime()
     local k = t and (.82 + .18 * math.sin(t * 1.7 + (seed or 0) * 7.1)) or .9   -- respira despacio (quieta con movimiento apagado)
-    local m = math.max(5, math.min(38, math.min(w, h) * .2))
+    local m = math.max(5, math.min(38, math.min(w, h) * .2)) * (ms or 1)
     local oa = T.gAlpha
     local pb, pa = g.getBlendMode()
     g.push(); g.translate(cx, cy); g.rotate(rot or 0)
@@ -2666,12 +2667,13 @@ function V.card(id, up, x, y, w, o)
         end
     elseif o.shadow ~= false then overlay(x + (o.shadowDX or 6) * (1 + .8 * tkk), y + (o.shadowDY or 10) * (1 + .8 * tkk), rot, ww, h, 14 * s * 2, {0,0,0}, (o.shadowA or .35) * a * (1 + .25 * tkk)) end
     -- sin halos grandes detrás de la carta: la selección es una luz suave alrededor de la carta (V.cardLight) en el combate
-    if o.glow and not V.pixelHalo then T.glow(pcx, pcy, w * .8, o.glow, .22 * a * (o.glowPulse or 1)) end
+    -- resplandor pequeño que sale de detrás de la carta (misma posición y giro; la carta lo tapa y solo asoma por los bordes)
+    if o.glow and not V.pixelHalo then V.cardLight(pcx, pcy, pw2, ph2, rot, o.glow, math.min(1, .75 * (o.glowPulse or 1)) * a, o.sparkSeed or (x * .013 + y * .007), true, .4) end
     if V.pixelHalo and (o.outline or o.glow) then
         -- luz alrededor, detrás de la carta, del color del halo/selección (el de selección, outline, manda sobre el glow)
         local lcol = o.outline or o.glow
         local lk = o.outline and (o.outlineAlpha or 1) or (o.glowPulse or 1)
-        V.cardLight(pcx, pcy, pw2, ph2, rot, lcol, math.min(1, lk + .25) * a, o.sparkSeed or (x * .013 + y * .007), true)
+        V.cardLight(pcx, pcy, pw2, ph2, rot, lcol, math.min(1, lk + .25) * a, o.sparkSeed or (x * .013 + y * .007), true, .4)
     end
     local ftilt = tx and {tx, ty} or o.tilt
     local asFull, boardMode = false, o.board
@@ -2888,7 +2890,7 @@ function V.poker(card, x, y, w, o)
     local rot = o.rot or 0
     local h = w * V.PH / V.PW
     overlay(x + 4, y + 7, rot, w * math.abs(fx), h, 8, {0,0,0}, .35 * a)
-    if o.glow then T.glow(x, y, w * .85, o.glow, .3 * a) end
+    if o.glow then V.cardLight(x, y, w * math.abs(fx), h, rot, o.glow, .75 * a, x * .013 + y * .007, true, .4) end
     if fx < 0 then
         withCard(x, y, rot, s * math.abs(fx), s, V.PW, V.PH, a, 1, function()
             local own = V.cosImage("poker_back", o.owner)

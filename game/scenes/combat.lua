@@ -864,7 +864,7 @@ local function drawUnit(side, lane, u, glow, dimmed)
     -- cartas puestas debajo (refuerzo y equipos): asoman por detrás. Al pasar el ratón por la criatura,
     -- las de detrás suben y la de delante baja; al quitarlo vuelven a su sitio.
     local att = {}
-    if u.backup then att[#att+1] = {id=u.backup.id, up=u.backup.up, kind="reinforce", side=side} end
+    if u.backup then att[#att+1] = {id=u.backup.id, up=u.backup.up, kind="reinforce", side=side, pair=C.byId[u.backup.id] and C.byId[u.backup.id].pair == u.id and not u.mute} end
     for _, id in ipairs(u.equips or {}) do att[#att+1] = {id=id, kind="equip", side=side} end
     local cx0, cy0 = v.x + ox, v.y + oy
     local cw = UW * v.s * .9
@@ -896,7 +896,7 @@ local function drawUnit(side, lane, u, glow, dimmed)
             -- en reposo asoman un poco por arriba a la derecha; al subir se abren en abanico
             local px = cx0 + 10 * k + e * (8 + 18 * (k - 1))
             local py = cy0 - 8 * k - e * (UH * .42 + 22 * (k - 1))
-            V.card(at.id, at.up, px, py, cw, {cos=cosOfSide(side), shadow=e > .1, rot=e * .05 * k, dim=e < .5, glow=e > .6 and T.gold or nil, glowPulse=.4})
+            V.card(at.id, at.up, px, py, cw, {cos=cosOfSide(side), shadow=e > .1, rot=e * .05 * k, dim=e < .5, glow=(e > .6 or at.pair) and T.gold or nil, glowPulse=.4})
             if e > .6 then
                 local bc = C.byId[at.id]
                 local tag = at.kind == "reinforce" and "Refuerzo" or "Equipo"

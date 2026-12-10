@@ -252,9 +252,21 @@ function F.attackOf(f, side, lane)
         local au = C.byId[ar.id].aura
         if au and au.atk then a = a + au.atk end
     end
+    -- Refuerzo detrás (campo behind.atk) y su bonificación de pareja (pairBonus.atk): solo mientras siga detrás
+    if u.backup and not u.mute then a = a + F.behindAtk(u) end
     -- Ira: +2 de ataque mientras está herida
     if u.kw.fury and u.hp < u.max then a = a + 2 end
     return math.max(0, a)
+end
+
+-- Ataque extra que da el Refuerzo de detrás a su criatura: behind.atk, y pairBonus.atk si está detrás de su pareja.
+-- Las cartas sin esos campos dan 0 (todo sigue igual que antes).
+function F.behindAtk(u)
+    local b = u.backup and C.byId[u.backup.id]
+    if not b then return 0 end
+    local n = b.behind and b.behind.atk or 0
+    if b.pair and b.pair == u.id and b.pairBonus and b.pairBonus.atk then n = n + b.pairBonus.atk end
+    return n
 end
 
 local function auraSum(side, key)
@@ -361,6 +373,13 @@ local function kill(f, side, lane, reason)
         end
         E.emit("reinforce_in", {side=side.key, lane=lane, unit=nb})
         E.wait(.25)
+        -- Pareja y equipos que se pasan (solo cartas con pair/onPairFall o equip.transfer)
+        if u.carry or C.byId[nb.id].onPairFall then
+            local saved = attackCtx
+            attackCtx = nil
+            F.pairFall(f, side, lane, u, nb)
+            attackCtx = saved
+        end
         local ctx = attackCtx
         if ctx and ctx.foe == side and ctx.lane == lane then
             local ex = ctx.atk - ctx.before
@@ -413,6 +432,35 @@ local function buff(f, side, lane, a, h)
     u.hp = u.hp + h
     u.max = u.max + h
     E.emit("buff", {side=side.key, lane=lane, a=a, h=h})
+end
+
+-- Ha caído la criatura «u» y su Refuerzo «nb» ya ocupa el carril:
+--   * los equipos con equip.transfer que llevaba pasan a nb (con sus estadísticas y su palabra clave);
+--   * si nb es su pareja (pair = id de u), dispara onPairFall: {inherit=true} copia las palabras clave de u y los efectos
+--     de la lista (formato de trigger) se lanzan desde el carril de nb.
+function F.pairFall(f, side, lane, u, nb)
+    for _, e in ipairs(u.carry or {}) do
+        if side.lanes[lane] ~= nb or f.outcome then return end
+        local a, h, kw = C.equipOf(e.id, e.up)
+        buff(f, side, lane, a, h)
+        if kw then nb.kw[kw] = true; if kw == "aegis" then nb.aegis = true end end
+        nb.equips = nb.equips or {}
+        nb.equips[#nb.equips+1] = e.id
+        nb.carry = nb.carry or {}
+        nb.carry[#nb.carry+1] = {id=e.id, up=e.up}
+        E.emit("equip", {side=side.key, lane=lane, inst={uid=newUid(f), id=e.id, up=e.up}})
+        E.wait(.2)
+    end
+    local bc = C.byId[nb.id]
+    local pf = bc.onPairFall
+    if not pf or bc.pair ~= u.id or side.lanes[lane] ~= nb or f.outcome then return end
+    E.emit("tag", {side=side.key, lane=lane, text="Pareja"})
+    if pf.inherit then
+        for k, v in pairs(u.kw) do nb.kw[k] = v end
+        if u.kw.aegis then nb.aegis = true end
+        E.emit("buff", {side=side.key, lane=lane, a=0, h=0})
+    end
+    if pf[1] then trigger(f, side, lane, pf, nb) end
 end
 
 local function bounce(f, side, lane)
@@ -931,6 +979,14 @@ function F.eclipseTrigger(f, side, lane, t, unit)
         side.capBonus = (side.capBonus or 0) + n
         side.cap = side.cap + n
         E.emit("tag", {side=side.key, hero=true, text="+" .. n .. " maná máximo"})
+    elseif kind == "self_hurt" then
+        -- pierdes n de vida (no es daño: no lo para el escudo; nunca te deja por debajo de 1)
+        local lost = math.min(n, math.max(0, side.hp - 1))
+        if lost > 0 then
+            side.hp = side.hp - lost
+            E.emit("hero_damage", {side=side.key, n=lost, soak=0}); E.wait(.2)
+            checkFaceDown(f, side)
+        end
     else
         return false
     end
@@ -1014,6 +1070,17 @@ function F.eclipseSpell(f, side, inst, target)
         local n = #side.hand
         E.emit("bolt", {from={hand=side.key}, to={hero=foe.key}, suit=4, big=n >= 5}); E.wait(.3)
         hitHero(f, foe, n)
+    elseif e == "rummage" then
+        -- descarta la carta elegida de tu mano y roba v
+        local idx
+        for i, h in ipairs(side.hand) do if h.uid == target.handUid then idx = i end end
+        if idx then
+            local gone = table.remove(side.hand, idx)
+            if not gone.ghost then side.discard[#side.discard+1] = gone end
+            E.emit("tag", {side=side.key, hero=true, text="Descarta"}); E.wait(.2)
+            for _ = 1, v do F.draw(f, side) end
+        end
+    elseif e == "pilfer" then pilfer(f, side, v)
     elseif e == "eclipse_total" then
         E.emit("wave", {side=foe.key, suit=4}); E.wait(.4)
         for l = 1, F.LANES do kill(f, foe, l) end
@@ -1205,6 +1272,18 @@ function F.playRaw(f, side, hi, target, inst, cost)
             u.backup = {id=inst.id, up=inst.up, ghost=inst.ghost}
             E.emit("reinforce", {side=side.key, lane=target.lane, inst=inst})
             E.wait(.3)
+            -- palabra clave que da detrás (behind.kw) y la de pareja (pairBonus.kw); el Refuerzo solo deja de estar
+            -- detrás cuando la criatura se va o muere, o si la silencian (que le quita las palabras clave)
+            if (c.behind or c.pair) and not u.mute then
+                local got = false
+                for _, kw in ipairs({c.behind and c.behind.kw or false, c.pair == u.id and c.pairBonus and c.pairBonus.kw or false}) do
+                    if kw then u.kw[kw] = true; if kw == "aegis" then u.aegis = true end; got = true end
+                end
+                if got or c.pair == u.id then
+                    E.emit("tag", {side=side.key, lane=target.lane, text=c.pair == u.id and "Pareja" or "Detrás"})
+                    E.emit("buff", {side=side.key, lane=target.lane, a=0, h=0})
+                end
+            end
         end
     elseif c.type == "artifact" then
         E.wait(.3)
@@ -1222,6 +1301,8 @@ function F.playRaw(f, side, hi, target, inst, cost)
             if kw then u.kw[kw] = true; if kw == "aegis" then u.aegis = true end end
             u.equips = u.equips or {}
             u.equips[#u.equips+1] = inst.id
+            -- equipo que pasa al Refuerzo que ocupe su carril si la criatura muere
+            if c.equip.transfer then u.carry = u.carry or {}; u.carry[#u.carry+1] = {id=inst.id, up=inst.up} end
             E.emit("equip", {side=side.key, lane=target.lane, inst=inst})
         end
     else
@@ -1704,6 +1785,12 @@ function F.startTurn(f, side)
         local u = side.lanes[l]
         if u and not u.mute and C.byId[u.id].turn then trigger(f, side, l, C.byId[u.id].turn, u) end
     end
+    -- Refuerzos detrás con behind.turn (behind.hurt: solo si la criatura de delante está herida)
+    for l = 1, F.LANES do
+        local u = side.lanes[l]
+        local bh = u and u.backup and not u.mute and C.byId[u.backup.id].behind
+        if bh and bh.turn and not f.outcome and (not bh.hurt or u.hp < u.max) then trigger(f, side, l, bh.turn, u) end
+    end
     for _, ar in ipairs(side.artifacts) do
         local tr = C.byId[ar.id].turn
         if tr and not f.outcome then
@@ -1746,6 +1833,17 @@ local function attack(f, side, lane)
             if atk <= 0 then return end
         end
     end
+    -- Al atacar: efecto del Refuerzo de detrás (behind.attack) y de sus equipos (equip.attack; equip.fresh: solo el
+    -- turno en que entró). Solo cartas que tienen esos campos.
+    local fx = F.attackFx(u)
+    if fx then
+        for _, t in ipairs(fx) do
+            trigger(f, side, lane, t, u)
+            if f.outcome or side.lanes[lane] ~= u then return end
+        end
+        atk = F.attackOf(f, side, lane)
+        if atk <= 0 then return end
+    end
     local foe = other(f, side)
     local def = foe.lanes[lane]
     if u.kw.flying or not def then
@@ -1781,6 +1879,22 @@ local function attack(f, side, lane)
         end
     end
     E.wait(.3)
+end
+
+-- Efectos «al atacar» de una criatura (nil si no tiene ninguno). Silenciada: ninguno.
+function F.attackFx(u)
+    if u.mute then return nil end
+    local out
+    local bh = u.backup and C.byId[u.backup.id] and C.byId[u.backup.id].behind
+    if bh and bh.attack then out = {bh.attack} end
+    for _, id in ipairs(u.equips or {}) do
+        local eq = C.byId[id] and C.byId[id].equip
+        if eq and eq.attack and (not eq.fresh or u.sick) then
+            out = out or {}
+            out[#out+1] = eq.attack
+        end
+    end
+    return out
 end
 
 -- Termina el turno del lado activo: sus criaturas atacan.
@@ -1923,6 +2037,7 @@ local function trigValue(f, side, t, lane, all, selfA, selfH)
     elseif kind == "ramp" then return math.max(.5, 4 - side.turns * .4)
     elseif kind == "mana" then return n * .5
     elseif kind == "heal" then return math.min(n, side.max - side.hp) * .5
+    elseif kind == "self_hurt" then return side.hp > 12 and -n * .3 or -n * 1.2
     end
     return 0
 end
@@ -2015,6 +2130,17 @@ local function eclipseSpellScore(f, side, inst, t, c, v, cost)
         local n = #side.hand - 1
         if n >= foe.hp + foe.shield then return 100 end
         s = n * .7 - .5
+    elseif e == "rummage" then
+        -- descarta la carta más barata (que no sea esta) y roba
+        local src
+        for _, h in ipairs(side.hand) do if h.uid == t.handUid then src = h end end
+        if not src then return -2 end
+        local k = C.cost(src.id, src.up)
+        local cheapest = true
+        for _, h in ipairs(side.hand) do if h ~= inst and h ~= src and C.cost(h.id, h.up) < k then cheapest = false end end
+        s = math.min(v, room + 1) * 1.1 - 1 - k * .25 - (cheapest and 0 or 1.5)
+    elseif e == "pilfer" then
+        s = (#foe.deck + #foe.discard > 0) and math.min(v, room) * 1.3 or -1
     elseif e == "eclipse_total" then
         s = -3
         for l = 1, F.LANES do
@@ -2036,11 +2162,29 @@ local function scorePlay(f, side, inst, t)
         local a, h = C.stats(inst.id, inst.up)
         local front = side.lanes[t.lane]
         local threat = foe.lanes[t.lane] and F.attackOf(f, foe, t.lane) or 0
-        return .5 + a * .8 + h * .4 + (front and threat >= front.hp and 1.5 or 0) - cost * .15
+        local s = .5 + a * .8 + h * .4 + (front and threat >= front.hp and 1.5 or 0) - cost * .15
+        -- Refuerzos nuevos (behind / pareja): valen más detrás de la criatura adecuada; sobre todo, detrás de su pareja
+        if front and (c.behind or c.pair) then
+            local bh = c.behind or {}
+            s = s + (bh.atk or 0) * .9 + (bh.turn and 1.5 or 0) + (bh.attack and 1.2 or 0)
+            if bh.kw then s = s + ((bh.kw == "haste" and front.sick and not front.kw.haste) and 2.5 or (front.kw[bh.kw] and 0 or .8)) end
+            if c.pair and c.pair == front.id then
+                local pb = c.pairBonus or {}
+                s = s + 3 + (pb.atk or 0) * .9 + (pb.kw and not front.kw[pb.kw] and ((pb.kw == "haste" and front.sick) and 2.5 or .8) or 0)
+            end
+        end
+        return s
     end
     if c.type == "equip" then
         local a, h = C.equipOf(inst.id, inst.up)
-        return 1.5 + a * .9 + h * .5 + (side.lanes[t.lane] and unitValue(f, side, t.lane) * .2 or 0)
+        local s = 1.5 + a * .9 + h * .5 + (side.lanes[t.lane] and unitValue(f, side, t.lane) * .2 or 0)
+        -- equipos nuevos: efecto al atacar (mejor en una criatura que pueda atacar ya) y los que pasan al Refuerzo
+        local eq, u = c.equip, side.lanes[t.lane]
+        if u and eq.attack and (not eq.fresh or (u.sick and u.kw.haste) or (u.sick and eq.kw == "haste")) then
+            s = s + ((u.sick and not u.kw.haste and eq.kw ~= "haste") and .3 or 1.2)
+        end
+        if u and eq.transfer then s = s + (u.backup and 1 or .3) end
+        return s
     end
     if c.type == "unit" then
         local a, h = C.stats(inst.id, inst.up)
