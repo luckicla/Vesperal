@@ -1,0 +1,20 @@
+-- Traducciones al inglés: cursor del ratón (ui/cursor.lua, ui/cursorpicker.lua).
+return {
+    ["¿Con qué mano te identificas más?"] = "Which hand do you identify with most?",
+    ["¡Eh, tú! Sí, tú, el del ratón. Antes de empezar necesito saber algo importantísimo."] = "Hey, you! Yes, you, the one with the mouse. Before we start I need to know something terribly important.",
+    ["¿Con qué mano te identificas más? Hay veintitrés, y todas tienen sus manías. La que elijas será tu puntero."] = "Which hand do you identify with most? There are twenty-three, and each has its quirks. The one you pick will be your pointer.",
+    ["Pasa el ratón por encima para probarla: es tu puntero de verdad. Haz clic en la que más se parezca a ti."] = "Hover over one to try it out: it is your real pointer. Click the one that looks most like you.",
+    ["Usar el cursor del sistema"] = "Use the system cursor",
+    ["Cursor del sistema"] = "System cursor",
+    ["Cursor del sistema activado."] = "System cursor enabled.",
+    ["Podrás cambiarla después en Opciones, en Pantalla."] = "You can change it later in Options, under Display.",
+    ["Tu elección se guarda al momento."] = "Your choice is saved instantly.",
+    ["¡Buena mano!"] = "Nice hand!",
+    ["Cursor"] = "Cursor",
+    ["La mano que usas como puntero. Elige entre 23 o vuelve al cursor del sistema."] = "The hand you use as a pointer. Pick one of 23 or go back to the system cursor.",
+    ["Espectral"] = "Spectral", ["Bruja"] = "Witch", ["Hada"] = "Fairy", ["Templo"] = "Temple",
+    ["Esqueleto"] = "Skeleton", ["Rúnica"] = "Runic", ["Tarotista"] = "Tarot reader",
+    ["Lunar"] = "Lunar", ["Lacre"] = "Sealing wax",
+    ["Esqueleto rúnico"] = "Runic skeleton", ["Mago"] = "Mage", ["Alquimista"] = "Alchemist",
+    ["Oráculo"] = "Oracle", ["Nigromante"] = "Necromancer", ["Micelio"] = "Mycelium", ["Sirena"] = "Siren", ["Relojero"] = "Clockmaker",
+}

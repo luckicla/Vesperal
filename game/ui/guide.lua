@@ -141,6 +141,8 @@ local function mascot(app, x, y, talking, scale)
     T.star(x + 52 * scale, y - 50 * scale + bob, 9 + math.sin(app.t * 5) * 2, T.gold)
 end
 
+Gd.mascot = mascot   -- el bufón suelto (ui/cursorpicker.lua)
+
 -- Flecha pixelada que rebota señalando el rectángulo f (desde arriba, abajo o un lado, donde haya sitio)
 local function arrow(app, f, want)
     local b = math.abs(math.sin(app.t * 5)) * 10

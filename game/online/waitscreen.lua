@@ -130,6 +130,7 @@ end
 
 -- Devuelve el alto ocupado.
 function W.block(app, o)
+    if not o.compact then require("ui.cursor").hint(app, "esperar", true) end   -- cursor «esperar» (salvo sobre un botón)
     local ow = T.waveAmp
     T.waveAmp = ow * .3     -- pantallas de espera: la onda apenas se nota
     local ok, r = pcall(W.blockBody, app, o)

@@ -76,6 +76,23 @@ local function pixelKnob(cx, cy, hot)
 end
 
 local PX, PY, PW = 320, 140, 904
+local ROW = 54            -- alto de cada fila (etiqueta + control)
+local CTRL_X = 340        -- los selectores y barras empiezan aquí (desde PX): sitio de sobra para que el texto no toque las gemas
+local PDARK = .15   -- el mismo panel líquido translúcido, solo un poco más oscuro
+
+-- Alto del panel de contenido según la pestaña (así no queda hueco vacío debajo de las filas).
+local function panelHeight(app, o)
+    local n
+    if S.tab == "video" and app.mobile then return 22 + 3 * ROW + 76 + 14
+    elseif S.tab == "video" then n = 4 + 1 + 1 + (((o.display or "Ventana") == "Ventana") and 1 or 0)   -- (+1: la fila «Cursor»)
+    elseif S.tab == "audio" then return 22 + 4 * ROW + 14 + 50 + 42 + 18
+    elseif S.tab == "game" then return 22 + 3 * ROW + 62 + 8
+    elseif S.tab == "profile" then
+        n = 4 + (((o.pfTop or "Ojo") == "Ojo") and 1 or 0)
+        return 22 + 156 + n * ROW + 10
+    else n = 1 end
+    return 22 + n * ROW + 12
+end
 
 -- Ajustes por encima de una partida online (S.openOverlay): la partida sigue debajo sin salir de su escena. Solo se
 -- ofrecen las pestañas que no tocan nada del online (pantalla, sonido, partida e idioma): ni el perfil (foto, marco y
@@ -85,7 +102,7 @@ local OVERLAY_TABS = {video = true, audio = true, game = true, lang = true}
 function S.draw(app)
     local ov = S.overlay
     if ov then
-        T.fill({.02,.01,.03}, .92)
+        B.draw(app, "options", .3)   -- el mismo fondo de shader que las opciones del menú
         T.shadowText("Ajustes", 56, 40, "display", 44, T.gold, 600)
         T.text("Los cambios se guardan al momento. La partida sigue mientras tanto.", 56, 96, "ui", 16, T.muted, 900)
         T.button(app, "ov_back", "Volver a la partida", T.W - 300, 44, 244, 50, function() S.closeOverlay(app) end, {style = "gold", size = 17})
@@ -113,49 +130,48 @@ function S.draw(app)
             {style=sel and "normal" or "ghost", selected=sel, size=18})
       end
     end
-    T.panel(PX, PY, PW, 500, {fill={.07,.05,.10}})
+    local PH = panelHeight(app, o)
+    T.panel(PX, PY, PW, PH, {fill={.07,.05,.10}, dark = PDARK})
     local y = PY + 22
     local hoverInfo
     -- fila genérica: etiqueta a la izquierda, control a la derecha
     local function label(text, info)
-        T.text(text, PX + 32, y + 12, "ui", 19, T.paper)
-        if info and T.inside(PX + 20, y, PW - 40, 50, app.mx, app.my) then hoverInfo = info end
-        T.color(T.line, .6); g.line(PX + 28, y + 54, PX + PW - 28, y + 54)
+        T.text(text, PX + 32, y + 14, "ui", 19, T.paper)
+        if info and T.inside(PX + 20, y, PW - 40, ROW - 4, app.mx, app.my) then hoverInfo = info end
+        T.color(T.line, .45); g.line(PX + 28, y + ROW - 2, PX + PW - 28, y + ROW - 2)
     end
-    local CX = PX + 480
+    local CX = PX + CTRL_X
     local function toggle(key, text, info, after)
         label(text, info)
         local on = o[key] and true or false
-        local a = S.anim[key] or (on and 1 or 0)
-        a = a + ((on and 1 or 0) - a) * math.min(1, app.dt * 14)
-        S.anim[key] = a
-        -- interruptor pequeño y redondo en pixel art (el mismo en todo el juego: U.pixelSwitch)
-        U.pixelSwitch(app, math.floor((CX + 330) / 2) * 2, math.floor((y + 13) / 2) * 2, a)
-        T.text(on and "Sí" or "No", CX + 230, y + 15, "ui", 16, on and T.green or T.muted, 90, "right")
-        T.hit(app, PX + 20, y, PW - 40, 50, function()
+        local function flip()
             o[key] = not o[key]; app:play("tap"); app:save()
             if after then after() end
-        end)
-        y = y + 62
+        end
+        -- toda la fila es clicable; el interruptor es una pastilla de la piel del juego: dorada con «Sí», violeta apagada con «No»
+        T.hit(app, PX + 20, y, PW - 40, ROW - 4, flip)
+        T.choice(app, "ot_" .. key, on and "Sí" or "No", CX, y + 7, 104, 40, flip, {selected = on, size = 18})
+        y = y + ROW
     end
     local function choice(key, text, values, info, after, labels)
         label(text, info)
         local n = #values
-        local total = 400
-        local bw = math.floor((total - (n - 1) * 6) / n)
+        local total = PX + PW - 32 - CX
+        local gap = 8
+        local bw = math.floor((total - (n - 1) * gap) / n)
         for i, v in ipairs(values) do
-            local x = CX + (i - 1) * (bw + 6)
+            local x = CX + (i - 1) * (bw + gap)
             local sel = o[key] == v
-            T.button(app, "oc_" .. key .. i, labels and labels[i] or v, x, y + 6, bw, 38, function()
+            T.choice(app, "oc_" .. key .. i, labels and labels[i] or v, x, y + 7, bw, 40, function()
                 if o[key] ~= v then o[key] = v; app:save(); if after then after() end end
-            end, {style=sel and "normal" or "ghost", selected=sel, size=n > 3 and 13 or 15})
+            end, {selected = sel, size = n > 3 and 14 or 16})
         end
-        y = y + 62
+        y = y + ROW
     end
     local function slider(key, text, info)
         label(text, info)
-        local x, w = CX, 320
-        local ty = y + 25
+        local x, w = CX + 6, 340
+        local ty = y + 27
         local v = o[key] or 0
         local over = T.inside(x - 10, y + 6, w + 20, 40, app.mx, app.my)
         if love.mouse.isDown(1) and (S.drag == key or (over and not S.drag)) then
@@ -172,8 +188,8 @@ function S.draw(app)
             T.color({1,.95,.7}); g.rectangle("fill", snap(x), snap(ty - 3), fw, P)
         end
         pixelKnob(x + w * v / 100, ty, over or S.drag == key)
-        T.text(v .. "%", x + w + 18, y + 13, "bold", 18, T.gold, 70)
-        y = y + 62
+        T.text(v .. "%", x + w + 18, y + 15, "bold", 18, T.gold, 70)
+        y = y + ROW
     end
 
     if S.tab == "video" and app.mobile then
@@ -198,6 +214,13 @@ function S.draw(app)
         toggle("particles", "Partículas", "Chispas, ceniza y brillos. Desactívalas si el equipo va justo.")
         toggle("motion", "Temblor y movimiento", "Sacudidas de pantalla y movimiento del fondo.")
         toggle("fps", "Mostrar FPS", "Muestra los fotogramas por segundo en una esquina.")
+        -- cursor del ratón: abre el selector de manos (ui/cursorpicker.lua); allí también está «Usar el cursor del sistema»
+        label("Cursor", "La mano que usas como puntero. Elige entre 23 o vuelve al cursor del sistema.")
+        local Cur = require("ui.cursor")
+        local cs = Cur.chosen(app)
+        T.button(app, "o_cursor", cs and Cur.byId[cs].name or "Cursor del sistema", CX, y + 7, 330, 40,
+            function() require("ui.cursorpicker").open(app) end, {size = 16, icon = "star"})
+        y = y + ROW
     elseif S.tab == "audio" then
         slider("master", "Volumen general", "Afecta a la música y a los efectos.")
         slider("music", "Música", "La música cambia de arreglo según la pantalla, sin cortes.")
@@ -206,7 +229,7 @@ function S.draw(app)
             "Tranquila: en los duelos suena la versión suave y fuera la intensa. Intensa: al revés.")
         T.text("Puedes poner sonidos propios en la carpeta sfx (mira sfx/LEEME.txt).", PX + 32, y + 14, "body", 15, T.muted, PW - 64)
         y = y + 50
-        T.button(app, "o_test", "Probar sonido", PX + 32, y, 200, 42, function() app:play("rare"); app:play("chord") end, {style="ghost", size=16})
+        T.button(app, "o_test", "Probar sonido", PX + 32, y, 220, 42, function() app:play("rare"); app:play("chord") end, {size=16})
     elseif S.tab == "game" then
         choice("difficulty", "Dificultad", (app.data.wins or 0) > 0 and {"Aprendiz", "Normal", "Experto"} or {"Aprendiz", "Normal"},
             "Aprendiz: rivales con menos vida y menos astutos. Experto (se desbloquea al ganar una expedición): rivales más duros, niebla en el mapa y +30% de oro. Se aplica al empezar una expedición.")
@@ -217,17 +240,17 @@ function S.draw(app)
             app.data.seenBazaar = nil
             app:save()
             app:notify("El tutorial saldrá en tu próxima expedición.", T.gold)
-        end, {style="ghost", size=16})
+        end, {size=16})
         -- las actualizaciones se hacen desde el launcher (en el móvil, descargando el APK nuevo)
         if app.mobile then
             T.button(app, "o_upd", "Descargar la última versión", PX + 352, y + 8, 300, 46, function()
                 love.system.openURL("https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Android.apk")
-            end, {style="ghost", size=16})
+            end, {size=16})
         else
             T.text("Las actualizaciones se instalan desde Vesperal Launcher.", PX + 352, y + 22, "ui", 14, T.muted, 300)
         end
         T.text("Versión instalada: v" .. (app.version or "?"), PX + 672, y + 22, "ui", 14, T.muted, 200)
-        y = y + 62
+        y = y + ROW
     elseif S.tab == "profile" then
         -- retrato: si no has elegido ninguna imagen, el hueco queda vacío esperando la tuya
         local has = V.hasProfile()
@@ -272,37 +295,37 @@ function S.draw(app)
             tx, y + 40, "body", 16, T.muted, PW - 260)
         T.button(app, "o_pf_pick", "Elegir imagen", tx, y + 96, 200, 42, function() app:pickProfileImage() end, {style="gold", size=15})
         if has then
-            T.button(app, "o_pf_rm", "Quitar imagen", tx + 212, y + 96, 200, 42, function() app:clearProfileImage() end, {style="ghost", size=15})
+            T.button(app, "o_pf_rm", "Quitar imagen", tx + 212, y + 96, 200, 42, function() app:clearProfileImage() end, {size=15})
         end
-        y = y + 166
+        y = y + 156
         local labels = {"Fino", "Medio", "Grueso"}
         local values = {64, 48, 32}
         label("Detalle del pixelado", "Cuántos píxeles tiene tu retrato. Grueso se parece más a los sprites del juego.")
-        local bw = 130
+        local bw = math.floor((PX + PW - 32 - CX - 16) / 3)
         for i, l in ipairs(labels) do
             local sel = res == values[i]
-            T.button(app, "o_pf_r" .. i, l, CX + (i - 1) * (bw + 6), y + 6, bw, 38, function()
+            T.choice(app, "o_pf_r" .. i, l, CX + (i - 1) * (bw + 8), y + 7, bw, 40, function()
                 o.portraitRes = values[i]; app:save()
-            end, {style=sel and "normal" or "ghost", selected=sel, size=15})
+            end, {selected = sel, size = 16})
         end
-        y = y + 62
+        y = y + ROW
         choice("pfShape", "Forma del marco", {"Cuadrado", "Redondo"}, "Cómo se ve tu retrato en todo el juego.")
         choice("pfTop", "Adorno de arriba", {"Ojo", "Punto", "Corona", "Nada"}, "Lo que lleva tu marco encima. El ojo mira hacia el ratón.")
         -- colores del marco: muestras en pixel art
         label("Color del marco", "El color del borde de tu retrato.")
         for i, c in ipairs(V.FRAME_COLORS) do
-            local bx = CX + (i - 1) * 56
+            local bx = CX + (i - 1) * 64
             local sel = (o.pfColor or 1) == i
-            T.button(app, "o_pf_c" .. i, "", bx, y + 6, 50, 38, function() o.pfColor = i; app:save(); app:play("tap") end,
-                {style=sel and "normal" or "ghost", selected=sel, content=function()
-                    T.color({.85,.75,.55}); g.rectangle("fill", bx + 9, y + 12, 32, 20)
-                    T.color({.04,.02,.05}); g.rectangle("fill", bx + 11, y + 14, 28, 16)
-                    T.color(c[2]); g.rectangle("fill", bx + 13, y + 16, 24, 12)
-                    T.color(T.mix(c[2], {1,1,1}, .35)); g.rectangle("fill", bx + 13, y + 16, 24, 3)
+            T.choice(app, "o_pf_c" .. i, "", bx, y + 7, 58, 40, function() o.pfColor = i; app:save(); app:play("tap") end,
+                {selected = sel, content=function()
+                    T.color({.85,.75,.55}); g.rectangle("fill", bx + 13, y + 15, 32, 20)
+                    T.color({.04,.02,.05}); g.rectangle("fill", bx + 15, y + 17, 28, 16)
+                    T.color(c[2]); g.rectangle("fill", bx + 17, y + 19, 24, 12)
+                    T.color(T.mix(c[2], {1,1,1}, .35)); g.rectangle("fill", bx + 17, y + 19, 24, 3)
                 end})
-            if T.inside(bx, y + 6, 50, 38, app.mx, app.my) then hoverInfo = c[1] end
+            if T.inside(bx, y + 7, 58, 40, app.mx, app.my) then hoverInfo = c[1] end
         end
-        y = y + 62
+        y = y + ROW
         if o.eyeFollow == nil then o.eyeFollow = true end
         if (o.pfTop or "Ojo") == "Ojo" then
             toggle("eyeFollow", "Ojo que te sigue", "El ojo dorado encima de tu retrato mira hacia donde tengas el ratón.")
@@ -312,30 +335,30 @@ function S.draw(app)
         local langs = {{"en", "English"}, {"es", "Español"}}
         for i, l in ipairs(langs) do
             local sel = (o.language or "en") == l[1]
-            local bx = CX + (i - 1) * 206
-            T.button(app, "olang_" .. l[1], "", bx, y + 6, 196, 38, function()
+            local bx = CX + (i - 1) * 216
+            T.choice(app, "olang_" .. l[1], "", bx, y + 7, 204, 40, function()
                 o.language = l[1]; Lang.set(l[1]); app:save(); app:play("confirm")
-            end, {style=sel and "normal" or "ghost", selected=sel, content=function()
+            end, {selected = sel, content=function()
                 -- el nombre de cada idioma se escribe en su propio idioma (sin traducir)
                 local prev = Lang.lang; Lang.lang = "es"
-                T.shadowText(l[2], bx, y + 14, "ui", 16, T.paper, 196, "center")
+                T.shadowText(l[2], bx, y + 17, "ui", 17, T.paper, 204, "center")
                 Lang.lang = prev
             end})
         end
-        y = y + 62
+        y = y + ROW
     end
     -- descripción de la fila bajo el ratón
     if hoverInfo then
         -- debajo del panel, para no tapar ninguna fila
-        T.rrect(PX, PY + 508, PW, 56, 8, {0,0,0}, .45)
-        T.text(hoverInfo, PX + 16, PY + 516, "body", 15, T.muted, PW - 32)
+        T.rrect(PX, PY + PH + 8, PW, 56, 8, {0,0,0}, .45)
+        T.text(hoverInfo, PX + 16, PY + PH + 16, "body", 15, T.muted, PW - 32)
     end
     if ov then return end
     -- botones de abajo
     T.button(app, "o_reset", "Restablecer", 56, 600, 236, 46, function()
         for k, v in pairs(DEFAULTS) do o[k] = v end
         app:applyWindow(); app:save(); app:notify("Opciones restablecidas.", T.gold)
-    end, {style="ghost", size=16})
+end, {style="danger", size=16})
     if S.back == "combat" and app.data.run and app.data.run.fight then
         T.button(app, "o_back", "Volver al duelo", 56, 656, 236, 46, function() app:go("combat") end, {style="gold"})
     end

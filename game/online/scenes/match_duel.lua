@@ -291,9 +291,17 @@ local function serverEvent(kind, d)
         local win = d.winner == "p"
         local last = st.series and (st.series.wins.p >= math.floor((st.series.best_of + 1) / 2) or st.series.wins.e >= math.floor((st.series.best_of + 1) / 2))
         if d.reason == "surrender" then last = true end
-        setOverlay("end", (last and 1.5 or 2.4) * k + .3, {win = win, reason = d.reason, last = last})
-        if win then app:play("win") elseif last then require("ui.fx").defeat(app, nil) end   -- perder la serie: rojo y música de muerte
-        wait(last and 1.5 or 2.4)
+        setOverlay("end", (last and (st.args.embedded and 1.5 or 2.6) or 2.4) * k + .3, {win = win, reason = d.reason, last = last})
+        if last and not st.args.embedded then
+            -- final de la serie: el mismo gran título y los mismos efectos que el duelo sin conexión (ui/endtitle.lua). Si el evento
+            -- «outcome» ya los disparó en el combate, no se repiten (silent).
+            local oa = cv and cv.outcomeAt
+            st.overlay.es = require("ui.endtitle").new(app, {win = win, sub = MU.reasonText(d.reason), fx = cv and cv.fx,
+                silent = oa ~= nil and app.t - oa < 6, dur = st.overlay.dur})
+            st.endPlayed = true
+        elseif win then app:play("win")
+        elseif last then require("ui.fx").defeat(app, nil) end   -- (relevos) perder la serie: rojo y música de muerte
+        wait(last and (st.args.embedded and 1.5 or 2.6) or 2.4)
         return true
     elseif kind == "match_end" then
         st.matchEnded = true
@@ -581,7 +589,7 @@ local function finish()
     leave("match_result", {match_id = mc.id, room_id = st.roomId, mode = st.mode, result = res, you = mc.you,
         context = mc.context, wins = {me = sr.wins.p, foe = sr.wins.e}, best_of = sr.best_of, back = st.args.back,
         back_args = st.args.back_args,
-        user_id = mc.userId})
+        user_id = mc.userId, played = st.endPlayed})
 end
 
 local function fatalModal(code)
@@ -1136,6 +1144,11 @@ local function drawOverlay(app)
     local a = math.min(1, t / .25) * math.min(1, (ov.dur - t) / .3)
     local k = ease(t / .35)
     local motion = app.data.options.motion
+    if ov.es then
+        -- final de la serie: el gran título del combate sin conexión (Victoria / Derrota)
+        require("ui.endtitle").draw(app, ov.es)
+        return
+    end
     local old = T.gAlpha
     T.gAlpha = old * a
     -- centrado en el tablero (columnas de la izquierda y panel de póker quedan fuera)

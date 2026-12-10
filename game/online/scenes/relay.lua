@@ -222,12 +222,10 @@ function S.onView(app, view)
         st.resultAt = app.t
         setMode(app, "overview")
         local winner = view.winner_team
-        if winner ~= 0 and view.team == winner then
-            X.confetti(st.ov.fx, 90, 200, 1080, T.Y0 - 20)
-            pcall(function() app:play("win") end)
-        elseif winner ~= 0 then
-            X.defeat(app, st.ov.fx)   -- tu equipo pierde: rojo y música de muerte
-        end
+        -- final: la misma animación que el combate sin conexión (gran título, efectos y música); después, el panel de resultados
+        st.endfx = require("ui.endtitle").new(app, {win = winner ~= 0 and view.team == winner, draw = winner == 0,
+            sub = winner ~= 0 and nil or nil, dur = 2.8})
+        if winner ~= 0 and view.team == winner then X.confetti(st.endfx.fx, 90, 200, 1080, T.Y0 - 20) end
     end
 end
 
@@ -421,6 +419,12 @@ local function leaveButton(app)
 end
 
 local function drawResult(app, view)
+    local E = require("ui.endtitle")
+    if st.endfx then
+        if E.active(app, st.endfx) then E.draw(app, st.endfx); return end
+        st.endfx = nil
+        st.resultAt = app.t
+    end
     local k = ease((app.t - st.resultAt) / .5)
     if not st.resultDone then st.resultDone = true end
     T.fill({.02,.01,.03}, .62 * k)
@@ -432,7 +436,7 @@ local function drawResult(app, view)
     T.glow(T.W / 2, 250, 380, col, .28 * k)
     local pw, ph = 700, 470
     local px, py = (T.W - pw) / 2, 150 - (1 - k) * 24
-    T.panel(px, py, pw, ph, {gold = true, alpha = .97 * k})
+    T.panel(px, py, pw, ph, {gold = true, alpha = .97 * k, dark = .15})
     T.shadowText(draw and "Empate" or (win and "Victoria" or "Derrota"), px, py + 24, "display", 72, col, pw, "center", k)
     if not draw then
         T.text("Gana el equipo", px, py + 112, "ui", 17, T.muted, pw, "center", k)
@@ -543,6 +547,9 @@ local function drawOverviewHud(app, view)
         T.button(app, "rl_leave2", "Continuar", 970, 20, 250, 48, function() S.leave(app) end, {style = "gold", size = 20})
     end
 end
+
+-- la mesa de relevos es un combate (paneles oscuros y calmados); la vista general, no
+function S.isBattle(app) return st ~= nil and st.mode == "table" and not (st.view and st.view.over) end
 
 function S.draw(app)
     local view = st.view
@@ -675,6 +682,7 @@ end
 -- ---------------------------------------------------------------------------------------------
 function S.mousepressed(app, x, y, b)
     if VS.mousepressed(x, y, b) then return true end
+    if st.endfx and st.result then require("ui.endtitle").skip(st.endfx); return true end
     local view = st.view
     if not view or st.result then return false end
     if st.slide then return true end              -- relevo en marcha: el tablero no responde
@@ -695,6 +703,7 @@ end
 
 function S.keypressed(app, key)
     if VS.keypressed(key) then return true end
+    if st.endfx and st.result then require("ui.endtitle").skip(st.endfx); return true end
     local view = st.view
     if not view then
         if key == "escape" then W.escape(app) end

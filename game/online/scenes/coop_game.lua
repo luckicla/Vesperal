@@ -255,14 +255,22 @@ local function drawScene(app)
     CU.netNotice(app, S.client)
 end
 
+function S.isBattle(app) local v = S.view; return v ~= nil and v.phase == "fight" and not v.over end
+
 function S.draw(app)
     drawScene(app)
     VS.draw()
 end
 
 -- Ratón: en combate, la mano propia se puede pulsar o arrastrar (online/coop_fight.lua); el resto son botones (app.hits).
+local function skipEnd()
+    if S.ps and S.ps.endfx then require("ui.endtitle").skip(S.ps.endfx); return true end
+    return false
+end
+
 function S.mousepressed(app, x, y, b)
     if VS.mousepressed(x, y, b) then return true end
+    if skipEnd() then return true end
     local v = S.view
     if v and v.phase == "fight" and not v.over and S.f and not S.hold then return Fight.mousepressed(S, app, x, y, b) end
     return false
@@ -277,6 +285,7 @@ end
 
 function S.keypressed(app, key)
     if VS.keypressed(key) then return true end
+    if skipEnd() then return true end
     local v = S.view
     if key == "escape" and W.escape(app) then return true end
     if v and v.phase == "fight" and not v.over then return Fight.keypressed(S, app, key) end

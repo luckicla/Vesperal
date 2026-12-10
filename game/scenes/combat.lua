@@ -1919,6 +1919,22 @@ local function drawCombatBody(a)
     end
 end
 
+-- cursor del ratón (ui/cursor.lua): agarrar al arrastrar, apuntar al elegir objetivo, mano abierta / prohibido sobre la mano
+local function cursorHints()
+    if not (view and f and f.p) or app.modal then return end
+    local hi = view.drag and view.drag.hi or view.sel
+    local aim = false
+    if hi and f.p.hand[hi] then
+        for _, t in ipairs(targetsFor(hi)) do if t.side or t.hero then aim = true end end
+    end
+    local h = view.hoverHand
+    local can = false
+    if h and f.p.hand[h] then
+        can = (f.active == "p" and F.costOf(f, f.p, f.p.hand[h]) <= f.p.mana and #targetsFor(h) > 0) or (reactPlayable(f.p.hand[h], h) and true or false)
+    end
+    require("ui.cursor").hand(app, {drag = view.drag ~= nil, sel = view.sel ~= nil, aim = aim, hover = h ~= nil, can = can})
+end
+
 -- los halos de selección del combate se dibujan en pixel art (ui/cardview.lua: V.pixelHalo)
 function S.draw(a)
     V.pixelHalo = true
@@ -1926,6 +1942,7 @@ function S.draw(a)
     local ok, err = xpcall(drawCombatBody, debug.traceback, a)
     I.finish()
     V.pixelHalo = false
+    pcall(cursorHints)
     if not ok then error(err, 0) end
 end
 

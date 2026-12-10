@@ -1,0 +1,155 @@
+VESPERAL — PUNTOS CALIENTES
+Coordenadas (x, y) de base cero desde la esquina superior izquierda.
+Cada línea indica variante: (x,y) en 32×32 | (x,y) en 64×64.
+Para @2x se duplica cada coordenada y se usa el píxel superior izquierdo del bloque 2×2.
+
+01_espectral
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+
+02_bruja
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+
+03_hada
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+
+04_sombra
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+
+05_templo
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+
+06_cristal
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+
+07_esqueleto
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+
+08_runica
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+
+09_tarotista
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+
+10_ascuas
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+
+11_zarza
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+
+12_lunar
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+
+13_eclipse
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+
+14_lacre
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+
+15_abismo
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+

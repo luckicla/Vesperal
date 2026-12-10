@@ -120,6 +120,20 @@ local function leagueNameAt(rating) return (MU.leagueOf(rating)).name end
 function S.update(app, dt)
     if not st or not st.data then return end
     local d = st.data
+    -- primero, la misma animación de final que el duelo sin conexión (gran título, efectos, música); la sala de resultados llega después.
+    -- Si el duelo ya la mostró (args.played), se salta.
+    if not st.introChecked then
+        st.introChecked = true
+        if not st.args.played then
+            st.intro = require("ui.endtitle").new(app, {win = d.win, sub = MU.reasonText(d.reason), dur = 2.8})
+            st.soundDone.title = true
+            if d.win then pcall(function() require("online.cosfx").victory(app) end) end   -- tu efecto de victoria equipado
+        end
+    end
+    if st.intro then
+        if not require("ui.endtitle").active(app, st.intro) then st.intro = nil; st.t0 = app.t
+        else return end
+    end
     local t = app.t - st.t0
     if not st.soundDone.title and t > .15 then
         st.soundDone.title = true
@@ -148,7 +162,7 @@ function S.update(app, dt)
 end
 
 local function drawPlayer(app, x, y, w, p, winner, a, mine, ratingNow)
-    T.panel(x, y, w, 150, {r = 12, fill = {.06, .045, .09}, alpha = .95, border = winner and T.goldDk or nil, gold = winner})
+    T.panel(x, y, w, 150, {r = 12, fill = {.06, .045, .09}, alpha = .95, border = winner and T.goldDk or nil, gold = winner, dark = .15})
     local path = (not mine) and p and MU.avatarPath(p.user_id, p.avatar_path, p.avatar_art) or nil
     MU.drawAvatar(app, path, x + 24, y + 27, 96, a, 0, mine)
     -- el marco que lleva equipado (el contexto de la partida trae frame_item; el tuyo, el de la Tienda)
@@ -256,6 +270,7 @@ function S.draw(app)
         return
     end
     local d = st.data
+    if st.intro then require("ui.endtitle").draw(app, st.intro); return end
     local t = app.t - st.t0
     local motion = app.data.options.motion
     if not motion then t = 10 end
@@ -326,7 +341,13 @@ function S.draw(app)
     T.gAlpha = old
 end
 
+function S.mousepressed(app, x, y, b)
+    if st and st.intro then require("ui.endtitle").skip(st.intro); return true end
+    return false
+end
+
 function S.keypressed(app, key)
+    if st and st.intro then require("ui.endtitle").skip(st.intro); return true end
     if key == "escape" or key == "return" then
         app:go(st and st.back or "menu", st and st.backArgs)
         return true

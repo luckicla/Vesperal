@@ -55,7 +55,7 @@ function S.draw(app)
     T.text("Busca jugadores, mira qué hacen y juega con ellos.", 58, 90, "ui", 17, T.muted)
     T.button(app, "fr_back", "Volver", 1110, 38, 130, 42, function() leave(app) end, {style = "ghost", size = 17})
     local px, py = (T.W - PW) / 2, 112 - (1 - k) * 16
-    T.panel(px, py, PW, PH, {gold = true})
+    T.panel(px, py, PW, PH, {gold = true, dark = .15})
     if not Auth.loggedIn() then
         T.text("Inicia sesión para ver a tus amigos.", px + 40, py + 150, "ui", 20, T.paper, PW - 80, "center")
         T.button(app, "fr_login", "Iniciar sesión", px + PW / 2 - 130, py + 220, 260, 52, function() app:go("login", {back = "friends"}) end,

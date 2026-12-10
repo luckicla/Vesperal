@@ -617,9 +617,23 @@ function M.finish(S, app)
     local ps = S.ps
     B.draw(app, "summary", .3)
     ps.fx = ps.fx or X.new(app)
-    local k = math.min(1, (app.t - ps.t0) / .7)
     local victory = res.victory
     local abandoned = res.reason == "abandoned"
+    -- primero, la misma animación de final que el combate sin conexión (gran título, efectos y música); después, el resumen de la expedición
+    local E = require("ui.endtitle")
+    if not ps.endChecked then
+        ps.endChecked = true
+        if not abandoned then
+            ps.endfx = E.new(app, {win = victory and true or false, dur = 2.8,
+                sub = victory and "Lo habéis hecho juntos." or "Habéis caído. Conserváis parte del oro ganado."})
+        end
+    end
+    if ps.endfx then
+        if E.active(app, ps.endfx) then E.draw(app, ps.endfx); return end
+        ps.endfx = nil
+        ps.t0 = app.t
+    end
+    local k = math.min(1, (app.t - ps.t0) / .7)
     local title = victory and "Expedición cumplida" or abandoned and "Expedición abandonada" or "La expedición termina aquí"
     local col = victory and T.gold or (abandoned and T.muted or T.red)
     T.glow(T.W / 2, 150, 380, col, .22 * k)
@@ -636,7 +650,7 @@ function M.finish(S, app)
         local x, y = gx + (i - 1) * (pw + gap), 190 + (1 - e) * 30
         local oldA = T.gAlpha
         T.gAlpha = oldA * e
-        T.panel(x, y, pw, ph, {r = 12, fill = {.08,.06,.11}, border = (victory and not tm.abandoned) and T.gold or T.line, gold = victory and not tm.abandoned})
+        T.panel(x, y, pw, ph, {r = 12, fill = {.08,.06,.11}, border = (victory and not tm.abandoned) and T.gold or T.line, gold = victory and not tm.abandoned, dark = .15})
         CU.avatar(app, tm.user_id, x + 16, y + 16, 64, 1, 0, tm.user_id == v.you)
         UI.userText(UI.fit(CU.name(tm.user_id, tm.seat), "display", 22, pw - 112), x + 94, y + 18, "display", 22, T.paper, pw - 112)
         T.text(tm.abandoned and "Se fue" or (victory and "Ganador" or "Caído"), x + 94, y + 52, "ui", 14, tm.abandoned and T.faint or (victory and T.green or T.muted))
@@ -650,7 +664,7 @@ function M.finish(S, app)
     -- resumen
     local st = res.stats or v.stats or {}
     local y = 190 + ph + 40
-    T.panel(T.W / 2 - 360, y, 720, 150, {r = 12, fill = {.07,.05,.10}, border = T.goldDk})
+    T.panel(T.W / 2 - 360, y, 720, 150, {r = 12, fill = {.07,.05,.10}, border = T.goldDk, dark = .15})
     T.text("Vuestro viaje", T.W / 2 - 360, y + 14, "display", 24, T.gold, 720, "center")
     local items = {{"Duelos", st.duels or 0, "swords"}, {"Élites", st.elites or 0, "skull"}, {"Guardianes", st.bosses or 0, "crown"}, {"Lugares", st.floors or 0, "chest"}}
     for i, it in ipairs(items) do

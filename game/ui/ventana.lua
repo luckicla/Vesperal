@@ -131,6 +131,7 @@ extern float uMouseK;   // 0..1: presencia del ratón sobre el panel (0 = sin ef
 extern float taps;      // muestras del desenfoque (14 / 7 en móvil)
 extern float oct;       // 1 = ondas baratas (móvil), 2 = completas
 extern float wt;        // tiempo de las ondas (0 = ondas quietas)
+extern float dark;      // 0..1: oscurecido extra del interior (paneles de opciones, amigos y combate)
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn(vec2 p) {
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -157,7 +158,7 @@ vec4 effect(vec4 col, Image tex, vec2 tc, vec2 sc) {
     float cd = min(min(lp.x + lp.y, size.x - lp.x + lp.y), min(lp.x + size.y - lp.y, size.x - lp.x + size.y - lp.y)) - cham;
     float edge = min(min(lp.x, size.x - lp.x), min(lp.y, size.y - lp.y));
     float msk = clamp(cd * 0.7071 + 0.5, 0.0, 1.0) * clamp(edge + 0.5, 0.0, 1.0);
-    if (useBg < 0.5) return vec4(c, 0.93 * msk) * col;
+    if (useBg < 0.5) return vec4(c * (1.0 - dark), 0.93 * msk) * col;
     // agua: desplazamiento suave del fondo (unos pocos píxeles) con ondas lentas + brillo de cáusticas muy suave
     float wk = scr.y / 720.0;
     vec2 wp = sc / wk;
@@ -205,6 +206,7 @@ vec4 effect(vec4 col, Image tex, vec2 tc, vec2 sc) {
     // toque de cristal: brillo suave arriba y borde algo más claro (sin bisel grueso)
     c += vec3(0.05, 0.055, 0.06) * (1.0 - smoothstep(0.0, 0.30, uv.y)) * (0.6 + 0.4 * ca);
     c += vec3(0.04, 0.045, 0.05) * e * e;
+    c *= 1.0 - dark;
     return vec4(c, msk) * col;
 }
 ]]
@@ -286,14 +288,25 @@ local function flatLiquid(key)
     return st
 end
 
-local function sendBg(fsh, app, motion, st, ix, iy, iw, ih, cham)
+-- «Combate»: V.battle = true mientras se dibuja una mesa de combate (main.lua): paneles más oscuros, sin inclinación hacia el ratón,
+-- lente del ratón casi apagada y ondas lentas y suaves. opts.calm = true/false lo fuerza en una ventana o caja concreta.
+V.battle = false
+local CALM_DARK, CALM_LENS, CALM_WAVE = .22, .10, .35
+local function isCalm(opts)
+    if opts and opts.calm ~= nil then return opts.calm end
+    return V.battle
+end
+V.isCalm = isCalm
+
+local function sendBg(fsh, app, motion, st, ix, iy, iw, ih, cham, dark, calm)
+    pcall(fsh.send, fsh, "dark", math.max(0, math.min(.8, (dark or 0) + (calm and CALM_DARK or 0))))
     if st then
         mouseLiquid(st, app, motion, ix, iy, iw, ih)
         local vx = clamp(st.vx or 0, -1800, 1800)
         local vy = clamp(st.vy or 0, -1800, 1800)
         pcall(function()
             fsh:send("uMouse", {st.px or 0, st.py or 0}); fsh:send("uMouseVel", {vx, vy})
-            fsh:send("uMouseK", motion and (st.k or 0) or 0)
+            fsh:send("uMouseK", motion and (st.k or 0) * (calm and CALM_LENS or 1) or 0)
         end)
     else
         pcall(function() fsh:send("uMouse", {0, 0}); fsh:send("uMouseVel", {0, 0}); fsh:send("uMouseK", 0) end)
@@ -313,7 +326,7 @@ local function sendBg(fsh, app, motion, st, ix, iy, iw, ih, cham)
                 fsh:send("bgDim", dim or .25)
                 fsh:send("oct", (app and app.mobile) and 1 or 2)
                 fsh:send("taps", (app and app.mobile) and 7 or 14)
-                fsh:send("wt", motion and (app and app.t or 0) or 0)
+                fsh:send("wt", motion and (app and app.t or 0) * (calm and CALM_WAVE or 1) or 0)
             end)
         end
     end
@@ -441,7 +454,8 @@ function V.begin(app, x, y, w, h, opts)
     local mx, my = app.mx or cx, app.my or cy
     -- inclinación y flotado
     local ox, oy, rot, kx, ky = 0, 0, 0, 0, 0
-    local tiltOn = motion and opts.tilt ~= false
+    local calm = isCalm(opts)
+    local tiltOn = motion and opts.tilt ~= false and not calm
     if motion then
         if not st.closeAt then
             local tx = clamp((mx - 640) / 640, -1, 1)
@@ -497,7 +511,7 @@ function V.begin(app, x, y, w, h, opts)
             fsh:send("c0", c0); fsh:send("c1", c1); fsh:send("c2", c2); fsh:send("boost", 0)
         end)
         if okS then
-            sendBg(fsh, app, motion, st, ix, iy, iw, ih, 12 * s)
+            sendBg(fsh, app, motion, st, ix, iy, iw, ih, 12 * s, opts.dark, calm)
             g.setShader(fsh)
             T.color({1, 1, 1}, 1)
             g.draw(wimg, ix, iy, 0, iw, ih)
@@ -631,6 +645,7 @@ function V.flat(app, x, y, w, h, opts)
     local fsh = shaders()
     local wimg = white()
     if not (fsh and wimg and frame()) then return false end
+    local calm = isCalm(opts)
     local X, Y, W, H = math.floor(x + .5), math.floor(y + .5), math.floor(w + .5), math.floor(h + .5)
     local ga = T.gAlpha or 1
     T.gAlpha = ga * (opts.alpha or 1)
@@ -646,7 +661,7 @@ function V.flat(app, x, y, w, h, opts)
         fsh:send("c0", c0); fsh:send("c1", c1); fsh:send("c2", c2); fsh:send("boost", opts.boost or 0)
     end)
     if ok and iw > 2 and ih > 2 then
-        sendBg(fsh, app, motion, flatLiquid(X .. ":" .. Y .. ":" .. W .. ":" .. H), ix, iy, iw, ih, 12 * s)
+        sendBg(fsh, app, motion, flatLiquid(X .. ":" .. Y .. ":" .. W .. ":" .. H), ix, iy, iw, ih, 12 * s, opts.dark, calm)
         g.setShader(fsh)
         T.color({1, 1, 1}, 1)
         g.draw(wimg, ix, iy, 0, iw, ih)
@@ -674,6 +689,7 @@ function V.tab(app, id, label, x, y, w, h, fn, o)
     o = o or {}
     local sel = o.selected == true
     local enabled = fn ~= nil and not o.disabled
+    if o.disabled then require("ui.cursor").noHit(app, x, y, w, h) end   -- cursor «prohibido» encima
     local over = enabled and T.inside(x, y, w, h, app.mx, app.my) and not app.blockHover
     local hv = tabHover[id] or 0
     hv = hv + ((over and 1 or 0) - hv) * math.min(1, (app.dt or .016) * 14)

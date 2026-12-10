@@ -277,7 +277,7 @@ function FP:rowFrame(app, x, y, w, h, key, hover)
     local hv = self.hv[key] or 0
     hv = hv + ((hover and 1 or 0) - hv) * math.min(1, app.dt * 14)
     self.hv[key] = hv
-    if not VW.flat(app, x, y, w, h, {boost = -.1 + .3 * hv, hl = hv > .6}) then
+    if not VW.flat(app, x, y, w, h, {boost = -.1 + .3 * hv, hl = hv > .6, dark = .12}) then
         T.rrect(x, y, w, h, 8, {.05,.03,.08}, .55)
         T.rrect(x, y, w, h, 8, T.mix({.13,.10,.18}, {.19,.14,.25}, hv), .96)
         T.rrect(x + .5, y + .5, w - 1, h - 1, 8, T.mix(T.line, T.goldDk, hv), 1, "line")
@@ -531,7 +531,7 @@ function FP:draw(app, x, y, w, h, ctx)
     self.rects.search = {x = fx, y = fy, w = fw, h = fh}
     local over = T.inside(fx, fy, fw, fh, app.mx, app.my) and not app.blockHover and not app.modal
     self.hv.search = (self.hv.search or 0) + (((self.focus and 1) or (over and .5 or 0)) - (self.hv.search or 0)) * math.min(1, app.dt * 14)
-    if not VW.flat(app, fx, fy, fw, fh, {boost = -.45, hl = self.hv.search > .6}) then
+    if not VW.flat(app, fx, fy, fw, fh, {boost = -.45, hl = self.hv.search > .6, dark = .08}) then
         T.rrect(fx, fy, fw, fh, 7, {.05,.04,.08}, .95)
         T.rrect(fx + .5, fy + .5, fw - 1, fh - 1, 7, T.mix(T.line, T.gold, self.hv.search), 1, "line")
     end
@@ -564,9 +564,9 @@ function FP:draw(app, x, y, w, h, ctx)
         local inc = Social.incomingCount() + #Social.invites + Tr.incomingCount()
         local tw = (w - 24 - 8) / 2
         T.button(app, self.id .. "_tf", I.tr("Amigos") .. " " .. #Social.list("friend"), x + 12, ty, tw, 34, function() self.tab = "friends"; self.target = 0 end,
-            {style = self.tab == "friends" and "normal" or "ghost", size = 15, selected = self.tab == "friends"})
+            {size = 15, selected = self.tab == "friends"})
         T.button(app, self.id .. "_tr", "Solicitudes", x + 12 + tw + 8, ty, tw, 34, function() self.tab = "requests"; self.target = 0 end,
-            {style = self.tab == "requests" and "normal" or "ghost", size = 15, selected = self.tab == "requests"})
+            {size = 15, selected = self.tab == "requests"})
         if inc > 0 then
             local bx, by = x + 12 + tw + 8 + tw - 14, ty + 2
             T.color({.03,.02,.05}); g.circle("fill", bx, by, 11, 20)

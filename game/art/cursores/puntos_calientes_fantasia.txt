@@ -1,0 +1,85 @@
+VESPERAL — PUNTOS CALIENTES
+Coordenadas (x, y) de base cero desde la esquina superior izquierda.
+Cada línea indica variante: (x,y) en 32×32 | (x,y) en 64×64.
+Para @2x se duplica cada coordenada y se usa el píxel superior izquierdo del bloque 2×2.
+
+16_esqueletorunico
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+
+17_mago
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+
+18_alquimista
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+
+19_oraculo
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+
+20_nigromante
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+
+21_micelio
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+
+22_sirena
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+
+23_relojero
+  normal: (6, 1) | (12, 2)
+  hover: (6, 1) | (12, 2)
+  click: (6, 1) | (12, 2)
+  abierta: (15, 19) | (30, 38)
+  agarrar: (15, 17) | (30, 34)
+  apuntar: (6, 1) | (12, 2)
+  prohibido: (15, 19) | (30, 38)
+  esperar: (15, 19) | (30, 38)
+

@@ -514,7 +514,7 @@ function T.panel(x, y, w, h, opts)
         if fl and (fl[1] + fl[2] + fl[3]) > .42 then boost = .22 end
         local hl = opts.border == T.gold or opts.hl
         if hl then boost = boost + .2 end
-        local okF, drawn = pcall(V.flat, nil, x, y, w, h, {alpha = opts.alpha, boost = boost, hl = hl})
+        local okF, drawn = pcall(V.flat, nil, x, y, w, h, {alpha = opts.alpha, boost = boost, hl = hl, dark = opts.dark, calm = opts.calm})
         if okF and drawn then return end
     end
     local r = opts.r or 12
@@ -550,15 +550,16 @@ end
 -- Botones (modo inmediato). Registra la zona en app.hits.
 local hover = {}
 local palettes = {
-    normal = {base={.20,.40,.80}, light={.33,.55,.95}, dark={.10,.20,.45}},
+    normal = {base={.36,.20,.62}, light={.52,.34,.84}, dark={.19,.09,.36}},
     gold   = {base={.90,.36,.16}, light={1.0,.52,.25}, dark={.52,.16,.06}},
-    green  = {base={.18,.62,.35}, light={.30,.78,.46}, dark={.08,.32,.17}},
+    green  = {base={.36,.20,.62}, light={.52,.34,.84}, dark={.19,.09,.36}},   -- (todo botón es violeta salvo el rojo y el dorado)
     danger = {base={.78,.18,.22}, light={.92,.30,.32}, dark={.40,.07,.10}},
     ghost  = {base={.17,.13,.24}, light={.26,.20,.36}, dark={.07,.05,.11}},
 }
 local function buttonBody(app, id, label, x, y, w, h, fn, opts)
     opts = opts or {}
     local enabled = fn ~= nil and not opts.disabled
+    if opts.disabled then require("ui.cursor").noHit(app, x, y, w, h) end   -- cursor «prohibido» encima
     local over = enabled and T.inside(x, y, w, h, app.mx, app.my) and not app.blockHover
     local hv = hover[id] or 0
     hv = hv + ((over and 1 or 0) - hv) * math.min(1, app.dt * 16)
@@ -643,14 +644,14 @@ end
 
 -- En el combate (ui/idle.lua activo) cada botón late con un pulso suave y propio; los hits siguen donde estaban.
 -- Todos los botones del juego llevan la piel del menú (Z.button, ui/sello.lua), violeta por defecto: style "danger" = rojo;
--- los que llevan `selected` (pestañas y selectores) son cajas planas con el marco nuevo (V.tab).
+-- los que llevan `selected` (pestañas y selectores) usan T.choice: violeta apagado / dorado el elegido.
 function T.button(app, id, label, x, y, w, h, fn, opts)
     opts = opts or {}
     local Z = require("ui.sello")
     if Z.intro or opts.legacy or not app.data then return T.buttonLegacy(app, id, label, x, y, w, h, fn, opts) end
-    if opts.selected ~= nil and not opts.kind and not opts.recolor then
-        local okT, drawn, over, lift = pcall(require("ui.ventana").tab, app, id, label, x, y, w, h, fn, opts)
-        if okT and drawn then T.buttonLift = 0; return over, 0 end
+    -- selectores y pestañas (`selected` dado): violeta apagado; el elegido, dorado y más brillante (T.choice)
+    if opts.selected ~= nil and not opts.kind and not opts.recolor and opts.style ~= "danger" then
+        return T.choice(app, id, label, x, y, w, h, fn, opts)
     end
     local zo = {kind = opts.kind or (h >= 100 and "grande" or (h > 62 and "normal" or "peq")), size = opts.size, icon = opts.icon,
         iconColor = opts.iconColor, font = opts.font, disabled = opts.disabled, selected = opts.selected, content = opts.content,
@@ -658,6 +659,22 @@ function T.button(app, id, label, x, y, w, h, fn, opts)
     if opts.recolor ~= nil then zo.recolor = opts.recolor
     elseif opts.style == "danger" then zo.recolor = Z.HUE.red
     elseif opts.style == "orange" then zo.recolor = Z.HUE.gold end
+    local over, lift = Z.button(app, id, label, x, y, w, h, fn, zo)
+    T.buttonLift = lift
+    return over, lift
+end
+
+-- Selector / pestaña con la piel del menú: el elegido (opts.selected) es dorado, más brillante y con pulso; los demás, violeta apagado.
+-- opts: selected, kind ("peq" por defecto), size, icon, iconColor, font, disabled, content.
+function T.choice(app, id, label, x, y, w, h, fn, opts)
+    opts = opts or {}
+    local Z = require("ui.sello")
+    local sel = opts.selected == true
+    local zo = {kind = opts.kind or (h >= 100 and "grande" or (h > 62 and "normal" or "peq")), size = opts.size, icon = opts.icon,
+        iconColor = opts.iconColor, font = opts.font, disabled = opts.disabled, selected = sel, content = opts.content,
+        pulse = sel and fn ~= nil and not opts.disabled,
+        recolor = sel and Z.HUE.gold or Z.HUE.violet,
+        tint = (not sel) and {.74, .70, .84} or nil}
     local over, lift = Z.button(app, id, label, x, y, w, h, fn, zo)
     T.buttonLift = lift
     return over, lift

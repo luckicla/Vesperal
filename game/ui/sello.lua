@@ -826,6 +826,7 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
     end
     if ia <= 0 then return false, 0 end
     local ox, oy = Z.ox, Z.oy
+    if opts.disabled and not it then require("ui.cursor").noHit(app, x + ox, y + oy, w, h) end   -- cursor «prohibido» encima
     local over = enabled and not it and T.inside(x + ox, y + oy, w, h, app.mx, app.my) and not app.blockHover
     local hv = hov[id] or 0
     hv = hv + ((over and 1 or 0) - hv) * min(1, (app.dt or .016) * 16)
@@ -858,8 +859,9 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
         drawFrame(kind, "normal", x + 1, y + 6, w, h, 0, BLACK, .38 * alpha)
     end
     -- opts.recolor: número de tono (Z.HUE.red / Z.HUE.violet); la variante se hace una vez en memoria
-    -- por defecto, violeta; opts.recolor = otro tono (Z.HUE.red / Z.HUE.gold...) o false para la piel verde azulada original
-    Z.recolorHue = type(opts.recolor) == "number" and opts.recolor or (opts.recolor ~= false and Z.HUE.violet or nil)
+    -- por defecto, violeta (dorado si va `selected`); opts.recolor = otro tono (Z.HUE.red / Z.HUE.gold...) o false para la piel verde azulada original
+    -- (el botón elegido, `selected`, es dorado; todo lo demás, violeta)
+    Z.recolorHue = type(opts.recolor) == "number" and opts.recolor or (opts.recolor ~= false and (opts.selected and Z.HUE.gold or Z.HUE.violet) or nil)
     local ftint = opts.tint
     okk = drawFrame(kind, state, x, y + lift, w, h, 0, (kind == "peq" and not enabled) and {.5, .5, .55} or (ftint and enabled and ftint) or WHITE, alpha)
     -- pulso dorado de los botones principales / seleccionado

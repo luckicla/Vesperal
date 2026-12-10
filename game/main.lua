@@ -48,6 +48,7 @@ local A = require("audio")
 local Gd = require("ui.guide")
 local Seal = require("ui.sello")
 local RF = require("ui.runfx")
+local Cur = require("ui.cursor")   -- cursor del ratón (23 manos; ui/cursor.lua)
 local g = love.graphics
 
 -- Modo de la aplicación (appmode.lua): «online» si el launcher abre Vesperal Online (VESPERAL_START=online); si no, «offline».
@@ -57,6 +58,8 @@ local VW = require("ui.ventana")
 local app = {t=0, dt=0, mx=0, my=0, hits={}, scene=nil, sceneName=nil, data=nil, fade=0, mode=Mode.detect()}
 _G.VESPERAL = app
 
+-- escenas que son una mesa de combate (las demás pueden decirlo con S.isBattle(app))
+local BATTLE_SCENES = {combat = true, match_duel = true, duel = true, ffa = true}
 local sceneNames = {"menu","bazaar","album","newrun","map","combat","reward","shop","rest","event","summary","options","help","cashout","mods","stats"}
 local scenes = {}
 
@@ -369,6 +372,7 @@ local function drawLoading()
     pcall(T.text, "Cargando…  " .. math.floor(math.min(1, L.shown) * 100 + .5) .. " %", 0, y + 26, "ui", 15, {.62, .56, .70}, T.W, "center")
     T.waveAmp = ow
     g.pop()
+    Cur.update(app)   -- mientras carga: la mano «esperar»
 end
 
 function love.update(dt)
@@ -493,6 +497,7 @@ function love.update(dt)
     RF.update(app, dt)
     if app.scene and app.scene.update and not RF.blocksScene() then app.scene.update(app, dt) end
     Gd.update(app)
+    Cur.maybeAsk(app)   -- primer arranque: el bufón pregunta qué mano quieres
 end
 
 -- Onda expansiva de ruido (victoria): la pantalla se pinta en un lienzo y se deforma.
@@ -576,6 +581,7 @@ function love.draw()
     g.translate(ox, oy)
     g.scale(s)
     app.hits = {}
+    app.noHits = nil
     app.tip = nil
     app.blockHover = app.trans ~= nil or Seal.blocking(app) or (app.onlineBlocks ~= nil and app.onlineBlocks())   -- panel de amigos superpuesto
     V.blockHover = app.blockHover or app.modal ~= nil   -- las cartas no se inclinan con el ratón bajo una ventana, panel o transición
@@ -591,6 +597,8 @@ function love.draw()
     T.gAlpha = 1 - fade
     local shx, shy = Seal.shakeOff(app)
     if shx ~= 0 or shy ~= 0 then g.push(); g.translate(shx, shy) end
+    -- mesas de combate (también sus pausas y ventanas): paneles más oscuros, sin inclinación ni lente de ratón (ui/ventana.lua)
+    VW.battle = BATTLE_SCENES[app.sceneName] == true or (app.scene ~= nil and app.scene.isBattle ~= nil and app.scene.isBattle(app) == true)
     if app.scene then app.scene.draw(app) end
     VW.cleanup(app)   -- ventanas de escena (ui/ventana.lua) que se hayan quedado abiertas
     T.gAlpha = 1
@@ -606,6 +614,7 @@ function love.draw()
         app.blockHover = false
         V.blockHover = false
         app.hits = {}
+        app.noHits = nil
         VW.owner = app.modal
         app.modal.draw(app)
         VW.cleanup(app)
@@ -637,6 +646,7 @@ function love.draw()
     end
     g.pop()
     if shocking then shockEnd(s, ox, oy) end
+    Cur.update(app)   -- cursor del ratón según el contexto (ui/cursor.lua)
 end
 
 local function clickHits(x, y)

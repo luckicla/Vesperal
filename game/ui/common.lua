@@ -674,8 +674,9 @@ function U.pixelSwitch(app, x, by, a, disabled)
         g.rectangle("fill", px + rr, py, pw - 2 * rr, ph)
     end
     pill(x - Q, by - Q, w + 2 * Q, h + 2 * Q, {.04,.02,.06})
-    local onCol = disabled and {.20,.16,.26} or {.30,.64,.38}
-    pill(x, by, w, h, T.mix({.20,.16,.26}, onCol, a))
+    -- encendido: dorado; apagado: violeta (como los botones del juego)
+    local onCol = disabled and {.20,.16,.26} or {.92,.68,.22}
+    pill(x, by, w, h, T.mix({.27,.17,.42}, onCol, a))
     -- brillo de arriba
     T.color({1,1,1}, .16); g.rectangle("fill", x + r, by + Q, w - 2 * r, Q)
     -- botón redondo que se desliza

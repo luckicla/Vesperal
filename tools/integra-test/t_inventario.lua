@@ -267,7 +267,7 @@ check(app.modal == nil, "pulsar fuera / Esc cierra la ficha")
 local mD = FS.newMatch("m-inv", "duel", {ME, "u-b"}, {best_of = 1})
 enter("online.scenes.match_result", {match_id = "m-inv", mode = "duel", back = "menu",
     result = {winners = {ME}, losers = {"u-b"}, reason = "surrender", mode = "duel"}, context = FS.context(mD)})
-frames(90)
+frames(200)   -- antes, el gran título de final (ui/endtitle.lua)
 local rv = hasHit("pv_u-b")
 check(rv ~= nil, "en el resultado, la ficha del rival es pulsable")
 

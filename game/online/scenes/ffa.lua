@@ -899,16 +899,12 @@ function S.update(a, dt)
     end
     -- clasificación: unos instantes después de terminar, para que se vea el último golpe
     if v.over and st.endAt and not st.standT and app.t - st.endAt > 1.6 then
-        st.standT = app.t
-        st.standOpen = true
+        -- primero la misma animación de final que el combate sin conexión (gran título, efectos y música); la clasificación entra después
         local won = v.result and v.result.winner == me()
-        if won then
-            X.confetti(st.fx, 140, T.X0, T.X1, T.Y0 - 20)
-            app:play("win")
-            app:play("chord")
-        else
-            X.defeat(app, st.fx)
-        end
+        st.endfx = require("ui.endtitle").new(app, {win = won and true or false, fx = st.fx, dur = 2.6})
+        st.standT = app.t + st.endfx.dur
+        st.standOpen = true
+        if won then X.confetti(st.fx, 140, T.X0, T.X1, T.Y0 - 20) end
     end
 end
 
@@ -1642,6 +1638,12 @@ local function drawStandings()
     local v = view()
     local res = v.result
     if not res or not st.standOpen or not st.standT then return end
+    if st.endfx then
+        local E = require("ui.endtitle")
+        if app.t < st.standT and E.active(app, st.endfx) then E.draw(app, st.endfx); return end
+        if app.t < st.standT then st.standT = app.t end   -- saltada con un clic
+        st.endfx = nil
+    end
     local k = ease((app.t - st.standT) / .4)
     T.fill({.02, .01, .03}, .72 * k)
     local n = #res.ranking
@@ -1652,7 +1654,7 @@ local function drawStandings()
     local y0 = math.max(16, (T.H - h) / 2) - (1 - k) * 24
     local old = T.gAlpha
     T.gAlpha = old * k
-    T.panel(x0, y0, w, h, {gold = true})
+    T.panel(x0, y0, w, h, {gold = true, dark = .15})
     local won = res.winner == me()
     T.glow(T.W / 2, y0 + 50, 260, won and T.gold or T.red, .18)
     T.text("Clasificación", x0, y0 + 18, "display", 40, T.gold, w, "center")
@@ -1923,6 +1925,15 @@ function S.draw(a)
     local ok, err = xpcall(drawScene, debug.traceback, a)
     I.finish()
     V.pixelHalo = false
+    pcall(function()   -- cursor del ratón (ui/cursor.lua)
+        if not st or app.modal then return end
+        local hi = st.drag and st.drag.hi or st.sel
+        local aim = false
+        if hi then for _, t in ipairs(targetsFor(hi)) do if t.side or t.hero then aim = true end end end
+        local h = st.hoverHand
+        require("ui.cursor").hand(app, {drag = st.drag ~= nil, sel = st.sel ~= nil, aim = aim, hover = h ~= nil,
+            can = (h and myTurn() and canAffordHand(h) and #targetsFor(h) > 0) and true or false})
+    end)
     if not ok then error(err, 0) end
     VS.draw()
 end
@@ -1960,6 +1971,7 @@ function S.mousepressed(a, x, y, b)
     if VS.mousepressed(x, y, b) then return true end
     local v = view()
     if not v or not me() then return false end
+    if st.endfx and st.standT and app.t < st.standT then require("ui.endtitle").skip(st.endfx); return true end
     if st.standOpen then return false end
     if b == 2 then
         -- clic derecho en un retrato (el del rival elegido o el tuyo): su ficha de perfil, sin salir de la partida
@@ -2062,6 +2074,7 @@ function S.keypressed(a, key)
         if key == "escape" then W.escape(a) end
         return true
     end
+    if st.endfx and st.standT and app.t < st.standT then require("ui.endtitle").skip(st.endfx); return true end
     if st.standOpen then
         if key == "return" or key == "space" then S.leave(); return true end
         if key == "escape" then st.standOpen = false; return true end

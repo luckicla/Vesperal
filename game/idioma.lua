@@ -8,7 +8,7 @@ local dict = {en = require("lang_en")}
 -- igual que antes del online; solo en Vesperal Online sustituyen a las que coinciden (p. ej. «Faltan »).
 local okMode, Mode = pcall(require, "appmode")
 local onlineMode = okMode and Mode.detect() == "online"
-for _, extra in ipairs({"lang_en_rest", "lang_en_events", "lang_en_bazaar", "lang_en_mods", "lang_en_extra", "lang_en_eclipse", "lang_en_foil", "lang_en_tutorial", "lang_en_online"}) do
+for _, extra in ipairs({"lang_en_rest", "lang_en_events", "lang_en_bazaar", "lang_en_mods", "lang_en_extra", "lang_en_eclipse", "lang_en_foil", "lang_en_tutorial", "lang_en_cursor", "lang_en_online"}) do
     local ok, t = pcall(require, extra)
     if ok and type(t) == "table" then
         local keep = extra == "lang_en_online" and not onlineMode

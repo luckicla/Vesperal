@@ -1512,6 +1512,20 @@ local function drawBody(S, app)
 end
 
 -- los halos de selección del combate se dibujan en pixel art (ui/cardview.lua: V.pixelHalo)
+-- cursor del ratón (ui/cursor.lua): agarrar / apuntar al arrastrar, mano abierta o prohibido sobre la mano
+local function cursorHints(S, app)
+    local F = S.f
+    local opts = S.view and S.view.fight and S.view.fight.options
+    if not F or app.modal then return end
+    local hi = F.dragI or F.sel
+    local o = hi and opts and opts.hand and opts.hand[hi]
+    local aim = false
+    if o then for _, t in ipairs(o.targets or {}) do if t.side or t.hero then aim = true end end end
+    local oh = F.hover and opts and opts.hand and opts.hand[F.hover]
+    require("ui.cursor").hand(app, {drag = F.dragI ~= nil, sel = F.sel ~= nil, aim = aim, hover = F.hover ~= nil,
+        can = (oh and oh.playable and canActNow(S, app)) and true or false})
+end
+
 function M.draw(S, app)
     V.pixelHalo = true
     local F = S.f
@@ -1519,6 +1533,7 @@ function M.draw(S, app)
     local ok, err = xpcall(drawBody, debug.traceback, S, app)
     I.finish()
     V.pixelHalo = false
+    pcall(cursorHints, S, app)
     if not ok then error(err, 0) end
 end
 

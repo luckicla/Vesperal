@@ -116,7 +116,7 @@ function O.draw(app)
     app.tip = nil
     app.blockHover = false
     T.fill({.02, .01, .03}, .62 * k)
-    T.panel(x, y, w, h, {gold = true})
+    T.panel(x, y, w, h, {gold = true, dark = .15})
     T.text("Amigos", x + 22, y + 14, "display", 30, T.gold, w - 150)
     T.button(app, "ov_close", "Cerrar", x + w - 22 - 110, y + 16, 110, 38, function() O.close(app) end, {style = "ghost", size = 15})
     local foot = 30
