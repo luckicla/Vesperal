@@ -115,8 +115,11 @@ end
 local FILL = [[
 #ifdef GL_ES
 #ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
+precision highp float;   // en móvil LÖVE usa mediump por defecto: el remolino se rompía (casi todo negro)
 #endif
+#define LP mediump       // la cabecera de LÖVE declara effect() en mediump: su firma tiene que coincidir
+#else
+#define LP
 #endif
 
 extern vec2 size;
@@ -144,7 +147,7 @@ float vn(vec2 p) {
     return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 3; i++) { s += a * vn(p); p = p * 2.03 + vec2(7.1, 3.7); a *= 0.5; } return s; }
-vec4 effect(vec4 col, Image tex, vec2 tc, vec2 sc) {
+LP vec4 effect(LP vec4 col, Image tex, LP vec2 tc, LP vec2 sc) {
     vec2 uv = tc;
     float asp = size.x / size.y;
     vec2 p = vec2(uv.x * asp, uv.y) * 1.5 + vec2(seed * 13.0, seed * 7.0);

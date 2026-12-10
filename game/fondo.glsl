@@ -1,7 +1,10 @@
 #ifdef GL_ES
 #ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;   // en móvil LÖVE usa mediump por defecto: el remolino se rompe (casi todo negro)
+precision highp float;   // en móvil LÖVE usa mediump por defecto: el remolino se rompía (casi todo negro)
 #endif
+#define LP mediump       // la cabecera de LÖVE declara effect() en mediump: su firma tiene que coincidir
+#else
+#define LP
 #endif
 // Fondo de pintura en remolino: adaptado del shader de Toorband Casino (luckicla/toorbandcasino).
 uniform vec2 uRes; uniform float uTime, uSpinT, uFlowT, uPix;
@@ -23,7 +26,7 @@ float fbm(vec2 p) {
 float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.)); }
 float ln(float d, float w) { return smoothstep(w, 0., d); }
 
-vec4 effect(vec4 tint, Image tex, vec2 st, vec2 screen) {
+LP vec4 effect(LP vec4 tint, Image tex, LP vec2 st, LP vec2 screen) {
   vec2 fc = screen;                                       // sin pixelar: resolución real (uPix solo escala grosores y tamaños)
   vec2 center = vec2(uFocus.x, 1. - uFocus.y) * uRes;
   float L = length(uRes);
