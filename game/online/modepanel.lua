@@ -213,33 +213,28 @@ end
 -- Cooperativo y Relevos; fila 3: Todos contra todos y Torneos; y «Volver» pequeño y centrado. Rápidas en rojo, salas en violeta.
 -- Las pieles nunca se deforman: Z.button dibuja las caperuzas a escala uniforme (la de la altura elegida) y solo estira el centro liso;
 -- cada baldosa usa la piel que le toca (grande / normal / pequeña) y la altura sale de unos pocos tamaños fijos.
-local RED = {1.9, .55, .50}      -- recoloreado (ui/sello.lua: opts.recolor)
-local VIOLET = {1.25, .70, 1.8}
+local RED = Z.HUE.red           -- tono del recoloreado (ui/sello.lua: opts.recolor)
+local VIOLET = Z.HUE.violet
 
 -- Icono centrado sobre la etiqueta (y subtítulo opcional) dentro del hueco interior del botón.
 local function tileContent(d, label, sub, isz, fsz)
+    -- icono a la izquierda; a su derecha el nombre (y debajo la línea pequeña si la hay); todo centrado en el hueco liso
     return function(x, y, w, h, txt)
+        local ir = math.max(isz, 11)
         local fs = fsz
-        if not sub then
-            -- icono a la izquierda del nombre, los dos centrados en el botón (no cabe uno encima de otro en botones bajos)
-            local ir = math.max(isz, 11)
-            while fs > 11 and T.width(label, "ui", fs) + ir * 2 + 8 > w - 6 do fs = fs - 1 end
-            local gw = ir * 2 + 8 + T.width(label, "ui", fs)
-            local gx, cy = x + (w - gw) / 2, y + h / 2 - 2
-            T.icon(d.icon or "question", gx + ir + 1, cy + 1, ir, {0, 0, 0}, .35)
-            T.icon(d.icon or "question", gx + ir, cy, ir, txt)
-            T.shadowText(label, gx + ir * 2 + 8, cy - fs * .62, "ui", fs, txt)
-            return
+        local function gwOf(f) return ir * 2 + 10 + math.max(T.width(label, "ui", f), sub and T.width(sub, "ui", 13) or 0) end
+        while fs > 12 and gwOf(fs) > w - 4 do fs = fs - 1 end
+        local gw = gwOf(fs)
+        local gx, cy = x + (w - gw) / 2, y + h / 2 - 3
+        T.icon(d.icon or "question", gx + ir + 1, cy + 1, ir, {0, 0, 0}, .35)
+        T.icon(d.icon or "question", gx + ir, cy, ir, txt)
+        local tx = gx + ir * 2 + 10
+        if sub then
+            T.shadowText(label, tx, cy - fs * .95, "ui", fs, txt)
+            T.text(sub, tx, cy + fs * .2, "ui", 13, txt, nil, nil, .8)
+        else
+            T.shadowText(label, tx, cy - fs * .62, "ui", fs, txt)
         end
-        while fs > 11 and T.width(label, "ui", fs) > w - 8 do fs = fs - 1 end
-        local lines = sub and 2 or 1
-        local blockH = isz * 2 + 4 + fs + (sub and 16 or 0)
-        local top = y + (h - 5 - blockH) / 2 - 2
-        local cx = x + w / 2
-        T.icon(d.icon or "question", cx + 1, top + isz + 1, isz, {0, 0, 0}, .35)
-        T.icon(d.icon or "question", cx, top + isz, isz, txt)
-        T.shadowText(label, x + 4, top + isz * 2 + 4, "ui", fs, txt, w - 8, "center")
-        if sub then T.text(sub, x + 4, top + isz * 2 + 6 + fs, "ui", 13, txt, w - 8, "center", .8) end
     end
 end
 

@@ -716,16 +716,64 @@ vec4 effect(vec4 col, Image tex, vec2 tc, vec2 sc) {
 end
 
 -- Dibuja la imagen del botón en (x,y,w,h): caperuzas a su escala (sin deformar) y el centro liso estirado.
+-- Variante recoloreada de la piel, hecha una vez en memoria (sin shader): solo cambia el tono de los verdes azulados
+-- (el relleno y las gemas) al tono pedido; el oro del marco se queda como está.
+local recol = {}
+local function rgb2hsv(r, g2, b)
+    local mx, mn = max(r, g2, b), min(r, g2, b)
+    local d = mx - mn
+    local h = 0
+    if d > 0 then
+        if mx == r then h = ((g2 - b) / d) % 6 elseif mx == g2 then h = (b - r) / d + 2 else h = (r - g2) / d + 4 end
+        h = h * 60
+    end
+    return h, mx > 0 and d / mx or 0, mx
+end
+local function hsv2rgb(h, s2, v)
+    local c = v * s2
+    local x2 = c * (1 - math.abs((h / 60) % 2 - 1))
+    local m = v - c
+    local r, g2, b
+    if h < 60 then r, g2, b = c, x2, 0 elseif h < 120 then r, g2, b = x2, c, 0 elseif h < 180 then r, g2, b = 0, c, x2
+    elseif h < 240 then r, g2, b = 0, x2, c elseif h < 300 then r, g2, b = x2, 0, c else r, g2, b = c, 0, x2 end
+    return r + m, g2 + m, b + m
+end
+local function recolored(path, hue)
+    local key = path .. "@" .. hue
+    local im = recol[key]
+    if im == nil then
+        im = false
+        local ok, data = pcall(love.image.newImageData, path)
+        if ok and data then
+            data:mapPixel(function(_, _, r, g2, b, a)
+                if a > 0 then
+                    local h, s2, v = rgb2hsv(r, g2, b)
+                    if h >= 135 and h <= 225 and s2 > .12 then
+                        r, g2, b = hsv2rgb(hue, math.min(1, s2 * 1.05), v)
+                    end
+                end
+                return r, g2, b, a
+            end)
+            local ok2, i = pcall(g.newImage, data)
+            if ok2 then i:setFilter("nearest", "nearest"); im = i end
+        end
+        recol[key] = im
+    end
+    return im
+end
+Z.HUE = {red = 352, violet = 272}
+
 local function drawFrame(kind, state, x, y, w, h, r, gc, ga)
     local K = KINDS[kind]
-    local im = img(DIR .. "botones/" .. K.prefix .. state .. ".png", "nearest") or img(DIR .. "botones/" .. K.prefix .. "normal.png", "nearest")
+    local path = DIR .. "botones/" .. K.prefix .. state .. ".png"
+    if not love.filesystem.getInfo(path) then path = DIR .. "botones/" .. K.prefix .. "normal.png" end
+    local im = (Z.recolorHue and recolored(path, Z.recolorHue)) or img(path, "nearest")
     if not im then return false end
     local q = quadsFor(kind, im)
     local s = h / K.H
     local cap = min(floor(K.cap * s + .5), floor(w / 2))   -- caperuzas en píxeles enteros: sin costuras al estirar el centro
     local csx = cap / K.cap
-    local rc = Z.recolor and recolorShader()
-    if rc then rc:send("tint", Z.recolor); g.setShader(rc) end
+    local rc = nil
     g.setColor(gc[1], gc[2], gc[3], ga)
     g.draw(im, q[1], x, y, 0, csx, s)
     g.draw(im, q[3], x + w - cap, y, 0, csx, s)
@@ -803,15 +851,10 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
         -- sombra: el mismo marco en negro, desplazado
         drawFrame(kind, "normal", x + 1, y + 6, w, h, 0, BLACK, .38 * alpha)
     end
-    local rct = enabled and opts.recolor and recolorShader() and opts.recolor or nil
-    Z.recolor = rct
+    -- opts.recolor: número de tono (Z.HUE.red / Z.HUE.violet); la variante se hace una vez en memoria
+    Z.recolorHue = type(opts.recolor) == "number" and opts.recolor or nil
     local ftint = opts.tint
-    if enabled and opts.recolor and not rct then   -- sin shader: multiplicado suave del tono pedido
-        local m = max(opts.recolor[1], opts.recolor[2], opts.recolor[3])
-        ftint = {.5 + .5 * opts.recolor[1] / m, .5 + .5 * opts.recolor[2] / m, .5 + .5 * opts.recolor[3] / m}
-    end
     okk = drawFrame(kind, state, x, y + lift, w, h, 0, (kind == "peq" and not enabled) and {.5, .5, .55} or (ftint and enabled and ftint) or WHITE, alpha)
-    Z.recolor = nil
     -- pulso dorado de los botones principales / seleccionado
     if enabled and (opts.pulse or opts.selected) and okk then
         local p = sin(app.t * 5) * .5 + .5
@@ -826,6 +869,7 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
         drawFrame(kind, "hover", x, y + lift, w, h, 0, WHITE, iflash * .7 * alpha)
         g.setBlendMode(mode)
     end
+    Z.recolorHue = nil
     -- texto + icono, centrados en el hueco interior
     local K = KINDS[kind]
     local capD = K.cap * h / K.H
@@ -847,7 +891,7 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
     T.gAlpha = oldA * ia
     if opts.content then
         -- contenido propio (icono + título + subtítulo): content(x, y, w, h, color) en el hueco del botón
-        opts.content(x + capD * .85, y + lift, w - capD * 1.7, h, txt)
+        opts.content(x + capD * 1.05, y + lift, w - capD * 2.1, h, txt)
     elseif opts.icon then
         local tw = label ~= "" and f:getWidth(label) or 0
         local iw = size * 1.05
