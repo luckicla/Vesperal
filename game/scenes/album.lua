@@ -50,6 +50,7 @@ local function copt(rot, alpha, dim, glow, pulse, outline, oa, prio)
     OPT.prio = prio or nil
     OPT.back = nil
     OPT.float = false      -- la rejilla ya baila con U.cardAnim
+    OPT.lazy = true        -- carga repartida entre fotogramas al deslizar
     return OPT
 end
 -- Scroll vertical de la rejilla (rueda o arrastre), el mismo en Cartas y Mazo. Devuelve y, max.

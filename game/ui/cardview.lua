@@ -455,11 +455,13 @@ function V.cardLight(cx, cy, w, h, rot, col, a, seed, under)
     g.push(); g.translate(cx, cy); g.rotate(rot or 0)
     g.setBlendMode("add", "alphamultiply")
     -- halo uniforme por los cuatro lados (sin desplazamientos): una pasada ancha y suave + otra estrecha y más viva pegada al borde
+    -- el halo nace un poco por dentro del borde (tapado por la carta) para que sus esquinas salgan redondeadas, no cuadradas
+    local rc = math.min(w, h) * .07
     T.color(col, a * k * .5)
-    lightPass(w, h, m, 0, 0)
+    lightPass(w - 2 * rc, h - 2 * rc, m + rc, 0, 0)
     if not sparkMobile then
         T.color(col, a * k * .55)
-        lightPass(w, h, m * .45, 0, 0)
+        lightPass(w - 2 * rc, h - 2 * rc, m * .45 + rc, 0, 0)
     end
     g.pop()
     g.setBlendMode(pb, pa)
@@ -668,11 +670,11 @@ local function bossFrameImg()
     return img
 end
 -- Solo el marco, centrado en el hueco (hr = radio del hueco). Devuelve false si falta el PNG.
-function V.bossFrame(cx, cy, hr, a)
+function V.bossFrame(cx, cy, hr, a, tint)
     local img = bossFrameImg()
     if not img then return false end
     local s = hr / BOSS_HOLE_R
-    T.color({1,1,1}, a)
+    T.color(tint or {1,1,1}, a)
     g.draw(img, cx, cy, 0, s, s, BOSS_CX, BOSS_CY)
     return true
 end
@@ -680,9 +682,11 @@ function V.roundPortrait(cx, cy, r, border, path, artId, a, crown, hires)
     local P = 3
     cx, cy = math.floor(cx / P + .5) * P, math.floor(cy / P + .5) * P
     local O = {.04,.02,.05}
-    if (crown == "boss" or crown == "frame") and bossFrameImg() then
+    -- los élites (minijefes) usan el mismo marco pintado, algo más pequeño y en tono cobrizo
+    local elite = crown == "elite"
+    if (crown == "boss" or crown == "frame" or elite) and bossFrameImg() then
         local ao = a or 1
-        local hr = r * V.BOSS_K
+        local hr = r * V.BOSS_K * (elite and .82 or 1)
         T.softShadow(cx, cy, r + 2 * P, .5 * ao)
         T.color(O, ao); g.circle("fill", cx, cy, hr + 2)
         local path2 = path
@@ -714,7 +718,7 @@ function V.roundPortrait(cx, cy, r, border, path, artId, a, crown, hires)
         elseif artId then
             V.portrait(artId, cx, cy, hr + 3, a)
         end
-        V.bossFrame(cx, cy, hr, ao)
+        V.bossFrame(cx, cy, hr, ao, elite and {1, .66, .6} or nil)
         return
     end
     if crown == "frame" then crown, hires = "boss", true end
@@ -2259,10 +2263,10 @@ function V.card(id, up, x, y, w, o)
             local asFull = full or always or cd.token == true or o.board
             local function body() if o.board then drawFull(id, up, true) elseif asFull then drawFull(id, up) else drawFace(id, up) end end
             local arcano = cd.rarity == 4
-            if not V.warm(id, asFull, w, o.eager) then drawBack(o.owner); return end   -- carga repartida entre fotogramas
+            if o.lazy and not V.warm(id, asFull, w, o.eager) then drawBack(o.owner); return end   -- carga repartida solo en rejillas grandes (o.lazy)
             -- cuerpo estático: se pinta una vez a un lienzo y se reutiliza (sin valores vivos de criatura; las cartas grandes, en directo)
             local ckey
-            if not V.liveStats and not o.noCache and cd and w <= 330 then
+            if V.FACE_CACHE and not V.liveStats and not o.noCache and cd and w <= 330 then   -- caché de caras APAGADA: daba cartas vacías o negras
                 ckey = table.concat({id, up and "+" or "", asFull and "f" or "n", o.board and "b" or "", require("idioma").lang or "es"}, "|")
             end
             if (foil or (full and not o.board) or (always and not o.board) or arcano) and not o.gray then

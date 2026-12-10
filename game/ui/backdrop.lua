@@ -47,6 +47,15 @@ function B.glowColors(app, mode)
     return pal.c2, pal.gold
 end
 
+-- Paleta que se ve ahora mismo en el fondo (ya fundida entre pantallas): c0 oscuro, c1 niebla, c2 brillo, dorado.
+-- La usan las ventanas (ui/ventana.lua) para teñir su interior con los colores del fondo actual.
+function B.palette(app, mode)
+    local pal = TB[sceneMap[mode or (app and app.sceneName)] or "hub"]
+    if app and app.defeatAt then pal = TB.derrota end
+    local c = cur or pal
+    return c.c0, c.c1, c.c2, c.gold
+end
+
 function B.draw(app, mode, dim)
     local oldA = T.gAlpha; T.gAlpha = 1
     local key = mode or app.sceneName
@@ -120,7 +129,7 @@ function B.draw(app, mode, dim)
             local params = {uRes={RW, RH}, uTime=app.t, uSpinT=spinT, uFlowT=flowT, uPix=RH / 360,
                 uC0=cur.c0, uC1=cur.c1, uC2=cur.c2, uGold=cur.gold, uPulseC={1, .8, .4},
                 uGoldAmt=cur.goldAmt, uContrast=cur.contrast, uIntensity=cur.intensity, uZoom=cur.zoom,
-                uSigil=cur.sigil, uStars=app.data.options.particles and cur.stars or 0, uCenter=cur.center,
+                uSigil=0, uStars=app.data.options.particles and cur.stars or 0, uCenter=cur.center,
                 uSwirl=cur.swirl, uPulse=pulse, uPulseR=math.min(1.5, (app.t - (app.pulseTime or -9)) * .6),
                 uCrt=.6, uFocus={.5, .5}}
             for k2, v in pairs(params) do pcall(shader.send, shader, k2, v) end

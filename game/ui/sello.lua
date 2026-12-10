@@ -295,9 +295,8 @@ end
 -- propio fondo. Z.rev = radio del frente en píxeles virtuales (nil = sin frente: se usa el oscurecido liso Z.dark).
 local revShader, revTried
 local REV_PIX = [[
-extern vec2 ctr; extern float R; extern float time; extern float fade;
+extern vec2 ctr; extern float pxs; extern float R; extern float time; extern float fade;
 extern vec3 dark; extern vec3 gc1; extern vec3 gc2;
-varying vec2 vpos;
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn(vec2 p) {
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -305,7 +304,8 @@ float vn(vec2 p) {
 }
 float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * vn(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
 vec4 effect(vec4 col, Image tex, vec2 tc, vec2 sc) {
-    vec2 p = vpos - ctr;
+    // en píxeles reales de pantalla (LÖVE agrupa los dibujos ya transformados): se pasa a unidades virtuales con pxs
+    vec2 p = (sc - ctr) / pxs;
     float d = length(p);
     float ang = atan(p.y, p.x);
     vec2 u = vec2(cos(ang), sin(ang));
@@ -334,7 +334,7 @@ vec4 position(mat4 tp, vec4 vp) { vpos = vp.xy; return tp * vp; }
 local function revealShader()
     if not revTried then
         revTried = true
-        local ok, sh = pcall(g.newShader, REV_PIX, REV_VERT)
+        local ok, sh = pcall(g.newShader, REV_PIX)
         if ok then revShader = sh end
     end
     return revShader
@@ -355,7 +355,13 @@ local function drawReveal(app)
     local c1, c2 = {.3, .2, .5}, GOLD
     local okB, B = pcall(require, "ui.backdrop")
     if okB and B.glowColors then c1, c2 = B.glowColors(app) end
-    sh:send("ctr", {CX, CY}); sh:send("R", Z.rev); sh:send("time", app.t or 0)
+    -- centro del sello en píxeles reales (cualquier tamaño de ventana, retina o lienzo)
+    local cv = g.getCanvas()
+    local dpi = (cv and cv.getDPIScale and cv:getDPIScale()) or (g.getDPIScale and g.getDPIScale()) or 1
+    local ax, ay, bx = CX, CY, CX + 100
+    if g.transformPoint then ax, ay = g.transformPoint(CX, CY); bx = g.transformPoint(CX + 100, CY) end
+    local pxs = math.max(.01, (bx - ax) / 100 * dpi)
+    sh:send("ctr", {ax * dpi, ay * dpi}); sh:send("pxs", pxs); sh:send("R", Z.rev); sh:send("time", app.t or 0)
     sh:send("fade", Z.revFade or 1)
     sh:send("dark", DARK); sh:send("gc1", c1); sh:send("gc2", c2)
     g.setShader(sh)
