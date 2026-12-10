@@ -56,6 +56,13 @@ function B.palette(app, mode)
     return c.c0, c.c1, c.c2, c.gold
 end
 
+-- Lienzo del fondo ya pintado (para las ventanas translúcidas con ondas de agua, ui/ventana.lua): devuelve el lienzo, su ancho y
+-- alto en píxeles, y el oscurecido que se le aplica encima. nil si todavía no se ha pintado ninguno. Cubre toda la ventana.
+function B.canvas()
+    if not canvas or not last or shader == false then return nil end
+    return canvas, RW, RH, B.dim or .25
+end
+
 function B.draw(app, mode, dim)
     local oldA = T.gAlpha; T.gAlpha = 1
     local key = mode or app.sceneName

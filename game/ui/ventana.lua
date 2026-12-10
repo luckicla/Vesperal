@@ -1,6 +1,6 @@
 -- Ventanas del juego (diálogos, confirmaciones, avisos, esperas...): marco art/ui/intro/paneles/panel_a.png en 9 trozos
 -- (esquinas a escala uniforme, bordes estirados solo a lo largo), interior propio (campo de color suave que fluye, con la paleta del
--- fondo actual) y movimiento: se inclina un poco hacia el ratón, flota, las gemas centellean, un destello recorre el marco, y
+-- fondo actual) y movimiento: se inclina un poco hacia el ratón, flota, un destello recorre el marco, y
 -- se abre / se cierra con animación.
 --
 --   V.dim(app, a)                         oscurece lo de detrás (a = opacidad máxima); sigue la animación de abrir / cerrar
@@ -25,6 +25,7 @@ local CAPX, CAPY = 60, 52        -- esquinas (adornos y gemas): lo de dentro de 
 local MARG = 4                   -- margen transparente de la imagen
 local INSET = 10                 -- del borde visible al interior (el anillo oscuro empieza a 10 px)
 local GEMS = {{32.5, 28.5}, {566.5, 28.5}, {32.5, 370.5}, {566.5, 370.5}}   -- centros de las gemas (px de la imagen)
+local FRAME_A = .9            -- opacidad del marco dorado
 local OPEN_T, CLOSE_T = .30, .16
 V.CLOSE_T = CLOSE_T
 
@@ -42,7 +43,26 @@ local function frame(smooth)
         local ok, data = pcall(love.image.newImageData, PATH)
         if ok and data then
             -- relleno liso = (11, 53, 56) con alfa ~0.74; los pixeles del anillo / adornos tienen otros colores u opacidad total
-            pcall(data.mapPixel, data, function(_, _, r, gg, b, a)
+            -- gemas de las esquinas fuera del todo (piedra y engaste): el rombo se rellena con el borde recto que sigue
+            -- (filas de arriba/abajo o columnas de los lados) y, dentro, con el relleno del panel
+            local okc, src = pcall(data.clone, data)
+            if not okc or not src then src = data end
+            local W0, H0 = data:getDimensions()
+            local RG, TB = 24, 17
+            pcall(data.mapPixel, data, function(x, y, r, gg, b, a)
+                for i = 1, 4 do
+                    local gm = GEMS[i]
+                    if math.abs(x + .5 - gm[1]) + math.abs(y + .5 - gm[2]) <= RG then
+                        local sx = gm[1] < W0 / 2 and 1 or -1
+                        local sy = gm[2] < H0 / 2 and 1 or -1
+                        local dy = sy == 1 and y or (H0 - 1 - y)
+                        local dx = sx == 1 and x or (W0 - 1 - x)
+                        if dy <= dx and dy < TB then r, gg, b, a = src:getPixel(math.floor(gm[1] + sx * 44), y)
+                        elseif dx < TB then r, gg, b, a = src:getPixel(x, math.floor(gm[2] + sy * 52))
+                        else r, gg, b, a = src:getPixel(math.floor(gm[1] + sx * 70), math.floor(gm[2] + sy * 80)) end
+                        break
+                    end
+                end
                 if a > .55 and a < .90 and math.abs(r - 11 / 255) < .03 and math.abs(gg - 53 / 255) < .03 and math.abs(b - 56 / 255) < .03 then
                     return r, gg, b, 0
                 end
@@ -100,6 +120,17 @@ extern vec3 c0;
 extern vec3 c1;
 extern vec3 c2;
 extern float boost;
+extern Image bg;        // lienzo del fondo (ui/backdrop.lua), cubre toda la ventana
+extern vec2 scr;        // tamaño en píxeles reales del destino
+extern float useBg;     // 0 = sin fondo (degradado a media transparencia)
+extern float bgDim;     // oscurecido que lleva el fondo encima
+extern float cham;      // esquina cortada a 45 grados (px): el interior sigue la forma del marco
+extern vec2 uMouse;     // ratón en px locales del interior (con retraso suave)
+extern vec2 uMouseVel;  // velocidad del ratón (px/s locales)
+extern float uMouseK;   // 0..1: presencia del ratón sobre el panel (0 = sin efecto)
+extern float taps;      // muestras del desenfoque (14 / 7 en móvil)
+extern float oct;       // 1 = ondas baratas (móvil), 2 = completas
+extern float wt;        // tiempo de las ondas (0 = ondas quietas)
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn(vec2 p) {
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -121,7 +152,60 @@ vec4 effect(vec4 col, Image tex, vec2 tc, vec2 sc) {
     c *= mix(0.55, 1.0, v);
     c *= 1.0 + boost;
     c += (h21(floor(uv * size)) - 0.5) * 0.012;
-    return vec4(c, 1.0) * col;
+    // máscara con la forma del interior del marco: rectángulo con esquinas cortadas, borde suave de 1 px
+    vec2 lp = uv * size;
+    float cd = min(min(lp.x + lp.y, size.x - lp.x + lp.y), min(lp.x + size.y - lp.y, size.x - lp.x + size.y - lp.y)) - cham;
+    float edge = min(min(lp.x, size.x - lp.x), min(lp.y, size.y - lp.y));
+    float msk = clamp(cd * 0.7071 + 0.5, 0.0, 1.0) * clamp(edge + 0.5, 0.0, 1.0);
+    if (useBg < 0.5) return vec4(c, 0.93 * msk) * col;
+    // agua: desplazamiento suave del fondo (unos pocos píxeles) con ondas lentas + brillo de cáusticas muy suave
+    float wk = scr.y / 720.0;
+    vec2 wp = sc / wk;
+    vec2 wo = vec2(sin(wp.y * 0.045 + wt * 0.9 + sin(wp.x * 0.021 + wt * 0.5) * 1.6),
+                  sin(wp.x * 0.039 - wt * 0.8 + sin(wp.y * 0.026 - wt * 0.4) * 1.6));
+    float ca = 0.5 + 0.5 * sin(dot(wp, vec2(0.031, 0.047)) + wt * 0.7 + wo.x * 1.3);
+    if (oct > 1.5) {
+        wo += 0.6 * vec2(sin(wp.x * 0.083 + wp.y * 0.052 - wt * 1.3), sin(wp.y * 0.091 - wp.x * 0.047 + wt * 1.1));
+        ca = ca * (0.5 + 0.5 * sin(dot(wp, vec2(-0.057, 0.036)) - wt * 0.6 + wo.y * 1.1));
+    }
+    // curvatura suave cerca del borde interior: el fondo se dobla unos pocos píxeles hacia dentro
+    vec2 ctr = (uv - 0.5) * size;
+    float e = 1.0 - smoothstep(0.0, 22.0, d);
+    vec2 bend = -normalize(ctr + vec2(0.001)) * e * e * 4.5 * wk;
+    vec2 cen = sc + wo * 2.6 * wk + bend;
+    // líquido que reacciona al ratón: lente suave (empuje radial) + ondas que se alejan + estela por la velocidad
+    if (uMouseK > 0.001) {
+        vec2 dm = lp - uMouse;
+        float r2 = dot(dm, dm);
+        float rl = sqrt(r2) + 0.001;
+        float sg = 52.0;
+        float g1 = exp(-r2 / (2.0 * sg * sg));
+        float spd = clamp(length(uMouseVel) / 900.0, 0.0, 1.0);
+        float ring = sin(rl * 0.13 - wt * 5.0) * exp(-rl / 85.0);
+        vec2 dirm = dm / rl;
+        cen += (-dirm * g1 * 7.0 + dirm * ring * (1.2 + 3.2 * spd) - uMouseVel * 0.010 * g1 * (0.4 + spd)) * wk * uMouseK;
+        ca += 0.18 * g1 * uMouseK;
+    }
+    // desenfoque suave (esmerilado): espiral de ángulo áureo
+    float rad = 8.0 * wk;
+    vec3 acc = vec3(0.0);
+    float wsum = 0.0;
+    for (int i = 0; i < 16; i++) {
+        if (float(i) >= taps) break;
+        float fi = float(i) + 0.5;
+        float rr = rad * sqrt(fi / taps);
+        float aa = fi * 2.39996;
+        vec2 suv = (cen + vec2(cos(aa), sin(aa)) * rr) / scr;
+        acc += Texel(bg, clamp(suv, vec2(0.002), vec2(0.998))).rgb;
+        wsum += 1.0;
+    }
+    vec3 wb = acc / max(wsum, 1.0) * (1.0 - bgDim);
+    wb *= 0.80 + 0.45 * pow(ca, 3.0);   // cáusticas: variación de brillo discreta
+    c = mix(wb * 0.85, c, 0.52);
+    // toque de cristal: brillo suave arriba y borde algo más claro (sin bisel grueso)
+    c += vec3(0.05, 0.055, 0.06) * (1.0 - smoothstep(0.0, 0.30, uv.y)) * (0.6 + 0.4 * ca);
+    c += vec3(0.04, 0.045, 0.05) * e * e;
+    return vec4(c, msk) * col;
 }
 ]]
 -- Destello: la posición en la ventana de cada pixel se reconstruye con los uniformes de cada trozo del marco.
@@ -154,6 +238,87 @@ local function shaders()
         if ok2 and s2 then sheenSh = s2 end
     end
     return fillSh, sheenSh
+end
+
+-- Fondo para la translucidez: envía el lienzo del fondo y los parámetros de las ondas. Sin lienzo (o dibujando en otro lienzo de
+-- distinto tamaño): useBg = 0 y el shader usa el degradado a media transparencia.
+-- Estado del «líquido» de cada panel: posición del ratón con retraso, velocidad y presencia (0..1).
+local liquid = {}
+local liquidN = 0
+local function mouseLiquid(st, app, motion, ix, iy, iw, ih)
+    local now = app and app.t or 0
+    local mx, my = app and app.mx, app and app.my
+    local dt = math.min((app and app.dt) or 1 / 60, .1)
+    if dt <= 0 then dt = 1 / 60 end
+    local over = motion and mx and my and not (app and app.blockHover)
+        and mx >= ix - 6 and mx <= ix + iw + 6 and my >= iy - 6 and my <= iy + ih + 6
+    if st.lt == now then return st end   -- ya actualizado en este cuadro
+    st.lt = now
+    if over then
+        local lx, ly = mx - ix, my - iy
+        if (st.k or 0) < .02 or not st.px then
+            st.px, st.py, st.mx, st.my, st.vx, st.vy = lx, ly, lx, ly, 0, 0
+        end
+        local ivx, ivy = (lx - st.mx) / dt, (ly - st.my) / dt
+        local e = math.min(1, dt * 8)
+        st.vx = (st.vx or 0) + (ivx - (st.vx or 0)) * e
+        st.vy = (st.vy or 0) + (ivy - (st.vy or 0)) * e
+        st.mx, st.my = lx, ly
+        local f = math.min(1, dt * 9)
+        st.px = st.px + (lx - st.px) * f
+        st.py = st.py + (ly - st.py) * f
+        st.k = math.min(1, (st.k or 0) + dt * 6)
+    else
+        st.k = math.max(0, (st.k or 0) - dt * 2.5)
+        local d = math.max(0, 1 - dt * 5)
+        st.vx, st.vy = (st.vx or 0) * d, (st.vy or 0) * d
+    end
+    return st
+end
+local function flatLiquid(key)
+    local st = liquid[key]
+    if not st then
+        if liquidN > 96 then liquid = {}; liquidN = 0 end
+        st = {}
+        liquid[key] = st
+        liquidN = liquidN + 1
+    end
+    return st
+end
+
+local function sendBg(fsh, app, motion, st, ix, iy, iw, ih, cham)
+    if st then
+        mouseLiquid(st, app, motion, ix, iy, iw, ih)
+        local vx = clamp(st.vx or 0, -1800, 1800)
+        local vy = clamp(st.vy or 0, -1800, 1800)
+        pcall(function()
+            fsh:send("uMouse", {st.px or 0, st.py or 0}); fsh:send("uMouseVel", {vx, vy})
+            fsh:send("uMouseK", motion and (st.k or 0) or 0)
+        end)
+    else
+        pcall(function() fsh:send("uMouse", {0, 0}); fsh:send("uMouseVel", {0, 0}); fsh:send("uMouseK", 0) end)
+    end
+    pcall(fsh.send, fsh, "cham", cham or 0)
+    local use = false
+    local okB, B = pcall(require, "ui.backdrop")
+    if okB and B.canvas then
+        local cv, _, _, dim = B.canvas()
+        local pw, ph = g.getDimensions()
+        if g.getPixelDimensions then pw, ph = g.getPixelDimensions() end
+        local tgt = g.getCanvas and g.getCanvas()
+        if cv and (not tgt or (tgt.getPixelWidth and tgt:getPixelWidth() == pw and tgt:getPixelHeight() == ph)) then
+            use = pcall(function()
+                fsh:send("bg", cv)
+                fsh:send("scr", {pw, ph})
+                fsh:send("bgDim", dim or .25)
+                fsh:send("oct", (app and app.mobile) and 1 or 2)
+                fsh:send("taps", (app and app.mobile) and 7 or 14)
+                fsh:send("wt", motion and (app and app.t or 0) or 0)
+            end)
+        end
+    end
+    pcall(fsh.send, fsh, "useBg", use and 1 or 0)
+    return use
 end
 
 -- Pixel blanco en memoria (sin PNG): sirve para pintar el interior con el shader, con coordenadas de textura 0..1.
@@ -332,6 +497,7 @@ function V.begin(app, x, y, w, h, opts)
             fsh:send("c0", c0); fsh:send("c1", c1); fsh:send("c2", c2); fsh:send("boost", 0)
         end)
         if okS then
+            sendBg(fsh, app, motion, st, ix, iy, iw, ih, 12 * s)
             g.setShader(fsh)
             T.color({1, 1, 1}, 1)
             g.draw(wimg, ix, iy, 0, iw, ih)
@@ -343,35 +509,18 @@ function V.begin(app, x, y, w, h, opts)
     end
     if not drawn then
         -- sin shader: degradado vertical con los colores de la paleta
-        T.color(c1, 1); g.rectangle("fill", ix, iy, iw, ih)
-        T.vgrad(ix, iy, iw, ih * .55, c0, .85)
-        T.vgrad(ix, iy + ih * .5, iw, ih * .5, c2, .55, true)
+        T.color(c1, .93); g.rectangle("fill", ix, iy, iw, ih)
+        T.vgrad(ix, iy, iw, ih * .55, c0, .85 * .93)
+        T.vgrad(ix, iy + ih * .5, iw, ih * .5, c2, .55 * .93, true)
     end
-    -- marco
-    T.color({1, 1, 1}, 1)
+    -- marco (un poquito translúcido)
+    T.color({1, 1, 1}, FRAME_A)
     local fx, fy, fw, fh = X - MARG * s, Y - MARG * s, W + 2 * MARG * s, H + 2 * MARG * s
     if not drawFrame(fx, fy, fw, fh, s) then
         T.rrect(X - 2, Y - 2, W + 4, H + 4, 6, T.goldDk, 1, "line")
     end
+    T.color({1, 1, 1}, 1)
     if motion and alpha > .9 then
-        -- gemas: centelleo suave (brillo aditivo y, de vez en cuando, destello en cruz)
-        for i, gm in ipairs(GEMS) do
-            local gx = fx + (gm[1] <= IW / 2 and gm[1] * s or fw - (IW - gm[1]) * s)
-            local gy = fy + (gm[2] <= IH / 2 and gm[2] * s or fh - (IH - gm[2]) * s)
-            local k = .5 + .5 * math.sin(now * 1.7 + i * 1.9 + st.ph)
-            T.glow(gx, gy, 15 * s * 2 * (.8 + .25 * k), {.55, 1, .93}, .10 + .20 * k)
-            local f = (now * .35 + i * .27 + st.ph) % 1
-            if f < .12 then
-                local ka = math.sin(f / .12 * math.pi)
-                local r = 13 * s * (1 + ka)
-                T.color({.85, 1, .95}, .75 * ka)
-                local mode = g.getBlendMode()
-                g.setBlendMode("add")
-                g.rectangle("fill", gx - r, gy - s, r * 2, 2 * s)
-                g.rectangle("fill", gx - s, gy - r, 2 * s, r * 2)
-                g.setBlendMode(mode)
-            end
-        end
         -- destello que recorre el marco cada pocos segundos
         if ssh and frame() then
             local period = 5.5
@@ -497,13 +646,15 @@ function V.flat(app, x, y, w, h, opts)
         fsh:send("c0", c0); fsh:send("c1", c1); fsh:send("c2", c2); fsh:send("boost", opts.boost or 0)
     end)
     if ok and iw > 2 and ih > 2 then
+        sendBg(fsh, app, motion, flatLiquid(X .. ":" .. Y .. ":" .. W .. ":" .. H), ix, iy, iw, ih, 12 * s)
         g.setShader(fsh)
         T.color({1, 1, 1}, 1)
         g.draw(wimg, ix, iy, 0, iw, ih)
         g.setShader()
     end
-    T.color({1, 1, 1}, 1)
+    T.color({1, 1, 1}, FRAME_A)
     drawFrame(FX, FY, FW, FH, s)
+    T.color({1, 1, 1}, 1)
     if opts.hl then
         local mode = g.getBlendMode()
         g.setBlendMode("add")
