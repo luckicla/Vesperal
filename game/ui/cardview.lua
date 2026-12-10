@@ -2183,7 +2183,7 @@ end
 -- calculados), noTilt = true (nunca). Sin animaciones (Opciones > Movimiento) no hay inclinación.
 V.TILT_MAX = .30            -- ángulo (rad) con el ratón en el borde de la carta
 V.TILT_D = 800              -- distancia de la cámara, en unidades de carta (menor = más perspectiva)
-V.BADGE_Z = 14              -- cuánto flotan las insignias sobre la cara (unidades de carta)
+V.BADGE_Z = 17              -- cuánto flotan las insignias sobre la cara (unidades de carta)
 V.TILT_LIFT = .018          -- la carta sube (fracción de su ancho) y crece un poco con el ratón encima
 V.TILT_GROW = .035
 V.blockHover = false        -- main.lua: hay una transición, un panel o una ventana modal por encima
