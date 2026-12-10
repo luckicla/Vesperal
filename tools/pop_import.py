@@ -121,6 +121,21 @@ def build(orig_path, gpt_path, out_path):
     return score, wm.mean()
 
 
+def art_of(game_dir):
+    """id -> id de la ilustración que usa (cartas con artOf, resuelto en cadena)."""
+    m = {}
+    try:
+        src = open(os.path.join(game_dir, "data", "cards.lua"), encoding="utf-8").read()
+        for line in src.splitlines():
+            i = re.search(r'id="([^"]+)"', line)
+            a = re.search(r'artOf="([^"]+)"', line)
+            if i and a:
+                m[i.group(1)] = a.group(1)
+    except OSError:
+        pass
+    return m
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("src")
@@ -143,7 +158,12 @@ def main():
         name = re.sub(r"_pop$", "", os.path.splitext(f)[0].lower())
         full = name.endswith("_fullart")
         cid = name[:-len("_fullart")] if full else name
-        orig = os.path.join(a.art, "fullart" if full else "ilustraciones", cid + ".png")
+        src_id = cid
+        aof = art_of(os.path.dirname(os.path.abspath(a.art)))
+        seen = 0
+        while not os.path.exists(os.path.join(a.art, "fullart" if full else "ilustraciones", src_id + ".png")) and src_id in aof and seen < 8:
+            src_id = aof[src_id]; seen += 1
+        orig = os.path.join(a.art, "fullart" if full else "ilustraciones", src_id + ".png")
         if not os.path.exists(orig):
             print("%-22s sin original (%s)" % (f, orig)); bad += 1; continue
         out = os.path.join(a.out, cid + ("_fullart" if full else "") + "_pop.png")
