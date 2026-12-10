@@ -220,6 +220,13 @@ local VIOLET = Z.HUE.violet
 local function tileContent(d, label, sub, isz, fsz)
     -- icono a la izquierda; a su derecha el nombre (y debajo la línea pequeña si la hay); todo centrado en el hueco liso
     return function(x, y, w, h, txt)
+        if isz == 0 then
+            -- sin icono (salas): solo el nombre, centrado
+            local fs = fsz
+            while fs > 12 and T.width(label, "ui", fs) > w - 4 do fs = fs - 1 end
+            T.shadowText(label, x, y + h / 2 - 3 - fs * .62, "ui", fs, txt, w, "center")
+            return
+        end
         local ir = math.max(isz, 11)
         local fs = fsz
         local function gwOf(f) return ir * 2 + 10 + math.max(T.width(label, "ui", f), sub and T.width(sub, "ui", 13) or 0) end
@@ -264,12 +271,12 @@ local function drawModes(app)
     local function quickSlot(d, kind, bx, by0, bw, bh, big)
         local ok = quickOk(d)
         local label = d.quickLabel or d.label
-        slot("mq_" .. d.id, d, label, big and (d.quickSub or "Rival al instante") or nil, kind, RED, big and 14 or 10, big and 21 or 16,
+        slot("mq_" .. d.id, d, label, big and (d.quickSub or "Rival al instante") or nil, kind, RED, big and 14 or 0, big and 21 or 16,
             bx, by0, bw, bh, function() startQuick(app, d) end, ok, label, d.quickDesc or d.desc or "", big and ok)
     end
     local function roomSlot(d, bx, by0, bw, bh)
         local avail2 = Modes.available(d)
-        slot("mm_" .. d.id, d, d.label, nil, "normal", VIOLET, 10, 16, bx, by0, bw, bh, function() pick(app, d) end, avail2,
+        slot("mm_" .. d.id, d, d.label, nil, "normal", VIOLET, 0, 16, bx, by0, bw, bh, function() pick(app, d) end, avail2,
             d.label, avail2 and d.desc or "No se ha podido cargar este modo.")
     end
     -- fila 1
