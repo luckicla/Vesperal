@@ -295,6 +295,12 @@ end
 -- propio fondo. Z.rev = radio del frente en píxeles virtuales (nil = sin frente: se usa el oscurecido liso Z.dark).
 local revShader, revTried
 local REV_PIX = [[
+#ifdef GL_ES
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#endif
+#endif
+
 extern vec2 ctr; extern float pxs; extern float R; extern float time; extern float fade;
 extern vec3 dark; extern vec3 gc1; extern vec3 gc2;
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }

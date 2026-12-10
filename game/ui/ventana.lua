@@ -113,6 +113,12 @@ end
 
 -- Shaders ------------------------------------------------------------------------------------------------------------
 local FILL = [[
+#ifdef GL_ES
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#endif
+#endif
+
 extern vec2 size;
 extern float time;
 extern float seed;

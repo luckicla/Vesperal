@@ -1,3 +1,8 @@
+#ifdef GL_ES
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;   // en móvil LÖVE usa mediump por defecto: el remolino se rompe (casi todo negro)
+#endif
+#endif
 // Fondo de pintura en remolino: adaptado del shader de Toorband Casino (luckicla/toorbandcasino).
 uniform vec2 uRes; uniform float uTime, uSpinT, uFlowT, uPix;
 uniform vec3 uC0, uC1, uC2, uGold, uPulseC;
