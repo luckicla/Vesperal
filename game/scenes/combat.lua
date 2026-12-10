@@ -1245,7 +1245,25 @@ local function chips(split, x, y, size, center, w)
     return #items
 end
 
+local drawPokerPanelBody
+-- la baza de póker, un pelín más pequeña (escala desde su esquina de abajo a la derecha; el ratón y las zonas de clic se ajustan)
+local PK_SCALE = .9
 local function drawPokerPanel()
+    local ax, ay = PANEL.x + PANEL.w, PANEL.y + PANEL.h
+    local n0 = #app.hits
+    local mx, my = app.mx, app.my
+    app.mx, app.my = ax + (mx - ax) / PK_SCALE, ay + (my - ay) / PK_SCALE
+    g.push(); g.translate(ax, ay); g.scale(PK_SCALE); g.translate(-ax, -ay)
+    local ok, err = pcall(drawPokerPanelBody)
+    g.pop()
+    app.mx, app.my = mx, my
+    for i = n0 + 1, #app.hits do
+        local h = app.hits[i]
+        h.x, h.y, h.w, h.h = ax + (h.x - ax) * PK_SCALE, ay + (h.y - ay) * PK_SCALE, h.w * PK_SCALE, h.h * PK_SCALE
+    end
+    if not ok then error(err, 0) end
+end
+function drawPokerPanelBody()
     local p = f.p.poker
     local px, py, pw, ph = PANEL.x, PANEL.y, PANEL.w, PANEL.h
     T.panel(px, py, pw, ph, {fill={.07,.05,.10}, gold=true})
@@ -1256,11 +1274,12 @@ local function drawPokerPanel()
     local scoring = {}
     if res then for _, i in ipairs(res.scoring) do scoring[i] = true end end
     -- cartas
-    local cw = 64
+    local cw = 58
     local myTurn = f.active == "p" and not busy() and not f.outcome
+    local step = (pw - 52) / 5          -- las 5 cartas centradas dentro del marco (sin pisar el borde dorado)
     for i = 1, 5 do
         local c = p.hand[i]
-        local x = px + 40 + (i - 1) * 70
+        local x = px + 26 + (i - .5) * step
         local y = py + 100
         if c then
             local over = T.inside(x - cw/2, y - 46, cw, 92, app.mx, app.my) and not view.drag
