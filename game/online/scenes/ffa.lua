@@ -1874,7 +1874,7 @@ local function drawScene(a)
         lastIdle = (not pk.used) and #(pk.hand or {}) > 0
     end
     T.button(app, "ffa_end", label, 950, 226, 272, 64, turn and function() endTurn() end or nil,
-        {style = "gold", size = 22, font = "display", pulse = turn and o and not (function()
+        {style = "gold", gems = true, size = 22, font = "display", pulse = turn and o and not (function()
             for _, e in ipairs(o.hand or {}) do if e.playable then return true end end
             return o.poker and (o.poker.canPlay or o.poker.canSwap)
         end)()})

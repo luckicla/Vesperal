@@ -1858,7 +1858,7 @@ local function drawCombatBody(a)
     T.button(app, "end_turn", label, ex, ey, ew, eh,
         myTurn and function()
             doEndTurn()
-        end or nil, {style="gold", size=bigT and 32 or 22, font="display", pulse=myTurn and not F.hasMoves(f)})
+        end or nil, {style="gold", size=bigT and 32 or 22, font="display", pulse=myTurn and not F.hasMoves(f), gems=true})
     if myTurn and not f.p.poker.used and #f.p.poker.hand > 0 then
         local pul = .6 + .4 * math.sin(app.t * 5)
         I.push("st2", 1086, 300, 1.2, {noRot = true}); T.text("Baza sin usar: el rival ganará +2 de potencia", bigT and PANEL.x or 950, bigT and 300 or 294, "ui", bigT and 14 or 12, T.red, bigT and PANEL.w or 272, "center", pul); g.pop()

@@ -125,11 +125,11 @@ function S.draw(app)
     else
         T.text("El oro sirve en el Bazar para comprar sobres (más cartas posibles) y barajas nuevas.", 0, panelBottom + 40, "ui", 17, T.muted, T.W, "center")
     end
-    T.button(app, "su_go", "Volver", T.W/2 - 130, BTN_Y, 260, 46, function()
+    T.tapAnywhere(app, "volver al menú", function()
         app.data.run = nil
         app:save()
         app:go("menu")
-    end, {style="gold", size=18})
+    end, BTN_Y + 12)
     X.draw(S.fx)
 end
 

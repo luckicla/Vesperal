@@ -705,6 +705,15 @@ function T.hit(app, x, y, w, h, fn, id)
     return T.inside(x, y, w, h, app.mx, app.my) and not app.blockHover
 end
 
+-- «Haz clic en cualquier sitio para …»: zona de clic de toda la pantalla (regístrala ANTES que los botones, para que estos
+-- manden) y el texto translúcido que respira abajo. what = «volver al menú», etc. y = alto del texto (por defecto, abajo).
+function T.tapAnywhere(app, what, fn, y, a)
+    if fn then T.hit(app, T.X0 or 0, T.Y0 or 0, (T.X1 or T.W) - (T.X0 or 0), (T.Y1 or T.H) - (T.Y0 or 0), fn, "tap_anywhere") end
+    local txt = (app.mobile and "Toca en cualquier sitio para " or "Haz clic en cualquier sitio para ") .. what
+    local k = .45 + .25 * math.sin((app.t or 0) * 2.4)
+    T.text(txt, 0, y or (T.H - 44), "ui", 17, T.paper, T.W, "center", k * (a or 1))
+end
+
 -- Iconos -----------------------------------------------------------------
 local function circle(mode, x, y, r) g.circle(mode, x, y, r, math.max(12, math.floor(r * 1.4))) end
 

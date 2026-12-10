@@ -2275,6 +2275,7 @@ end
 
 -- Proyección de un punto de la carta (centrado, unidades de carta; z = altura sobre la cara) con el giro en Y (tx) y en X (ty) y
 -- perspectiva. El borde del lado del ratón se aleja de quien mira.
+local tiltQuad = {}
 local function proj(X, Y, Z, tx, ty)
     local ay, ax = tx * V.TILT_MAX, ty * V.TILT_MAX
     local cy_, sy_, cx_, sx_ = math.cos(ay), math.sin(ay), math.cos(ax), math.sin(ax)
@@ -2606,14 +2607,50 @@ function V.card(id, up, x, y, w, o)
     local h = w * V.CH / V.CW
     local ww = w * math.abs(fx)
     local tkk = tk and math.min(1, tk) or 0
-    if o.shadow ~= false then overlay(x + (o.shadowDX or 6) * (1 + .8 * tkk), y + (o.shadowDY or 10) * (1 + .8 * tkk), rot, ww, h, 14 * s * 2, {0,0,0}, (o.shadowA or .35) * a * (1 + .25 * tkk)) end
+    -- con la carta inclinada, la sombra y la luz siguen su forma proyectada (se mueven y giran con ella)
+    local pcx, pcy, pw2, ph2 = x, y, ww, h
+    if tx and tkk > .001 then
+        local tq = tiltQuad
+        local fxs = math.abs(fx)
+        local cr, sr = math.cos(rot), math.sin(rot)
+        local n = 0
+        local W2, H2, R = V.CW / 2, V.CH / 2, 14
+        local minx, maxx, miny, maxy = 1e9, -1e9, 1e9, -1e9
+        for c = 0, 3 do   -- esquinas redondeadas: 4 puntos por esquina
+            local sxn = (c == 0 or c == 3) and -1 or 1
+            local syn = (c < 2) and -1 or 1
+            local a0 = ({math.pi, 1.5 * math.pi, 0, .5 * math.pi})[c + 1]
+            for i = 0, 3 do
+                local an = a0 + i / 3 * (math.pi / 2)
+                local X = sxn * (W2 - R) + math.cos(an) * R
+                local Y = syn * (H2 - R) + math.sin(an) * R
+                local px, py = proj(X, Y, 0, tx, ty)
+                px, py = px * s * fxs, py * s
+                local qx, qy = x + px * cr - py * sr, y + px * sr + py * cr
+                n = n + 1; tq[2 * n - 1], tq[2 * n] = qx, qy
+                if qx < minx then minx = qx end; if qx > maxx then maxx = qx end
+                if qy < miny then miny = qy end; if qy > maxy then maxy = qy end
+            end
+        end
+        for i = 2 * n + 1, #tq do tq[i] = nil end
+        pcx, pcy = (minx + maxx) / 2, (miny + maxy) / 2
+        local sx0, sy0 = math.abs(cr) * ww + math.abs(sr) * h, math.abs(sr) * ww + math.abs(cr) * h
+        pw2, ph2 = ww * (maxx - minx) / math.max(1, sx0), h * (maxy - miny) / math.max(1, sy0)
+        if o.shadow ~= false then
+            local dx, dy = (o.shadowDX or 6) * (1 + .8 * tkk), (o.shadowDY or 10) * (1 + .8 * tkk)
+            T.color({0, 0, 0}, (o.shadowA or .35) * a * (1 + .25 * tkk))
+            g.push(); g.translate(dx, dy)
+            pcall(g.polygon, "fill", tq)
+            g.pop()
+        end
+    elseif o.shadow ~= false then overlay(x + (o.shadowDX or 6) * (1 + .8 * tkk), y + (o.shadowDY or 10) * (1 + .8 * tkk), rot, ww, h, 14 * s * 2, {0,0,0}, (o.shadowA or .35) * a * (1 + .25 * tkk)) end
     -- sin halos grandes detrás de la carta: la selección es una luz suave alrededor de la carta (V.cardLight) en el combate
-    if o.glow and not V.pixelHalo then T.glow(x, y, w * .8, o.glow, .22 * a * (o.glowPulse or 1)) end
+    if o.glow and not V.pixelHalo then T.glow(pcx, pcy, w * .8, o.glow, .22 * a * (o.glowPulse or 1)) end
     if V.pixelHalo and (o.outline or o.glow) then
         -- luz alrededor, detrás de la carta, del color del halo/selección (el de selección, outline, manda sobre el glow)
         local lcol = o.outline or o.glow
         local lk = o.outline and (o.outlineAlpha or 1) or (o.glowPulse or 1)
-        V.cardLight(x, y, ww, h, rot, lcol, math.min(1, lk + .25) * a, o.sparkSeed or (x * .013 + y * .007), true)
+        V.cardLight(pcx, pcy, pw2, ph2, rot, lcol, math.min(1, lk + .25) * a, o.sparkSeed or (x * .013 + y * .007), true)
     end
     local ftilt = tx and {tx, ty} or o.tilt
     local asFull, boardMode = false, o.board

@@ -327,16 +327,14 @@ function S.draw(app)
     local ranked = st.mode == "ranked"
     local enabled = ba > .85
     -- partidas de torneo: se vuelve al cuadro (la escena de torneos reanuda con back_args)
-    local backLabel = st.back == "tournament" and "Volver al torneo" or "Volver al menú online"
+    local backWhat = st.back == "tournament" and "volver al torneo" or "volver al menú online"
+    local function back() app:go(st.back, st.backArgs) end
+    -- sin botón de volver: clic en cualquier sitio (los demás botones mandan, van encima)
+    T.tapAnywhere(app, backWhat, enabled and back or nil, ranked and (by + 64) or (by + 14), ba)
     if ranked then
-        T.button(app, "mr_again", "Buscar otra partida", lx, by, 300, 54, enabled and function()
+        T.button(app, "mr_again", "Buscar otra partida", 640 - 150, by - 6, 300, 54, enabled and function()
             app:go("ranked_queue", {mode = "ranked", back = st.back})
         end or nil, {style = "gold", size = 19})
-        T.button(app, "mr_back", backLabel, lx + 316, by, W - 316, 54, enabled and function() app:go(st.back, st.backArgs) end or nil,
-            {style = "ghost", size = 18})
-    else
-        T.button(app, "mr_back", backLabel, 640 - 170, by, 340, 54, enabled and function() app:go(st.back, st.backArgs) end or nil,
-            {style = "gold", size = 19})
     end
     T.gAlpha = old
 end

@@ -26,7 +26,8 @@ local MARG = 4                   -- margen transparente de la imagen
 local INSET = 10                 -- del borde visible al interior (el anillo oscuro empieza a 10 px)
 local GEMS = {{32.5, 28.5}, {566.5, 28.5}, {32.5, 370.5}, {566.5, 370.5}}   -- centros de las gemas (px de la imagen)
 local FRAME_A = .9            -- opacidad del marco dorado
-local KEEP_GEMS = true        -- gemas de las esquinas en todos los paneles (false = se borran del marco)
+local KEEP_GEMS = true        -- gemas de las esquinas: solo en ventanas y paneles grandes, nunca en el combate (ver gemsFor)
+local function gemsFor(calm, w, h) return KEEP_GEMS and not calm and w >= 300 and h >= 200 end
 local OPEN_T, CLOSE_T = .30, .16
 V.CLOSE_T = CLOSE_T
 
@@ -37,8 +38,12 @@ local function motionOn(app) return app.data and app.data.options and app.data.o
 
 -- Marco: copia en memoria con el interior liso (verde azulado, semitransparente) hecho transparente ----------------
 local frameImg, frameQ, frameSmooth
-local function frame(smooth)
-    if frameImg ~= nil then return (smooth and frameSmooth) or frameImg, frameQ end
+local gemImg, gemSmooth          -- variante CON gemas (solo ventanas y paneles grandes fuera del combate)
+local function frame(smooth, gems)
+    if frameImg ~= nil then
+        if gems and gemImg then return (smooth and gemSmooth) or gemImg, frameQ end
+        return (smooth and frameSmooth) or frameImg, frameQ
+    end
     frameImg = false
     if love.filesystem.getInfo(PATH) then
         local ok, data = pcall(love.image.newImageData, PATH)
@@ -48,10 +53,26 @@ local function frame(smooth)
             -- (filas de arriba/abajo o columnas de los lados) y, dentro, con el relleno del panel
             local okc, src = pcall(data.clone, data)
             if not okc or not src then src = data end
+            -- copia con gemas: solo se vacía el interior
+            local okg, gdata = pcall(data.clone, data)
+            if okg and gdata then
+                pcall(gdata.mapPixel, gdata, function(_, _, r, gg, b, a)
+                    if a > .55 and a < .90 and math.abs(r - 11 / 255) < .03 and math.abs(gg - 53 / 255) < .03 and math.abs(b - 56 / 255) < .03 then
+                        return r, gg, b, 0
+                    end
+                    return r, gg, b, a
+                end)
+                local okI, gi = pcall(g.newImage, gdata)
+                if okI and gi then
+                    gi:setFilter("nearest", "nearest"); gemImg = gi
+                    local okS, gs = pcall(g.newImage, gdata)
+                    if okS and gs then gs:setFilter("linear", "linear"); gemSmooth = gs end
+                end
+            end
             local W0, H0 = data:getDimensions()
             local RG, TB = 24, 17
             pcall(data.mapPixel, data, function(x, y, r, gg, b, a)
-                for i = 1, KEEP_GEMS and 0 or 4 do
+                for i = 1, 4 do
                     local gm = GEMS[i]
                     if math.abs(x + .5 - gm[1]) + math.abs(y + .5 - gm[2]) <= RG then
                         local sx = gm[1] < W0 / 2 and 1 or -1
@@ -113,8 +134,8 @@ end
 
 -- Marco en 9 trozos en el rectángulo exterior (x, y, w, h) (incluye el margen transparente), a escala s: las esquinas nunca se deforman.
 -- each(qx, qy, dx, dy, sx, sy): se llama antes de cada trozo (origen en la imagen, destino y escala) para el destello.
-local function drawFrame(x, y, w, h, s, each)
-    local im, q = frame(s < .5)
+local function drawFrame(x, y, w, h, s, each, gems)
+    local im, q = frame(s < .5, gems)
     if not im then return false end
     local cx, cy = CAPX * s, CAPY * s
     local mw, mh = w - 2 * cx, h - 2 * cy
@@ -595,12 +616,13 @@ function V.begin(app, x, y, w, h, opts)
     -- marco (un poquito translúcido)
     T.color({1, 1, 1}, FRAME_A)
     local fx, fy, fw, fh = X - MARG * s, Y - MARG * s, W + 2 * MARG * s, H + 2 * MARG * s
-    if not drawFrame(fx, fy, fw, fh, s) then
+    local gems = gemsFor(calm, W, H)
+    if not drawFrame(fx, fy, fw, fh, s, nil, gems) then
         T.rrect(X - 2, Y - 2, W + 4, H + 4, 6, T.goldDk, 1, "line")
     end
     T.color({1, 1, 1}, 1)
     if motion and alpha > .9 then
-        gemSparkle(fx, fy, fw, fh, s, now, st.ph)
+        if gems then gemSparkle(fx, fy, fw, fh, s, now, st.ph) end
         -- destello que recorre el marco cada pocos segundos
         if ssh and frame() then
             local period = 5.5
@@ -620,7 +642,7 @@ function V.begin(app, x, y, w, h, opts)
                     T.color({1, 1, 1}, 1)
                     drawFrame(fx, fy, fw, fh, s, function(qx, qy, dx, dy, sx, sy)
                         pcall(function() ssh:send("qOrg", {qx, qy}); ssh:send("pOrg", {dx, dy}); ssh:send("pScale", {sx, sy}) end)
-                    end)
+                    end, gems)
                     g.setShader()
                     g.setBlendMode(mode, am)
                 else
@@ -758,17 +780,18 @@ function V.flat(app, x, y, w, h, opts)
         g.draw(wimg, ix, iy, 0, iw, ih)
         g.setShader()
     end
+    local gems = gemsFor(calm, W, H)
     T.color({1, 1, 1}, FRAME_A)
-    drawFrame(FX, FY, FW, FH, s)
+    drawFrame(FX, FY, FW, FH, s, nil, gems)
     T.color({1, 1, 1}, 1)
-    if motion and s >= .3 then gemSparkle(FX, FY, FW, FH, s, app.t or 0, (X * .013 + Y * .007) % 6) end
+    if gems and motion and s >= .3 then gemSparkle(FX, FY, FW, FH, s, app.t or 0, (X * .013 + Y * .007) % 6) end
     if opts.hl then
         local mode = g.getBlendMode()
         g.setBlendMode("add")
         T.color({.95, .62, .12}, .6)
-        drawFrame(FX, FY, FW, FH, s)
+        drawFrame(FX, FY, FW, FH, s, nil, gems)
         T.color({1, .8, .4}, .25)
-        drawFrame(FX, FY, FW, FH, s)
+        drawFrame(FX, FY, FW, FH, s, nil, gems)
         g.setBlendMode(mode)
     end
     T.gAlpha = ga

@@ -778,13 +778,72 @@ local function recolored(path, hue)
     end
     return im
 end
+-- Botones sin gemas (mesas de combate, salvo «Terminar turno»): el rombo de cada caperuza se rellena con la columna central
+-- (el relleno liso) y, pegado al marco, con el color del borde. Medidas en px de cada imagen (centro del rombo y radio).
+local NOGEM = {
+    normal = {R = 21, ext = 53, inT = 14, cx = 33, cy = 39},
+    peq    = {R = 17, ext = 38, inT = 14, cx = 25, cy = 27},
+}
+local function stripGems(data, kind)
+    local P = NOGEM[kind]
+    if not P then return end
+    local W, H = data:getDimensions()
+    local src = data:clone()
+    -- centro del rombo (el pulsado va 2 px más abajo): media de los píxeles de la piedra
+    local sx, sy, n = 0, 0, 0
+    for y = 0, H - 1 do
+        for x = 0, P.ext - 1 do
+            local r, g2, b, a = src:getPixel(x, y)
+            if a > 0 and g2 > 150 / 255 and b > 140 / 255 and r < 200 / 255 then sx, sy, n = sx + x, sy + y, n + 1 end
+        end
+    end
+    local cx, cy = P.cx, P.cy
+    if n > 0 then cx, cy = sx / n + .5, sy / n + .5 end
+    local mid = math.floor(W / 2)
+    for y = P.inT, H - 1 - P.inT do
+        for x = 6, W - 7 do
+            local d1 = math.abs(x + .5 - cx) + math.abs(y + .5 - cy)
+            local d2 = math.abs(x + .5 - (W - cx)) + math.abs(y + .5 - cy)
+            if d1 <= P.R + .5 or d2 <= P.R + .5 then
+                local fx = (x < 14) and 7 or ((x >= W - 14) and (W - 8) or mid)
+                data:setPixel(x, y, src:getPixel(fx, y))
+            end
+        end
+    end
+end
+local nogemImgs = {}
+local function skin(path, hue, kind, nogem)
+    if not nogem then return (hue and recolored(path, hue)) or img(path, "nearest") end
+    local key = path .. "@" .. tostring(hue) .. "#ng"
+    local im = nogemImgs[key]
+    if im == nil then
+        im = false
+        local ok, data = pcall(love.image.newImageData, path)
+        if ok and data then
+            pcall(stripGems, data, kind)
+            if hue then
+                data:mapPixel(function(_, _, r, g2, b2, a2)
+                    if a2 > 0 then
+                        local hh, s2, v = rgb2hsv(r, g2, b2)
+                        if hh >= 135 and hh <= 225 and s2 > .12 then r, g2, b2 = hsv2rgb(hue, math.min(1, s2 * 1.05), v) end
+                    end
+                    return r, g2, b2, a2
+                end)
+            end
+            local ok2, i = pcall(g.newImage, data)
+            if ok2 then i:setFilter("nearest", "nearest"); im = i end
+        end
+        nogemImgs[key] = im
+    end
+    return im or ((hue and recolored(path, hue)) or img(path, "nearest"))
+end
 Z.HUE = {red = 352, violet = 272, gold = 40}
 
 local function drawFrame(kind, state, x, y, w, h, r, gc, ga)
     local K = KINDS[kind]
     local path = DIR .. "botones/" .. K.prefix .. state .. ".png"
     if not love.filesystem.getInfo(path) then path = DIR .. "botones/" .. K.prefix .. "normal.png" end
-    local im = (Z.recolorHue and recolored(path, Z.recolorHue)) or img(path, "nearest")
+    local im = skin(path, Z.recolorHue, kind, Z.noGem)
     if not im then return false end
     local q = quadsFor(kind, im)
     local s = h / K.H
@@ -890,6 +949,11 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
     local alpha = oldA * ia
     local okk = true
     if kind == "peq" and state == "apagado" then state = "normal" end
+    do   -- en las mesas de combate los botones van sin gemas (menos los que piden opts.gems, como «Terminar turno»)
+        local Vn = package.loaded["ui.ventana"]
+        Z.noGem = (Vn and Vn.battle and not opts.gems and NOGEM[kind]) and true or false
+    end
+    local noGem = Z.noGem
     g.setColor(0, 0, 0, .38 * alpha)
     do
         local K = KINDS[kind]
@@ -917,9 +981,10 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
         g.setBlendMode(mode)
     end
     Z.recolorHue = nil
+    Z.noGem = false
     -- texto + icono, centrados en el hueco interior liso (entre las gemas de las caperuzas)
     local K = KINDS[kind]
-    local capD = K.gem * h / K.H                 -- las gemas sobresalen de la caperuza: zona prohibida a su escala real
+    local capD = (noGem and 16 or K.gem) * h / K.H   -- las gemas sobresalen de la caperuza: zona prohibida a su escala real (sin gemas, solo el marco)
     local inner = w - 2 * capD - 2 * K.pad * h / K.H   -- hueco seguro = ancho - ambas caperuzas - margen
     local fkind = opts.font or "ui"
     local size = opts.size or (h < 46 and 17 or 20)

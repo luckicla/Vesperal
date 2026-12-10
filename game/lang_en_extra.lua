@@ -189,4 +189,10 @@ return {
     ["Catador de ultratumba"] = "Graveyard Taster",
     ["Al empezar tu turno: 1 de daño al rival y recuperas 1 de vida."] = "At the start of your turn: deal 1 damage to the rival and restore 1 health.",
     ["Huele la cosecha. Siempre es buena añada."] = "He smells the harvest. It is always a good vintage.",
+    ["Haz clic en cualquier sitio para volver al menú online"] = "Click anywhere to return to the online menu",
+    ["Toca en cualquier sitio para volver al menú online"] = "Tap anywhere to return to the online menu",
+    ["Haz clic en cualquier sitio para volver al torneo"] = "Click anywhere to return to the tournament",
+    ["Toca en cualquier sitio para volver al torneo"] = "Tap anywhere to return to the tournament",
+    ["Haz clic en cualquier sitio para volver al menú"] = "Click anywhere to return to the menu",
+    ["Toca en cualquier sitio para volver al menú"] = "Tap anywhere to return to the menu",
 }

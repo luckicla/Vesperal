@@ -1416,7 +1416,7 @@ local function drawBody(S, app)
     local myCan = enabled and not S.client:busy() and not app.modal
     local p = myTb and myTb.p and myTb.p.poker
     T.button(app, "end_turn", label, COLX + 14, 350, COLW - 28, 52, myCan and function() F.sel = nil; F.passMode = false; S.act({type = "end_turn"}) end or nil,
-        {style = "gold", size = 22, font = "display", pulse = myCan and opts and not F.msg and opts.hand and (function()
+        {style = "gold", gems = true, size = 22, font = "display", pulse = myCan and opts and not F.msg and opts.hand and (function()
             for _, o in ipairs(opts.hand) do if o.playable then return false end end
             return p and (p.used or #(p.hand or {}) == 0) or false
         end)()})
