@@ -10,6 +10,7 @@
 --   (No hay chat: el servidor no tiene ningún RPC para ello.)
 require("online.i18n")
 local T = require("ui.theme")
+local VW = require("ui.ventana")
 local WS = require("online.waitscreen")
 local B = require("ui.backdrop")
 local U = require("ui.common")
@@ -380,17 +381,17 @@ local function drawMember(app, m, x, y, w, h, compact, vp)
             app.modal = {
                 outside = function() app.modal = nil end,
                 draw = function()
-                    T.fill({.02,.01,.03}, .7)
+                    VW.dim(app, .7)
                     local mw = 460
                     local q = I.f("¿Expulsar a %s de la sala?", name)
                     local nb, lb = T.lines(q, "display", 24, mw - 60)
                     local mh = 32 + nb * lb + 24 + 48 + 28
                     local x0, y0 = T.W / 2 - mw / 2, math.floor(T.H / 2 - mh / 2)
-                    T.panel(x0, y0, mw, mh, {gold = true})
+                    VW.begin(app, x0, y0, mw, mh)
                     UI.userText(q, x0 + 30, y0 + 28, "display", 24, T.gold, mw - 60, "center")
                     local byy = y0 + 28 + nb * lb + 24
-                    T.button(app, "kk_no", "Cancelar", T.W / 2 - 200, byy, 190, 48, function() app.modal = nil end, {style = "ghost", size = 16})
-                    T.button(app, "kk_yes", "Expulsar", T.W / 2 + 10, byy, 190, 48, function() app.modal = nil; kick(app, m.user_id) end, {style = "danger", size = 17})
+                    VW.button(app, "kk_no", "Cancelar", T.W / 2 - 200, byy, 190, 48, function() app.modal = nil end, {style = "ghost", size = 16})
+                    VW.button(app, "kk_yes", "Expulsar", T.W / 2 + 10, byy, 190, 48, function() app.modal = nil; kick(app, m.user_id) end, {style = "danger", size = 17})
                 end,
             }
         end, {style = "danger", icon = "x", size = 14, r = 6})

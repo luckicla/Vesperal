@@ -992,7 +992,7 @@ local function drawTeam(S, app, tb, opts)
             local cy = y + PLATE_H / 2
             T.rrect(cx - 17, cy - 22, 34, 44, 5, {0,0,0}, .35)
             local u = sv and sv.lanes[l]
-            if u and not (t2 and t2.down) then V.unit(u, (sv.atk and sv.atk[l]) or u.atk, cx, cy, 34, {}) end
+            if u and not (t2 and t2.down) then V.unit(u, (sv.atk and sv.atk[l]) or u.atk, cx, cy, 34, {cos = cosOf(S, "p", tm.user_id)}) end
         end
         if canPass then
             local p = math.sin(app.t * 6) * .5 + .5
@@ -1158,7 +1158,7 @@ local function drawHand(S, app, canAct, down)
         local glow = sel and T.gold or nil
         if F.dragI == i then glow = (not (o and o.playable)) and T.red or nil end
         local sdx, sdy, sda = Dg.shadow(v)
-        V.card(inst.id, inst.up, v.x + dx, v.y + dy, HAND_W * v.s * dsc, {rot = v.r + dr, flip = fl, glow = glow, shadowDX = sdx, shadowDY = sdy, shadowA = sda, glowPulse = .7 + .3 * math.sin(app.t * 5),
+        V.card(inst.id, inst.up, v.x + dx, v.y + dy, HAND_W * v.s * dsc, {rot = v.r + dr, flip = fl, hover = (F.hover == i and not F.drag and F.dragI ~= i) or false, hkey = "hand" .. tostring(inst.uid or i), glow = glow, shadowDX = sdx, shadowDY = sdy, shadowA = sda, glowPulse = .7 + .3 * math.sin(app.t * 5),
             outline = can and not sel and F.dragI ~= i and fl > 0 and {.45,.9,1} or nil, outlineAlpha = .65 + .35 * math.sin(app.t * 4),
             dim = (down or not can) and not sel and F.dragI ~= i and not gray, prio = top == i or nil,
             gray = (gray or (o and o.cost and o.cost > ((myTable(S) or {p = {}}).p.mana or 0))) or nil})
@@ -1207,7 +1207,7 @@ local function drawPiles(S, app)
         local over = T.inside(cx - 26, PILE.y + 2, 52, PILE.h - 4, app.mx, app.my) and free
         if active then
             T.hit(app, cx - 26, PILE.y + 2, 52, PILE.h - 4, function()
-                U.openDeck(app, {title = title, subtitle = body, cards = list})
+                U.openDeck(app, {title = title, subtitle = body, cards = list, cos = cosOf(S, "p")})
             end, "pile_" .. id)
         end
         st.h = st.h + (((over and active) and 1 or 0) - st.h) * math.min(1, (app.dt or 0) * 14)
@@ -1220,11 +1220,11 @@ local function drawPiles(S, app)
             for j = layers - 1, 1, -1 do T.rrect(cx - cw / 2, cy - ch / 2 - j * 1.5, cw, ch, 6, j % 2 == 0 and {.07,.045,.11} or T.goldDk, .9) end
             local sh = id == "deck" and I.shimmer("deckshim", 7, 1) or 0
             local faceUp = id == "disc" and type(list) == "table" and #list > 0   -- usadas boca arriba, la última encima
-            local topO = {shadow = false, dim = dim, rot = -.08 * st.h + math.sin(sh * 12) * .05 * sh,
+            local topO = {cos = cosOf(S, "p"), shadow = false, dim = dim, rot = -.08 * st.h + math.sin(sh * 12) * .05 * sh,
                 outline = st.h > .01 and T.gold or nil, outlineAlpha = st.h * .8}
             if faceUp then
                 local prev = #list >= 2 and layers >= 2 and list[#list - 1]
-                if prev then V.card(prev.id, prev.up, cx, cy - layers * 1.5 + 1.5, cw, {shadow = false, rot = .05}) end
+                if prev then V.card(prev.id, prev.up, cx, cy - layers * 1.5 + 1.5, cw, {shadow = false, rot = .05, cos = cosOf(S, "p")}) end
                 local tc = list[#list]
                 topO.dim = false
                 V.card(tc.id, tc.up, cx, cy - layers * 1.5 - st.h * 6, cw, topO)
@@ -1342,7 +1342,7 @@ local function drawBody(S, app)
         if not (cur and cur.uid == gh.unit.uid) then
             local k = gh.t0 and math.min(1, (app.t - gh.t0) / .7) or 0
             V.unitCard(gh.unit, gh.unit.atk, gh.x, gh.y + k * 20, UH * V.CW / V.CH, {alpha = 1 - k, rot = k * .3, flash = k > 0 and 1 - k or nil,
-                scale = 1 - k * .3, prio = true})
+                scale = 1 - k * .3, prio = true, cos = cosOf(S, gh.side)})
         end
     end
     -- héroes
@@ -1448,7 +1448,7 @@ local function drawBody(S, app)
         local e = ease(k)
         local fs = (fl.s0 or 1) + (.62 - (fl.s0 or 1)) * e
         V.card(fl.inst.id, fl.inst.up, fl.x0 + (fl.x1 - fl.x0) * e, fl.y0 + (fl.y1 - fl.y0) * e - math.sin(k * math.pi) * 40, HAND_W * fs,
-            {rot = (fl.r0 or 0) * (1 - e), alpha = k < .7 and 1 or math.max(0, 1 - (k - .7) / .3), shadow = true, prio = true})
+            {rot = (fl.r0 or 0) * (1 - e), alpha = k < .7 and 1 or math.max(0, 1 - (k - .7) / .3), shadow = true, prio = true, cos = cosOf(S, "p")})
     end
     if meDown then
         T.rrect(278, 512, 600, 62, 14, {.10,.04,.05}, .9)

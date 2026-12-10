@@ -109,6 +109,7 @@ function D.open(app, opts)
                 local pinned = st.pin and st.pin.key == gr.key
                 local o = A.copt(cell.rot, nil, false, s > .02 and C.rarities[C.byId[gr.id].rarity].color or nil, s,
                     (s > .02 or pinned) and T.gold or nil, (pinned and math.max(.7, s) or .5 * s), true)
+                o.cos = opts.cos   -- foils de otro jugador (su mazo/usadas); nil = los tuyos
                 V.card(gr.id, gr.up, gx, gy, gw, o)
                 local tx, ty = gx - 26, gy + gw * .7 - 4
                 T.color({.03,.02,.05}, .95); V.chamfer(tx, ty, 52, 18, 1, 3)
@@ -144,7 +145,9 @@ function D.open(app, opts)
             if pin and C.byId[pin.id] then
                 local cw = 150
                 local cy = py + 138 + cw * .7
-                V.card(pin.id, pin.up, px + pw / 2, cy, cw, A.copt(0, nil, false, C.rarities[C.byId[pin.id].rarity].color, .6, T.gold, .5, true))
+                local po = A.copt(0, nil, false, C.rarities[C.byId[pin.id].rarity].color, .6, T.gold, .5, true)
+                po.cos = opts.cos
+                V.card(pin.id, pin.up, px + pw / 2, cy, cw, po)
                 local def = C.byId[pin.id]
                 local ty = py + 138 + cw * 1.4 + 8
                 T.text(def.name .. "  ×" .. countOf(pin.id), px + 16, ty, "bold", 16, T.paper, pw - 32, "center")

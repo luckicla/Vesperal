@@ -99,18 +99,18 @@ shot(PFX .. "-online")
 assert(click(300, 300), "clic en Jugar")
 frames(Menu, 4, 900, 400)
 shot(PFX .. "-online-jugar-anim")
-frames(Menu, 30, 500, 445)     -- ratón sobre «Duelo» (ayuda emergente)
+frames(Menu, 30, 175, 495)     -- ratón sobre «Duelo» (ayuda emergente)
 shot(PFX .. "-online-jugar")
-frames(Menu, 10, 230, 378)     -- ratón sobre «Duelo rápido» (arriba, destacada)
+frames(Menu, 10, 230, 400)     -- ratón sobre «Duelo rápido» (arriba, destacada)
 shot(PFX .. "-online-rapidas")
 -- partidas rápidas arriba: duelo rápido y clasificatoria entran directamente en la cola
 app.went = nil
-assert(click(230, 378) == "mq_duel" and app.went and app.went[1] == "ranked_queue" and app.went[2].mode == "duel", "duelo rápido -> cola")
+assert(click(230, 400) == "mq_duel" and app.went and app.went[1] == "ranked_queue" and app.went[2].mode == "duel", "duelo rápido -> cola")
 app.went = nil
-assert(click(500, 378) == "mq_ranked" and app.went and app.went[1] == "ranked_queue" and app.went[2].mode == "ranked", "clasificatoria -> cola")
+assert(click(500, 400) == "mq_ranked" and app.went and app.went[1] == "ranked_queue" and app.went[2].mode == "ranked", "clasificatoria -> cola")
 app.went = nil
 -- elegir Duelo: partida rápida (la primera), crear sala y unirse con código
-assert(click(500, 445), "clic en Duelo")
+assert(click(175, 495), "clic en Duelo")
 frames(Menu, 30, 900, 420)
 shot(PFX .. "-online-modo")
 -- Esc vuelve a los modos y otro Esc pliega

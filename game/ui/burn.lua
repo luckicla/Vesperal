@@ -311,7 +311,7 @@ function B.draw(st, o)
         g.translate(pad, pad)
         T.gAlpha, T.gDim = 1, 1
         T.localScale = (cw / Wp) / T.screenScale
-        V.card(o.id, o.up, CW / 2, CH / 2, CW, {shadow = false, nopop = true, cos = o.cos})
+        V.card(o.id, o.up, CW / 2, CH / 2, CW, {shadow = false, nopop = true, noTilt = true, cos = o.cos})
     end)
     g.pop()
     T.refreshScissor()   -- de vuelta del lienzo: el recorte de quien llama, bien orientado (ver ui/theme.lua)
@@ -370,7 +370,7 @@ function B.drawList(list, t, fx, cx, cy, w)
                 done = ok and res == true
                 if not done then b.old = true; b.st = nil end
             end
-            if not done then V.card(b.inst.id, b.inst.up, cx, cy, w, {alpha = math.max(0, 1 - k), nopop = true, cos = b.cos}) end
+            if not done then V.card(b.inst.id, b.inst.up, cx, cy, w, {alpha = math.max(0, 1 - k), nopop = true, noTilt = true, cos = b.cos}) end
         end
     end
     if #list == 0 then B.release() end

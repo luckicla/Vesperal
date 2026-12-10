@@ -693,6 +693,7 @@ local function mcSweep(all)
     if all and mcN >= MOB_CACHE and ok then MCACHE[ok] = nil; mcN = mcN - 1 end
 end
 function FX.frame() return frameNo end
+function FX.hooked() return hooked end   -- ¿hay beginFrame cada fotograma? (si no, quien lo use debe medir el tiempo)
 function FX.beginFrame() used = 0; hooked = true; frameNo = frameNo + 1 end
 
 -- Una carta fuera de la pantalla (o del recorte de una lista) no gasta efecto.
@@ -860,10 +861,15 @@ function FX.card(o)
             -- posición, tamaño, giro y volteo reales en pantalla: se leen de la transformación con la que
             -- se pinta la carta (así cuenta cualquier movimiento: mano, arrastre, sobres, listas que se desplazan)
             local x, y, w, rot, flip = o.x or 0, o.y or 0, o.w or 1, o.rot or 0, o.flip or 1
-            if g.transformPoint then
-                local cx, cy = g.transformPoint(W / 2, H / 2)
-                local ex, ey = g.transformPoint(W, H / 2)
-                local bx, by = g.transformPoint(W / 2, H)
+            local tp = o.tpts   -- puntos ya medidos por quien pinta la carta en un lienzo propio (la inclinación 3D de V.card)
+            if tp or g.transformPoint then
+                local cx, cy, ex, ey, bx, by
+                if tp then cx, cy, ex, ey, bx, by = tp[1], tp[2], tp[3], tp[4], tp[5], tp[6]
+                else
+                    cx, cy = g.transformPoint(W / 2, H / 2)
+                    ex, ey = g.transformPoint(W, H / 2)
+                    bx, by = g.transformPoint(W / 2, H)
+                end
                 if type(cx) ~= "number" or type(cy) ~= "number" or type(by) ~= "number" or type(ey) ~= "number" then cx = nil end
                 local ux, uy, vx, vy = 0, 0, 0, 0
                 if cx then ux, uy, vx, vy = ex - cx, ey - cy, bx - cx, by - cy end

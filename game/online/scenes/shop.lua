@@ -13,6 +13,7 @@
 -- Todo se compra con oro en el servidor (Shop.buy) y se equipa con Shop.equip. Solo arte que ya existe en game/art y, si está, el
 -- pack de cosméticos de game/art/cosmeticos/ (ver online/cosmetics.lua): nada se dibuja por código.
 local T = require("ui.theme")
+local Win = require("ui.ventana")
 local B = require("ui.backdrop")
 local U = require("ui.common")
 local X = require("ui.fx")
@@ -374,13 +375,13 @@ local function reveal(app, it)
     app.modal = {
         outside = close,
         draw = function()
-            local k = motion(app) and ease((app.t - t0) / .45) or 1
-            T.fill({.02,.01,.03}, .72 * k)
+            local k = 1   -- la apertura y el fundido los lleva la ventana (ui/ventana.lua)
+            Win.dim(app, .72 * k)
             local old = T.gAlpha
             T.gAlpha = old * k
             local w, h = 480, 440
             local px, py = (T.W - w) / 2, math.floor((T.H - h) / 2) + (1 - k) * 26
-            T.panel(px, py, w, h, {gold = true})
+            Win.begin(app, px, py, w, h)
             T.text("¡Es tuyo!", px, py + 22, "display", 34, T.gold, w, "center")
             T.glow(T.W / 2, py + 170, 130 + 10 * math.sin(app.t * 3), T.gold, .35)
             Thumb(app, it, T.W / 2 - 110, py + 74, 220, 192, 1)
@@ -394,12 +395,12 @@ local function reveal(app, it)
             local by = py + h - 74
             if single then
                 local bw = (w - 60 - 12) / 2
-                T.button(app, "rv_equip", "Equipar ahora", px + 30, by, bw, 52, function()
+                Win.button(app, "rv_equip", "Equipar ahora", px + 30, by, bw, 52, function()
                     close(); equip(app, kind, it.id)
                 end, {style = "gold", size = 18})
-                T.button(app, "rv_ok", "Seguir", px + 30 + bw + 12, by, bw, 52, close, {style = "ghost", size = 18})
+                Win.button(app, "rv_ok", "Seguir", px + 30 + bw + 12, by, bw, 52, close, {style = "ghost", size = 18})
             else
-                T.button(app, "rv_ok", "Seguir", px + 120, by, w - 240, 52, close, {style = "gold", size = 18})
+                Win.button(app, "rv_ok", "Seguir", px + 120, by, w - 240, 52, close, {style = "gold", size = 18})
             end
             T.gAlpha = old
             X.draw(S.fx)

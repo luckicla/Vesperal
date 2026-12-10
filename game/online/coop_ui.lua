@@ -1,6 +1,7 @@
 -- Piezas de interfaz del modo cooperativo: lista de jugadores (fotos y nombres), placas de equipo,
 -- barra superior, plazo de la fase y avisos de conexión. Solo usa recursos que ya existen en el juego.
 local T = require("ui.theme")
+local VW = require("ui.ventana")
 local V = require("ui.cardview")
 local U = require("ui.common")
 local K = require("data.content")
@@ -226,17 +227,17 @@ function CU.pauseMenu(app, onLeave)
     app.modal = {
         outside = close,
         draw = function()
-            T.fill({.02,.01,.03}, .72)
+            VW.dim(app, .72)
             local w, h = 440, 330
             local x0, y0 = T.W / 2 - w / 2, math.floor(T.H / 2 - h / 2)
-            T.panel(x0, y0, w, h, {gold = true})
+            VW.begin(app, x0, y0, w, h)
             T.text("Expedición en curso", x0, y0 + 22, "display", 32, T.gold, w, "center")
             T.text("La partida no se detiene: tus compañeros siguen jugando.", x0 + 36, y0 + 72, "ui", 15, T.muted, w - 72, "center")
-            T.button(app, "cpm_go", "Seguir jugando", x0 + 70, y0 + 120, w - 140, 50, close, {style = "gold", size = 19})
-            T.button(app, "cpm_opts", "Ajustes", x0 + 70, y0 + 184, w - 140, 46, function()
+            VW.button(app, "cpm_go", "Seguir jugando", x0 + 70, y0 + 120, w - 140, 50, close, {style = "gold", size = 19})
+            VW.button(app, "cpm_opts", "Ajustes", x0 + 70, y0 + 184, w - 140, 46, function()
                 close(); require("scenes.options").openOverlay(app)
             end, {style = "ghost", size = 17, icon = "gear"})
-            T.button(app, "cpm_leave", "Abandonar", x0 + 70, y0 + 246, w - 140, 46, function() close(); onLeave() end, {style = "danger", size = 17})
+            VW.button(app, "cpm_leave", "Abandonar", x0 + 70, y0 + 246, w - 140, 46, function() close(); onLeave() end, {style = "danger", size = 17})
         end,
     }
 end
@@ -248,15 +249,15 @@ function CU.confirmLeave(app, onYes)
     app.modal = {
         outside = close,
         draw = function()
-            T.fill({.02,.01,.03}, .7)
+            VW.dim(app, .7)
             local w, h = 520, 250
             local x0, y0 = T.W / 2 - w / 2, math.floor(T.H / 2 - h / 2)
-            T.panel(x0, y0, w, h, {gold = true})
+            VW.begin(app, x0, y0, w, h)
             T.text("¿Abandonar la expedición?", x0 + 30, y0 + 26, "display", 28, T.gold, w - 60, "center")
             T.text("Tus compañeros siguen sin ti (el piloto automático juega tu mesa). No recibirás recompensas y se te devuelve la apuesta.",
                 x0 + 36, y0 + 76, "body", 16, T.paper, w - 72, "center")
-            T.button(app, "cl_no", "Seguir jugando", x0 + 30, y0 + h - 76, 220, 48, close, {style = "ghost", size = 16})
-            T.button(app, "cl_yes", "Abandonar", x0 + w - 250, y0 + h - 76, 220, 48, function() close(); onYes() end, {style = "danger", size = 17})
+            VW.button(app, "cl_no", "Seguir jugando", x0 + 30, y0 + h - 76, 220, 48, close, {style = "ghost", size = 16})
+            VW.button(app, "cl_yes", "Abandonar", x0 + w - 250, y0 + h - 76, 220, 48, function() close(); onYes() end, {style = "danger", size = 17})
         end,
     }
 end

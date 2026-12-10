@@ -13,6 +13,7 @@
 -- Abrir:  app:go("match_duel", {match_id = ..., room_id = ..., mode = "duel" | "ranked", back = "menu"})
 --   (también como escena «duel», el nombre que busca el registro de modos). Sin match_id se busca la partida activa.
 local T = require("ui.theme")
+local VW = require("ui.ventana")
 local W = require("online.waitscreen")
 local B = require("ui.backdrop")
 local K = require("data.content")
@@ -588,13 +589,13 @@ local function fatalModal(code)
     local text = MU.errorText(code)
     app.modal = {
         draw = function()
-            T.fill({.02, .01, .03}, .8)
+            VW.dim(app, .8)
             local w, h = 460, 230
             local x0, y0 = (T.W - w) / 2, (T.H - h) / 2
-            T.panel(x0, y0, w, h, {gold = true})
+            VW.begin(app, x0, y0, w, h)
             T.text("No se puede abrir la partida", x0 + 20, y0 + 24, "display", 28, T.gold, w - 40, "center")
             T.text(text, x0 + 30, y0 + 84, "ui", 17, T.paper, w - 60, "center")
-            T.button(app, "md_fatal", "Volver", x0 + 130, y0 + h - 70, w - 260, 48, function() leave(st.args.back or "menu", st.args.back_args) end,
+            VW.button(app, "md_fatal", "Volver", x0 + 130, y0 + h - 70, w - 260, 48, function() leave(st.args.back or "menu", st.args.back_args) end,
                 {style = "gold", size = 19})
         end,
     }
@@ -757,29 +758,29 @@ local function openPause()
     app.modal = {
         outside = function() if confirm then confirm = false else close() end end,
         draw = function()
-            T.fill({.02, .01, .03}, .78)
+            VW.dim(app, .78)
             if not confirm then
                 local w, h = 440, 350
                 local x0, y0 = (T.W - w) / 2, (T.H - h) / 2
-                T.panel(x0, y0, w, h, {gold = true})
+                VW.begin(app, x0, y0, w, h)
                 T.text("Pausa", x0, y0 + 22, "display", 36, T.gold, w, "center")
                 T.text("El duelo sigue en marcha: el tiempo del turno no se detiene.", x0 + 36, y0 + 76, "ui", 15, T.muted, w - 72, "center")
-                T.button(app, "mdp_go", "Continuar", x0 + 70, y0 + 134, w - 140, 52, close, {style = "gold", size = 20})
+                VW.button(app, "mdp_go", "Continuar", x0 + 70, y0 + 134, w - 140, 52, close, {style = "gold", size = 20})
                 if st.args.pauseExtra then
                     -- relevos: no hay rendición; el segundo botón lo pone la escena (ver todas las mesas)
                     local e = st.args.pauseExtra
-                    T.button(app, "mdp_extra", e.label, x0 + 70, y0 + 202, w - 140, 48, function() close(); e.fn() end, {style = "normal", size = 17})
+                    VW.button(app, "mdp_extra", e.label, x0 + 70, y0 + 202, w - 140, 48, function() close(); e.fn() end, {style = "normal", size = 17})
                 else
-                    T.button(app, "mdp_surr", "Rendirse", x0 + 70, y0 + 202, w - 140, 48, function() confirm = true end, {style = "danger", size = 17})
+                    VW.button(app, "mdp_surr", "Rendirse", x0 + 70, y0 + 202, w - 140, 48, function() confirm = true end, {style = "danger", size = 17})
                 end
                 -- Ajustes encima de la partida (sin salir del duelo: el turno sigue corriendo)
-                T.button(app, "mdp_opts", "Ajustes", x0 + 70, y0 + 262, w - 140, 48, function()
+                VW.button(app, "mdp_opts", "Ajustes", x0 + 70, y0 + 262, w - 140, 48, function()
                     close(); require("scenes.options").openOverlay(app)
                 end, {style = "ghost", size = 17, icon = "gear"})
             else
                 local w, h = 520, 330
                 local x0, y0 = (T.W - w) / 2, (T.H - h) / 2
-                T.panel(x0, y0, w, h, {gold = true})
+                VW.begin(app, x0, y0, w, h)
                 T.text("¿Rendirte?", x0, y0 + 22, "display", 36, T.red, w, "center")
                 local series = (st.series and st.series.best_of or 1) > 1
                 T.text(series and "Perderás toda la serie, no solo este duelo." or "Perderás el duelo.", x0 + 40, y0 + 80, "ui", 17, T.paper, w - 80, "center")
@@ -794,8 +795,8 @@ local function openPause()
                     T.icon("coin", x0 + w - 110, ly + 9, 10, T.gold)
                     T.text(tostring(bet), x0 + w - 94, ly - 2, "num", 20, T.gold, 60, "left")
                 end
-                T.button(app, "mdp_keep", "Seguir jugando", x0 + 40, y0 + h - 90, (w - 100) / 2, 52, function() confirm = false end, {style = "gold", size = 18})
-                T.button(app, "mdp_yes", "Rendirme", x0 + 60 + (w - 100) / 2, y0 + h - 90, (w - 100) / 2, 52, function()
+                VW.button(app, "mdp_keep", "Seguir jugando", x0 + 40, y0 + h - 90, (w - 100) / 2, 52, function() confirm = false end, {style = "gold", size = 18})
+                VW.button(app, "mdp_yes", "Rendirme", x0 + 60 + (w - 100) / 2, y0 + h - 90, (w - 100) / 2, 52, function()
                     close()
                     st.surrendering = true
                     st.mc:surrender(function(ok, code)

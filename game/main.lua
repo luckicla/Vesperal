@@ -53,6 +53,7 @@ local g = love.graphics
 -- Modo de la aplicación (appmode.lua): «online» si el launcher abre Vesperal Online (VESPERAL_START=online); si no, «offline».
 -- Son dos juegos con el mismo ejecutable que solo comparten los datos personales.
 local Mode = require("appmode")
+local VW = require("ui.ventana")
 local app = {t=0, dt=0, mx=0, my=0, hits={}, scene=nil, sceneName=nil, data=nil, fade=0, mode=Mode.detect()}
 _G.VESPERAL = app
 
@@ -74,21 +75,22 @@ function app:confirmBuy(what, cost, fn)
     self.modal = {
         outside = close,
         draw = function()
-            T.fill({.02,.01,.03}, .7)
+            VW.dim(self, .7)
             local w = 460
             local q = "¿Comprar " .. what .. "?"
             local nb, lb = T.lines(q, "display", 24, w - 60)
             local h = 32 + nb * lb + 14 + 26 + 30 + 48 + 26
             local x0, y0 = T.W / 2 - w / 2, math.floor(T.H / 2 - h / 2)
-            T.panel(x0, y0, w, h, {gold=true})
+            VW.begin(self, x0, y0, w, h)
             T.text(q, x0 + 30, y0 + 28, "display", 24, T.gold, w - 60, "center")
             local cy = y0 + 28 + nb * lb + 14
             local cw = T.width(cost, "bold", 20) + 30
             T.icon(cost:find("fichas") and "chip" or "coin", T.W / 2 - cw / 2 + 9, cy + 13, 10, T.gold)
             T.text(cost, T.W / 2 - cw / 2 + 26, cy, "bold", 20, T.gold)
             local by = cy + 26 + 30
-            T.button(self, "cb_no", "Cancelar", T.W / 2 - 200, by, 190, 48, close, {style="ghost", size=16})
-            T.button(self, "cb_yes", "Comprar", T.W / 2 + 10, by, 190, 48, function() close(); fn() end, {style="gold", size=17})
+            VW.button(self, "cb_no", "Cancelar", T.W / 2 - 200, by, 190, 48, close, {style="ghost", size=16})
+            VW.button(self, "cb_yes", "Comprar", T.W / 2 + 10, by, 190, 48, function() close(); fn() end, {style="gold", size=17})
+            VW.finish(self)
         end,
     }
 end
@@ -261,8 +263,8 @@ local function bootAll(tick)
     if not okIcon then pcall(love.window.setIcon, icon) end
     local logoPath = love.filesystem.getInfo("art/ui/logo.png") and "art/ui/logo.png" or "art/vesper.png"
     if love.filesystem.getInfo(logoPath) then
-        app.logo = g.newImage(logoPath)
-        app.logo:setFilter("linear", "linear")
+        -- el logotipo, algo más pixelado (bloques de ~2,5 px en pantalla)
+        app.logo = T.pixelated(logoPath, 7) or g.newImage(logoPath)
     end
     tick(.18)
     A.load(span(.18, .62))
@@ -576,6 +578,7 @@ function love.draw()
     app.hits = {}
     app.tip = nil
     app.blockHover = app.trans ~= nil or Seal.blocking(app) or (app.onlineBlocks ~= nil and app.onlineBlocks())   -- panel de amigos superpuesto
+    V.blockHover = app.blockHover or app.modal ~= nil   -- las cartas no se inclinan con el ratón bajo una ventana, panel o transición
     -- transición: el fondo nunca se va a negro; solo se desvanece el contenido de la
     -- pantalla y el fondo se funde con los colores de la siguiente.
     local fade = 0
@@ -589,6 +592,7 @@ function love.draw()
     local shx, shy = Seal.shakeOff(app)
     if shx ~= 0 or shy ~= 0 then g.push(); g.translate(shx, shy) end
     if app.scene then app.scene.draw(app) end
+    VW.cleanup(app)   -- ventanas de escena (ui/ventana.lua) que se hayan quedado abiertas
     T.gAlpha = 1
     Seal.drawOverlay(app)   -- iris de píxeles, sello, trozos y destellos (intro y carga del menú)
     if shx ~= 0 or shy ~= 0 then g.pop() end
@@ -600,8 +604,15 @@ function love.draw()
     end
     if app.modal then
         app.blockHover = false
+        V.blockHover = false
         app.hits = {}
+        VW.owner = app.modal
         app.modal.draw(app)
+        VW.cleanup(app)
+        VW.owner = nil
+        VW.track(app, app.modal)
+    elseif VW.lastModal then
+        VW.drawClosing(app)   -- animación de cierre de la ventana modal que acaba de cerrarse
     end
     RF.draw(app)   -- VS y cuenta atrás antes del combate (encima de todo)
     T.drawTooltip(app)

@@ -1277,6 +1277,10 @@ local function liveValues(ba, bh, lv, numCol)
     return atk, hp, ac, hc
 end
 
+-- Las gemas de coste y las insignias de ataque/vida ya no van en el cuerpo de la carta (que se cachea, pasa por el foil y lo tapa la
+-- capa pop): V.card las pinta aparte, encima de todo, con sombra y paralaje (badgeLayer, más abajo). skipBadges lo pone V.card.
+local skipBadges = false
+
 local function drawFace(id, up)
     local card = C.byId[id]
     V.setPieceStyle(card)
@@ -1335,7 +1339,7 @@ local function drawFace(id, up)
     if frameImg then T.shadowText(name, nx, ny, "display", size, nameCol, nw, "center")
     else T.text(name, nx, ny, "display", size, nameCol, nw, "center") end
     -- coste
-    costGem(36, 32, 25, C.cost(id, up), rar, im.costGem, st.numberColor)
+    if not skipBadges then costGem(36, 32, 25, C.cost(id, up), rar, im.costGem, st.numberColor) end
     -- línea de tipo
     if frameImg then
         T.suitIcon(card.suit, 32, ty + 13, 9, tint)
@@ -1398,7 +1402,7 @@ local function drawFace(id, up)
         T.color(FL, .45); g.rectangle("fill", math.floor(bx + bw / 2 - 24), fy - 5, 48, 1)
         T.text(card.flavor, tx, fy, "italic", 14, FL, tw, "center")
     end
-    if (card.type == "unit" or card.type == "reinforce") then
+    if not skipBadges and (card.type == "unit" or card.type == "reinforce") then
         local a, h = C.stats(id, up)
         local ac, hc = st.numberColor, st.numberColor
         local lv = V.liveStats
@@ -1494,7 +1498,7 @@ local function drawFull(id, up, board)
             T.shadowText(line, 75, sy + 54, kind, ks, col, W - 150, "center")
         end
         T.suitIcon(card.suit, W / 2, H - 38, 15, tint, .95)
-        if card.type == "unit" or card.type == "reinforce" then
+        if not skipBadges and (card.type == "unit" or card.type == "reinforce") then
             local a, h = C.stats(id, up)
             local ac, hc = st.numberColor, st.numberColor
             local lv = V.liveStats
@@ -1516,7 +1520,7 @@ local function drawFull(id, up, board)
     while T.width(name, "display", size) > nw - 12 and size > 14 do size = size - 1 end
     if not im.frame then T.rrect(16, 14, W - 32, 34, 8, {0,0,0}, .45) end
     T.text(name, nx, 14 + (34 - T.font("display", size):getHeight()) / 2 + 1, "display", size, st.nameColor or (up and T.gold or T.paper), nw, "center")
-    if card.token ~= true then costGem(36, 32, 25, C.cost(id, up), rar, im.costGem, st.numberColor) end
+    if card.token ~= true and not skipBadges then costGem(36, 32, 25, C.cost(id, up), rar, im.costGem, st.numberColor) end
     -- texto sobre cristal (o sobre la caja de texto propia del mod)
     local by = H - 152
     local inkCol, kwCol = T.paper, T.gold
@@ -1540,7 +1544,7 @@ local function drawFull(id, up, board)
     local tcol = (card.joana and (card.type == "unit" or card.type == "reinforce")) and W - 140 or W - 56
     if text ~= "" then T.text(text, (W - tcol) / 2, cy, "body", 16, inkCol, tcol, "center") end
     if card.flavor and text == "" and kwLine ~= "" then T.text(card.flavor, 40, cy + 4, "italic", 15, im.textBox and inkCol or T.muted, W - 80, "center") end
-    if (card.type == "unit" or card.type == "reinforce") then
+    if not skipBadges and (card.type == "unit" or card.type == "reinforce") then
         local a, h = C.stats(id, up)
         local ac, hc = st.numberColor, st.numberColor
         local lv = V.liveStats
@@ -2122,10 +2126,11 @@ local function hasPop(id, asFull)
 end
 
 -- Se dibuja en el sistema de la carta (después de todo lo demás), dentro del withCard de V.card.
-local function drawPop(sp, o, x, y, w)
+local function drawPop(sp, o, x, y, w, ft)
     local tx, ty = 0, 0
     if V.animTime() then
-        if o.tilt then tx, ty = o.tilt[1] or 0, o.tilt[2] or 0
+        ft = ft or o.tilt
+        if ft then tx, ty = ft[1] or 0, ft[2] or 0
         elseif not o.board and V.mx and V.my then
             local H = V.CH
             local dx, dy = (V.mx - x) / (w * 1.3), (V.my - y) / (w * 1.3 * H / V.CW)
@@ -2164,6 +2169,360 @@ local function overlay(x, y, rot, w, h, r, color, a, mode)
     T.rrect(-w/2, -h/2, w, h, r, color, a)
     g.setBlendMode("alpha")
     g.pop()
+end
+
+
+-- ===== Inclinación 3D al pasar el ratón (estilo Balatro) =====
+-- Una carta bajo el ratón (o con o.hover = true) se inclina en perspectiva hacia el cursor, en las dos direcciones: el borde más
+-- cercano al ratón se hunde y el opuesto se acerca. La inclinación, el vuelo y la escala son un muelle (sube, se pasa un poco y se
+-- asienta; al salir vuelve igual). La carta se pinta a un lienzo y se dibuja con una malla de 6x8 celdas cuyos vértices se proyectan
+-- (giro en X e Y + perspectiva), con un destello que se mueve con la inclinación y una sombra de profundidad. El foil recibe la misma
+-- inclinación (o.tilt del shader) y las gemas/insignias se pintan aparte, por encima, con más paralaje (V.badgeLayer).
+-- Opciones de V.card: hover = true/false (el que llama sabe si el ratón la toca; si es nil se decide por la posición del ratón y solo
+-- la carta de arriba de las que se solapan), hkey = clave del estado (por defecto fkey o id), tilt = {tx, ty[, k]} (valores ya
+-- calculados), noTilt = true (nunca). Sin animaciones (Opciones > Movimiento) no hay inclinación.
+V.TILT_MAX = .30            -- ángulo (rad) con el ratón en el borde de la carta
+V.TILT_D = 800              -- distancia de la cámara, en unidades de carta (menor = más perspectiva)
+V.BADGE_Z = 34              -- cuánto flotan las insignias sobre la cara (unidades de carta)
+V.TILT_LIFT = .028          -- la carta sube (fracción de su ancho) y crece un poco con el ratón encima
+V.TILT_GROW = .035
+V.blockHover = false        -- main.lua: hay una transición, un panel o una ventana modal por encima
+local TM = 36               -- margen del lienzo alrededor de la carta (foil con aura, capa pop que sobresale)
+local NX, NY = 6, 8         -- celdas de la malla
+local hovSt, hovSweepT = {}, 0
+local tiltFx            -- puntos de pantalla de la carta mientras se pinta a su lienzo (para el movimiento del foil)
+local claim, claimN, claimF = nil, nil, -1
+
+local function frameId()
+    if FX.hooked and FX.hooked() then return FX.frame() end
+    return math.floor(love.timer.getTime() * 60)
+end
+
+-- ¿el ratón (en coordenadas virtuales) cae dentro del recorte activo? (una carta medio oculta por el scroll no reacciona fuera)
+local function inScissor(mx, my)
+    local sx, sy, sw, sh = g.getScissor()
+    if type(sx) ~= "number" or type(sw) ~= "number" then return true end
+    local s = T.screenScale or 1
+    local x0, y0 = sx / s + (T.X0 or 0), sy / s + (T.Y0 or 0)
+    return mx >= x0 and mx <= x0 + sw / s and my >= y0 and my <= y0 + sh / s
+end
+
+local function springAxis(st, f, vf, target, kS, kD, h)
+    local v = st[vf] + ((target - st[f]) * kS - st[vf] * kD) * h
+    st[vf] = v
+    st[f] = st[f] + v * h
+end
+
+-- Estado de la carta: devuelve tx, ty (−1..1, con el rebote del muelle) y k (0..1, fuerza) o nil si está en reposo.
+local function tiltOf(o, id, x, y, w, h)
+    if o.back or o.noTilt or not id then return nil end
+    if o.tilt then
+        local tx, ty = o.tilt[1] or 0, o.tilt[2] or 0
+        local k = o.tilt[3] or math.max(math.abs(tx), math.abs(ty))
+        if k < .004 or w < 40 then return nil end
+        return tx, ty, k
+    end
+    if w < 40 then return nil end
+    local mx, my = V.mx, V.my
+    local fr = frameId()
+    if fr ~= claimF then claim, claimN, claimF = claimN, nil, fr end
+    if not V.animTime() then return nil end
+    local key = tostring(o.hkey or o.fkey or id)
+    local over = o.hover
+    if over == nil then
+        -- por posición: solo la carta que se pinta la última de las que están bajo el ratón (la de arriba) se inclina
+        if w < 60 or not mx or V.blockHover then over = false
+        elseif math.abs(mx - x) < w / 2 and math.abs(my - y) < h / 2 and inScissor(mx, my) then
+            claimN = {key = key, x = x, y = y}
+            over = claim ~= nil and claim.key == key and math.abs(claim.x - x) < w * .5 and math.abs(claim.y - y) < h * .5
+        else over = false end
+    end
+    local st = hovSt[key]
+    if not st then
+        if not over or not mx then return nil end
+        st = {x = 0, y = 0, k = 0, vx = 0, vy = 0, vk = 0, f = -1}
+        hovSt[key] = st
+    end
+    if st.f ~= fr then
+        st.f = fr
+        local dt = math.max(.001, math.min(.05, V.dt or love.timer.getDelta() or 1 / 60))
+        local tx, ty, tk = 0, 0, 0
+        if over and mx then
+            tx = math.max(-1, math.min(1, (mx - x) / (w / 2)))
+            ty = math.max(-1, math.min(1, (my - y) / (h / 2)))
+            tk = 1
+        end
+        local n = math.max(1, math.ceil(dt / .012))
+        local hh = dt / n
+        for _ = 1, n do
+            springAxis(st, "x", "vx", tx, 170, 15, hh)
+            springAxis(st, "y", "vy", ty, 170, 15, hh)
+            springAxis(st, "k", "vk", tk, 230, 21, hh)
+        end
+        st.seen = love.timer.getTime()
+        if not over and math.abs(st.x) < .004 and math.abs(st.y) < .004 and st.k < .004 and math.abs(st.vx) + math.abs(st.vy) + math.abs(st.vk) < .03 then
+            hovSt[key] = nil
+            return nil
+        end
+    end
+    local now = love.timer.getTime()
+    if now - hovSweepT > 3 then
+        hovSweepT = now
+        for k2, v2 in pairs(hovSt) do if now - (v2.seen or 0) > 1.5 then hovSt[k2] = nil end end
+    end
+    return st.x, st.y, math.max(0, math.min(1.15, st.k))
+end
+
+-- Proyección de un punto de la carta (centrado, unidades de carta; z = altura sobre la cara) con el giro en Y (tx) y en X (ty) y
+-- perspectiva. El borde del lado del ratón se aleja de quien mira.
+local function proj(X, Y, Z, tx, ty)
+    local ay, ax = tx * V.TILT_MAX, ty * V.TILT_MAX
+    local cy_, sy_, cx_, sx_ = math.cos(ay), math.sin(ay), math.cos(ax), math.sin(ax)
+    local X1 = X * cy_ + Z * sy_
+    local Z1 = -X * sy_ + Z * cy_
+    local Y2 = Y * cx_ + Z1 * sx_
+    local Z2 = -Y * sx_ + Z1 * cx_
+    local D = V.TILT_D
+    local sc = D / math.max(D * .2, D - Z2)
+    return X1 * sc, Y2 * sc
+end
+
+local TILT_SRC = [[
+extern vec2 uTilt;
+extern number uK;
+extern vec2 uCan;
+extern number uMar;
+extern vec2 uCard;
+vec4 effect(vec4 col, Image tex, vec2 uv, vec2 sc) {
+    vec4 t = Texel(tex, uv);
+    vec2 q = (uv * uCan - vec2(uMar)) / uCard;
+    vec2 c = vec2(0.5) - uTilt * vec2(0.55, 0.45);
+    float tl = min(1.0, length(uTilt));
+    float d = length((q - c) * vec2(1.0, 0.72));
+    float glow = 1.0 - smoothstep(0.0, 0.62, d);
+    float band = 1.0 - smoothstep(0.0, 0.15, abs(dot(q - c, normalize(vec2(1.0, 0.8)))));
+    float amt = uK * (0.06 + 0.24 * tl);
+    vec3 add = vec3(1.0, 0.97, 0.88) * (glow * glow * 0.55 + band * 0.20) * amt * t.a;
+    float shade = 1.0 - 0.20 * dot(q - vec2(0.5), uTilt) * uK;
+    return vec4(t.rgb * shade + add, t.a) * col;
+}
+]]
+local tiltShader
+local function getTiltShader()
+    if tiltShader == nil then
+        local ok, sh = pcall(g.newShader, TILT_SRC)
+        tiltShader = ok and sh or false
+        if not ok then print("cardview: el shader de inclinación no compila (" .. tostring(sh) .. ")") end
+    end
+    return tiltShader
+end
+
+local tiltMesh, tiltVerts
+local function getTiltMesh()
+    if tiltMesh == nil then
+        local ok, m = pcall(function()
+            local verts, map = {}, {}
+            for j = 0, NY do for i = 0, NX do verts[#verts + 1] = {0, 0, i / NX, j / NY, 1, 1, 1, 1} end end
+            for j = 0, NY - 1 do for i = 0, NX - 1 do
+                local a = j * (NX + 1) + i + 1
+                local b, c, d = a + 1, a + NX + 1, a + NX + 2
+                map[#map + 1] = a; map[#map + 1] = b; map[#map + 1] = c
+                map[#map + 1] = b; map[#map + 1] = d; map[#map + 1] = c
+            end end
+            local mesh = g.newMesh(verts, "triangles", "stream")
+            mesh:setVertexMap(map)
+            tiltVerts = verts
+            return mesh
+        end)
+        tiltMesh = ok and m or false
+        if not ok then print("cardview: no se puede crear la malla de inclinación (" .. tostring(m) .. ")") end
+    end
+    return tiltMesh
+end
+
+-- Lienzos de la carta inclinada: uno por tamaño (se pinta y se usa al instante), con tope.
+local tiltPool, tiltPoolN = {}, 0
+local function tiltCanvas(cw, ch)
+    local key = cw .. "x" .. ch
+    local cv = tiltPool[key]
+    if cv == nil then
+        if tiltPoolN >= 6 then for k2 in pairs(tiltPool) do tiltPool[k2] = nil end; tiltPoolN = 0 end
+        local ok, c = pcall(g.newCanvas, cw, ch, {dpiscale = 1})
+        cv = ok and c or false
+        if cv then cv:setFilter("linear", "linear") end
+        tiltPool[key] = cv
+        tiltPoolN = tiltPoolN + 1
+    end
+    return cv
+end
+
+-- Dibuja la carta inclinada: inner() pinta la carta en su sistema (0..CW, 0..CH). Devuelve false si no se pudo (el que llama la pinta
+-- plana). El sistema actual de dibujo es el de pantalla (virtual); x, y = centro, sx, sy = escala de la carta.
+local function drawTilted(inner, x, y, rot, sx, sy, tx, ty, k, A, D, gray, tpts)
+    local sh, mesh = getTiltShader(), getTiltMesh()
+    if not mesh then return false end
+    local W, H = V.CW, V.CH
+    local dpi = g.getDPIScale and g.getDPIScale() or 1
+    local ppu = math.max(.05, (T.screenScale or 1) * math.abs(sy) * dpi)
+    local kq = math.max(.5, math.min(3, 2 ^ (math.ceil(math.log(ppu) / math.log(2) * 3 - .02) / 3)))
+    local cw, ch = math.ceil((W + 2 * TM) * kq), math.ceil((H + 2 * TM) * kq)
+    local cv = tiltCanvas(cw, ch)
+    if not cv then return false end
+    local oa, od, ol, onw, gg0 = T.gAlpha, T.gDim, T.localScale, T.noWave, T.gGray
+    g.push("all")
+    local ok, err = pcall(function()
+        g.setCanvas(cv); g.setStencilTest(); g.setScissor(); g.setShader(); g.setBlendMode("alpha")
+        g.origin(); g.clear(0, 0, 0, 0)
+        g.scale(cw / (W + 2 * TM), ch / (H + 2 * TM))
+        g.translate(TM, TM)
+        T.gAlpha, T.gDim, T.noWave, T.gGray = 1, 1, true, nil
+        T.localScale = (cw / (W + 2 * TM)) / (T.screenScale or 1)
+        tiltFx = tpts
+        if gray then inGray(inner) else inner() end
+    end)
+    tiltFx = nil
+    T.gAlpha, T.gDim, T.localScale, T.noWave, T.gGray = oa, od, ol, onw, gg0
+    g.pop()
+    T.refreshScissor()
+    if not ok then error(err, 0) end
+    -- malla proyectada
+    local verts = tiltVerts
+    local n = 0
+    for j = 0, NY do
+        local Y = -H / 2 - TM + j / NY * (H + 2 * TM)
+        for i = 0, NX do
+            local X = -W / 2 - TM + i / NX * (W + 2 * TM)
+            local px, py = proj(X, Y, 0, tx, ty)
+            n = n + 1
+            local vt = verts[n]
+            vt[1], vt[2] = px, py
+        end
+    end
+    mesh:setVertices(verts)
+    mesh:setTexture(cv)
+    if sh then
+        pcall(sh.send, sh, "uTilt", {tx, ty}); pcall(sh.send, sh, "uK", k)
+        pcall(sh.send, sh, "uCan", {W + 2 * TM, H + 2 * TM}); pcall(sh.send, sh, "uMar", TM); pcall(sh.send, sh, "uCard", {W, H})
+    end
+    local prevSh = g.getShader()
+    local bm, am = g.getBlendMode()
+    local r, gg, b, al = g.getColor()
+    g.push()
+    g.translate(x, y); g.rotate(rot or 0); g.scale(sx, sy)
+    g.setShader(sh or nil)
+    g.setBlendMode("alpha", "premultiplied")
+    g.setColor(D * A, D * A, D * A, A)
+    g.draw(mesh)
+    g.pop()
+    g.setShader(prevSh)
+    g.setBlendMode(bm, am)
+    g.setColor(r, gg, b, al)
+    return true
+end
+
+-- ===== Capa de insignias (coste, ataque, vida) =====
+-- Van por encima de la carta como una capa aparte: con una sombra que cae sobre la cara y, al inclinarse la carta, con más paralaje
+-- que la cara (flotan). Sin inclinación quedan exactamente donde estaban, ahora con su sombra.
+local BD = {n = 0}
+local function badgeCtx(id, up, asFull, board)
+    local card = C.byId[id]
+    local W, H = V.CW, V.CH
+    BD.n = 0
+    if not card then return 0 end
+    local st, im = styleImages(card)
+    st = st or {}
+    local _, _, rar = frameColors(card)
+    BD.im, BD.num, BD.rar = im or {}, st.numberColor, rar
+    local function add(kind, x, y, r)
+        local n = BD.n + 1
+        BD.n = n
+        local b = BD[n]
+        if not b then b = {}; BD[n] = b end
+        b.kind, b.x, b.y, b.r = kind, x, y, r
+    end
+    local unitish = card.type == "unit" or card.type == "reinforce"
+    if board then
+        if unitish then add("atk", 40, H - 40, 30); add("hp", W - 40, H - 40, 30) end
+    else
+        if (not asFull) or card.token ~= true then add("cost", 36, 32, 25) end
+        if unitish then add("atk", 38, H - 36, 24); add("hp", W - 38, H - 36, 24) end
+    end
+    BD.cost = C.cost(id, up)
+    if unitish then
+        local a, h = C.stats(id, up)
+        local ac, hc = st.numberColor, st.numberColor
+        local lv = V.liveStats
+        if lv then a, h, ac, hc = liveValues(a, h, lv, st.numberColor) end
+        BD.atk, BD.hp, BD.ac, BD.hc = a, h, ac, hc
+    end
+    return BD.n
+end
+
+local function badgeDraw(b, cx, cy)
+    local im = BD.im
+    if b.kind == "cost" then costGem(cx, cy, b.r, BD.cost, BD.rar, im.costGem, BD.num)
+    elseif b.kind == "atk" then statBadge("atk", cx, cy, b.r, BD.atk, V.atkColor, BD.ac, im.atkBadge)
+    else statBadge("hp", cx, cy, b.r, BD.hp, V.hpColor, BD.hc, im.hpBadge) end
+end
+
+-- Pinta las insignias de la carta (id) centrada en (x, y) con la misma transformación que V.card (rot, escalas sx/sy), alfa a, tenue dim.
+-- tx, ty, k = inclinación (nil: plana).
+local function badgeLayer(id, up, asFull, board, x, y, rot, sx, sy, a, dim, tx, ty, k, w)
+    local n = badgeCtx(id, up, asFull, board)
+    if n == 0 then return end
+    V.setPieceStyle(C.byId[id])
+    local oa, od, ol, onw = T.gAlpha, T.gDim, T.localScale, T.noWave
+    T.noWave = true
+    T.gAlpha = oa * a
+    T.localScale = ol * math.max(.05, math.abs(sy))
+    g.push()
+    g.translate(x, y); g.rotate(rot or 0); g.scale(sx, sy)
+    local W, H = V.CW, V.CH
+    local tilted = tx and (math.abs(tx) > 1e-4 or math.abs(ty) > 1e-4 or (k or 0) > 1e-3)
+    local Z, e = V.BADGE_Z, 8
+    local sRZ = V.TILT_D / (V.TILT_D - Z)
+    local shadow = w >= 44
+    local ok, err = pcall(function()
+        for i = 1, n do
+            local b = BD[i]
+            local u, v = b.x - W / 2, b.y - H / 2
+            local px, py, ba, bb, bc, bd = u, v, 1, 0, 0, 1
+            local shx, shy = u, v
+            if tilted then
+                local p0x, p0y = proj(u, v, Z, tx, ty)
+                local pux, puy = proj(u + e, v, Z, tx, ty)
+                local pvx, pvy = proj(u, v + e, Z, tx, ty)
+                px, py = p0x - u * (sRZ - 1), p0y - v * (sRZ - 1)
+                ba, bc = (pux - p0x) / e / sRZ, (puy - p0y) / e / sRZ
+                bb, bd = (pvx - p0x) / e / sRZ, (pvy - p0y) / e / sRZ
+                local grow = 1 + .06 * math.min(1, k or 0)
+                ba, bb, bc, bd = ba * grow, bb * grow, bc * grow, bd * grow
+                shx, shy = proj(u, v, 0, tx, ty)
+            end
+            -- sombra: silueta oscura que cae sobre la cara (más lejos cuanto más flota la insignia)
+            if shadow then
+                g.push()
+                T.gDim = 0
+                local oa2 = T.gAlpha
+                T.gAlpha = oa2 * .42
+                g.translate(shx + 3, shy + 6)
+                if tilted and math.abs(ba) > .05 then g.shear(0, bc / ba); g.scale(ba, bd - bb * bc / ba); g.shear(bb / ba, 0) end
+                badgeDraw(b, 0, 0)
+                T.gAlpha = oa2
+                T.gDim = od * dim
+                g.pop()
+            end
+            T.gDim = od * dim
+            g.push()
+            g.translate(px, py)
+            if tilted and math.abs(ba) > .05 then g.shear(0, bc / ba); g.scale(ba, bd - bb * bc / ba); g.shear(bb / ba, 0) end
+            badgeDraw(b, 0, 0)
+            g.pop()
+        end
+    end)
+    g.pop()
+    T.gAlpha, T.gDim, T.localScale, T.noWave = oa, od, ol, onw
+    if not ok then error(err, 0) end
 end
 
 -- Una carta ampliada (vista grande al pasar el ratón, álbum, tienda, mazo...) siempre lleva su foil: no cuenta para el tope
@@ -2233,6 +2592,12 @@ function V.card(id, up, x, y, w, o)
     o = o or {}
     local fdy, frot = V.floatOf(id, x, y, w, o)
     y = y + fdy
+    -- inclinación 3D con el ratón (muelle): sube y crece un poco; el giro lo hace la malla de drawTilted
+    local tx, ty, tk = tiltOf(o, id, x, y, w, w * V.CH / V.CW)
+    if tx then
+        w = w * (1 + V.TILT_GROW * math.min(1, tk))
+        y = y - math.min(1, tk) * w * V.TILT_LIFT
+    end
     local s = w / V.CW
     local rot = (o.rot or 0) + frot
     local fx = o.flip or 1
@@ -2240,7 +2605,8 @@ function V.card(id, up, x, y, w, o)
     local a = o.alpha or 1
     local h = w * V.CH / V.CW
     local ww = w * math.abs(fx)
-    if o.shadow ~= false then overlay(x + (o.shadowDX or 6), y + (o.shadowDY or 10), rot, ww, h, 14 * s * 2, {0,0,0}, (o.shadowA or .35) * a) end
+    local tkk = tk and math.min(1, tk) or 0
+    if o.shadow ~= false then overlay(x + (o.shadowDX or 6) * (1 + .8 * tkk), y + (o.shadowDY or 10) * (1 + .8 * tkk), rot, ww, h, 14 * s * 2, {0,0,0}, (o.shadowA or .35) * a * (1 + .25 * tkk)) end
     -- sin halos grandes detrás de la carta: la selección es una luz suave alrededor de la carta (V.cardLight) en el combate
     if o.glow and not V.pixelHalo then T.glow(x, y, w * .8, o.glow, .22 * a * (o.glowPulse or 1)) end
     if V.pixelHalo and (o.outline or o.glow) then
@@ -2249,8 +2615,13 @@ function V.card(id, up, x, y, w, o)
         local lk = o.outline and (o.outlineAlpha or 1) or (o.glowPulse or 1)
         V.cardLight(x, y, ww, h, rot, lcol, math.min(1, lk + .25) * a, o.sparkSeed or (x * .013 + y * .007), true)
     end
-    local function draw()
-    withCard(x, y, rot, s * math.abs(fx), s, V.CW, V.CH, a, o.dimK or (o.dim and .55 or 1), function()
+    local ftilt = tx and {tx, ty} or o.tilt
+    local asFull, boardMode = false, o.board
+    local dimk = o.dimK or (o.dim and .55 or 1)
+    -- contenido de la carta en su sistema (0..CW, 0..CH), sin gemas ni insignias (van en su capa, ver badgeLayer)
+    local noBadgesNow = false
+    local function inner()
+        skipBadges = true
         if showBack then drawBack(o.owner)
         else
             local vf, vfull, vstyle = V.variant(id, o.cos)
@@ -2260,10 +2631,10 @@ function V.card(id, up, x, y, w, o)
             local cd = C.byId[id]
             -- las cartas «Joana» verticales son siempre full art (con su barrido de luz)
             local always = cd.fullOnly == true
-            local asFull = full or always or cd.token == true or o.board
+            asFull = full or always or cd.token == true or o.board
             local function body() if o.board then drawFull(id, up, true) elseif asFull then drawFull(id, up) else drawFace(id, up) end end
             local arcano = cd.rarity == 4
-            if o.lazy and not V.warm(id, asFull, w, o.eager) then drawBack(o.owner); return end   -- carga repartida solo en rejillas grandes (o.lazy)
+            if o.lazy and not V.warm(id, asFull, w, o.eager) then drawBack(o.owner); noBadgesNow = true; skipBadges = false; return end   -- carga repartida solo en rejillas grandes (o.lazy)
             -- cuerpo estático: se pinta una vez a un lienzo y se reutiliza (sin valores vivos de criatura; las cartas grandes, en directo)
             local ckey
             if V.FACE_CACHE and not V.liveStats and not o.noCache and cd and w <= 330 then   -- caché de caras APAGADA: daba cartas vacías o negras
@@ -2275,19 +2646,52 @@ function V.card(id, up, x, y, w, o)
                         foil = foil, foilStyle = foil and V.foilStyle(id, fstyle) or nil, id = id,
                         sweep = ((full or always) and not o.board) and true or nil, aura = arcano and C.rarities[4].color or nil,
                         seed = FX.seedOf(id), x = x, y = y, w = w, ckey = ckey, motion = motion, particles = particles,
-                        mx = V.mx, my = V.my, tilt = o.tilt, prio = o.prio or w >= V.BIG_W}) then body() end
+                        mx = V.mx, my = V.my, tilt = ftilt, tpts = tiltFx, prio = o.prio or w >= V.BIG_W}) then body() end
             else
                 if not (ckey and FX.plainBody(ckey, V.CW, V.CH, body)) then body() end
             end
             -- capa pop-out por encima de todo (nunca con el dorso, ni en cartas pequeñas, ni mientras arde)
             if not o.nopop and w >= V.POP_MIN_W then
                 local sp = hasPop(id, asFull)
-                if sp then drawPop(sp, o, x, y, w) end
+                if sp then drawPop(sp, o, x, y, w, ftilt) end
             end
         end
-    end)
+        skipBadges = false
     end
-    if o.gray then inGray(draw) else draw() end
+    local function draw()
+        withCard(x, y, rot, s * math.abs(fx), s, V.CW, V.CH, a, dimk, inner)
+    end
+    local function drawBadges(tx2, ty2, k2)
+        if showBack or noBadgesNow or o.noBadges then return end
+        badgeLayer(id, up, asFull, boardMode, x, y, rot, s * math.abs(fx), s, a, dimk, tx2, ty2, k2, w)
+    end
+    local drawn = false
+    if tx and not showBack and math.abs(fx) > .98 then
+        -- puntos de pantalla de la carta (centro, mitad derecha, mitad inferior) para el movimiento del foil dentro del lienzo
+        local tpts
+        g.push(); g.translate(x, y); g.rotate(rot); g.scale(s * math.abs(fx), s); g.translate(-V.CW / 2, -V.CH / 2)
+        local cx, cy = g.transformPoint(V.CW / 2, V.CH / 2)
+        local ex, ey = g.transformPoint(V.CW, V.CH / 2)
+        local bx, by = g.transformPoint(V.CW / 2, V.CH)
+        g.pop()
+        if type(cx) == "number" and type(ey) == "number" and type(bx) == "number" and type(by) == "number" then tpts = {cx, cy, ex, ey, bx, by} end
+        local od = T.gDim
+        local ok = drawTilted(inner, x, y, rot, s * math.abs(fx), s, tx, ty, math.min(1, tk), T.gAlpha * a, od * dimk, o.gray, tpts)
+        if ok then
+            drawn = true
+            local okb, errb
+            if o.gray then okb, errb = pcall(inGray, function() drawBadges(tx, ty, math.min(1, tk)) end) else okb, errb = pcall(drawBadges, tx, ty, math.min(1, tk)) end
+            if not okb then error(errb, 0) end
+        end
+    end
+    if not drawn then
+        local okd, errd
+        if o.gray then okd, errd = pcall(inGray, draw) else okd, errd = pcall(draw) end
+        if not okd then error(errd, 0) end
+        local okb, errb
+        if o.gray then okb, errb = pcall(inGray, function() drawBadges(nil, nil, 0) end) else okb, errb = pcall(drawBadges, nil, nil, 0) end
+        if not okb then error(errb, 0) end
+    end
     if o.flash and o.flash > 0 then overlay(x, y, rot, ww, h, 14 * s * 2, {1,1,1}, o.flash * .6 * a, "add") end
     if V.pixelHalo and (o.outline or o.glow) then
         -- (la luz ya se pintó detrás de la carta)
@@ -2317,7 +2721,7 @@ end
 -- Criatura en la mesa con el diseño SIMPLE del tablero (V.card con o.board: arte completo, nombre en cinta, palabra clave con el
 -- icono del palo, ataque y vida en las esquinas de abajo), escalada al hueco, con ataque/vida actuales
 -- y los indicadores de estado (daño, Égida, aturdida, recién llegada) encima. Mismas opciones que V.unit.
--- o.hover = true: el ratón está encima (la carta sube un poco, crece algo y se inclina hacia el ratón, con transición suave);
+-- o.hover = true: el ratón está encima (la carta sube un poco, crece algo y se inclina en 3D hacia el ratón con un muelle: ver tiltOf);
 -- o.key identifica la carta para ese estado; o.mx/o.my = ratón (por defecto V.mx/V.my).
 V._bt = V._bt or {}
 function V.unitCard(unit, atk, x, y, w, o)
@@ -2327,43 +2731,18 @@ function V.unitCard(unit, atk, x, y, w, o)
     local sc = o.scale or 1
     local W = w * sc
     local h = W * V.CH / V.CW
-    local flipX, tilt = nil, o.tilt
+    local flipX = nil
     if o.squash and o.squash ~= 0 then   -- aterrizaje: más ancha y más baja un instante (sq > 0)
         local sq = o.squash
         flipX = (1 + sq) / (1 - sq); W = W * (1 - sq); h = h * (1 - sq)
-    end
-    do
-        local key = o.key or unit.uid or unit
-        local pv = V._bt[key]
-        if not pv then pv = {x = 0, y = 0, k = 0}; V._bt[key] = pv end
-        local over = o.hover and V.animTime() and true or false
-        local mx, my = o.mx or V.mx, o.my or V.my
-        local tx = over and mx and math.max(-1, math.min(1, (mx - x) / (W / 2))) or 0
-        local ty = over and my and math.max(-1, math.min(1, (my - y) / (h / 2))) or 0
-        local f = math.min(1, (love.timer.getDelta() or 1/60) * 10)
-        pv.x, pv.y = pv.x + (tx - pv.x) * f, pv.y + (ty - pv.y) * f
-        pv.k = pv.k + ((over and 1 or 0) - pv.k) * f
-        pv.seen = love.timer.getTime()
-        if pv.k > .002 then
-            rot = rot + pv.x * .05
-            flipX = 1 - math.abs(pv.x) * .08
-            tilt = {pv.x, pv.y}
-            y = y - pv.k * 5
-            W = W * (1 + pv.k * .05); h = h * (1 + pv.k * .05)
-        end
-        -- olvidar las cartas que ya no están
-        V._btSweep = (V._btSweep or 0)
-        if love.timer.getTime() - V._btSweep > 5 then
-            V._btSweep = love.timer.getTime()
-            for k2, v2 in pairs(V._bt) do if V._btSweep - (v2.seen or 0) > 3 then V._bt[k2] = nil end end
-        end
     end
     local cd = C.byId[unit.id]
     local base, bhp = C.stats(unit.id, unit.up)
     V.liveStats = {atk = atk, hp = unit.hp, max = unit.max}
     local ok, err = pcall(V.card, unit.id, unit.up, x, y, W, {rot = rot, alpha = a, shadow = o.shadow, glow = o.glow, shadowDX = o.shadowDX, shadowDY = o.shadowDY, shadowA = o.shadowA,
         glowPulse = o.glowPulse, flash = o.flash, foil = o.foil, cos = o.cos, prio = o.prio or o.hover, board = true, flip = flipX,
-        dimK = (o.dim and .6 or 1) * (unit.stun and .78 or 1), tilt = tilt, outline = o.outline, outlineAlpha = o.outlineAlpha,
+        hover = o.hover and true or false, hkey = "unit:" .. tostring(o.key or unit.uid or unit),
+        dimK = (o.dim and .6 or 1) * (unit.stun and .78 or 1), tilt = o.tilt, outline = o.outline, outlineAlpha = o.outlineAlpha,
         sparkSeed = (unit.uid or 0) * .31,
         -- recién llegada (aún no puede atacar): en gris, sin etiquetas encima
         gray = o.gray or (unit.sick and not (unit.kw and unit.kw.haste) and o.showSick and not unit.stun) or nil})

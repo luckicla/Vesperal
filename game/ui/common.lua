@@ -23,26 +23,15 @@ U.STUN_INFO = {name = "Aturdida", text = "No ataca en su próximo turno. Se recu
 -- Carta grande que se inclina hacia el ratón al pasar por encima (giro leve, perspectiva y su foil reacciona con o.tilt);
 -- al salir vuelve suave a su sitio. Sin animaciones (Opciones): quieta. key: estado propio de cada carta en pantalla;
 -- inModal: la carta está dentro de una ventana (app.modal) y sí debe reaccionar. Devuelve la tabla de opciones y la y.
-U._tilt = {}
+-- La inclinación 3D (muelle, perspectiva, destello, foil, insignias flotantes) la hace V.card (ui/cardview.lua) con o.hover y o.hkey.
 function U.hoverTilt(app, key, cx, cy, w, vopt, inModal)
     local h0 = w * 1.4
-    local pv = U._tilt[key]
-    if not pv then pv = {x = 0, y = 0, k = 0}; U._tilt[key] = pv end
     local motion = not (app.data and app.data.options and app.data.options.motion == false)
     local over = motion and (inModal or not app.modal) and app.mx and T.inside(cx - w / 2, cy - h0 / 2, w, h0, app.mx, app.my)
-    local tx = over and math.max(-1, math.min(1, (app.mx - cx) / (w / 2))) or 0
-    local ty = over and math.max(-1, math.min(1, (app.my - cy) / (h0 / 2))) or 0
-    local f = math.min(1, (app.dt or 1/60) * 10)
-    pv.x, pv.y = pv.x + (tx - pv.x) * f, pv.y + (ty - pv.y) * f
-    pv.k = pv.k + ((over and 1 or 0) - pv.k) * f
     local o = {}
     for k, v in pairs(vopt or {}) do o[k] = v end
-    if pv.k > .002 then
-        o.rot = (o.rot or 0) + pv.x * .045
-        o.flip = (o.flip or 1) * (1 - math.abs(pv.x) * .07)
-        o.tilt = {pv.x, pv.y}
-        cy = cy - pv.k * 6
-    end
+    o.hover = over and true or false
+    o.hkey = key
     return o, cy
 end
 

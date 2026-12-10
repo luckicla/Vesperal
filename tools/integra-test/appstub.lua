@@ -10,5 +10,6 @@ function app:play(...) self.sounds = (self.sounds or 0) + 1 end
 function app:notify(text) self.notice = text end
 function app:save() self.saves = (self.saves or 0) + 1 end
 function app:go(name, args) self.went = {name, args} end
+_G.VESPERAL = app   -- T.panel (cajas planas, ui/ventana.lua) saca la paleta de la aplicación global
 T.load()
 return app

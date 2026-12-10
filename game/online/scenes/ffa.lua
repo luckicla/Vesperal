@@ -11,6 +11,7 @@
 --   * Abajo: tu retrato, maná, y tu mano.
 -- Al caer un jugador su ficha se apaga con una animación; al terminar sale la clasificación con el reparto del bote.
 local T = require("ui.theme")
+local VW = require("ui.ventana")
 local W = require("online.waitscreen")
 local V = require("ui.cardview")
 local Burn = require("ui.burn")
@@ -692,7 +693,7 @@ local function onView(old, new)
                 if not after[uid] then
                     local v = st.vis[uid]
                     if v and visible(i) then
-                        st.ghosts[#st.ghosts + 1] = {unit = u, x = v.x, y = v.y, t0 = app.t}
+                        st.ghosts[#st.ghosts + 1] = {unit = u, x = v.x, y = v.y, t0 = app.t, owner = i}
                         X.burst(st.fx, v.x, v.y, suitCol(C.byId[u.id].suit), 30, 260, .8, 6)
                         X.ring(st.fx, v.x, v.y, 100, suitCol(C.byId[u.id].suit), .45)
                         app:play("death", 1.1)
@@ -1605,7 +1606,7 @@ local function drawHand()
                     st.idleRest[inst.uid] = kk
                     if kk > .002 then local a, b, c = I.off(tonumber(inst.uid) or 1, 2.2); ix, iy, ir = a * kk, b * kk, c * kk end
                 end
-                V.card(inst.id, inst.up, v.x + ix, v.y + iy, HAND_W * v.s, {rot = v.r + ir, flip = fl, outline = ready and fl > 0 and {.45, .9, 1} or nil,
+                V.card(inst.id, inst.up, v.x + ix, v.y + iy, HAND_W * v.s, {rot = v.r + ir, flip = fl, hover = false, hkey = "hand" .. tostring(inst.uid), outline = ready and fl > 0 and {.45, .9, 1} or nil,
                     outlineAlpha = .65 + .35 * math.sin(app.t * 4), dim = turn and not can, gray = (not turn) or nil})   -- fuera de tu turno, en gris
             end
         end
@@ -1628,7 +1629,7 @@ local function drawTopCard(top)
             local e = optHand(top)
             local can = e and e.cost <= (sideOf(me()).mana or 0)
             local sdx, sdy, sda = Dg.shadow(v)
-            V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot = v.r, glow = (st.drag and not can) and T.red or nil, shadowDX = sdx, shadowDY = sdy, shadowA = sda, gray = (not myTurn()) or nil})
+            V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot = v.r, hover = (not st.drag and st.hoverHand == top) or false, hkey = "hand" .. tostring(inst.uid), glow = (st.drag and not can) and T.red or nil, shadowDX = sdx, shadowDY = sdy, shadowA = sda, gray = (not myTurn()) or nil})
             if not st.drag and st.hoverHand == top then
                 V.keywordHelp(inst.id, v.x + HAND_W * v.s / 2 + 12, 400, 220, nil, 700)
             end
@@ -1815,7 +1816,7 @@ local function drawScene(a)
     for _, gh in ipairs(st.ghosts) do
         local k = (app.t - gh.t0) / .7
         local atk = 0
-        V.unit(gh.unit, atk, gh.x, gh.y + k * 20, UW * (1 - k * .3), {alpha = 1 - k, rot = k * .3, flash = 1 - k})
+        V.unit(gh.unit, atk, gh.x, gh.y + k * 20, UW * (1 - k * .3), {alpha = 1 - k, rot = k * .3, flash = 1 - k, cos = cosOf(gh.owner), foil = (gh.owner == me() and V.variant(gh.unit.id)) or nil})
     end
     -- carta de un rival que acaba de jugar algo
     if st.showcase then
@@ -1930,17 +1931,17 @@ function S.pause()
     app.modal = {
         outside = function() app.modal = nil end,
         draw = function()
-            T.fill({.02, .01, .03}, .75)
+            VW.dim(app, .75)
             local x0, w = T.W / 2 - 210, 420
-            T.panel(x0, 190, w, 360, {gold = true})
+            VW.begin(app, x0, 190, w, 360)
             T.text("Partida en curso", x0, 214, "display", 32, T.gold, w, "center")
             T.text("Si te rindes pierdes tu puesto y tu apuesta. Tus criaturas desaparecen y los demás siguen jugando.", x0 + 30, 268, "body", 15, T.muted, w - 60, "center")
-            T.button(app, "ffa_p_go", "Seguir jugando", T.W / 2 - 150, 340, 300, 50, function() app.modal = nil end, {style = "gold"})
-            T.button(app, "ffa_p_quit", "Rendirse", T.W / 2 - 150, 408, 300, 46, function()
+            VW.button(app, "ffa_p_go", "Seguir jugando", T.W / 2 - 150, 340, 300, 50, function() app.modal = nil end, {style = "gold"})
+            VW.button(app, "ffa_p_quit", "Rendirse", T.W / 2 - 150, 408, 300, 46, function()
                 app.modal = nil
                 st.client:send({type = "surrender"}, function(ok, code, msg) if not ok then message(errText(code, msg)) end end)
             end, {style = "danger", size = 16})
-            T.button(app, "ffa_p_opts", "Ajustes", T.W / 2 - 150, 468, 300, 46, function()
+            VW.button(app, "ffa_p_opts", "Ajustes", T.W / 2 - 150, 468, 300, 46, function()
                 app.modal = nil; require("scenes.options").openOverlay(app)
             end, {style = "ghost", size = 16, icon = "gear"})
         end,

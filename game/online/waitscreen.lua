@@ -10,6 +10,7 @@
 --   W.escape(app)   -- en keypressed: Escape pulsa el «Cancelar» de la espera grande que se está viendo (true si lo hizo)
 --   W.confirm(app, {title, text, yes, no, onYes})   -- confirmación común (salir de una partida que ya está en juego)
 local T = require("ui.theme")
+local VW = require("ui.ventana")
 local MU = require("online.match_ui")
 
 local W = {}
@@ -71,7 +72,7 @@ local active = nil        -- {fn, t}: el «Cancelar» de la espera grande dibuja
 
 local function cancelButton(app, o, x, y, w, h, size)
     local label = o.cancelLabel or "Cancelar"
-    T.button(app, o.cancelId or "ws_cancel", label, x, y, w, h, o.onCancel,
+    VW.button(app, o.cancelId or "ws_cancel", label, x, y, w, h, o.onCancel,
         {style = "danger", size = size, disabled = o.cancelDisabled})
 end
 
@@ -104,24 +105,25 @@ function W.confirmBody(app, o)
     app.modal = {
         outside = function() app.modal = nil; if o.onNo then o.onNo() end end,
         draw = function()
-            T.fill({.02,.01,.03}, .78)
+            VW.dim(app, .78)
             local mw = 520
             local title = o.title or "¿Abandonar la partida?"
             local text = o.text or ""
             local nb, lb = T.lines(text, "ui", 17, mw - 80)
             local mh = 28 + 44 + 16 + nb * lb + 30 + 56 + 30
             local x0, y0 = math.floor(T.W / 2 - mw / 2), math.floor(T.H / 2 - mh / 2)
-            T.panel(x0, y0, mw, mh, {gold = true})
+            VW.begin(app, x0, y0, mw, mh)
             T.text(title, x0, y0 + 28, "display", 32, T.red, mw, "center")
             T.text(text, x0 + 40, y0 + 28 + 44 + 16, "ui", 17, T.paper, mw - 80, "center")
             local by = y0 + mh - 30 - 56
             local bw = (mw - 100) / 2
-            T.button(app, "ws_conf_no", o.no or "Seguir esperando", x0 + 40, by, bw, 56, function()
+            VW.button(app, "ws_conf_no", o.no or "Seguir esperando", x0 + 40, by, bw, 56, function()
                 app.modal = nil; if o.onNo then o.onNo() end
             end, {style = "gold", size = 18})
-            T.button(app, "ws_conf_yes", o.yes or "Abandonar", x0 + 60 + bw, by, bw, 56, function()
+            VW.button(app, "ws_conf_yes", o.yes or "Abandonar", x0 + 60 + bw, by, bw, 56, function()
                 app.modal = nil; o.onYes()
             end, {style = "danger", size = 18})
+            VW.finish(app)
         end,
     }
 end

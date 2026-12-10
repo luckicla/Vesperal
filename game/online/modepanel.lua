@@ -255,8 +255,10 @@ local function drawModes(app)
     sm, md, vh, gap = math.floor(sm * f), math.floor(md * f), math.floor(vh * f), math.floor(gap * f)
     local hero = 2 * sm + gap
     local qs = quickList()
+    -- salas: todo menos el duelo (va primero, con su icono) y Ranked (solo tiene búsqueda: es el botón grande de arriba)
     local rooms, duel = {}, Modes.get("duel")
-    for _, d in ipairs(Modes.list()) do if d ~= duel then rooms[#rooms + 1] = d end end
+    for _, d in ipairs(Modes.list()) do if d ~= duel and d.id ~= "ranked" then rooms[#rooms + 1] = d end end
+    if duel then table.insert(rooms, 1, duel) end
     local idx = 0
     local function slot(id, d, label, sub, kind, tint, isz, fsz, bx, by0, bw, bh, fn, ok, tipTitle, tipBody, pulse)
         idx = idx + 1
@@ -268,27 +270,26 @@ local function drawModes(app)
         T.gAlpha = old
         if over or (not ok and T.inside(bx, by, bw, bh, app.mx, app.my) and not app.blockHover) then tip(app, tipTitle, tipBody, by) end
     end
-    local function quickSlot(d, kind, bx, by0, bw, bh, big)
+    local function quickSlot(d, kind, bx, by0, bw, bh)
         local ok = quickOk(d)
         local label = d.quickLabel or d.label
-        slot("mq_" .. d.id, d, label, big and (d.quickSub or "Rival al instante") or nil, kind, RED, big and 14 or 0, big and 21 or 16,
-            bx, by0, bw, bh, function() startQuick(app, d) end, ok, label, d.quickDesc or d.desc or "", big and ok)
+        slot("mq_" .. d.id, d, label, d.quickSub or "Rival al instante", kind, RED, 14, 21,
+            bx, by0, bw, bh, function() startQuick(app, d) end, ok, label, d.quickDesc or d.desc or "", ok)
     end
     local function roomSlot(d, bx, by0, bw, bh)
         local avail2 = Modes.available(d)
-        slot("mm_" .. d.id, d, d.label, nil, "normal", VIOLET, 0, 16, bx, by0, bw, bh, function() pick(app, d) end, avail2,
+        local withIcon = d == duel          -- el duelo con su icono; el resto de salas solo con el nombre
+        slot("mm_" .. d.id, d, d.label, nil, "normal", VIOLET, withIcon and 10 or 0, 16, bx, by0, bw, bh, function() pick(app, d) end, avail2,
             d.label, avail2 and d.desc or "No se ha podido cargar este modo.")
     end
-    -- fila 1
-    local y1 = geo.gy
-    local hw = math.floor((geo.w - gap) * .55)
-    local rw = geo.w - gap - hw
-    if qs[1] then quickSlot(qs[1], "grande", geo.x, y1, hw, hero, true) end
-    local rx = geo.x + hw + gap
-    local ry = y1
-    if qs[2] then quickSlot(qs[2], "normal", rx, ry, rw, sm); ry = ry + sm + gap end
-    if duel then roomSlot(duel, rx, ry, rw, sm) end
-    -- filas 2 y 3 (las salas, sin el duelo): 3 y 2 iguales
+    -- fila 1: los dos grandes, Duelo rápido y Ranked, centrados
+    local y1 = geo.y and geo.gy or geo.gy
+    local nq = math.min(2, #qs)
+    if nq > 0 then
+        local hw = math.floor((geo.w - gap * (nq - 1)) / nq)
+        for i = 1, nq do quickSlot(qs[i], "grande", geo.x + (i - 1) * (hw + gap), y1, hw, hero) end
+    end
+    -- filas 2 y 3: las salas, 3 y 2 iguales
     local y2 = y1 + hero + gap
     local function row(first, n, y, h)
         local cnt = math.min(n, #rooms - first + 1)

@@ -28,8 +28,9 @@ function M.logo()
     if logoImg == nil then
         logoImg = false
         if love.filesystem.getInfo(LOGO) then
-            local ok, img = pcall(g.newImage, LOGO)
-            if ok and img then img:setFilter("linear", "linear"); logoImg = img end
+            local img = T.pixelated(LOGO, 4)     -- algo más pixelado, como el del juego normal
+            if not img then local ok, i2 = pcall(g.newImage, LOGO); if ok then i2:setFilter("linear", "linear"); img = i2 end end
+            logoImg = img or false
         end
     end
     return logoImg or nil
@@ -133,7 +134,7 @@ function M.column(app, BX, BW, y, mob)
         MP.drawHeader(app, BX, y, BW, 66)
     else
         Z.button(app, "m_new", "Jugar", BX, y, BW, 66, function() play(app) end,
-            {kind = "grande", size = 28, font = "display", pulse = not open, selected = open})
+            {kind = "grande", size = 28, font = "display", pulse = not open, selected = open, recolor = Z.HUE.gold})
     end
 end
 

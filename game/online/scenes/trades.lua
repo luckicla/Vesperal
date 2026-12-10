@@ -6,6 +6,7 @@
 -- Datos y acciones: online/trades.lua (servidor 0038). Solo arte del juego (cartas, iconos de art/iconos, paneles).
 require("online.i18n")
 local T = require("ui.theme")
+local VW = require("ui.ventana")
 local B = require("ui.backdrop")
 local U = require("ui.common")
 local V = require("ui.cardview")
@@ -211,16 +212,16 @@ local function confirmAccept(app, t)
     app.modal = {
         outside = close,
         draw = function()
-            T.fill({.02,.01,.03}, .72)
+            VW.dim(app, .72)
             local w, h = 520, 250
             local x0, y0 = T.W / 2 - w / 2, T.H / 2 - h / 2
-            T.panel(x0, y0, w, h, {gold = true})
+            VW.begin(app, x0, y0, w, h)
             T.icon(Tr.icon("trato"), x0 + w / 2, y0 + 40, 20, T.gold)
             T.text("¿Cerrar el trato?", x0 + 20, y0 + 66, "display", 28, T.gold, w - 40, "center")
             T.text(I.tr("Das") .. ": " .. Tr.summary(sd.give, sd.giveGold), x0 + 30, y0 + 110, "ui", 16, T.paper, w - 60, "center")
             T.text(I.tr("Recibes") .. ": " .. Tr.summary(sd.want, sd.wantGold), x0 + 30, y0 + 134, "ui", 16, T.gold, w - 60, "center")
-            T.button(app, "tqs_no", "Cancelar", T.W / 2 - 210, y0 + h - 70, 200, 50, close, {style = "ghost", size = 17})
-            T.button(app, "tqs_yes", "Aceptar", T.W / 2 + 10, y0 + h - 70, 200, 50, function()
+            VW.button(app, "tqs_no", "Cancelar", T.W / 2 - 210, y0 + h - 70, 200, 50, close, {style = "ghost", size = 17})
+            VW.button(app, "tqs_yes", "Aceptar", T.W / 2 + 10, y0 + h - 70, 200, 50, function()
                 close()
                 S.busy = true
                 Tr.respond(t.id, true, function(ok, data, msg)

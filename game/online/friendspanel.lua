@@ -15,6 +15,7 @@
 require("online.i18n")
 local utf8 = require("utf8")
 local T = require("ui.theme")
+local VW = require("ui.ventana")
 local U = require("ui.common")
 local Social = require("online.social")
 local Av = require("online.avatars")
@@ -276,9 +277,11 @@ function FP:rowFrame(app, x, y, w, h, key, hover)
     local hv = self.hv[key] or 0
     hv = hv + ((hover and 1 or 0) - hv) * math.min(1, app.dt * 14)
     self.hv[key] = hv
-    T.rrect(x, y, w, h, 8, {.05,.03,.08}, .55)
-    T.rrect(x, y, w, h, 8, T.mix({.13,.10,.18}, {.19,.14,.25}, hv), .96)
-    T.rrect(x + .5, y + .5, w - 1, h - 1, 8, T.mix(T.line, T.goldDk, hv), 1, "line")
+    if not VW.flat(app, x, y, w, h, {boost = -.1 + .3 * hv, hl = hv > .6}) then
+        T.rrect(x, y, w, h, 8, {.05,.03,.08}, .55)
+        T.rrect(x, y, w, h, 8, T.mix({.13,.10,.18}, {.19,.14,.25}, hv), .96)
+        T.rrect(x + .5, y + .5, w - 1, h - 1, 8, T.mix(T.line, T.goldDk, hv), 1, "line")
+    end
     return hv
 end
 
@@ -335,18 +338,18 @@ function FP:confirmRemove(app, f)
     app.modal = {
         outside = close,
         draw = function()
-            T.fill({.02,.01,.03}, .7)
+            VW.dim(app, .7)
             local w = 460
             local q = I.f("¿Quitar a %s de tus amigos?", Social.nameOf(f))
             local nb, lb = T.lines(q, "display", 24, w - 60)
             local h = 32 + nb * lb + 24 + 48 + 28
             local x0, y0 = T.W / 2 - w / 2, math.floor(T.H / 2 - h / 2)
-            T.panel(x0, y0, w, h, {gold = true})
+            VW.begin(app, x0, y0, w, h)
             -- el nombre del usuario no se traduce: se pinta aparte
             UI.userText(q, x0 + 30, y0 + 28, "display", 24, T.gold, w - 60, "center")
             local by = y0 + 28 + nb * lb + 24
-            T.button(app, "fr_no", "Cancelar", T.W / 2 - 200, by, 190, 48, close, {style = "ghost", size = 16})
-            T.button(app, "fr_yes", "Quitar", T.W / 2 + 10, by, 190, 48, function()
+            VW.button(app, "fr_no", "Cancelar", T.W / 2 - 200, by, 190, 48, close, {style = "ghost", size = 16})
+            VW.button(app, "fr_yes", "Quitar", T.W / 2 + 10, by, 190, 48, function()
                 close()
                 Social.remove(f.user_id, function(ok, _, msg)
                     if ok then self:say(app, "Amigo quitado.", "ok") else self:say(app, msg or "No se pudo quitar.", "err") end
@@ -528,8 +531,10 @@ function FP:draw(app, x, y, w, h, ctx)
     self.rects.search = {x = fx, y = fy, w = fw, h = fh}
     local over = T.inside(fx, fy, fw, fh, app.mx, app.my) and not app.blockHover and not app.modal
     self.hv.search = (self.hv.search or 0) + (((self.focus and 1) or (over and .5 or 0)) - (self.hv.search or 0)) * math.min(1, app.dt * 14)
-    T.rrect(fx, fy, fw, fh, 7, {.05,.04,.08}, .95)
-    T.rrect(fx + .5, fy + .5, fw - 1, fh - 1, 7, T.mix(T.line, T.gold, self.hv.search), 1, "line")
+    if not VW.flat(app, fx, fy, fw, fh, {boost = -.45, hl = self.hv.search > .6}) then
+        T.rrect(fx, fy, fw, fh, 7, {.05,.04,.08}, .95)
+        T.rrect(fx + .5, fy + .5, fw - 1, fh - 1, 7, T.mix(T.line, T.gold, self.hv.search), 1, "line")
+    end
     local clearW = self.query ~= "" and 36 or 0
     if self.query == "" and not self.focus then
         T.text("Buscar jugadores por nombre", fx + 12, fy + 11, "ui", 15, T.faint, fw - 24)

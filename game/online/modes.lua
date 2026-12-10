@@ -104,7 +104,7 @@ local DEFAULTS = {
         desc = "Duelo clasificatorio con puntuación Elo y ligas de Bronce a Eclipse. Normas fijas, sin apuesta ni mods.",
         players = {min = 2, max = 2, default = 2},
         entries = {"quick"}, queue = "ranked", queueScene = "ranked_queue", scene = {"duel", "online_duel"},
-        quickLabel = "Clasificatoria", quickSub = "Elo y ligas",
+        quickLabel = "Ranked", quickSub = "Elo y ligas",
         quickDesc = "Rival de tu nivel al instante. Puntuación Elo y ligas de Bronce a Eclipse; normas fijas, sin apuesta.",
         rules = {},
         fields = {"best_of", "turn_seconds", "deck_rule", "poker_deck", "max_rarity", "allow_mods", "bet"},

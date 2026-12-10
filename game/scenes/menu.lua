@@ -1,4 +1,5 @@
 local T = require("ui.theme")
+local VW = require("ui.ventana")
 local V = require("ui.cardview")
 local B = require("ui.backdrop")
 local I = require("ui.idle")
@@ -86,7 +87,7 @@ local function drawColumn(app, BX, BW, y, mob)
         if S.split >= .7 then ln, fn = fit("Nuevo", "Nuevo", wn) end
         if S.split <= -.7 then lc, fc = fit("Continuar", "Continuar", wc) end
         Z.button(app, "m_cont", lc, BX, y + bobC, wc, H, function() continueRun(app) end,
-            {kind="grande", size=fc, font="display", pulse=true})
+            {kind="grande", size=fc, font="display", pulse=true, recolor=Z.HUE.gold})
         Z.button(app, "m_new", ln, BX + wc + gap, y + bobN, wn, H, function()
             app.modal = S.confirmModal(app, "¿Abandonar la expedición actual?", "Perderás el progreso de esta expedición.", function()
                 app.data.run = nil; app:save(); app:go("newrun")
@@ -97,7 +98,7 @@ local function drawColumn(app, BX, BW, y, mob)
         y = y + H + 40
     else
         Z.button(app, "m_new", "Jugar", BX, y, BW, 66, function() app:go("newrun") end,
-            {kind="grande", size=28, font="display", pulse=true})
+            {kind="grande", size=28, font="display", pulse=true, recolor=Z.HUE.gold})
         y = y + (mob and 92 or 82)
     end
     local items = {
@@ -349,19 +350,20 @@ function S.confirmModal(app, title, body, yes)
     return {
         outside = function() app.modal = nil end,
         draw = function()
-            T.fill({.02,.01,.03}, .75)
+            VW.dim(app, .75)
             -- alto calculado según las líneas del título y del texto (nada se pisa)
             local nt, lt = T.lines(title, "display", 26, 420)
             local nb, lb = T.lines(body, "body", 17, 400)
             local h = 30 + nt * lt + 12 + nb * lb + 30 + 48 + 26
             local y0 = math.floor(T.H / 2 - h / 2)
-            T.panel(T.W/2 - 230, y0, 460, h, {gold=true})
+            VW.begin(app, T.W/2 - 230, y0, 460, h)
             T.text(title, T.W/2 - 210, y0 + 30, "display", 26, T.gold, 420, "center")
             local by = y0 + 30 + nt * lt + 12
             T.text(body, T.W/2 - 200, by, "body", 17, T.paper, 400, "center")
             local bty = by + nb * lb + 30
-            T.button(app, "cf_no", "Cancelar", T.W/2 - 200, bty, 190, 48, function() app.modal = nil end, {style="ghost"})
-            T.button(app, "cf_yes", "Sí, empezar de nuevo", T.W/2 + 10, bty, 190, 48, function() app.modal = nil; yes() end, {style="danger", size=15})
+            VW.button(app, "cf_no", "Cancelar", T.W/2 - 200, bty, 190, 48, function() app.modal = nil end, {style="ghost"})
+            VW.button(app, "cf_yes", "Sí, empezar de nuevo", T.W/2 + 10, bty, 190, 48, function() app.modal = nil; yes() end, {style="danger", size=15})
+            VW.finish(app)
         end,
     }
 end
@@ -379,10 +381,10 @@ function S.creditsModal(app)
     return {
         outside = function() app.modal = nil end,
         draw = function()
-            T.fill({.02,.01,.03}, .8)
+            VW.dim(app, .8)
             local w, h = 560, 520   -- cabe la sección de ilustraciones sin tapar el botón
             local x, y = T.W / 2 - w / 2, 100
-            T.panel(x, y, w, h, {gold=true})
+            VW.begin(app, x, y, w, h)
             T.text("Vesperal", x, y + 22, "display", 40, T.gold, w, "center")
             T.text("Un juego de luckicla", x, y + 74, "ui", 17, T.paper, w, "center")
             T.color(T.gold, .5); g.rectangle("fill", T.W / 2 - 60, y + 106, 120, 2)
@@ -397,7 +399,8 @@ function S.creditsModal(app)
                 end
                 cy = cy + 12
             end
-            T.button(app, "cr_back", "Volver", T.W / 2 - 100, y + h - 64, 200, 46, function() app.modal = nil end, {style="ghost"})
+            VW.button(app, "cr_back", "Volver", T.W / 2 - 100, y + h - 64, 200, 46, function() app.modal = nil end, {style="ghost"})
+            VW.finish(app)
         end,
     }
 end
@@ -413,21 +416,22 @@ function S.quitModal(app, step)
     return {
         outside = function() app.modal = nil end,
         draw = function()
-            T.fill({.02,.01,.03}, .75)
+            VW.dim(app, .75)
             local w = 480
             local nb, lb = T.lines(d[2], "body", 17, w - 60)
             local h = 30 + 40 + 14 + nb * lb + 30 + 48 + 26
             local x0, y0 = T.W / 2 - w / 2, math.floor(T.H / 2 - h / 2)
-            T.panel(x0, y0, w, h, {gold=true})
+            VW.begin(app, x0, y0, w, h)
             T.text(d[1], x0, y0 + 26, "display", 30, T.gold, w, "center")
             T.text(d[2], x0 + 30, y0 + 80, "body", 17, T.paper, w - 60, "center")
             local by = y0 + 80 + nb * lb + 30
             if d[3] then
-                T.button(app, "q_a" .. step, d[3][1], T.W / 2 - 210, by, 200, 48, d[3][2], {style=d[3][3], size=16})
-                T.button(app, "q_b" .. step, d[4][1], T.W / 2 + 10, by, 200, 48, d[4][2], {style=d[4][3], size=15})
+                VW.button(app, "q_a" .. step, d[3][1], T.W / 2 - 210, by, 200, 48, d[3][2], {style=d[3][3], size=16})
+                VW.button(app, "q_b" .. step, d[4][1], T.W / 2 + 10, by, 200, 48, d[4][2], {style=d[4][3], size=15})
             else
-                T.button(app, "q_b" .. step, d[4][1], T.W / 2 - 100, by, 200, 48, d[4][2], {style=d[4][3], size=16})
+                VW.button(app, "q_b" .. step, d[4][1], T.W / 2 - 100, by, 200, 48, d[4][2], {style=d[4][3], size=16})
             end
+            VW.finish(app)
         end,
     }
 end

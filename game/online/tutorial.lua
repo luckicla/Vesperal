@@ -10,6 +10,7 @@
 -- Lo llama online/init.lua en cada fotograma (solo en Vesperal Online).
 require("online.i18n")
 local T = require("ui.theme")
+local VW = require("ui.ventana")
 local Gd = require("ui.guide")
 
 local Tut = {}
@@ -74,18 +75,18 @@ function Tut.askPractice(app)
     app.modal = {
         outside = close,
         draw = function()
-            T.fill({.02,.01,.03}, .72)
+            VW.dim(app, .72)
             local w, h = 560, 250
             local x0, y0 = T.W / 2 - w / 2, T.H / 2 - h / 2
-            T.panel(x0, y0, w, h, {gold = true})
+            VW.begin(app, x0, y0, w, h)
             T.text("¿Una partida de prueba?", x0, y0 + 24, "display", 32, T.gold, w, "center")
             T.text("Un duelo contra un bot, sin puntuación ni oro: te explico sobre la marcha cómo se juega (un par de minutos).",
                 x0 + 40, y0 + 76, "body", 18, T.paper, w - 80, "center")
-            T.button(app, "tut_np", "Ahora no", x0 + 40, y0 + h - 76, 220, 50, function()
+            VW.button(app, "tut_np", "Ahora no", x0 + 40, y0 + h - 76, 220, 50, function()
                 close()
                 app:notify("La tienes en Ayuda: «Partida de prueba».")
             end, {style = "ghost", size = 17})
-            T.button(app, "tut_yes", "¡Vamos!", x0 + w - 260, y0 + h - 76, 220, 50, function()
+            VW.button(app, "tut_yes", "¡Vamos!", x0 + w - 260, y0 + h - 76, 220, 50, function()
                 close()
                 require("online.practice").start(app, {back = "menu"})
             end, {style = "gold", size = 20, pulse = true})

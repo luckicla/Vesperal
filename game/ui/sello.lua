@@ -767,7 +767,7 @@ local function recolored(path, hue)
     end
     return im
 end
-Z.HUE = {red = 352, violet = 272}
+Z.HUE = {red = 352, violet = 272, gold = 40}
 
 local function drawFrame(kind, state, x, y, w, h, r, gc, ga)
     local K = KINDS[kind]
@@ -858,7 +858,8 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
         drawFrame(kind, "normal", x + 1, y + 6, w, h, 0, BLACK, .38 * alpha)
     end
     -- opts.recolor: número de tono (Z.HUE.red / Z.HUE.violet); la variante se hace una vez en memoria
-    Z.recolorHue = type(opts.recolor) == "number" and opts.recolor or nil
+    -- por defecto, violeta; opts.recolor = otro tono (Z.HUE.red / Z.HUE.gold...) o false para la piel verde azulada original
+    Z.recolorHue = type(opts.recolor) == "number" and opts.recolor or (opts.recolor ~= false and Z.HUE.violet or nil)
     local ftint = opts.tint
     okk = drawFrame(kind, state, x, y + lift, w, h, 0, (kind == "peq" and not enabled) and {.5, .5, .55} or (ftint and enabled and ftint) or WHITE, alpha)
     -- pulso dorado de los botones principales / seleccionado

@@ -2,6 +2,7 @@
 -- mod elegido: banner, descripción, etiquetas, capturas, qué añade y qué no, requisitos y avisos.
 -- Los cambios de activación se aplican al momento (recarga segura en mods.lua).
 local T = require("ui.theme")
+local VW = require("ui.ventana")
 local B = require("ui.backdrop")
 local U = require("ui.common")
 local V = require("ui.cardview")
@@ -85,19 +86,19 @@ local function confirmRemove(app, e)
     app.modal = {
         outside = function() app.modal = nil end,
         draw = function()
-            T.fill({.02,.01,.03}, .75)
+            VW.dim(app, .75)
             local w = 480
             local body = "Se borrará de la carpeta de mods. Tus cartas y tu partida no se tocan."
             local nb, lb = T.lines(body, "body", 17, w - 60)
             local h = 30 + 40 + 30 + 14 + nb * lb + 30 + 48 + 26
             local x0, y0 = T.W / 2 - w / 2, math.floor(T.H / 2 - h / 2)
-            T.panel(x0, y0, w, h, {gold=true})
+            VW.begin(app, x0, y0, w, h)
             T.text("¿Quitar este mod?", x0, y0 + 26, "display", 28, T.gold, w, "center")
             T.text(e.name or e.file, x0 + 30, y0 + 74, "bold", 18, T.paper, w - 60, "center")
             T.text(body, x0 + 30, y0 + 110, "body", 17, T.paper, w - 60, "center")
             local by = y0 + 110 + nb * lb + 30
-            T.button(app, "md_no", "Cancelar", T.W / 2 - 210, by, 200, 48, function() app.modal = nil end, {style="ghost", size=16})
-            T.button(app, "md_yes", "Quitar", T.W / 2 + 10, by, 200, 48, function()
+            VW.button(app, "md_no", "Cancelar", T.W / 2 - 210, by, 200, 48, function() app.modal = nil end, {style="ghost", size=16})
+            VW.button(app, "md_yes", "Quitar", T.W / 2 + 10, by, 200, 48, function()
                 app.modal = nil
                 Mods.remove(e)
                 pcall(Mods.reload, app)
@@ -105,6 +106,7 @@ local function confirmRemove(app, e)
                 app:save()
                 app:notify("Mod quitado.", T.gold)
             end, {style="danger", size=16})
+            VW.finish(app)
         end,
     }
 end

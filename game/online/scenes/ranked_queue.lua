@@ -6,6 +6,7 @@
 --
 --   app:go("ranked_queue", {mode = "ranked" | "duel" | "coop" | "relay" | "ffa", back = "menu"})
 local T = require("ui.theme")
+local VW = require("ui.ventana")
 local B = require("ui.backdrop")
 local Api = require("online.api")
 local Auth = require("online.auth")
@@ -197,16 +198,16 @@ function S.draw(app)
     B.draw(app, "menu", .25)
     if not st then return end
     local motion = app.data.options.motion
-    local k = motion and ease((app.t - st.t0) / .4) or 1
+    local k = 1   -- el fundido y la apertura los lleva la ventana (ui/ventana.lua)
     local old = T.gAlpha
     T.gAlpha = old * k
     local PW, PH = 560, 300
     local px, py = (T.W - PW) / 2, (T.H - PH) / 2 - 20 - (1 - k) * 18
-    T.panel(px, py, PW, PH, {gold = true})
+    VW.begin(app, px, py, PW, PH, {key = "ranked_queue"})
     local found = st.phase == "found"
     if st.phase == "error" then
         T.text(MU.errorText(st.error), px + 40, py + 60, "ui", 18, T.red, PW - 80, "center")
-        T.button(app, "rq_back", "Volver", px + 170, py + PH - 82, PW - 340, 52, function() leaveQueue(app) end, {style = "gold", size = 19})
+        VW.button(app, "rq_back", "Volver", px + 170, py + PH - 82, PW - 340, 52, function() leaveQueue(app) end, {style = "gold", size = 19})
     elseif found and not F.active() and not st.animDone then
         T.text(st.resume and "Reabriendo tu partida" or (isGroup() and "Partida encontrada" or "Rival encontrado"), px, py + 76, "display", 36, T.green, PW, "center")
         T.text(isGroup() and "Preparando la partida" or "Preparando el duelo", px, py + 128, "ui", 16, T.muted, PW, "center")
@@ -220,6 +221,7 @@ function S.draw(app)
         T.text(string.format(I.tr("En la cola: %d de %d. Si no llega nadie, te acompañan bots."), n, f), px + 20, py + PH - 30, "ui", 13,
             T.muted, PW - 40, "center", .85)
     end
+    VW.finish(app)
     T.gAlpha = old
     F.draw(app)
 end

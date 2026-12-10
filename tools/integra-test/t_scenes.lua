@@ -90,8 +90,7 @@ MP.toggle(app); frames(20)
 assert(click("mm_tournament"), "botón de torneos en el selector")
 assert(app.went and app.went[1] == "tournament", "torneos: el menú debe ir a la escena tournament (" .. tostring(app.went and app.went[1]) .. ")")
 app.went = nil
-assert(click("mm_ranked"), "botón de ranked en el selector"); frames(20)
-assert(click("mp_queue"), "ranked: botón Buscar rival")
+assert(click("mq_ranked"), "botón grande de Ranked en el selector")
 assert(app.went and app.went[1] == "ranked_queue", "ranked: debe ir a ranked_queue (" .. tostring(app.went and app.went[1]) .. ")")
 MP.reset(app)
 

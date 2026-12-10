@@ -390,6 +390,24 @@ do
     check(ok1, "V.card con cos del rival: " .. tostring(e1))
     local ok2, e2 = pcall(V.unitCard, {id = "s4_6", up = false, hp = 6, max = 6, atk = 6, uid = 1, kw = {}}, 6, 400, 300, 100, {cos = {s4_6 = {foil = "gold"}}, board = true})
     check(ok2, "V.unitCard con cos del rival: " .. tostring(e2))
+    -- una carta del rival (cos = {} si no se sabe) nunca consulta el perfil local: V.variant siempre recibe la tabla
+    local realVariant, seen = V.variant, {}
+    V.variant = function(id, cos) seen[#seen + 1] = type(cos); return realVariant(id, cos) end
+    pcall(V.card, "s1_1", false, 300, 300, 200, {cos = {}, prio = true})
+    pcall(V.unitCard, {id = "s1_1", up = false, hp = 3, max = 3, atk = 2, uid = 2, kw = {}}, 2, 400, 300, 100, {cos = {}, board = true})
+    V.variant = realVariant
+    local allTbl = #seen > 0
+    for _, t in ipairs(seen) do if t ~= "table" then allTbl = false end end
+    check(allTbl, "carta del rival dibujada en tu pantalla: V.variant recibe sus cos y nunca cae a tu coleccion (" .. table.concat(seen, ",") .. ")")
+    local f3 = V.variant("s1_1", {})
+    check(f3 == false, "carta del rival con cos vacio: sin tus foils aunque tengas s1_1 foil")
+    -- escenas: el rival se pide siempre con cos (combate: tambien contra la IA)
+    local function src(path) local fh = io.open("../../game/" .. path, "r"); local t = fh and fh:read("*a") or ""; if fh then fh:close() end return t end
+    local cs = src("scenes/combat.lua")
+    check(cs:find('if side == "e" then return D and D.foe and D.foe.cos or {} end', 1, true), "combate: cosOfSide('e') = cos del rival o {} (tambien contra la IA)")
+    check(cs:find("cos=cosOfSide(gh.side)", 1, true) and cs:find('cos=cosOfSide("e")', 1, true), "combate: fantasmas y cartas devueltas del rival con cos")
+    check(src("online/relay_overview.lua"):find("{alpha = a, cos = cos}", 1, true), "relevo (resumen): unidades de otras mesas con cos")
+    check(src("online/scenes/ffa.lua"):find("cos = cosOf(gh.owner)", 1, true), "ffa: fantasmas con los cos de su dueno")
 end
 
 -- 7) inglés ----------------------------------------------------------------------------------------------------------------

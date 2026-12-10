@@ -502,8 +502,21 @@ function T.vgrad(x, y, w, h, c, a, flip)
     else g.draw(T.gradImg, x, y, 0, w, h / 64) end
 end
 
+-- Panel plano: marco panel_a en 9 trozos + interior de colores del fondo (ui/ventana.lua). Las cajas demasiado pequeñas, o sin
+-- aplicación (pruebas sueltas), usan el dibujo antiguo.
 function T.panel(x, y, w, h, opts)
     opts = opts or {}
+    local okV, V = pcall(require, "ui.ventana")
+    if okV and not opts.legacy then
+        local fl = opts.fill
+        -- el color de relleno antiguo solo dice «más claro» (cursor encima / elegido): se traduce en brillo del interior
+        local boost = 0
+        if fl and (fl[1] + fl[2] + fl[3]) > .42 then boost = .22 end
+        local hl = opts.border == T.gold or opts.hl
+        if hl then boost = boost + .2 end
+        local okF, drawn = pcall(V.flat, nil, x, y, w, h, {alpha = opts.alpha, boost = boost, hl = hl})
+        if okF and drawn then return end
+    end
     local r = opts.r or 12
     local a = opts.alpha or .96
     T.rrect(x, y + 6, w, h, r, {.02,.01,.04}, .55 * a)
@@ -629,7 +642,28 @@ local function buttonBody(app, id, label, x, y, w, h, fn, opts)
 end
 
 -- En el combate (ui/idle.lua activo) cada botón late con un pulso suave y propio; los hits siguen donde estaban.
+-- Todos los botones del juego llevan la piel del menú (Z.button, ui/sello.lua), violeta por defecto: style "danger" = rojo;
+-- los que llevan `selected` (pestañas y selectores) son cajas planas con el marco nuevo (V.tab).
 function T.button(app, id, label, x, y, w, h, fn, opts)
+    opts = opts or {}
+    local Z = require("ui.sello")
+    if Z.intro or opts.legacy or not app.data then return T.buttonLegacy(app, id, label, x, y, w, h, fn, opts) end
+    if opts.selected ~= nil and not opts.kind and not opts.recolor then
+        local okT, drawn, over, lift = pcall(require("ui.ventana").tab, app, id, label, x, y, w, h, fn, opts)
+        if okT and drawn then T.buttonLift = 0; return over, 0 end
+    end
+    local zo = {kind = opts.kind or (h >= 100 and "grande" or (h > 62 and "normal" or "peq")), size = opts.size, icon = opts.icon,
+        iconColor = opts.iconColor, font = opts.font, disabled = opts.disabled, selected = opts.selected, content = opts.content,
+        tint = opts.tint, pulse = opts.pulse or (opts.style == "gold" and fn ~= nil and not opts.disabled)}
+    if opts.recolor ~= nil then zo.recolor = opts.recolor
+    elseif opts.style == "danger" then zo.recolor = Z.HUE.red
+    elseif opts.style == "orange" then zo.recolor = Z.HUE.gold end
+    local over, lift = Z.button(app, id, label, x, y, w, h, fn, zo)
+    T.buttonLift = lift
+    return over, lift
+end
+
+function T.buttonLegacy(app, id, label, x, y, w, h, fn, opts)
     local I = require("ui.idle")
     local ob = T.waveBtn
     T.waveBtn = .4   -- etiquetas de botón: onda mínima
@@ -1163,6 +1197,25 @@ end
 function T.relicTip(app, r)
     local rar = T.relicRarity(r.id)
     T.tooltip(app, r.name, r.text, {color=rar.color, tag=rar.name, tagColor=rar.color})
+end
+
+-- Imagen «pixelada» de otra (mismas medidas, bloques de `cell` px tomados del centro de cada bloque; filtro nearest).
+-- Para el logotipo, que tiene que verse algo más pixel art. Se hace una vez al cargar.
+function T.pixelated(path, cell)
+    local ok, src = pcall(love.image.newImageData, path)
+    if not ok or not src then return nil end
+    local w, h = src:getDimensions()
+    local c = math.max(1, math.floor(cell))
+    local out = love.image.newImageData(w, h)
+    out:mapPixel(function(x, y)
+        local sx = math.min(w - 1, math.floor(x / c) * c + math.floor(c / 2))
+        local sy = math.min(h - 1, math.floor(y / c) * c + math.floor(c / 2))
+        return src:getPixel(sx, sy)
+    end)
+    local ok2, img = pcall(love.graphics.newImage, out)
+    if not ok2 then return nil end
+    img:setFilter("nearest", "nearest")
+    return img
 end
 
 return T

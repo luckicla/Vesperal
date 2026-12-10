@@ -1,5 +1,6 @@
 -- Pantalla de duelo.
 local T = require("ui.theme")
+local VW = require("ui.ventana")
 local V = require("ui.cardview")
 local X = require("ui.fx")
 local Burn = require("ui.burn")
@@ -38,14 +39,15 @@ local app, run, f, view
 local D
 local function foeOf() return D and D.foe or K.enemyById[f.enemyId] end
 -- Acabados (foil con su estilo, full art) de las cartas de un lado. Partida online: las del rival son las que manda el servidor
--- (D.foe.cos = view.players[..].cos); sin ellas (servidor viejo) se dibujan normales, nunca con TUS foils. Tuyas y contra la IA: nil
--- (V.card usa tu perfil, como siempre).
+-- (D.foe.cos = view.players[..].cos); sin ellas (servidor viejo) se dibujan normales, nunca con TUS foils. Contra la IA: {} (el
+-- enemigo no lleva foils del jugador). Tuyas: nil (V.card usa tu perfil, como siempre).
 local function cosOfSide(side)
-    if D and side == "e" then return D.foe and D.foe.cos or {} end
+    if side == "e" then return D and D.foe and D.foe.cos or {} end
     return nil
 end
 local function sideOfUnit(u)
-    if D and u then for _, x in pairs(f.e.lanes) do if x == u then return "e" end end end
+    if u and u.side then return u.side end
+    if u then for _, x in pairs(f.e.lanes) do if x == u then return "e" end end end
     return "p"
 end
 -- Dueño de los cosméticos del rival (dorso, marco): en línea, su ficha de la partida; contra la máquina, ninguno (false).
@@ -271,7 +273,7 @@ local function onEvent(kind, d)
         local u = d.unit
         local v = view.vis[u.uid]
         if not (v and v.x and v.y) then v = {x=LANE_X[d.lane] or 582, y=ROW_Y[d.side] or 300, s=1, r=0} end
-        view.ghosts[#view.ghosts+1] = {unit=u, atk=0, x=v.x, y=v.y, t0=app.t}
+        view.ghosts[#view.ghosts+1] = {unit=u, atk=0, x=v.x, y=v.y, t0=app.t, side=d.side}
         X.burst(fx, v.x, v.y, suitCol(C.byId[u.id].suit), 40, 280, .9, 6)
         X.ring(fx, v.x, v.y, 110, suitCol(C.byId[u.id].suit), .5)
         X.float(fx, v.x, v.y - 50, d.side == "e" and "¡Derribada!" or "Caída", d.side == "e" and T.gold or T.muted, 26, {font="display", life=1.2})
@@ -570,20 +572,20 @@ function S.dialogueModal(enemy, line)
     return {
         outside = close,
         draw = function()
-            T.fill({.02,.01,.03}, .7)
+            VW.dim(app, .7)
             local w, x0 = 700, T.W / 2 - 350
             local text = "«" .. line .. "»"
             local nb, lb = T.lines(text, "body", 20, w - 190)
             local h = math.max(190, 70 + 28 + nb * lb + 76)
             local y0 = math.floor(T.H / 2 - h / 2)
-            T.panel(x0, y0, w, h, {gold=true})
+            VW.begin(app, x0, y0, w, h)
             local path = enemy.portrait
             if not path and not enemy.mod then path = "art/retratos/" .. (enemy.face or enemy.id) .. ".png" end
             V.roundPortrait(x0 + 80, y0 + 90, 40, {.80,.62,.20}, path, enemy.art, 1, enemy.kind == "boss" and "boss" or enemy.kind == "elite" and "elite" or nil)
             T.text(enemy.name, x0 + 150, y0 + 22, "display", 28, T.gold, w - 180)
             T.text(enemy.title or "", x0 + 150, y0 + 58, "ui", 15, T.muted, w - 180)
             T.text(text, x0 + 150, y0 + 88, "body", 20, T.paper, w - 190)
-            T.button(app, "dlg_ok", "Continuar", x0 + w - 190, y0 + h - 62, 160, 44, close, {style="gold", size=17})
+            VW.button(app, "dlg_ok", "Continuar", x0 + w - 190, y0 + h - 62, 160, 44, close, {style="gold", size=17})
         end,
     }
 end
@@ -862,8 +864,8 @@ local function drawUnit(side, lane, u, glow, dimmed)
     -- cartas puestas debajo (refuerzo y equipos): asoman por detrás. Al pasar el ratón por la criatura,
     -- las de detrás suben y la de delante baja; al quitarlo vuelven a su sitio.
     local att = {}
-    if u.backup then att[#att+1] = {id=u.backup.id, up=u.backup.up, kind="reinforce"} end
-    for _, id in ipairs(u.equips or {}) do att[#att+1] = {id=id, kind="equip"} end
+    if u.backup then att[#att+1] = {id=u.backup.id, up=u.backup.up, kind="reinforce", side=side} end
+    for _, id in ipairs(u.equips or {}) do att[#att+1] = {id=id, kind="equip", side=side} end
     local cx0, cy0 = v.x + ox, v.y + oy
     local cw = UW * v.s * .9
     local r = 0
@@ -1736,7 +1738,7 @@ local function drawCombatBody(a)
     end
     for _, gh in ipairs(view.ghosts) do
         local k = (app.t - gh.t0) / .7
-        if gh.x and gh.y then V.unitCard(gh.unit, gh.unit.atk, gh.x, gh.y + k * 20, UH * V.CW / V.CH * (1 - k * .3), {alpha=1 - k, rot=k * .3, flash=1 - k, foil=false}) end
+        if gh.x and gh.y then V.unitCard(gh.unit, gh.unit.atk, gh.x, gh.y + k * 20, UH * V.CW / V.CH * (1 - k * .3), {alpha=1 - k, rot=k * .3, flash=1 - k, foil=false, cos=cosOfSide(gh.side)}) end
     end
     -- héroes
     if isTarget("hero", "e") then
@@ -1763,7 +1765,7 @@ local function drawCombatBody(a)
         else
             local e = k * k * (3 - 2 * k)
             local tx, ty = enemyHandPos(#f.e.hand, math.max(1, #f.e.hand))
-            V.card(fl.inst.id, fl.inst.up, fl.x + (tx - fl.x) * e, fl.y + (ty - fl.y) * e, UW * (1 - .6 * e), {alpha=1 - e * .6, rot=e * .2})
+            V.card(fl.inst.id, fl.inst.up, fl.x + (tx - fl.x) * e, fl.y + (ty - fl.y) * e, UW * (1 - .6 * e), {alpha=1 - e * .6, rot=e * .2, cos=cosOfSide("e")})
         end
     end
     g.pop()
@@ -1860,7 +1862,7 @@ local function drawCombatBody(a)
                 local fl = v.drawn and math.min(1, (app.t - v.drawn) / .45) * 2 - 1 or 1
                 local dy, dr, dx, dsc = idleOf(inst.uid, 2.4, fl >= 1 and restNear(v, lay[i].x, lay[i].y) or 0)
                 local reactOk = reactPlayable(inst, i)
-                V.card(inst.id, inst.up, v.x + dx, v.y + dy, HAND_W * v.s * dsc, {rot=v.r + dr, flip=fl,
+                V.card(inst.id, inst.up, v.x + dx, v.y + dy, HAND_W * v.s * dsc, {rot=v.r + dr, flip=fl, hover=false, hkey="hand" .. inst.uid,
                     outline=((ready or reactOk) and fl > 0) and {.45,.9,1} or nil,
                     outlineAlpha=.65 + .35 * math.sin(app.t * 4), dim=f.active == "p" and not can, gray=(notMine or F.costOf(f, f.p, inst) > f.p.mana) and not reactOk})
             end
@@ -1878,7 +1880,7 @@ local function drawCombatBody(a)
         if v then
             local can = F.costOf(f, f.p, inst) <= f.p.mana
             local sdx, sdy, sda = Dg.shadow(v)
-            V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot=v.r, glow=(view.drag and not can) and T.red or nil,
+            V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot=v.r, hover=(not view.drag and view.hoverHand == top) or false, hkey="hand" .. inst.uid, glow=(view.drag and not can) and T.red or nil,
                 shadowDX=sdx, shadowDY=sdy, shadowA=sda, dim=f.active == "p" and not can and not view.drag, gray=(notMine or not can) and not reactPlayable(inst, top)})
             if not view.drag and view.hoverHand == top then
                 V.keywordHelp(inst.id, v.x + HAND_W * v.s / 2 + 12, 400, 220, nil, 700)
@@ -1933,14 +1935,14 @@ function S.pause()
         app.modal = {
             outside = function() app.modal = nil end,
             draw = function()
-                T.fill({.02,.01,.03}, .75)
+                VW.dim(app, .75)
                 local x0, w = T.W/2 - 200, 400
-                T.panel(x0, 200, w, 250, {gold=true})
+                VW.begin(app, x0, 200, w, 250)
                 T.text("Partida de prueba", x0, 224, "display", 32, T.gold, w, "center")
                 T.text("No cuenta para nada: sal cuando quieras.", x0, 270, "ui", 16, T.muted, w, "center")
                 local bx, bw = T.W/2 - 150, 300
-                T.button(app, "pz_go", "Continuar", bx, 306, bw, 50, function() app.modal = nil end, {style="gold"})
-                T.button(app, "pz_quit", "Salir de la prueba", bx, 370, bw, 46, function()
+                VW.button(app, "pz_go", "Continuar", bx, 306, bw, 50, function() app.modal = nil end, {style="gold"})
+                VW.button(app, "pz_quit", "Salir de la prueba", bx, 370, bw, 46, function()
                     app.modal = nil
                     view.practice.finish(nil)
                 end, {style="danger", size=16})
@@ -1951,18 +1953,18 @@ function S.pause()
     app.modal = {
         outside = function() app.modal = nil end,
         draw = function()
-            T.fill({.02,.01,.03}, .75)
+            VW.dim(app, .75)
             local x0, w = T.W/2 - 200, 400
-            T.panel(x0, 150, w, 420, {gold=true})
+            VW.begin(app, x0, 150, w, 420)
             T.text("Pausa", x0, 176, "display", 36, T.gold, w, "center")
             local bx, bw = T.W/2 - 150, 300
-            T.button(app, "pz_go", "Continuar", bx, 240, bw, 50, function() app.modal = nil end, {style="gold"})
-            T.button(app, "pz_help", "Cómo se juega", bx, 300, 145, 48, function() app.modal = nil; app:go("help", {back="combat"}) end, {size=15})
-            T.button(app, "pz_opts", "Opciones", bx + 155, 300, 145, 48, function() app.modal = nil; app:go("options", {back="combat"}) end, {size=15, icon="gear"})
-            T.button(app, "pz_map", "Ver el mapa", bx, 358, 145, 48, function() app.modal = nil; app:go("map", {peek=true, back="combat"}) end, {size=15})
-            T.button(app, "pz_save", "Guardar y salir", bx + 155, 358, 145, 48, function() app.modal = nil; app:save(); app:go("menu") end, {size=15})
+            VW.button(app, "pz_go", "Continuar", bx, 240, bw, 50, function() app.modal = nil end, {style="gold"})
+            VW.button(app, "pz_help", "Cómo se juega", bx, 300, 145, 48, function() app.modal = nil; app:go("help", {back="combat"}) end, {size=15})
+            VW.button(app, "pz_opts", "Opciones", bx + 155, 300, 145, 48, function() app.modal = nil; app:go("options", {back="combat"}) end, {size=15, icon="gear"})
+            VW.button(app, "pz_map", "Ver el mapa", bx, 358, 145, 48, function() app.modal = nil; app:go("map", {peek=true, back="combat"}) end, {size=15})
+            VW.button(app, "pz_save", "Guardar y salir", bx + 155, 358, 145, 48, function() app.modal = nil; app:save(); app:go("menu") end, {size=15})
             U.seedChip(app, T.W / 2, 424, app.data.run, "pz_seed", "center")
-            T.button(app, "pz_quit", "Rendirse", bx, 490, bw, 46, function()
+            VW.button(app, "pz_quit", "Rendirse", bx, 490, bw, 46, function()
                 app.modal = nil
                 f.p.hp = 0
                 f.outcome = "lose"

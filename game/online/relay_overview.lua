@@ -6,6 +6,7 @@ local V = require("ui.cardview")
 local X = require("ui.fx")
 local UI = require("online.ui")
 local H = require("online.relay_hud")
+local Auth = require("online.auth")
 local g = love.graphics
 
 local O = {}
@@ -180,7 +181,7 @@ local function statusOf(view, tb, ppl)
     return "Juega", side == "p" and H.TEAM_TXT[1] or H.TEAM_TXT[2]
 end
 
-local function drawLanes(rx, ry, rw, rh, lanes, tb, side, a)
+local function drawLanes(rx, ry, rw, rh, lanes, tb, side, a, cos)
     local uw = math.max(40, math.min(60, (rw - 150 - 3 * 6) / 4))
     local uh = uw * V.TH / V.TW
     local lx = rx + rw - 4 * uw - 3 * 6
@@ -191,7 +192,7 @@ local function drawLanes(rx, ry, rw, rh, lanes, tb, side, a)
         local u = lanes and lanes[l]
         if u then
             u.kw = u.kw or {}
-            V.unit(u, u.atk or 0, cx, cy, uw - 2, {alpha = a})
+            V.unit(u, u.atk or 0, cx, cy, uw - 2, {alpha = a, cos = cos})
         end
     end
 end
@@ -270,7 +271,7 @@ function O.drawTable(app, st, view, ppl, tb, rc, mine, lift)
         T.text(math.max(0, ch.hp) .. "/" .. ch.max, rx + 8, ry + rh - 12, "num", 12, T.paper, 62, "left")
         T.icon("mana", rx + 82, ry + rh - 6, 6, T.violet)
         T.text(ch.mana .. "/" .. ch.cap, rx + 91, ry + rh - 12, "num", 12, T.muted, 40, "left")
-        drawLanes(rx, ry, rw, rh, ch.lanes, tb, side, a)
+        drawLanes(rx, ry, rw, rh, ch.lanes, tb, side, a, (uid and uid == Auth.userId()) and nil or {})   -- las de otros: nunca con TUS foils
         if ch.afk and uid then T.text("Inactivo", px - 30, ry + 2, "ui", 10, T.red, 60, "center") end
     end
     -- cierre: velo y estandarte
