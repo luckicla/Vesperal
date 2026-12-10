@@ -25,6 +25,14 @@ Eres el agente que va a diseñar, programar, equilibrar y probar 78 cartas nueva
    - **No reescribas, reordenes, renombres ni «limpies» código.** Nada de refactorizaciones, nada de cambiar cómo funciona algo que ya va.
    - En el motor, **solo añadidos pequeños y aislados**: un campo nuevo que se lee si existe y, si no existe, todo sigue exactamente igual que antes. Una carta vieja tiene que comportarse idéntica, bit a bit.
    - **Nada de cosas muy locas.** Ni mecánicas enrevesadas, ni sistemas nuevos grandes, ni efectos que necesiten mucho código. Si una idea pide más de unas pocas líneas en el motor, simplifícala o descártala. Antes que un efecto nuevo, usa uno que ya exista.
+   - **LO QUE AÑADAS NO PUEDE ROMPER NADA ANTERIOR.** Tienen que seguir funcionando exactamente igual:
+     - todas las cartas y los mazos que ya existen;
+     - las partidas guardadas y las expediciones a medias (`perfil.dat`), las colecciones y los mazos online;
+     - todos los modos: offline, duelo, ranked, cooperativo, relevos, todos contra todos y torneos;
+     - los bots y la IA;
+     - los clientes viejos contra el servidor nuevo, y al revés.
+
+     Antes de dar nada por terminado, pasa **todas** las pruebas de la sección 8 y compara con cómo estaban antes de empezar. Lánzalas una vez al principio, antes de tocar nada, para saber cuáles fallaban ya. Si una que pasaba ahora falla, has roto algo: arréglalo.
    - Si una prueba existente falla por tu cambio, el fallo es tuyo: arregla tu añadido, no la prueba (salvo que la prueba cuente cartas o algo que legítimamente crece al añadir).
 1. **No inventes nada que no se pida.** Ni pantallas nuevas, ni opciones, ni «mejoras» de paso. Solo cartas y lo justo del motor para que funcionen.
 2. **No crees imágenes por código.** Ni dibujos, ni ilustraciones generadas, ni retoques de píxeles. Las cartas nuevas usan `artOf="<id existente>"`, la ilustración de otra carta que pegue, como hacen Ecos del Abismo y casi todo Eclipse. Al final entregas el pedido para ChatGPT (sección 9).
