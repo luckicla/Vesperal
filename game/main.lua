@@ -634,9 +634,14 @@ function love.draw()
         if k > 2.8 then app.notice = nil
         else
             local a = math.min(1, k * 6, (2.8 - k) * 3)
-            local w = T.width(app.notice.text, "ui", 17) + 48
-            T.panel(T.W/2 - w/2, 18 - (1 - a) * 20, w, 42, {r=10, fill={.08,.05,.10}, border=T.goldDk, alpha=.96 * a})
-            T.text(app.notice.text, T.W/2 - w/2, 28 - (1 - a) * 20, "ui", 17, app.notice.color or T.paper, w, "center", a)
+            -- ancho al texto, con margen interior seguro del marco; si no cabe en pantalla, se reduce el cuerpo
+            local nsz = 17
+            local maxw = T.W - 40
+            while nsz > 11 and T.width(app.notice.text, "ui", nsz) + 56 > maxw do nsz = nsz - 1 end
+            local w = math.min(maxw, T.width(app.notice.text, "ui", nsz) + 56)
+            local nh = math.max(42, math.floor(nsz * 1.25 + 26))
+            T.panel(T.W/2 - w/2, 18 - (1 - a) * 20, w, nh, {r=10, fill={.08,.05,.10}, border=T.goldDk, alpha=.96 * a})
+            T.text(app.notice.text, T.W/2 - w/2 + 28, 18 - (1 - a) * 20 + (nh - T.font("ui", nsz):getHeight()) / 2, "ui", nsz, app.notice.color or T.paper, w - 56, "center", a)
         end
     end
     if app.mobile and app.diag then

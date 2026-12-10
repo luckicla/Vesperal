@@ -640,6 +640,31 @@ local function flatScale(w, h)
 end
 V.flatScale = flatScale
 
+-- Margen interior seguro de una caja plana a la escala de su marco: grosor del marco (INSET a escala) + aire para el texto.
+-- Con escala nil (caja demasiado pequeña: dibujo antiguo) devuelve el margen del dibujo antiguo.
+local PAD_AIR = 7
+local function padFor(s)
+    if not s then return 8 end
+    return math.floor(INSET * s + .5) + PAD_AIR
+end
+-- V.inner(w, h): margen (px) que el texto debe dejar a cada lado en una caja w x h; devuelve también la escala del marco.
+function V.inner(w, h)
+    local s = flatScale(w, h)
+    return padFor(s), s
+end
+-- V.fitBox(w, contentH): altura de caja que contiene un contenido de alto contentH con margen seguro, y ese margen.
+-- La escala del marco depende de la altura de la caja y la altura, de la escala: se itera (hasta estabilizar).
+function V.fitBox(w, contentH)
+    local pad = padFor(flatScale(w, contentH + 16))
+    local h = contentH + 2 * pad
+    for _ = 1, 3 do
+        local p2 = padFor(flatScale(w, h))
+        if p2 <= pad then break end
+        pad = p2; h = contentH + 2 * pad
+    end
+    return h, pad
+end
+
 -- Caja plana con el marco nuevo y el interior de colores del fondo (sin inclinación). Devuelve false si no cabe (el llamador usa
 -- el dibujo antiguo). opts: alpha, boost (-1..1: más claro / más oscuro), hl (realza el marco en dorado), seed.
 function V.flat(app, x, y, w, h, opts)

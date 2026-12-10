@@ -1188,26 +1188,39 @@ function T.drawTooltip(app)
 end
 function T.drawTooltipBody(app, tip)
     local w = tip.opts.w or 290
-    local pad = 12
-    -- el título puede ocupar varias líneas: la descripción se coloca debajo de su altura real
-    local th, nt, tlh = 0, 0, 0
-    if tip.title and tip.title ~= "" then
-        nt, tlh = T.lines(tip.title, "ui", 17, w - pad*2)
-        th = nt * tlh + 8
+    local V = require("ui.ventana")
+    local hasTitle = tip.title and tip.title ~= ""
+    local hasTag = tip.opts.tag and tip.opts.tag ~= ""
+    local hasBody = tip.body and tip.body ~= ""
+    -- el margen interior depende de la escala del marco, que depende de la altura: se mide con el margen estable (V.fitBox)
+    local function measure(pad)
+        local tw = w - pad * 2
+        local th, nt, tlh = 0, 0, 0
+        if hasTitle then
+            nt, tlh = T.lines(tip.title, "ui", 17, tw)
+            th = nt * tlh + 8
+        end
+        local tagH = hasTag and 18 or 0
+        local nb, lh = 0, 0
+        if hasBody then nb, lh = T.lines(tip.body, "body", 15, tw) end
+        return th, tagH, nb, lh, th + tagH + nb * lh
     end
-    local tagH = (tip.opts.tag and tip.opts.tag ~= "") and 18 or 0
-    local nb, lh = 0, 0
-    if tip.body and tip.body ~= "" then nb, lh = T.lines(tip.body, "body", 15, w - pad*2) end
-    local h = pad*2 + th + tagH + nb * lh
+    local _, pad = V.fitBox(w, 60)
+    local th, tagH, nb, lh, content = measure(pad)
+    local h
+    h, pad = V.fitBox(w, content)
+    th, tagH, nb, lh, content = measure(pad)
+    h, pad = V.fitBox(w, content)
     local x = (tip.opts.x or app.mx + 18)
     local y = (tip.opts.y or app.my + 14)
     if x + w > T.W - 8 then x = (tip.opts.x and T.W - w - 8) or app.mx - w - 14 end
     if y + h > T.H - 8 then y = T.H - h - 8 end
     x = math.max(8, x); y = math.max(8, y)
     T.panel(x, y, w, h, {r=8, fill={.07,.05,.10}, border=T.goldDk, alpha=.97})
-    if th > 0 then T.text(tip.title, x + pad, y + pad - 2, "ui", 17, tip.opts.color or T.gold, w - pad*2) end
-    if tagH > 0 then T.text(tip.opts.tag, x + pad, y + pad + th - 4, "ui", 13, tip.opts.tagColor or T.muted, w - pad*2) end
-    if nb > 0 then T.text(tip.body, x + pad, y + pad + th + tagH, "body", 15, T.paper, w - pad*2) end
+    local tw = w - pad * 2
+    if th > 0 then T.text(tip.title, x + pad, y + pad - 2, "ui", 17, tip.opts.color or T.gold, tw) end
+    if tagH > 0 then T.text(tip.opts.tag, x + pad, y + pad + th - 4, "ui", 13, tip.opts.tagColor or T.muted, tw) end
+    if nb > 0 then T.text(tip.body, x + pad, y + pad + th + tagH, "body", 15, T.paper, tw) end
 end
 
 -- Ayuda emergente de una reliquia: nombre, rareza (con su color) y texto.

@@ -827,10 +827,10 @@ function FX.card(o)
     local W, H = o.W, o.H
     if not visible(o.x, o.y, o.w, o.w * H / W) then return false end
     -- pasado el tope por fotograma el resto se pinta sin efecto, salvo la carta con prioridad (la que tiene el ratón encima)
-    if hooked and used >= FX.MAX and not o.prio then return false end
+    if hooked and used >= FX.MAX and not o.prio and not o.top then return false end
     if MOBILE and hooked then
-        if used >= MOB_MAX and not o.prio then return false end
-        if used >= MOB_HARD then   -- ni las prio pasan del tope duro, salvo la carta bajo el dedo
+        if used >= MOB_MAX and not o.prio and not o.top then return false end
+        if used >= MOB_HARD and not o.top then   -- (o.top: carta ampliada/inclinada/vista grande: nunca pierde el foil)   -- ni las prio pasan del tope duro, salvo la carta bajo el dedo
             local touched = o.mx and o.my and o.w and math.abs(o.mx - o.x) < o.w * .5 and math.abs(o.my - o.y) < o.w * .7 * o.H / o.W
             if not touched then return false end
         end

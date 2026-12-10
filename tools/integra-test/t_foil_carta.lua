@@ -326,6 +326,65 @@ do
     shot("foil-album-rejilla")
 end
 
+-- 6b) álbum en Vesperal Online: la vista grande y el hover pasan por el foil (FX.card), plano e inclinado, también en móvil -----------
+do
+    local AL = require("scenes.album")
+    local oldMode = app.mode
+    app.mode = "online"
+    app.data.collection = {s1_7 = 5}; app.data.foils = {s1_7 = 4}; app.data.fullarts = {s1_7 = 0}
+    app.data.foilStyles = {s1_7 = {"foil", "aurora", "eclipse", "aurora"}}; app.data.foilShow = nil
+    V.profile = app.data
+    local realCard, calls = FX.card, {}
+    FX.card = function(o) calls[#calls + 1] = {foil = o.foil, top = o.top, prio = o.prio, style = o.foilStyle}; return realCard(o) end
+    local function frames(n) for _ = 1, n do
+        app.t = app.t + 1/30; CLOCK = app.t; REC.reset(); app.hits = {}
+        if FX.beginFrame then FX.beginFrame() end
+        pcall(AL.draw, app); if app.modal then pcall(app.modal.draw, app) end
+    end end
+    local function nfoil(top) local n = 0; for _, c in ipairs(calls) do if c.foil and (not top or c.top) then n = n + 1 end end return n end
+    app.modal = nil
+    AL.enter(app, {mode = "mazo"})
+    local mx0, my0 = app.mx, app.my
+    app.mx, app.my = 5, 5; V.mx, V.my = 5, 5          -- raton lejos de las cartas: planas
+    AL.openCardView(app, "s1_7", 300, 300, 104)
+    calls = {}; frames(12)
+    check(nfoil(true) >= 3, "online: la vista grande del album pinta sus 3 cartas foil por FX.card, sin inclinar y con top (" .. nfoil(true) .. ")")
+    -- inclinada: raton sobre la carta del centro del modal
+    calls = {}
+    app.mx, app.my = 640, 232; V.mx, V.my = 640, 232
+    frames(14)
+    check(nfoil(true) >= 3, "online: la vista grande con una carta inclinada sigue pasando por el foil (" .. nfoil(true) .. ")")
+    app.modal = nil
+    -- hover en grande (U.preview, p. ej. al pasar el raton): foil y top
+    calls = {}
+    for _ = 1, 8 do
+        app.t = app.t + 1/30; REC.reset(); if FX.beginFrame then FX.beginFrame() end
+        V.mx, V.my = 200, 200
+        pcall(V.card, "s1_7", false, 200, 200, 200, {foil = true, foilStyle = "aurora", hover = true, hkey = "t6b"})
+    end
+    check(nfoil(true) >= 1, "online: carta foil con hover/inclinacion pasa por FX.card con top")
+    FX.card = realCard
+    -- movil: la rejilla del album llena de foils (todas prio) ya gasto el tope duro; la carta ampliada conserva el foil
+    local src = io.open("../../game/ui/cardfx.lua"); local code = src:read("*a"); src:close()
+    check(code:find("used >= MOB_HARD and not o.top", 1, true), "movil: el tope duro de efectos no se aplica a las cartas top (vista grande / hover)")
+    check(code:find("used >= FX.MAX and not o.prio and not o.top", 1, true), "tope FX.MAX tampoco para top")
+    local oldOS = love.system.getOS
+    love.system.getOS = function() return "Android" end
+    local sv = package.loaded["ui.cardfx"]; package.loaded["ui.cardfx"] = nil
+    local okM, FXm = pcall(require, "ui.cardfx")
+    love.system.getOS = oldOS
+    if okM and FXm and FXm.card then
+        FXm.beginFrame()
+        local function try(extra) local o = {kind = "face", W = V.CW, H = V.CH, fn = function() end, foil = true, foilStyle = "gold", id = "s1_7",
+            x = 640, y = 360, w = 200, mx = 5, my = 5, prio = true}; for k, v in pairs(extra or {}) do o[k] = v end; return FXm.card(o) end
+        for _ = 1, 20 do try() end
+        check(try() == false, "movil: pasado el tope duro una carta prio normal pierde el efecto (comportamiento previsto)")
+        check(try({top = true}) == true, "movil: la carta top (vista grande del album) conserva el foil pasado el tope duro")
+    else check(false, "no se pudo recargar ui.cardfx en modo movil: " .. tostring(FXm)) end
+    package.loaded["ui.cardfx"] = sv
+    app.mode = oldMode; app.mx, app.my = mx0, my0; V.mx, V.my = mx0, my0
+end
+
 -- 8) los acabados de las cartas llegan al otro lado (0049: spec.cos -> view.players[..].cos / view.cos) ---------------------------
 do
     package.path = package.path .. ";" .. SRV .. "/supabase/functions/_shared/lua/?.lua"

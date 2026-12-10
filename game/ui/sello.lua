@@ -9,6 +9,7 @@
 --   Z.button(...)            botón del menú con las imágenes de art/ui/intro/botones (cae en la intro, pulso propio, parallax)
 --   Z.skip(app) / Z.blocking(app)   clic o tecla: la intro se acelera
 local T = require("ui.theme")
+local Lang = require("idioma")
 local FX = require("ui.fx")
 local I = require("ui.idle")
 local g = love.graphics
@@ -690,9 +691,10 @@ end
 -- BOTONES DEL MENÚ (imágenes boton_a / boton_grande_a / boton_peq_a)
 -- ===================================================================================
 local KINDS = {
-    grande = {prefix = "boton_grande_a_", W = 480, H = 120, cap = 62},
-    normal = {prefix = "boton_a_", W = 320, H = 80, cap = 42},
-    peq    = {prefix = "boton_peq_a_", W = 200, H = 56, cap = 30},
+    -- cap: caperuza que se dibuja sin deformar; gem: hasta dónde llegan gema y adornos (px de la imagen); pad: aire a cada lado del texto
+    grande = {prefix = "boton_grande_a_", W = 480, H = 120, cap = 62, gem = 80, pad = 6},
+    normal = {prefix = "boton_a_", W = 320, H = 80, cap = 42, gem = 53, pad = 5},
+    peq    = {prefix = "boton_peq_a_", W = 200, H = 56, cap = 30, gem = 38, pad = 4},
 }
 local quads = {}
 local function quadsFor(kind, im)
@@ -795,6 +797,33 @@ local function drawFrame(kind, state, x, y, w, h, r, gc, ga)
     return true
 end
 
+-- Recorta la etiqueta con «...» hasta que mida <= maxW. Un sufijo « · precio» se conserva entero (es lo que importa).
+local function fitLabel(lbl, fkind, size, maxW)
+    local f = T.font(fkind, size)
+    if f:getWidth(lbl) <= maxW then return lbl end
+    local head, tail = lbl, ""
+    local i, last = 1, nil
+    while true do
+        local a = lbl:find(" \194\183 ", i, true)
+        if not a then break end
+        last = a; i = a + 1
+    end
+    if last then head, tail = lbl:sub(1, last - 1), lbl:sub(last) end
+    local function cut(str, room)
+        local n = #str
+        while n > 0 do
+            n = n - 1
+            while n > 0 and str:byte(n + 1) >= 128 and str:byte(n + 1) < 192 do n = n - 1 end   -- no partir un carácter UTF-8
+            local c = (str:sub(1, n):gsub("[%s%p]+$", ""))
+            if f:getWidth(c .. "...") <= room then return c .. "..." end
+        end
+        return ""
+    end
+    local out = cut(head, maxW - f:getWidth(tail))
+    if out == "" and tail ~= "" then return cut(lbl, maxW) end
+    return out .. tail
+end
+
 local hov = {}
 local WHITE = {1, 1, 1}
 local BLACK = {0, 0, 0}
@@ -885,38 +914,46 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
         g.setBlendMode(mode)
     end
     Z.recolorHue = nil
-    -- texto + icono, centrados en el hueco interior
+    -- texto + icono, centrados en el hueco interior liso (entre las gemas de las caperuzas)
     local K = KINDS[kind]
-    local capD = K.cap * h / K.H
-    local inner = w - 2 * capD
-    local size = opts.size or (h < 46 and 17 or 20)
+    local capD = K.gem * h / K.H                 -- las gemas sobresalen de la caperuza: zona prohibida a su escala real
+    local inner = w - 2 * capD - 2 * K.pad * h / K.H   -- hueco seguro = ancho - ambas caperuzas - margen
     local fkind = opts.font or "ui"
-    local iconW = opts.icon and 1.05 or 0
-    while size > 11 do
-        local tw = label ~= "" and T.width(label, fkind, size) or 0
-        if tw + size * iconW + (opts.icon and label ~= "" and 8 or 0) <= inner - 6 then break end
-        size = size - 1
+    local size = opts.size or (h < 46 and 17 or 20)
+    local minSize = opts.minSize or 10
+    local hasIcon = opts.icon ~= nil
+    local lbl = Lang.tr(label or "")
+    local gap = lbl ~= "" and max(5, floor(h / 10)) or 0
+    -- 1) reduce el cuerpo hasta que icono + hueco + etiqueta quepan; 2) si en el mínimo no cabe, abrevia con «...»
+    local function total(sz, str)
+        return (hasIcon and sz * 1.05 + gap or 0) + (str ~= "" and T.font(fkind, sz):getWidth(str) or 0)
+    end
+    if not opts.content then
+        while size > minSize and total(size, lbl) > inner do size = size - 1 end
+        if total(size, lbl) > inner then lbl = fitLabel(lbl, fkind, size, inner - (hasIcon and size * 1.05 + gap or 0)) end
     end
     local f = T.font(fkind, size)
     local oWB = T.waveBtn; T.waveBtn = .4   -- etiqueta de botón: onda mínima
-    local txt = enabled and {1, .97, .88} or {.55, .5, .58}
+    local txt = enabled and {1, .97, .88} or {.80, .76, .84}   -- apagado: más claro que antes, pero distinguible del activo
     if state == "hover" and enabled then txt = {1, 1, .92} end
     local ty = y + lift + (h - f:getHeight()) / 2 + 1
     local cyy = y + lift + h / 2
     T.gAlpha = oldA * ia
     if opts.content then
-        -- contenido propio (icono + título + subtítulo): content(x, y, w, h, color) en el hueco del botón
-        opts.content(x + capD * 1.05, y + lift, w - capD * 2.1, h, txt)
-    elseif opts.icon then
-        local tw = label ~= "" and f:getWidth(label) or 0
+        -- contenido propio (icono + título + subtítulo): content(x, y, w, h, color) en el hueco seguro del botón
+        local pw = capD + K.pad * h / K.H
+        opts.content(x + pw, y + lift, w - pw * 2, h, txt)
+    elseif hasIcon then
+        local tw = lbl ~= "" and f:getWidth(lbl) or 0
         local iw = size * 1.05
-        local total = tw + iw + (label ~= "" and 8 or 0)
-        local sx = x + (w - total) / 2
+        local tot = tw + iw + (lbl ~= "" and gap or 0)
+        local sx = x + (w - tot) / 2
         T.icon(opts.icon, sx + iw / 2 + 1, cyy + 1, size * .52, {0, 0, 0}, .4)
         T.icon(opts.icon, sx + iw / 2, cyy, size * .52, opts.iconColor or txt)
-        if label ~= "" then T.shadowText(label, sx + iw + 8, ty, fkind, size, txt) end
+        if lbl ~= "" then T.shadowText(lbl, sx + iw + gap, ty, fkind, size, txt) end
     else
-        T.shadowText(label, x + capD * .4, ty, fkind, size, txt, w - capD * .8, "center")
+        local tw = f:getWidth(lbl)
+        T.shadowText(lbl, x + (w - tw) / 2, ty, fkind, size, txt)
     end
     T.gAlpha = oldA
     T.waveBtn = oWB

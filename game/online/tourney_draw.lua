@@ -928,7 +928,7 @@ function D.drawTip(v, app, id)
     if m.status == "playing" then notes[#notes + 1] = "En juego ahora" end
     if m.status == "done" and m.reason and REASON_TEXT[m.reason] then notes[#notes + 1] = REASON_TEXT[m.reason] end
     local w = 250
-    local h = 16 + 24 + #rows * 28 + #notes * 20 + 10
+    local h = 16 + 24 + #rows * 28 + #notes * 20 + 16
     local x, y = app.mx + 18, app.my + 16
     if x + w > T.W - 8 then x = app.mx - w - 14 end
     if y + h > T.H - 8 then y = T.H - h - 8 end

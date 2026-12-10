@@ -1630,10 +1630,13 @@ local function drawLeftColumn()
     if f.round >= 10 then T.text("La vela se consume en la ronda 12", 22, 50, "ui", 13, f.round >= 12 and T.red or T.faint) end
     local y = 118
     if enemy.passive then
-        T.panel(18, y, 238, 70, {r=10, fill={.10,.05,.07}, border={.55,.25,.25}})
+        -- la caja crece con el texto (en inglés ocupa más líneas)
+        local pn, plh = T.lines(enemy.passive, "body", 14, 210)
+        local ph = math.max(70, 27 + pn * plh + 12)
+        T.panel(18, y, 238, ph, {r=10, fill={.10,.05,.07}, border={.55,.25,.25}})
         T.text("Habilidad del rival", 30, y + 8, "ui", 13, T.red)
-        T.text(enemy.passive, 30, y + 27, "body", 14, T.paper, 214)
-        y = y + 82
+        T.text(enemy.passive, 30, y + 27, "body", 14, T.paper, 210)
+        y = y + ph + 12
     end
     local ed = (not D) and P.enemyDecks[f.e.pokerDeckId or "vulgar"] or nil
     if ed then
@@ -1668,9 +1671,9 @@ local function drawLeftColumn()
         local a, dx = fadeVis(view.hintL, l, hkey, 10)
         fadeDraw(a, dx, function()
             local n, lh = T.lines(l.data.text, "body", 16, 206)
-            local h = n * lh + 26
+            local h = n * lh + 30
             T.panel(18, hy, 238, h, {r=10, fill=l.data.warn and {.16,.06,.07} or {.07,.06,.11}, border=l.data.warn and T.red or T.goldDk})
-            T.text(l.data.text, 32, hy + 13, "body", 16, T.paper, 210)
+            T.text(l.data.text, 32, hy + 15, "body", 16, T.paper, 206)
         end)
     end
 end

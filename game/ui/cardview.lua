@@ -2646,7 +2646,8 @@ function V.card(id, up, x, y, w, o)
                         foil = foil, foilStyle = foil and V.foilStyle(id, fstyle) or nil, id = id,
                         sweep = ((full or always) and not o.board) and true or nil, aura = arcano and C.rarities[4].color or nil,
                         seed = FX.seedOf(id), x = x, y = y, w = w, ckey = ckey, motion = motion, particles = particles,
-                        mx = V.mx, my = V.my, tilt = ftilt, tpts = tiltFx, prio = o.prio or w >= V.BIG_W}) then body() end
+                        mx = V.mx, my = V.my, tilt = ftilt, tpts = tiltFx, prio = o.prio or w >= V.BIG_W,
+                        top = o.top or tx ~= nil or w >= V.BIG_W or nil}) then body() end
             else
                 if not (ckey and FX.plainBody(ckey, V.CW, V.CH, body)) then body() end
             end
@@ -2874,15 +2875,30 @@ function V.keywordHelp(id, x, y, w, extra, maxY)
     for i = #items, 1, -1 do
         if items[i].first then table.insert(items, 1, table.remove(items, i)) end
     end
+    local VT = require("ui.ventana")
     for _, it in ipairs(items) do
-        local n, lh = T.lines(it.text, "body", 14, w - 20)
-        local h = 30 + n * lh
+        -- caja que crece con el texto: margen interior seguro del marco (V.fitBox) y título + texto dentro
+        local _, pad = VT.fitBox(w, 40)
+        local tw = w - 2 * pad
+        local hasIcon = it.icon == "stun"
+        local nameSize = 15
+        local nameW = tw - (hasIcon and 26 or 0)
+        while nameSize > 11 and T.width(it.name, "ui", nameSize) > nameW do nameSize = nameSize - 1 end
+        local nameH = T.font("ui", nameSize):getHeight()
+        local n, lh = T.lines(it.text, "body", 14, tw)
+        local content = nameH + 3 + n * lh
+        local h
+        h, pad = VT.fitBox(w, content)
+        tw = w - 2 * pad
+        n, lh = T.lines(it.text, "body", 14, tw)
+        content = nameH + 3 + n * lh
+        h, pad = VT.fitBox(w, content)
         if maxY and y + h > maxY then break end   -- nunca tapa la interfaz de debajo
         T.panel(x, y, w, h, {r=8, fill=it.fill or {.07,.05,.10}, border=it.border or T.goldDk})
-        local tx = x + 10
-        if it.icon == "stun" then V.stunIcon(x + 20, y + 15, 22, nil); tx = x + 36 end
-        T.text(it.name, tx, y + 6, "ui", 15, it.color or T.gold)
-        T.text(it.text, x + 10, y + 25, "body", 14, T.paper, w - 20)
+        local tx = x + pad
+        if hasIcon then V.stunIcon(x + pad + 10, y + pad + nameH / 2, 22, nil); tx = x + pad + 26 end
+        T.text(it.name, tx, y + pad, "ui", nameSize, it.color or T.gold, nameW)
+        T.text(it.text, x + pad, y + pad + nameH + 3, "body", 14, T.paper, tw)
         y = y + h + 6
     end
     return y
