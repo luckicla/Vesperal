@@ -335,7 +335,9 @@ end
 local function drawPortrait(c, e, x, y, size, a)
     if e.boss then
         local r = size / 2
-        V.roundPortrait(x + r, y + r, r, e.boss.border or {.80, .62, .20}, e.boss.portrait, e.boss.art, a, e.boss.kind or "boss")
+        -- el marco pintado del jefe sobresale (corona arriba, paño abajo): radio menor para que quepa dentro de la ficha
+        if (e.boss.kind or "boss") == "boss" then r = r * .8 end
+        V.roundPortrait(x + size / 2, y + size / 2, r, e.boss.border or {.80, .62, .20}, e.boss.portrait, e.boss.art, a, e.boss.kind or "boss")
         return
     end
     local eq = eqOf(e)

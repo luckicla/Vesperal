@@ -35,6 +35,7 @@ end
 local function continueRun(app)
     local run = app.data.run
     local screen = run.screen
+    app.sealNext = true   -- carga con el sello y el título del acto (ui/sello.lua)
     if screen == "fight" then app:go("combat")
     elseif screen == "reward" then app:go("reward")
     elseif screen == "shop" then app:go("shop")

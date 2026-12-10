@@ -13,7 +13,7 @@ local M = {}
 
 -- Escenas de las expediciones: en el modo online ni se registran (no se puede llegar a ellas).
 M.EXPEDITION = {newrun = true, map = true, combat = true, reward = true, shop = true, rest = true,
-    event = true, summary = true, cashout = true, stats = true, runstart = true}
+    event = true, summary = true, cashout = true, stats = true}
 
 -- Valor de game/build_mode.lua ("online" / "offline"), o nil si no existe (el juego normal no lo lleva).
 function M.buildMode()

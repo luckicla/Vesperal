@@ -397,11 +397,11 @@ function V.pixelRect(x, y, w, h, col, a, P)
     T.color(col, a or 1); pixelOutline(x, y, w, h, P)
     if two then pixelOutline(x + P, y + P, w - 2 * P, h - 2 * P, P) end
 end
--- Luz bajo la carta: un halo suave y borroso, un poco mayor que la carta, más intenso hacia el borde inferior, con mezcla aditiva
+-- Luz alrededor de la carta: un halo suave y borroso, igual de intenso por los cuatro lados, con mezcla aditiva
 -- y un latido lento. Sustituye a los antiguos brillitos de píxeles (jugable, elegida, objetivo, hueco válido, devolver...).
 -- Una sola textura 64x64 (rectángulo borroso) que se pinta en 9 trozos escalados: bordes estirados, esquinas fijas.
 -- cx,cy centro, w,h tamaño, rot giro; col = color con el significado del halo anterior. under = la luz se dibuja ANTES que la
--- carta (queda detrás): añade una segunda pasada desplazada hacia abajo, como si la carta estuviera iluminada desde abajo.
+-- carta (se conserva por compatibilidad; el halo ya es simétrico y no depende de él).
 local sparkMobile = love.system.getOS() == "Android" or love.system.getOS() == "iOS"
 local LIGHT_B = 24
 local lightImg, lightQuads
@@ -454,11 +454,12 @@ function V.cardLight(cx, cy, w, h, rot, col, a, seed, under)
     local pb, pa = g.getBlendMode()
     g.push(); g.translate(cx, cy); g.rotate(rot or 0)
     g.setBlendMode("add", "alphamultiply")
-    T.color(col, a * k * .55)
+    -- halo uniforme por los cuatro lados (sin desplazamientos): una pasada ancha y suave + otra estrecha y más viva pegada al borde
+    T.color(col, a * k * .5)
     lightPass(w, h, m, 0, 0)
-    if under and not sparkMobile then
-        T.color(col, a * k * .6)
-        lightPass(w, h, m * .8, 0, m * .55)   -- desde abajo: más luz junto al borde inferior
+    if not sparkMobile then
+        T.color(col, a * k * .55)
+        lightPass(w, h, m * .45, 0, 0)
     end
     g.pop()
     g.setBlendMode(pb, pa)
@@ -654,16 +655,68 @@ function V.pixelRingTh(cx, cy, r, th, P)
         end
     end
 end
--- crown == "frame": retrato de jefe con el marco pintado (art/mapa/marco_jefe.png) en vez de los aros en píxeles:
--- solo el disco con la imagen (llena el hueco del marco) y el marco encima. Si falta el PNG, se usa la corona de siempre.
+-- Jefes: SIEMPRE el marco pintado art/mapa/marco_jefe.png (aro dorado con corona, velas y paño morado, centro transparente).
+-- El retrato va a resolución completa (filtro lineal) recortado en círculo para encajar en el hueco del marco, y el marco encima.
+-- crown == "boss" / "frame" activan este estilo; los élites conservan el suyo. Si falta el PNG se usa el aro en píxeles de siempre.
 local BOSS_FRAME = "art/mapa/marco_jefe.png"
-local BOSS_HOLE = .542            -- radio del hueco transparente / mitad del lado del PNG
+local BOSS_HOLE_R, BOSS_CX, BOSS_CY = 147.5, 255.5, 254   -- hueco transparente del PNG de 512 px (radio y centro, en píxeles de la imagen)
+V.BOSS_K = .86            -- radio del hueco = r * BOSS_K (r = el radio que se pasa a roundPortrait): el aro queda al tamaño del retrato de siempre
+local function bossFrameImg()
+    if not love.filesystem.getInfo(BOSS_FRAME) then return nil end
+    local img = T.image(BOSS_FRAME)
+    if img then img:setFilter("linear", "linear") end
+    return img
+end
+-- Solo el marco, centrado en el hueco (hr = radio del hueco). Devuelve false si falta el PNG.
+function V.bossFrame(cx, cy, hr, a)
+    local img = bossFrameImg()
+    if not img then return false end
+    local s = hr / BOSS_HOLE_R
+    T.color({1,1,1}, a)
+    g.draw(img, cx, cy, 0, s, s, BOSS_CX, BOSS_CY)
+    return true
+end
 function V.roundPortrait(cx, cy, r, border, path, artId, a, crown, hires)
     local P = 3
     cx, cy = math.floor(cx / P + .5) * P, math.floor(cy / P + .5) * P
     local O = {.04,.02,.05}
-    -- «frame» (mapa, estadísticas): EL MISMO marco del jefe que en el combate (aros en píxeles con corona), pero con el retrato a toda
-    -- resolución (PNG de 512 px con filtro lineal y mipmaps) y la sombra suave en vez del disco de píxeles.
+    if (crown == "boss" or crown == "frame") and bossFrameImg() then
+        local ao = a or 1
+        local hr = r * V.BOSS_K
+        T.softShadow(cx, cy, r + 2 * P, .5 * ao)
+        T.color(O, ao); g.circle("fill", cx, cy, hr + 2)
+        local path2 = path
+        local img
+        if path2 and path2:sub(1, 5) == "#pix:" then img = V.hasProfile() and pixelated(V.PROFILE, tonumber(path2:sub(6)) or 48) or nil
+        elseif path2 and love.filesystem.getInfo(path2) then img = T.image(path2) end
+        if img then
+            img:setFilter("linear", "linear")
+            local ir = math.floor(hr + 3.5)
+            local key = tostring(path2) .. "#boss" .. ir .. "/" .. img:getWidth()
+            local mesh = pixCache[key]
+            if not mesh then
+                local iw, ih = img:getDimensions()
+                local zoom = .78
+                local ur = zoom * .5 * math.min(iw, ih) / iw
+                local vr = zoom * .5 * math.min(iw, ih) / ih
+                local uc, vc = .5, .44
+                local verts = {{0, 0, uc, vc, 1, 1, 1, 1}}
+                for i = 0, 64 do
+                    local an = i / 64 * math.pi * 2
+                    local c, s2 = math.cos(an), math.sin(an)
+                    verts[#verts+1] = {c * ir, s2 * ir, uc + c * ur, vc + s2 * vr, 1, 1, 1, 1}
+                end
+                mesh = g.newMesh(verts, "fan", "static")
+                mesh:setTexture(img)
+                pixCache[key] = mesh
+            end
+            T.color({1,1,1}, ao); g.draw(mesh, cx, cy)
+        elseif artId then
+            V.portrait(artId, cx, cy, hr + 3, a)
+        end
+        V.bossFrame(cx, cy, hr, ao)
+        return
+    end
     if crown == "frame" then crown, hires = "boss", true end
     if hires then
         local ao = a or 1
@@ -2184,10 +2237,10 @@ function V.card(id, up, x, y, w, o)
     local h = w * V.CH / V.CW
     local ww = w * math.abs(fx)
     if o.shadow ~= false then overlay(x + (o.shadowDX or 6), y + (o.shadowDY or 10), rot, ww, h, 14 * s * 2, {0,0,0}, (o.shadowA or .35) * a) end
-    -- sin halos grandes detrás de la carta: la selección es luz suave bajo la carta (V.cardLight) en el combate
+    -- sin halos grandes detrás de la carta: la selección es una luz suave alrededor de la carta (V.cardLight) en el combate
     if o.glow and not V.pixelHalo then T.glow(x, y, w * .8, o.glow, .22 * a * (o.glowPulse or 1)) end
     if V.pixelHalo and (o.outline or o.glow) then
-        -- luz desde abajo, detrás de la carta, del color del halo/selección (el de selección, outline, manda sobre el glow)
+        -- luz alrededor, detrás de la carta, del color del halo/selección (el de selección, outline, manda sobre el glow)
         local lcol = o.outline or o.glow
         local lk = o.outline and (o.outlineAlpha or 1) or (o.glowPulse or 1)
         V.cardLight(x, y, ww, h, rot, lcol, math.min(1, lk + .25) * a, o.sparkSeed or (x * .013 + y * .007), true)

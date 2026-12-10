@@ -56,7 +56,7 @@ local Mode = require("appmode")
 local app = {t=0, dt=0, mx=0, my=0, hits={}, scene=nil, sceneName=nil, data=nil, fade=0, mode=Mode.detect()}
 _G.VESPERAL = app
 
-local sceneNames = {"menu","bazaar","album","newrun","map","combat","reward","shop","rest","event","summary","options","help","cashout","mods","stats","runstart"}
+local sceneNames = {"menu","bazaar","album","newrun","map","combat","reward","shop","rest","event","summary","options","help","cashout","mods","stats"}
 local scenes = {}
 
 function app:save()
@@ -416,7 +416,7 @@ function love.update(dt)
     if sn == "menu" or sn == "help" then music = "menu"
     elseif sn == "album" or sn == "options" or sn == "stats" then music = "menu2"
     elseif sn == "bazaar" then music = "bazar"
-    elseif sn == "newrun" or sn == "runstart" then music = OUT                  -- preparar la expedición (antes sonaba en el mapa)
+    elseif sn == "newrun" then music = OUT                  -- preparar la expedición (antes sonaba en el mapa)
     elseif sn == "map" or sn == "reward" then music = "run_intro"   -- mapa: la que antes sonaba al preparar la expedición
     elseif sn == "shop" then music = "run_intro"
     elseif sn == "rest" then music = "run_breakdown"          -- descanso: la versión más tranquila
@@ -461,7 +461,10 @@ function love.update(dt)
     end
     -- ventana del mazo: la misma música, apagada (como al pausar en Balatro)
     if app.modal and app.modal.music then muffle = true end
-    A.update(music, app.data.options.music * (app.data.options.master or 100) / 100, dt, muffle)
+    -- la música del menú empieza DESPUÉS de la intro (o al saltarla): antes solo suenan los efectos del sello
+    if not (Seal.intro or app.loading or (app.introPending and sn == "menu")) then
+        A.update(music, app.data.options.music * (app.data.options.master or 100) / 100, dt, muffle)
+    end
     Seal.update(app, dt)
     if app.trans then
         local tr = app.trans

@@ -216,10 +216,159 @@ local function drawShards()
     end
 end
 
+-- Motas de energía: antes de cada estallido, chispas de luz llegan desde todo alrededor en curvas, cada vez más rápido, y el sello
+-- las absorbe: se ilumina, late y se agrieta por etapas (1-4) según lo absorbido; con las últimas, estalla.
+local function newMotes(t0, t1, n)
+    local m = {t0 = t0, t1 = t1, n = n, landed = 0, stage = 0, list = {}, lastDing = -9}
+    for i = 1, n do
+        local ta = t0 + .5 + (t1 - t0 - .5) * ((i - 1 + rand() * .8) / n) ^ .85
+        local dur = .6 + rand() * .45
+        local c = COLS[({1, 1, 2, 2, 4, 4, 3})[floor(rand() * 7) + 1]]
+        m.list[i] = {ta = min(ta, t1), dur = dur, a0 = rand() * pi * 2, r0 = 430 + rand() * 330,
+            swirl = (rand() < .5 and -1 or 1) * (.7 + rand() * 1.5), size = 2 + rand() * 4.5, c = c, done = false}
+    end
+    return m
+end
+
+local function motePos(o, t)
+    local k = clamp((t - (o.ta - o.dur)) / o.dur)
+    local e = k ^ 2.3                       -- acelera al acercarse
+    local r = o.r0 * (1 - e)
+    local a = o.a0 + o.swirl * (e * .55 + k * .45)
+    return CX + cos(a) * r * 1.15, CY + sin(a) * r * .9, k
+end
+
+-- Avanza las motas hasta el tiempo t: sonidos al llegar y etapa de grietas. quiet = saltando (sin sonidos).
+local function updateMotes(app, m, t, quiet)
+    if not m then return end
+    for _, o in ipairs(m.list) do
+        if not o.done and t >= o.ta then
+            o.done = true
+            m.landed = m.landed + 1
+            if not quiet and t - m.lastDing > .06 then
+                m.lastDing = t
+                playSfx(app, "tap", .95 + m.landed / m.n * .9)
+                Z.flash = max(Z.flash, .07)
+            end
+        end
+    end
+    local st = min(4, floor(m.landed / m.n * 4 + .3))
+    if st > m.stage then
+        m.stage = st
+        if not quiet then
+            playSfx(app, "hit", .7 + st * .12); hit(app, 3 + st * 2, .1)
+            dust(app, CX + (rand() - .5) * 140, CY + (rand() - .5) * 140, 6 + st * 2, 200, .6, 4)
+        end
+    end
+    if quiet then m.stage = 4 end
+end
+
+local function moteFrac(m) return m and m.landed / m.n or 0 end
+
+local function drawMotes(m, t)
+    if not m then return end
+    local mode = g.getBlendMode()
+    g.setBlendMode("add")
+    for _, o in ipairs(m.list) do
+        if not o.done and t > o.ta - o.dur then
+            local x, y, k = motePos(o, t)
+            local al = min(1, k * 5) * (.55 + .45 * k)
+            for j = 3, 1, -1 do   -- cola corta
+                local tx, ty = motePos(o, t - j * .035)
+                local f = (4 - j) / 4
+                g.setColor(o.c[1], o.c[2], o.c[3], al * .22 * f)
+                g.circle("fill", tx, ty, o.size * (.5 + .4 * f))
+            end
+            g.setColor(o.c[1], o.c[2], o.c[3], al * .16)
+            g.circle("fill", x, y, o.size * 3.2)
+            g.setColor(o.c[1], o.c[2], o.c[3], al * .4)
+            g.circle("fill", x, y, o.size * 1.7)
+            g.setColor(1, .97, .85, al)
+            g.circle("fill", x, y, o.size * .8)
+        end
+    end
+    g.setBlendMode(mode)
+end
+
+-- Frente de aparición del fondo: máscara en shader sobre la escena ya dibujada. Todo lo que queda fuera del frente es oscuro; el
+-- frente nace en el sello, con radio distorsionado por ruido (lóbulos, zarcillos y ondas) y un borde brillante con los colores del
+-- propio fondo. Z.rev = radio del frente en píxeles virtuales (nil = sin frente: se usa el oscurecido liso Z.dark).
+local revShader, revTried
+local REV_PIX = [[
+extern vec2 ctr; extern float R; extern float time; extern float fade;
+extern vec3 dark; extern vec3 gc1; extern vec3 gc2;
+varying vec2 vpos;
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn(vec2 p) {
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * vn(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
+vec4 effect(vec4 col, Image tex, vec2 tc, vec2 sc) {
+    vec2 p = vpos - ctr;
+    float d = length(p);
+    float ang = atan(p.y, p.x);
+    vec2 u = vec2(cos(ang), sin(ang));
+    float n = fbm(p * 0.0045 + vec2(time * 0.22, -time * 0.17));
+    float lobes = fbm(u * 1.7 + vec2(time * 0.31, R * 0.006));
+    float ten = pow(abs(sin(ang * 9.0 + n * 9.0 + time * 0.8)), 8.0) * fbm(u * 3.0 + time * 0.4);
+    float rip = sin(d * 0.07 - time * 7.0) * 0.012;
+    float front = R * (1.0 + (n - 0.5) * 0.38 + (lobes - 0.5) * 0.30 + ten * 0.16 + rip);
+    float w = 8.0 + R * 0.035;
+    float a = smoothstep(front - w, front + w, d);
+    float edge = exp(-pow((d - front) / (w * 1.7), 2.0));
+    float tail = exp(-pow((d - (front - w * 3.5)) / (w * 2.6), 2.0)) * (0.5 + 0.5 * sin(d * 0.09 - time * 5.0));
+    vec3 gcol = mix(gc1, gc2, clamp(n * 1.4, 0.0, 1.0)) * 1.25 + vec3(0.10);
+    float e = clamp(edge * 1.25, 0.0, 1.0) * fade;
+    vec3 rgb = mix(dark, gcol, e);
+    float al = max(a, edge * 0.8 * fade);
+    al = max(al, tail * 0.22 * fade);
+    if (R <= 0.0) { rgb = dark; al = 1.0; }
+    return vec4(rgb, al);
+}
+]]
+local REV_VERT = [[
+varying vec2 vpos;
+vec4 position(mat4 tp, vec4 vp) { vpos = vp.xy; return tp * vp; }
+]]
+local function revealShader()
+    if not revTried then
+        revTried = true
+        local ok, sh = pcall(g.newShader, REV_PIX, REV_VERT)
+        if ok then revShader = sh end
+    end
+    return revShader
+end
+
+-- Radio del frente: nace bajo el sello antes del estallido (despacio) y después acelera hacia fuera hasta cubrir la pantalla.
+local function revRadius(t, tStart, tBrk, tEnd, Rmax)
+    if t < tStart then return 0 end
+    local pre = 60 + 190 * eio(prog(t, tStart, tBrk))
+    if t <= tBrk then return pre end
+    local k = prog(t, tBrk, tEnd)
+    return pre + (Rmax * 1.45 - pre) * (k * k * (1.4 - .4 * k))
+end
+
+local function drawReveal(app)
+    local sh = revealShader()
+    if not sh then return false end
+    local c1, c2 = {.3, .2, .5}, GOLD
+    local okB, B = pcall(require, "ui.backdrop")
+    if okB and B.glowColors then c1, c2 = B.glowColors(app) end
+    sh:send("ctr", {CX, CY}); sh:send("R", Z.rev); sh:send("time", app.t or 0)
+    sh:send("fade", Z.revFade or 1)
+    sh:send("dark", DARK); sh:send("gc1", c1); sh:send("gc2", c2)
+    g.setShader(sh)
+    g.setColor(1, 1, 1, 1)
+    g.rectangle("fill", T.X0 - 2, T.Y0 - 2, T.X1 - T.X0 + 4, T.Y1 - T.Y0 + 4)
+    g.setShader()
+    return true
+end
+
 -- ===================================================================================
 -- INTRO
 -- ===================================================================================
-local TI = {fall0 = .15, hit = .6, irisA = .65, irisB = 1.75, charge = .9, cracks = {1.0, 1.25, 1.5, 1.75}, brk = 2.0,
+local TI = {fall0 = .15, hit = .6, irisA = .65, irisB = 1.75, charge = .9, moteA = .75, brk = 2.0,
     logo = 2.15, btn = 2.4, gap = .07, dur = .3}
 
 function Z.startIntro(app)
@@ -233,10 +382,8 @@ function Z.startIntro(app)
     ev(TI.hit, function() playSfx(app, "thud"); hit(app, 14, .35); dust(app, CX, CY, 40, 380, .9, 6); FX.ring(fxOf(app), CX, CY, 150, GOLD2, .6) end)
     ev(TI.irisA, function() playSfx(app, "slide") end)
     ev(TI.charge, function() playSfx(app, "reveal_charge") end)
-    for i, c in ipairs(TI.cracks) do
-        ev(c, function() playSfx(app, "hit", .7 + i * .08); hit(app, 4 + i * 2, .1)
-            dust(app, CX + (rand() - .5) * 140, CY + (rand() - .5) * 140, 8 + i * 3, 220, .7, 5) end)
-    end
+    Z.intro.motes = newMotes(TI.moteA, TI.brk - .06, 34)
+    ev(1.35, function() playSfx(app, "reveal_charge", 1.25) end)
     ev(TI.brk, function()
         playSfx(app, "rip"); playSfx(app, "reveal_boom"); hit(app, 22, .6)
         FX.shockwave(app, CX, CY, 1.5)   -- la misma onda expansiva que la victoria
@@ -267,6 +414,7 @@ function Z.skip(app)
             -- salta al estallido: los sonidos y efectos intermedios no se disparan
             for _, e in ipairs(it.ev) do if e.t < TI.brk and not e.done then e.done = true end end
             it.t = TI.brk - .04
+            if it.motes then for _, o in ipairs(it.motes.list) do o.ta = min(o.ta, TI.brk - .05) end end
             playSfx(app, "whoosh")
         end
         it.speed = 3.4
@@ -279,14 +427,14 @@ local function updateIntro(app, dt)
     local it = Z.intro
     if it.fresh then it.fresh = false; return end   -- el primer frame (con el hipo de la primera carga) no cuenta
     it.t = it.t + dt * it.speed
+    updateMotes(app, it.motes, it.t, it.skipped and it.t >= TI.brk - .05)
     for _, e in ipairs(it.ev) do
         if not e.done and it.t >= e.t then e.done = true; e.f() end
     end
     -- el fondo empieza a verse en las últimas grietas (no al principio) y se descubre del todo con la onda del estallido
-    local target = 1 - .65 * eio(prog(it.t, 1.5, TI.brk)) - .35 * eio(prog(it.t, TI.brk, TI.brk + .5))
-    local cur = Z.dark or 1
-    if target < cur then cur = it.skipped and max(target, cur - dt * 4) or target end
-    Z.dark = cur
+    Z.dark = 1
+    Z.rev = revRadius(it.t, 1.0, TI.brk, TI.brk + 1.0, it.Rmax)
+    Z.revFade = 1 - prog(it.t, TI.brk + .55, TI.brk + 1.0)
     -- aterrizaje de cada botón: polvo y un golpecito
     for id, i in pairs(it.order) do
         local s = TI.btn + (i - 1) * TI.gap
@@ -299,7 +447,7 @@ local function updateIntro(app, dt)
     end
     local last = TI.btn + max(it.nBtn, 1) * TI.gap + TI.dur + .15
     if (it.t >= last and it.t >= TI.logo + .8 and it.nBtn > 0) or it.t > 9 then
-        Z.intro = nil; Z.dark = nil
+        Z.intro = nil; Z.dark = nil; Z.rev = nil
     end
 end
 
@@ -308,22 +456,36 @@ end
 -- ===================================================================================
 local ZONE = {menu = true, bazaar = true, album = true, options = true, stats = true, newrun = true, mods = true, login = true,
     online_shop = true, friends = true, leaderboard = true, online_inventory = true}
-local TL = {close = .55, flyA = .1, flyB = .78, asm = .78, sw = .8, stages = {.88, .97, 1.06, 1.15}, charge = .9, brk = 1.4, openB = 2.1}
+local TLB = {close = .55, flyA = .1, flyB = .78, asm = .78, sw = .8, stages = {.88, .97, 1.06, 1.15}, charge = 1.2, moteA = 1.2, brk = 2.1, openB = 2.8}
 -- Pantallas que cargan recursos de verdad la primera vez que se abren en la sesión (imágenes, mods, listas grandes).
 local HEAVY = {album = true, bazaar = true, newrun = true, mods = true, stats = true, online_shop = true, leaderboard = true, online_inventory = true}
 local visited = {}
+local ROMAN = {"I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"}
 
--- El sello solo cuando hay algo que cargar de verdad: primera visita de la sesión a una pantalla pesada. Siempre se marca la visita.
+-- El sello solo al empezar o continuar una expedición sin conexión: quien llama pone app.sealNext = true justo antes de app:go.
+-- En el resto de pantallas (Bazar, Álbum, Opciones...) vale el fundido normal.
 function Z.wantsSeal(app, from, to)
-    local first = not visited[to]
+    local want = app.sealNext
+    app.sealNext = nil
     visited[to] = true
-    return first and HEAVY[to] and ZONE[from] and ZONE[to] and from ~= to and motionOn(app) and app.scene ~= nil and not Z.intro
+    return want and from ~= to and motionOn(app) and app.scene ~= nil and not Z.intro
 end
 function Z.markVisited(name) visited[name] = true end
 
 function Z.newTrans(app, name, args)
     local k = SEAL_S / 512
-    local tr = {kind = "seal", to = name, args = args, t = 0, tt = 0, speed = 1, switched = false, ev = {}, fl = {}, Rmax = irisMax()}
+    local TL = {}
+    for k2, v2 in pairs(TLB) do TL[k2] = v2 end
+    local run = app.data and app.data.run
+    local title
+    if run then
+        local okR, R = pcall(require, "logic.run")
+        local okN, nm = pcall(function() return R.actName(run) end)
+        title = {act = run.act or 1, name = okN and nm or ""}
+        -- con título: el sello aguanta más para que se lea el acto
+        TL.brk, TL.openB = 2.6, 3.3
+    end
+    local tr = {kind = "seal", TL = TL, motes = newMotes(TL.moteA, TL.brk - .06, title and 36 or 28), title = title, to = name, args = args, t = 0, tt = 0, speed = 1, switched = false, ev = {}, fl = {}, Rmax = irisMax()}
     for i, s in ipairs(shardList()) do
         local ox, oy = (s.x + s.w / 2 - 256) * k, (s.y + s.h / 2 - 256) * k
         local a = math.atan2(oy, ox) + (rand() - .5) * .5
@@ -336,6 +498,7 @@ function Z.newTrans(app, name, args)
     ev(TL.asm, function() playSfx(app, "thud", 1.1); hit(app, 1.5, .15); dust(app, CX, CY, 10, 200, .8, 4); FX.ring(fxOf(app), CX, CY, 120, GOLD2, .4) end)
     for i, c in ipairs(TL.stages) do ev(c, function() playSfx(app, "tap", .8 + i * .12) end) end
     ev(TL.charge, function() playSfx(app, "reveal_charge") end)
+    ev(TL.moteA + (TL.brk - TL.moteA) * .55, function() playSfx(app, "reveal_charge", 1.25) end)
     ev(TL.brk, function()
         playSfx(app, "rip", .9); playSfx(app, "reveal_boom", .9); hit(app, 3, .22)
         FX.shockwave(app, CX, CY, 1.4)
@@ -348,42 +511,52 @@ function Z.newTrans(app, name, args)
 end
 
 function Z.skipTrans(app, tr)
+    local TL = tr.TL
     if tr.skipped then return end
     tr.skipped = true
     if tr.tt < TL.brk - .02 then
         for _, e in ipairs(tr.ev) do if e.t < TL.brk and not e.done then e.done = true end end
         tr.tt = TL.brk - .02
     end
+    for _, o in ipairs(tr.motes.list) do o.ta = min(o.ta, TL.brk - .05) end
     tr.speed = 2.4
 end
 
 -- Devuelve true al terminar.
 function Z.updateTrans(app, tr, dt)
+    local TL = tr.TL
     tr.tt = tr.tt + dt * tr.speed
     local tt = tr.tt
     for _, e in ipairs(tr.ev) do
         if not e.done and tt >= e.t then e.done = true; e.f() end
     end
+    updateMotes(app, tr.motes, tt, tr.skipped and tt >= TL.brk - .05)
     if not tr.switched and tt >= TL.sw then
         tr.switched = true
         app:switch(tr.to, tr.args)
     end
     -- el hold: chispas que convergen en el sello
-    if tt > TL.asm and tt < TL.brk and floor(tt * 30) ~= tr.lastSpark then
+    if tt > TL.asm and tt < TL.moteA and floor(tt * 30) ~= tr.lastSpark then
         tr.lastSpark = floor(tt * 30)
         if tr.lastSpark % 4 == 0 then FX.inward(fxOf(app), CX, CY, 240, GOLD2, 1) end
     end
+    Z.rev, Z.revFade = nil, nil
     if tt < TL.close then Z.dark = eio(prog(tt, 0, TL.close))
-    elseif tt < TL.brk then Z.dark = 1
-    else Z.dark = 1 - eio(prog(tt, TL.brk, TL.openB)) end
+    elseif tt < TL.brk - .75 then Z.dark = 1
+    else
+        Z.dark = 1
+        Z.rev = revRadius(tt, TL.brk - .75, TL.brk, TL.openB, tr.Rmax)
+        Z.revFade = 1 - prog(tt, TL.brk + (TL.openB - TL.brk) * .6, TL.openB)
+    end
     if tt >= TL.openB and tr.switched then
-        Z.dark = nil
+        Z.dark, Z.rev = nil, nil
         return true
     end
     return false
 end
 
 local function drawTrans(app, tr)
+    local TL = tr.TL
     local tt = tr.tt
     -- trozos que vuelan hacia su sitio
     if tt < TL.asm then
@@ -408,9 +581,30 @@ local function drawTrans(app, tr)
         for i, c in ipairs(TL.stages) do if tt >= c then stage = 4 - i end end
         local since = tt - TL.asm
         local sc = 1 + .03 * exp(-since * 6) * cos(since * 18)
-        local hold = prog(tt, TL.stages[4], TL.brk)
-        sc = sc * (1 + .015 * sin(tt * 8) * hold)
-        drawSeal(stage, CX, CY, sc, 0, hold * .3 + max(0, 1 - since * 4) * .2, 1)
+        local fr = moteFrac(tr.motes)
+        local fl = max(0, 1 - since * 4) * .2
+        if tt >= TL.moteA then
+            stage = tr.motes.stage
+            fl = fr * .4 + fr * .18 * sin(tt * (10 + fr * 24))
+            sc = sc * (1 + .03 * fr * sin(tt * (9 + fr * 22)))
+        end
+        sc = sc * (1 + .015 * sin(tt * 8) * prog(tt, TL.stages[4], TL.brk))
+        drawSeal(stage, CX, CY, sc, 0, fl, 1)
+    end
+    -- título del acto bajo el sello: entra mientras aguanta y se desvanece al abrirse
+    if tr.title and tt > 1.15 then
+        local aIn = eo(prog(tt, 1.15, 1.75))
+        local aOut = 1 - prog(tt, TL.brk, TL.brk + .5)
+        local a = aIn * aOut
+        if a > .01 then
+            local idioma = require("idioma")
+            local rise = (1 - aIn) * 14
+            local y = CY + SEAL_S / 2 + 34 + rise
+            T.spaced(idioma.tr("Acto ") .. (ROMAN[tr.title.act] or tostring(tr.title.act)), CX - 300, y, "display", 34, GOLD2, 600, "center", .12, a)
+            T.color(GOLD2, a * .7)
+            g.rectangle("fill", CX - 60 * aIn, y + 52, 120 * aIn, 2)
+            T.text("— " .. idioma.tr(tr.title.name) .. " —", CX - 300, y + 64, "ui", 20, T.paper, 600, "center", a)
+        end
     end
 end
 
@@ -442,8 +636,12 @@ end
 function Z.drawOverlay(app)
     local it, tr = Z.intro, (app.trans and app.trans.kind == "seal") and app.trans or nil
     if (it or tr) and Z.dark and Z.dark > .003 then
-        g.setColor(DARK[1], DARK[2], DARK[3], Z.dark)
-        g.rectangle("fill", T.X0 - 2, T.Y0 - 2, T.X1 - T.X0 + 4, T.Y1 - T.Y0 + 4)
+        if not (Z.rev and drawReveal(app)) then
+            local a = Z.dark
+            if Z.rev then a = a * (1 - prog(Z.rev, 0, (it and it.Rmax or tr.Rmax) * 1.1)) end   -- sin shader: fundido liso
+            g.setColor(DARK[1], DARK[2], DARK[3], a)
+            g.rectangle("fill", T.X0 - 2, T.Y0 - 2, T.X1 - T.X0 + 4, T.Y1 - T.Y0 + 4)
+        end
     end
     if it then
         local t = it.t
@@ -453,17 +651,18 @@ function Z.drawOverlay(app)
             local y, sc, rot = lerp(-80, CY, f), lerp(2.6, 1, f), (1 - f) * -.5
             local since = t - TI.hit
             if since > 0 then sc = sc * (1 + .07 * exp(-since * 9) * cos(since * 40)) end
-            local stage = 0
-            for _, c in ipairs(TI.cracks) do if t >= c then stage = stage + 1 end end
-            local jit = prog(t, 1.6, TI.brk) * 5
-            local lastC = TI.hit
-            for _, c in ipairs(TI.cracks) do if t >= c then lastC = c end end
-            local fl = max(0, 1 - (t - lastC) * 6) * .5 + prog(t, 1.75, TI.brk) * .5
+            local stage = it.motes and it.motes.stage or 0
+            local fr = moteFrac(it.motes)
+            local jit = prog(t, TI.moteA + .3, TI.brk) * 5
+            local fl = fr * .4 + fr * .18 * sin(t * (10 + fr * 24)) + prog(t, 1.75, TI.brk) * .4
+            sc = sc * (1 + .03 * fr * sin(t * (9 + fr * 22)))
             drawSeal(stage, CX + (rand() - .5) * jit, y + (rand() - .5) * jit, sc, rot, fl, clamp(k * 5))
         end
     elseif tr then
         drawTrans(app, tr)
     end
+    if it then if it.motes and it.t < TI.brk then drawMotes(it.motes, it.t) end
+    elseif tr and tr.motes and tr.tt < tr.TL.brk then drawMotes(tr.motes, tr.tt) end
     drawShards()
     if Z.fx then FX.draw(Z.fx) end
     if Z.flash > .01 then
@@ -497,6 +696,25 @@ local function quadsFor(kind, im)
     return q
 end
 
+-- Recoloreado de la piel (rojo para las partidas rápidas, violeta para las salas): el tono sale del brillo del píxel, no de multiplicar
+-- (multiplicar el verde azulado de la piel nunca da rojo). Sin shader, cae al multiplicado de siempre.
+local rcShader, rcTried
+local function recolorShader()
+    if not rcTried then
+        rcTried = true
+        local ok, sh = pcall(g.newShader, [[
+extern vec3 tint;
+vec4 effect(vec4 col, Image tex, vec2 tc, vec2 sc) {
+    vec4 p = Texel(tex, tc);
+    float l = dot(p.rgb, vec3(0.30, 0.59, 0.11));
+    vec3 c = mix(p.rgb, clamp(vec3(l) * tint + vec3(0.02), 0.0, 1.0), 0.88);
+    return vec4(c, p.a) * col;
+}]])
+        if ok then rcShader = sh end
+    end
+    return rcShader
+end
+
 -- Dibuja la imagen del botón en (x,y,w,h): caperuzas a su escala (sin deformar) y el centro liso estirado.
 local function drawFrame(kind, state, x, y, w, h, r, gc, ga)
     local K = KINDS[kind]
@@ -504,13 +722,16 @@ local function drawFrame(kind, state, x, y, w, h, r, gc, ga)
     if not im then return false end
     local q = quadsFor(kind, im)
     local s = h / K.H
-    local cap = min(K.cap * s, w / 2)
+    local cap = min(floor(K.cap * s + .5), floor(w / 2))   -- caperuzas en píxeles enteros: sin costuras al estirar el centro
     local csx = cap / K.cap
+    local rc = Z.recolor and recolorShader()
+    if rc then rc:send("tint", Z.recolor); g.setShader(rc) end
     g.setColor(gc[1], gc[2], gc[3], ga)
     g.draw(im, q[1], x, y, 0, csx, s)
     g.draw(im, q[3], x + w - cap, y, 0, csx, s)
     local mw = w - 2 * cap
     if mw > 0 then g.draw(im, q[2], x + cap, y, 0, mw / (K.W - 2 * K.cap), s) end
+    if rc then g.setShader() end
     return true
 end
 
@@ -582,7 +803,15 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
         -- sombra: el mismo marco en negro, desplazado
         drawFrame(kind, "normal", x + 1, y + 6, w, h, 0, BLACK, .38 * alpha)
     end
-    okk = drawFrame(kind, state, x, y + lift, w, h, 0, (kind == "peq" and not enabled) and {.5, .5, .55} or (opts.tint and enabled and opts.tint) or WHITE, alpha)
+    local rct = enabled and opts.recolor and recolorShader() and opts.recolor or nil
+    Z.recolor = rct
+    local ftint = opts.tint
+    if enabled and opts.recolor and not rct then   -- sin shader: multiplicado suave del tono pedido
+        local m = max(opts.recolor[1], opts.recolor[2], opts.recolor[3])
+        ftint = {.5 + .5 * opts.recolor[1] / m, .5 + .5 * opts.recolor[2] / m, .5 + .5 * opts.recolor[3] / m}
+    end
+    okk = drawFrame(kind, state, x, y + lift, w, h, 0, (kind == "peq" and not enabled) and {.5, .5, .55} or (ftint and enabled and ftint) or WHITE, alpha)
+    Z.recolor = nil
     -- pulso dorado de los botones principales / seleccionado
     if enabled and (opts.pulse or opts.selected) and okk then
         local p = sin(app.t * 5) * .5 + .5

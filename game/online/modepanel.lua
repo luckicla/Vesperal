@@ -209,85 +209,102 @@ local function startQuick(app, d)
     app:go(d.queueScene, {mode = d.queue, back = "menu"})
 end
 
--- Fila de partidas rápidas (botones dorados con icono, nombre y una línea). Devuelve el alto ocupado (0 si no hay).
-local function drawQuickRow(app, y0, firstIdx)
-    local list = quickList()
-    if #list == 0 then return 0 end
-    local n = math.min(#list, 3)
-    local gap = geo.gap
-    local w = (geo.w - gap * (n - 1)) / n
-    local h = geo.btnH + (geo.mob and 4 or 2)
-    for i = 1, n do
-        local d = list[i]
-        local bx = geo.x + (i - 1) * (w + gap)
-        local by, k = drop(app, firstIdx + i - 1, y0)
-        local old = T.gAlpha
-        T.gAlpha = old * k
-        local ok = quickOk(d)
-        local label = d.quickLabel or d.label
-        local over = ZB(app, "mq_" .. d.id, "", bx, by, w, h, function() startQuick(app, d) end, {style = "gold", disabled = not ok,
-            pulse = ok and i == 1,
-            content = function(x, y, ww, hh, txt)
-                local fy = y + (hh - 5) / 2
-                T.icon(d.icon or "swords", x + 32, fy + 2, 14, {0,0,0}, .35)
-                T.icon(d.icon or "swords", x + 31, fy + 1, 14, txt)
-                T.shadowText(label, x + 58, fy - 20, "ui", 19, txt, ww - 68)
-                T.text(d.quickSub or "Rival al instante", x + 58, fy + 3, "ui", 13, txt, ww - 68, nil, .8)
-            end})
-        T.gAlpha = old
-        if over then tip(app, label, d.quickDesc or d.desc or "", by) end
+-- Mosaico de modos. Fila 1: Duelo rápido (grande, a la izquierda) con Clasificatoria y Duelo apilados a la derecha; fila 2: Ranked,
+-- Cooperativo y Relevos; fila 3: Todos contra todos y Torneos; y «Volver» pequeño y centrado. Rápidas en rojo, salas en violeta.
+-- Las pieles nunca se deforman: Z.button dibuja las caperuzas a escala uniforme (la de la altura elegida) y solo estira el centro liso;
+-- cada baldosa usa la piel que le toca (grande / normal / pequeña) y la altura sale de unos pocos tamaños fijos.
+local RED = {1.9, .55, .50}      -- recoloreado (ui/sello.lua: opts.recolor)
+local VIOLET = {1.25, .70, 1.8}
+
+-- Icono centrado sobre la etiqueta (y subtítulo opcional) dentro del hueco interior del botón.
+local function tileContent(d, label, sub, isz, fsz)
+    return function(x, y, w, h, txt)
+        local fs = fsz
+        if not sub then
+            -- icono a la izquierda del nombre, los dos centrados en el botón (no cabe uno encima de otro en botones bajos)
+            local ir = math.max(isz, 11)
+            while fs > 11 and T.width(label, "ui", fs) + ir * 2 + 8 > w - 6 do fs = fs - 1 end
+            local gw = ir * 2 + 8 + T.width(label, "ui", fs)
+            local gx, cy = x + (w - gw) / 2, y + h / 2 - 2
+            T.icon(d.icon or "question", gx + ir + 1, cy + 1, ir, {0, 0, 0}, .35)
+            T.icon(d.icon or "question", gx + ir, cy, ir, txt)
+            T.shadowText(label, gx + ir * 2 + 8, cy - fs * .62, "ui", fs, txt)
+            return
+        end
+        while fs > 11 and T.width(label, "ui", fs) > w - 8 do fs = fs - 1 end
+        local lines = sub and 2 or 1
+        local blockH = isz * 2 + 4 + fs + (sub and 16 or 0)
+        local top = y + (h - 5 - blockH) / 2 - 2
+        local cx = x + w / 2
+        T.icon(d.icon or "question", cx + 1, top + isz + 1, isz, {0, 0, 0}, .35)
+        T.icon(d.icon or "question", cx, top + isz, isz, txt)
+        T.shadowText(label, x + 4, top + isz * 2 + 4, "ui", fs, txt, w - 8, "center")
+        if sub then T.text(sub, x + 4, top + isz * 2 + 6 + fs, "ui", 13, txt, w - 8, "center", .8) end
     end
-    return h
 end
 
 local function drawModes(app)
-    local list = Modes.list()
-    local cw, rowH, h = geo.cw, geo.rowH, geo.btnH
-    -- arriba y destacadas, las partidas rápidas; debajo (algo más juntos), los modos con sus salas
-    local qh = drawQuickRow(app, geo.gy, 1)
-    local nq = #quickList()
-    local gy = geo.gy
-    if qh > 0 then
-        local sepY = geo.gy + qh + 4
-        local _, k = drop(app, nq + 1, sepY)
+    local mob = geo.mob
+    local gap = mob and 10 or 8
+    local sm, md, vh = mob and 56 or 50, mob and 62 or 56, mob and 40 or 36
+    local total = (2 * sm + gap) + gap + md + gap + md + gap + vh
+    local avail = 636 - geo.gy   -- la barra de datos del menú empieza hacia y=645
+    local f = total > avail and avail / total or 1      -- escala uniforme de las alturas si no cabe (la piel sigue proporcionada)
+    sm, md, vh, gap = math.floor(sm * f), math.floor(md * f), math.floor(vh * f), math.floor(gap * f)
+    local hero = 2 * sm + gap
+    local qs = quickList()
+    local rooms, duel = {}, Modes.get("duel")
+    for _, d in ipairs(Modes.list()) do if d ~= duel then rooms[#rooms + 1] = d end end
+    local idx = 0
+    local function slot(id, d, label, sub, kind, tint, isz, fsz, bx, by0, bw, bh, fn, ok, tipTitle, tipBody, pulse)
+        idx = idx + 1
+        local by, k = drop(app, idx, by0)
         local old = T.gAlpha
         T.gAlpha = old * k
-        T.text("Salas", geo.x, sepY + 3, "ui", 12, T.muted, geo.w, "center", .8)
-        local tw = T.width("Salas", "ui", 12) / 2 + 12
-        T.color(T.goldDk, .6 * k)
-        g.rectangle("fill", geo.x + 8, sepY + 11, geo.w / 2 - tw - 8, 1)
-        g.rectangle("fill", geo.x + geo.w / 2 + tw, sepY + 11, geo.w / 2 - tw - 8, 1)
+        local over = Z.button(app, id, "", bx, by, bw, bh, fn, {kind = kind, recolor = tint, disabled = not ok, pulse = pulse,
+            content = tileContent(d, label, sub, isz, fsz)})
         T.gAlpha = old
-        gy = sepY + 24
-        rowH = rowH - (geo.mob and 8 or 6)
-        h = h - (geo.mob and 4 or 4)
+        if over or (not ok and T.inside(bx, by, bw, bh, app.mx, app.my) and not app.blockHover) then tip(app, tipTitle, tipBody, by) end
     end
-    for i, d in ipairs(list) do
-        if i > 6 then break end
-        local bx = geo.x + ((i - 1) % 2) * (cw + geo.gap)
-        local by, k = drop(app, nq + 1 + i, gy + math.floor((i - 1) / 2) * rowH)
-        local avail = Modes.available(d)
-        local old = T.gAlpha
-        T.gAlpha = old * k
-        local over = ZB(app, "mm_" .. d.id, "", bx, by, cw, h, function() pick(app, d) end, {disabled = not avail,
-            content = function(x, y, w, hh, txt)
-                local fy = y + (hh - 5) / 2
-                T.icon(d.icon or "question", x + 32, fy + 2, 13, {0,0,0}, .35)
-                T.icon(d.icon or "question", x + 31, fy + 1, 13, txt)
-                T.shadowText(d.label, x + 56, fy - 20, "ui", 19, txt, w - 66)
-                T.text(playersText(d), x + 56, fy + 3, "ui", 13, txt, w - 66, nil, .72)
-            end})
-        T.gAlpha = old
-        if over or (not avail and T.inside(bx, by, cw, h, app.mx, app.my) and not app.blockHover) then
-            tip(app, d.label, avail and d.desc or "No se ha podido cargar este modo.", by)
-        end
+    local function quickSlot(d, kind, bx, by0, bw, bh, big)
+        local ok = quickOk(d)
+        local label = d.quickLabel or d.label
+        slot("mq_" .. d.id, d, label, big and (d.quickSub or "Rival al instante") or nil, kind, RED, big and 14 or 10, big and 21 or 16,
+            bx, by0, bw, bh, function() startQuick(app, d) end, ok, label, d.quickDesc or d.desc or "", big and ok)
     end
-    local backY = qh > 0 and (gy + 2 * rowH + h + (geo.mob and 10 or 8)) or geo.minorY
-    geo.modesBottom = backY + geo.minorH
-    local by, k = drop(app, nq + 8, backY)
+    local function roomSlot(d, bx, by0, bw, bh)
+        local avail2 = Modes.available(d)
+        slot("mm_" .. d.id, d, d.label, nil, "normal", VIOLET, 10, 16, bx, by0, bw, bh, function() pick(app, d) end, avail2,
+            d.label, avail2 and d.desc or "No se ha podido cargar este modo.")
+    end
+    -- fila 1
+    local y1 = geo.gy
+    local hw = math.floor((geo.w - gap) * .55)
+    local rw = geo.w - gap - hw
+    if qs[1] then quickSlot(qs[1], "grande", geo.x, y1, hw, hero, true) end
+    local rx = geo.x + hw + gap
+    local ry = y1
+    if qs[2] then quickSlot(qs[2], "normal", rx, ry, rw, sm); ry = ry + sm + gap end
+    if duel then roomSlot(duel, rx, ry, rw, sm) end
+    -- filas 2 y 3 (las salas, sin el duelo): 3 y 2 iguales
+    local y2 = y1 + hero + gap
+    local function row(first, n, y, h)
+        local cnt = math.min(n, #rooms - first + 1)
+        if cnt <= 0 then return end
+        local w = math.floor((geo.w - gap * (cnt - 1)) / cnt)
+        for i = 1, cnt do roomSlot(rooms[first + i - 1], geo.x + (i - 1) * (w + gap), y, w, h) end
+    end
+    row(1, 3, y2, md)
+    local y3 = y2 + md + gap
+    local nrest = #rooms - 3
+    row(4, math.max(2, math.min(3, nrest)), y3, md)
+    local backY = y3 + md + gap + 2
+    geo.modesBottom = backY + vh
+    local by, k = drop(app, idx + 1, backY)
     local old = T.gAlpha
     T.gAlpha = old * k
-    ZB(app, "mm_back", "Volver", geo.x, by, geo.w, geo.minorH, function() setView(app, "main") end, {style = "ghost", size = 17})
+    local bw = math.floor(geo.w * .34)
+    Z.button(app, "mm_back", "Volver", geo.x + (geo.w - bw) / 2, by, bw, vh, function() setView(app, "main") end, {kind = "peq", size = 17})
     T.gAlpha = old
 end
 

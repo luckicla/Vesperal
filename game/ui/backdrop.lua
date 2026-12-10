@@ -40,6 +40,13 @@ local function bgImage(mode)
     end
     return images[mode]
 end
+-- Colores del fondo de la escena (niebla/brillo y dorado) para el frente de aparición del sello (ui/sello.lua).
+function B.glowColors(app, mode)
+    local pal = TB[sceneMap[mode or app.sceneName] or "hub"]
+    if app.defeatAt then pal = TB.derrota end
+    return pal.c2, pal.gold
+end
+
 function B.draw(app, mode, dim)
     local oldA = T.gAlpha; T.gAlpha = 1
     local key = mode or app.sceneName

@@ -227,7 +227,7 @@ local function favoritos(app, v, delay)
     if v.topBoss then
         local e = K.enemyById[v.topBoss]
         local path = e.portrait or (not e.mod and ("art/retratos/" .. (e.face or e.id) .. ".png")) or nil
-        V.roundPortrait(tx + 22, by, 17, {.80,.62,.20}, path, e.art, k, "frame")
+        V.roundPortrait(tx + 22, by, 17, {.80,.62,.20}, path, e.art, k, "boss")
         T.text("Jefe más vencido", bx, by - 30, "ui", 14, T.muted, bw)
         T.text(e.name, bx, by - 12, "bold", fit(e.name, "bold", 18, bw), T.gold, bw)
         local num = "× " .. whole(v.topBossN, k)

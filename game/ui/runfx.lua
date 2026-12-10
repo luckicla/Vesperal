@@ -3,7 +3,7 @@
 --     (online/versus.lua, reutilizado tal cual): tu retrato de cuenta contra el del rival, que viaja a la mesa;
 --   * al entrar en el mapa (desde la pantalla de nueva expedición, la recompensa, un evento, la tienda o el descanso): la niebla
 --     se abre desde el lugar donde estás y los lugares y los caminos se dibujan poco a poco (~1 s; ver scenes/map.lua).
--- La escena que empieza la expedición (scenes/runstart.lua) tiene su propia animación.
+--
 -- Ganchos en main.lua: RF.onSwitch (al cambiar de escena), RF.update, RF.draw (sobre todo), RF.mousepressed / RF.keypressed
 -- (consumen la entrada mientras dura) y RF.blocksScene (el combate espera a que acabe la presentación).
 -- Sin movimiento (Opciones): el VS usa sus fundidos cortos y el mapa solo se aclara en 0,3 s. Un clic o una tecla lo saltan.

@@ -176,13 +176,16 @@ function S.draw(app)
                 T.color({.04,.03,.06}, .9); V.pixelDisc(qx, qy, rr + P, P)
                 T.color({.10,.08,.14}, .9); V.pixelDisc(qx, qy, rr - P, P)
                 T.text("?", qx - rr, qy - 14, "display", n.type == "boss" and 34 or 26, {.62,.55,.70}, rr * 2, "center")
+                if n.type == "boss" then V.bossFrame(qx, qy, (rr - 2 * P) * V.BOSS_K, .85) end   -- el jefe oculto también lleva su marco
             elseif foe then
                 local boss = n.type == "boss"
                 V.roundPortrait(qx, qy, rr - 2 * P, boss and {.80,.62,.20} or {.72,.26,.26}, portrait, foe.art, past and .4 or 1,
                     boss and "boss" or "elite", true)
             else
                 local ring = visited and T.gold or can and col or {.42,.36,.50}
-                if frameImg then
+                if n.type == "boss" and V.bossFrame(qx, qy, (rr - 2 * P) * V.BOSS_K, past and .5 or 1) then
+                    -- marco pintado del jefe, centrado en su hueco (como en el combate)
+                elseif frameImg then
                     T.drawFit(frameImg, qx, qy, rr * 1.25, past and .5 or 1)
                 else
                     -- marco en pixel art: contorno, anillo con luz y sombra, fondo oscuro

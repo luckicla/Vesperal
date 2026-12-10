@@ -1142,8 +1142,11 @@ local function drawHero(side)
             g.rectangle("fill", x0 + 2 * P, y0, sz - 4 * P, P); g.rectangle("fill", x0 + 2 * P, y0 + sz - P, sz - 4 * P, P)
             g.rectangle("fill", x0, y0 + 2 * P, P, sz - 4 * P); g.rectangle("fill", x0 + sz - P, y0 + 2 * P, P, sz - 4 * P)
         end
-        T.icon("shield", h.x + h.r * .8, h.y + h.r * .75, 16, {.25,.5,.85})
-        T.shadowText(tostring(s.shield), h.x + h.r * .8 - 16, h.y + h.r * .75 - 11, "bold", 18, {1,1,1}, 32, "center")
+        -- el jefe lleva el marco pintado (corona, velas, paño): la chapa del escudo va fuera del aro, abajo a la derecha
+        local bossH = side == "e" and not foeFrame and run and run.fightKind == "boss"
+        local sbx, sby = h.x + h.r * (bossH and 1.3 or .8), h.y + h.r * (bossH and 1.0 or .75)
+        T.icon("shield", sbx, sby, 16, {.25,.5,.85})
+        T.shadowText(tostring(s.shield), sbx - 16, sby - 11, "bold", 18, {1,1,1}, 32, "center")
     end
     g.pop()
     -- vida

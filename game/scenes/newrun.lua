@@ -342,7 +342,8 @@ function S.draw(app)
             S.seedText, S.seedRolled = "", false
             app.data.runs = (app.data.runs or 0) + 1
             app:save()
-            app:go("runstart")   -- animación de inicio de expedición (scenes/runstart.lua) y luego el mapa
+            app.sealNext = true   -- carga con el sello y el título del acto (ui/sello.lua)
+            app:go("map")
         end, {style="gold", size=21, font="display"})
     else
         T.button(app, "tobazaar", "Ver en el Bazar (" .. d.price .. " oro)", 930, 646, 310, 52, function() app:go("bazaar", {tab="decks"}) end, {size=17})
