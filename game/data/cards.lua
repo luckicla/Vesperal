@@ -32,7 +32,7 @@ C.keywords = {
 C.keywordOrder = {"haste","flying","stealth","aegis","thorns","deadly","drain","grow","fury","echo","vengeance","brutal"}
 -- Términos de la Casa de Eclipse (no son palabras clave de criatura: se explican en la ayuda de la carta que los usa).
 C.terms = {
-    foresee = {name="Augurio", text="Mira esas cartas de arriba de tu mazo: robas la de más coste y las demás van al fondo."},
+    foresee = {name="Augurio", text="Augurio N: miras las N primeras cartas de tu mazo y te llevas a la mano la de mayor coste. Las demás vuelven, boca abajo, al fondo del mazo."},
     combo   = {name="Combo", text="Efecto extra si ya has jugado otra carta en este mismo turno."},
     silence = {name="Silencio", text="La criatura se queda sin habilidades: deja de tener Vuelo, Prisa y las demás, pierde su Égida y ya no hace nada al morir, en cada turno ni como aura. Sigue con el mismo ataque y vida."},
     unveil  = {name="Al desvelarse", text="Efecto que se activa cuando la criatura sale del Acecho al atacar."},

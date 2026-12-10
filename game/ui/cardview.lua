@@ -397,51 +397,76 @@ function V.pixelRect(x, y, w, h, col, a, P)
     T.color(col, a or 1); pixelOutline(x, y, w, h, P)
     if two then pixelOutline(x + P, y + P, w - 2 * P, h - 2 * P, P) end
 end
--- Brillitos: pocos destellos de píxeles que titilan alrededor del borde de una carta (o casilla) en lugar de un contorno.
--- Sustituyen a todos los halos/contornos de selección (jugable, elegida, objetivo, devolver...). cx,cy centro, w,h tamaño,
--- rot giro; col = color con el mismo significado que tenía el halo. Con animaciones desactivadas: menos y quietos.
--- En móvil (app.mobile / V.mobile) todavía menos, para no gastar.
+-- Luz bajo la carta: un halo suave y borroso, un poco mayor que la carta, más intenso hacia el borde inferior, con mezcla aditiva
+-- y un latido lento. Sustituye a los antiguos brillitos de píxeles (jugable, elegida, objetivo, hueco válido, devolver...).
+-- Una sola textura 64x64 (rectángulo borroso) que se pinta en 9 trozos escalados: bordes estirados, esquinas fijas.
+-- cx,cy centro, w,h tamaño, rot giro; col = color con el significado del halo anterior. under = la luz se dibuja ANTES que la
+-- carta (queda detrás): añade una segunda pasada desplazada hacia abajo, como si la carta estuviera iluminada desde abajo.
 local sparkMobile = love.system.getOS() == "Android" or love.system.getOS() == "iOS"
-function V.sparkles(cx, cy, w, h, rot, col, a, seed)
+local LIGHT_B = 24
+local lightImg, lightQuads
+local function lightTex()
+    if lightImg ~= nil then return lightImg, lightQuads end
+    lightImg = false
+    local ok = pcall(function()
+        local N, B = 64, LIGHT_B
+        local d = love.image.newImageData(N, N)
+        d:mapPixel(function(x, y)
+            local dx = math.max(B - x - .5, x + .5 - (N - B), 0)
+            local dy = math.max(B - y - .5, y + .5 - (N - B), 0)
+            local k = 1 - math.sqrt(dx * dx + dy * dy) / B
+            if k < 0 then k = 0 end
+            k = k * k * (3 - 2 * k)
+            return 1, 1, 1, k * k * .9 + k * .1 * k
+        end)
+        local im = g.newImage(d)
+        im:setFilter("linear", "linear")
+        im:setWrap("clamp", "clamp")
+        local q = {}
+        local xs, ws = {0, B, N - B}, {B, N - 2 * B, B}
+        for j = 1, 3 do for i = 1, 3 do
+            q[#q + 1] = {g.newQuad(xs[i], xs[j], ws[i], ws[j], N, N), i, j}
+        end end
+        lightImg, lightQuads = im, q
+    end)
+    return lightImg, lightQuads
+end
+-- una pasada del halo alrededor del rectángulo (-w/2,-h/2,w,h) con margen m; el centro no se pinta (la carta lo tapa)
+local function lightPass(w, h, m, ox, oy)
+    local img, qs = lightTex()
+    if not img then return end
+    local xs = {-w / 2 - m, -w / 2, w / 2}
+    local ws = {m, w, m}
+    local ys = {-h / 2 - m, -h / 2, h / 2}
+    local hs = {m, h, m}
+    for _, e in ipairs(qs) do
+        local i, j = e[2], e[3]
+        if not (i == 2 and j == 2) then g.draw(img, e[1], xs[i] + ox, ys[j] + oy, 0, ws[i] / (i == 2 and (64 - 2 * LIGHT_B) or LIGHT_B), hs[j] / (j == 2 and (64 - 2 * LIGHT_B) or LIGHT_B)) end
+    end
+end
+function V.cardLight(cx, cy, w, h, rot, col, a, seed, under)
     a = a or 1
-    if a <= .02 then return end
+    if a <= .02 or not lightTex() then return end
     local t = V.animTime()
-    local per = 2 * (w + h)
-    local n = math.max(5, math.min(12, math.floor(per / 80 + .5)))
-    if sparkMobile then n = math.max(4, math.floor(n * .6)) end
-    if not t then n = math.max(3, math.floor(n * .5)) end
-    local P = math.max(2, math.floor(w / 46 + .5))
-    seed = (seed or 0) + w * .013
+    local k = t and (.82 + .18 * math.sin(t * 1.7 + (seed or 0) * 7.1)) or .9   -- respira despacio (quieta con movimiento apagado)
+    local m = math.max(5, math.min(38, math.min(w, h) * .2))
     local oa = T.gAlpha
+    local pb, pa = g.getBlendMode()
     g.push(); g.translate(cx, cy); g.rotate(rot or 0)
-    for i = 1, n do
-        local ph = i * 2.399 + seed * 7.1
-        local k
-        if t then k = (math.sin(t * (1.6 + (i % 3) * .55) + ph) + 1) / 2; k = k * k
-        else k = .75 end
-        if k > .08 then
-            -- posición a lo largo del perímetro: deriva muy lenta; el titileo es lo que se nota
-            local u = ((i - 1) / n + seed * .37 + (t and t * .012 or 0)) % 1
-            local d = u * per
-            local out = P * (1 + (i % 3))
-            local x, y
-            if d < w then x, y = -w / 2 + d, -h / 2 - out
-            elseif d < w + h then x, y = w / 2 + out, -h / 2 + (d - w)
-            elseif d < 2 * w + h then x, y = w / 2 - (d - w - h), h / 2 + out
-            else x, y = -w / 2 - out, h / 2 - (d - 2 * w - h) end
-            x, y = math.floor(x / P) * P, math.floor(y / P) * P
-            local arm = (k > .55) and P or 0
-            T.color(col, a * k)
-            g.rectangle("fill", x, y, P, P)
-            if arm > 0 then
-                g.rectangle("fill", x - arm, y, arm, P); g.rectangle("fill", x + P, y, arm, P)
-                g.rectangle("fill", x, y - arm, P, arm); g.rectangle("fill", x, y + P, P, arm)
-                T.color({1, 1, 1}, a * (k - .4) * .9); g.rectangle("fill", x, y, P, P)
-            end
-        end
+    g.setBlendMode("add", "alphamultiply")
+    T.color(col, a * k * .55)
+    lightPass(w, h, m, 0, 0)
+    if under and not sparkMobile then
+        T.color(col, a * k * .6)
+        lightPass(w, h, m * .8, 0, m * .55)   -- desde abajo: más luz junto al borde inferior
     end
     g.pop()
+    g.setBlendMode(pb, pa)
     T.gAlpha = oa
+end
+-- compatibilidad: los sitios que llamaban a los brillitos reciben la luz suave (aro alrededor, sin lavar la carta)
+function V.sparkles(cx, cy, w, h, rot, col, a, seed)
+    V.cardLight(cx, cy, w, h, rot, col, a, seed, false)
 end
 -- anillo de píxeles alrededor de un punto (héroes como objetivo)
 function V.pixelRing(cx, cy, r, col, a, P)
@@ -938,6 +963,46 @@ local function bigNumber(value, cx, cy, size, col, plain)
 end
 V.bigNumber = bigNumber
 
+-- Gema del coste en morado: solo se giran los tonos azules/turquesa (el marco dorado queda como está).
+local purpleCache = {}
+local function purpleGem(img)
+    local hit = purpleCache[img]
+    if hit ~= nil then return hit end
+    purpleCache[img] = false
+    local path = T.imagePath and T.imagePath[img]
+    if not path then return false end
+    local ok, res = pcall(function()
+        local data = love.image.newImageData(path)
+        local floor, max, min = math.floor, math.max, math.min
+        data:mapPixel(function(_, _, r, gg, b, a)
+            if a <= 0 then return r, gg, b, a end
+            local mx, mn = max(r, gg, b), min(r, gg, b)
+            local d = mx - mn
+            if d < .12 or mx < .05 then return r, gg, b, a end
+            local h
+            if mx == r then h = ((gg - b) / d) % 6
+            elseif mx == gg then h = (b - r) / d + 2
+            else h = (r - gg) / d + 4 end
+            h = h / 6
+            if h < .45 or h > .93 then return r, gg, b, a end
+            local nh = (.78 + (h - .7) * .3) * 6
+            local s, v = d / mx, mx
+            local i = floor(nh); local f = nh - i
+            local p, q, t = v * (1 - s), v * (1 - s * f), v * (1 - s * (1 - f))
+            i = i % 6
+            if i == 0 then return v, t, p, a elseif i == 1 then return q, v, p, a
+            elseif i == 2 then return p, v, t, a elseif i == 3 then return p, q, v, a
+            elseif i == 4 then return t, p, v, a else return v, p, q, a end
+        end)
+        local im = g.newImage(data, {mipmaps = true})
+        im:setFilter("linear", "nearest")
+        pcall(function() im:setMipmapFilter("linear", 0) end)
+        return im
+    end)
+    purpleCache[img] = ok and res or false
+    return purpleCache[img]
+end
+
 local function costGem(x, y, r, cost, accent, custom, numCol)
     if custom then
         -- gema propia del mod (style.costGem): cuadrada, con el número centrado
@@ -948,9 +1013,15 @@ local function costGem(x, y, r, cost, accent, custom, numCol)
     local img = piece("gema_coste")
     if img then
         local fx, fy = pieceCenter("gema_coste")
-        local tok = T.manaBegin()
-        fitPiece(img, x - r * 1.25, y - r * 1.25, r * 2.5, r * 2.5)
-        T.manaEnd(tok)
+        -- gema morada: se recolorea una vez a ImageData (sin shader, vale igual dentro de lienzos/cachés)
+        local pimg = purpleGem(img)
+        if pimg then
+            fitPiece(pimg, x - r * 1.25, y - r * 1.25, r * 2.5, r * 2.5)
+        else
+            local tok = T.manaBegin()
+            fitPiece(img, x - r * 1.25, y - r * 1.25, r * 2.5, r * 2.5)
+            T.manaEnd(tok)
+        end
         bigNumber(cost, x - r * 1.25 + fx * r * 2.5, y - r * 1.25 + fy * r * 2.5, r * 1.15, numCol)
         return
     else
@@ -2050,13 +2121,19 @@ V.BIG_W = 180
 -- nuevas se pintan de dorso un instante y aparecen en los siguientes fotogramas (la primera de cada fotograma siempre se carga).
 local warmed, warmFrame, warmSpent, warmT = {}, -1, 0, 0
 V.WARM_BUDGET = .006
-function V.warm(id, asFull, w)
+local warmWait = {}
+function V.warm(id, asFull, w, eager)
     local key = asFull and ("f/" .. id) or id
     if warmed[key] then return true end
     local fr = FX.frame()
     local t0 = love.timer.getTime()
     if warmFrame ~= fr or t0 - warmT > .1 then warmFrame, warmSpent, warmT = fr, 0, t0 end   -- (el reloj cubre el caso sin beginFrame)
-    if warmSpent > V.WARM_BUDGET then return false end
+    if not eager and warmSpent > V.WARM_BUDGET then
+        -- nunca de dorso para siempre: tras 0,15 s esperando se carga igualmente
+        warmWait[key] = warmWait[key] or t0
+        if t0 - warmWait[key] < .15 then return false end
+    end
+    warmWait[key] = nil
     pcall(function()
         local cd = C.byId[id]
         if asFull then
@@ -2107,8 +2184,14 @@ function V.card(id, up, x, y, w, o)
     local h = w * V.CH / V.CW
     local ww = w * math.abs(fx)
     if o.shadow ~= false then overlay(x + (o.shadowDX or 6), y + (o.shadowDY or 10), rot, ww, h, 14 * s * 2, {0,0,0}, (o.shadowA or .35) * a) end
-    -- sin halos grandes detrás de la carta: la selección son brillitos (V.sparkles) en el combate
+    -- sin halos grandes detrás de la carta: la selección es luz suave bajo la carta (V.cardLight) en el combate
     if o.glow and not V.pixelHalo then T.glow(x, y, w * .8, o.glow, .22 * a * (o.glowPulse or 1)) end
+    if V.pixelHalo and (o.outline or o.glow) then
+        -- luz desde abajo, detrás de la carta, del color del halo/selección (el de selección, outline, manda sobre el glow)
+        local lcol = o.outline or o.glow
+        local lk = o.outline and (o.outlineAlpha or 1) or (o.glowPulse or 1)
+        V.cardLight(x, y, ww, h, rot, lcol, math.min(1, lk + .25) * a, o.sparkSeed or (x * .013 + y * .007), true)
+    end
     local function draw()
     withCard(x, y, rot, s * math.abs(fx), s, V.CW, V.CH, a, o.dimK or (o.dim and .55 or 1), function()
         if showBack then drawBack(o.owner)
@@ -2123,7 +2206,7 @@ function V.card(id, up, x, y, w, o)
             local asFull = full or always or cd.token == true or o.board
             local function body() if o.board then drawFull(id, up, true) elseif asFull then drawFull(id, up) else drawFace(id, up) end end
             local arcano = cd.rarity == 4
-            if not V.warm(id, asFull, w) then drawBack(o.owner); return end   -- carga repartida entre fotogramas
+            if not V.warm(id, asFull, w, o.eager) then drawBack(o.owner); return end   -- carga repartida entre fotogramas
             -- cuerpo estático: se pinta una vez a un lienzo y se reutiliza (sin valores vivos de criatura; las cartas grandes, en directo)
             local ckey
             if not V.liveStats and not o.noCache and cd and w <= 330 then
@@ -2150,10 +2233,7 @@ function V.card(id, up, x, y, w, o)
     if o.gray then inGray(draw) else draw() end
     if o.flash and o.flash > 0 then overlay(x, y, rot, ww, h, 14 * s * 2, {1,1,1}, o.flash * .6 * a, "add") end
     if V.pixelHalo and (o.outline or o.glow) then
-        -- brillitos del color del halo/selección (el de selección, outline, manda sobre el glow)
-        local col = o.outline or o.glow
-        local k = o.outline and (o.outlineAlpha or 1) or (o.glowPulse or 1)
-        V.sparkles(x, y, ww, h, rot, col, math.min(1, k + .25) * a, o.sparkSeed or (x * .013 + y * .007))
+        -- (la luz ya se pintó detrás de la carta)
     elseif o.outline then
         g.push(); g.translate(x, y); g.rotate(rot)
         g.setLineWidth(3)

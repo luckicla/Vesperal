@@ -2,7 +2,7 @@
 return {
     -- términos y avisos del combate
     ["Augurio"] = "Augury",
-    ["Mira esas cartas de arriba de tu mazo: robas la de más coste y las demás van al fondo."] = "Look at that many cards from the top of your deck: draw the most expensive one and put the rest on the bottom.",
+    ["Augurio N: miras las N primeras cartas de tu mazo y te llevas a la mano la de mayor coste. Las demás vuelven, boca abajo, al fondo del mazo."] = "Augury N: look at the top N cards of your deck and put the most expensive one into your hand. The rest go back face down to the bottom of your deck.",
     ["Combo"] = "Combo",
     ["¡Combo!"] = "Combo!",
     ["Efecto extra si ya has jugado otra carta en este mismo turno."] = "Extra effect if you have already played another card this turn.",

@@ -618,7 +618,7 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
     T.gAlpha = oldA * ia
     if opts.content then
         -- contenido propio (icono + título + subtítulo): content(x, y, w, h, color) en el hueco del botón
-        opts.content(x + capD * .35, y + lift, w - capD * .5, h, txt)
+        opts.content(x + capD * .85, y + lift, w - capD * 1.7, h, txt)
     elseif opts.icon then
         local tw = label ~= "" and f:getWidth(label) or 0
         local iw = size * 1.05

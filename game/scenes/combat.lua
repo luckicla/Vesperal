@@ -1520,9 +1520,10 @@ local function drawShowcase()
     local sc = view.showcase
     if not sc then return end
     local k = (app.t - sc.t0) / sc.dur
-    if sc.hold then k = math.min(k, .2) end   -- hechizo: se queda visible hasta que se resuelve y se quema
+    -- hechizo: termina su entrada (aparecer y girarse) y se queda quieto y entero hasta que se resuelve y se quema
     local appear = math.min(1, k * 5)
     local flip = sc.side == "e" and (math.min(1, k * 4) * 2 - 1) or 1
+    if sc.hold then k = math.min(k, .2) end
     local w = 190 + appear * 20
     local x, y = 577, 300
     if sc.side == "e" then

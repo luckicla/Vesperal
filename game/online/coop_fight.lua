@@ -1497,9 +1497,9 @@ local function drawBody(S, app)
     if F.showcase then
         local sc = F.showcase
         local k = (app.t - sc.t0) / sc.dur
-        if sc.hold then k = math.min(k, .2) end
         local appear = math.min(1, k * 5)
         local flip = sc.side == "e" and (math.min(1, k * 4) * 2 - 1) or 1
+        if sc.hold then k = math.min(k, .2) end   -- termina de girarse y se queda entera hasta quemarse
         local sx, sy, sr, ssc = I.off("showcase", 2)
         V.card(sc.inst.id, sc.inst.up, 577 + sx, 300 + sy, (190 + appear * 20) * ssc, {rot = sr, flip = flip, alpha = math.min(1, (1 - k) * 6), glow = suitCol(C.byId[sc.inst.id].suit),
             owner = sc.side == "e" and false or nil, cos = cosOf(S, sc.side)})

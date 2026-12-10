@@ -331,7 +331,7 @@ function S.draw(app)
         local x = c[2] + R + cdx * lay + (1 - e) * 80
         local py = c[3] + fy + cdy * lay
         T.glow(x, py, w * 1.1, C.suits[C.byId[c[1]].suit].color, .16)
-        V.card(c[1], false, x, py, w, {rot=c[4], alpha=e})
+        V.card(c[1], false, x, py, w, {rot=c[4], alpha=e, eager=true})
     end
     if app.data.options.particles and motion then
         for i = 1, 14 do

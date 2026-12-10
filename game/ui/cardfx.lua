@@ -633,14 +633,28 @@ function FX.cachedCanvas(key, cw, ch, render)
     if not c then return nil end
     if not hit then
         g.push("all")
+        local gg0 = T.gGray
+        T.gGray = nil   -- el lienzo se guarda en color (el gris se aplica al dibujarlo): si no, la gema del coste quedaba azul
         local ok, err = pcall(function()
             g.setCanvas(c); g.setStencilTest(); g.setScissor(); g.setShader(); g.setBlendMode("alpha")
             g.origin(); g.clear(0, 0, 0, 0)
             render()
         end)
+        T.gGray = gg0
         g.pop()
         T.refreshScissor()
         if not ok then BC[key] = nil; bcN = bcN - 1; bcPx = bcPx - cw * ch; error(err, 0) end
+        -- red de seguridad: si el lienzo ha salido vacío (p. ej. pintado en un estado raro), no se guarda y la carta se pinta en directo
+        local okd, data = pcall(c.newImageData, c)
+        if okd and data then
+            local any = false
+            for _, p in ipairs({{.5, .5}, {.5, .2}, {.5, .8}, {.25, .5}, {.75, .5}}) do
+                local _, _, _, a = data:getPixel(math.floor(cw * p[1]), math.floor(ch * p[2]))
+                if a > .05 then any = true; break end
+            end
+            data:release()
+            if not any then BC[key] = nil; bcN = bcN - 1; bcPx = bcPx - cw * ch; return nil end
+        end
     end
     return c
 end
@@ -926,6 +940,8 @@ function FX.card(o)
     end
     if not skipRender then
     g.push("all")
+    local gg0 = T.gGray
+    T.gGray = nil
     local ok, err = pcall(function()
         g.setCanvas(cv)
         g.setStencilTest()
@@ -940,6 +956,7 @@ function FX.card(o)
         T.localScale = (cw / Wp) / T.screenScale
         o.fn()
     end)
+    T.gGray = gg0
     g.pop()
     T.refreshScissor()   -- de vuelta del lienzo: el recorte de quien llama, bien orientado (ver ui/theme.lua)
     T.gAlpha, T.gDim, T.localScale = oa, od, ol

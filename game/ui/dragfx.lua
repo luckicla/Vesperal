@@ -47,12 +47,12 @@ function Dg.squash(land)
     return .09 * sin((1 - land) * math.pi)
 end
 
--- Hueco válido para soltar (x, y, w, h esquina): relleno suave, borde encendido y brillitos.
+-- Hueco válido para soltar (x, y, w, h esquina): relleno suave, borde encendido y luz suave.
 function Dg.slotMark(x, y, w, h, r, col, seed)
     local p = .5 + .5 * sin((love.timer.getTime() or 0) * 4 + (seed or 0))
     T.rrect(x, y, w, h, r, col, .10 + .06 * p)
     g.setLineWidth(2); T.rrect(x + 1, y + 1, w - 2, h - 2, r, col, .75 + .2 * p, "line"); g.setLineWidth(1)
-    V.sparkles(x + w / 2, y + h / 2, w, h, 0, col, 1, seed)
+    V.cardLight(x + w / 2, y + h / 2, w, h, 0, col, 1, seed, true)
 end
 
 -- Hueco no válido mientras se arrastra: se apaga.
