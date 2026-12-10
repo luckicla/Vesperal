@@ -2183,8 +2183,8 @@ end
 -- calculados), noTilt = true (nunca). Sin animaciones (Opciones > Movimiento) no hay inclinación.
 V.TILT_MAX = .30            -- ángulo (rad) con el ratón en el borde de la carta
 V.TILT_D = 800              -- distancia de la cámara, en unidades de carta (menor = más perspectiva)
-V.BADGE_Z = 34              -- cuánto flotan las insignias sobre la cara (unidades de carta)
-V.TILT_LIFT = .028          -- la carta sube (fracción de su ancho) y crece un poco con el ratón encima
+V.BADGE_Z = 22              -- cuánto flotan las insignias sobre la cara (unidades de carta)
+V.TILT_LIFT = .018          -- la carta sube (fracción de su ancho) y crece un poco con el ratón encima
 V.TILT_GROW = .035
 V.blockHover = false        -- main.lua: hay una transición, un panel o una ventana modal por encima
 local TM = 36               -- margen del lienzo alrededor de la carta (foil con aura, capa pop que sobresale)
@@ -2495,7 +2495,7 @@ local function badgeLayer(id, up, asFull, board, x, y, rot, sx, sy, a, dim, tx, 
                 px, py = p0x - u * (sRZ - 1), p0y - v * (sRZ - 1)
                 ba, bc = (pux - p0x) / e / sRZ, (puy - p0y) / e / sRZ
                 bb, bd = (pvx - p0x) / e / sRZ, (pvy - p0y) / e / sRZ
-                local grow = 1 + .06 * math.min(1, k or 0)
+                local grow = 1 + .04 * math.min(1, k or 0)
                 ba, bb, bc, bd = ba * grow, bb * grow, bc * grow, bd * grow
                 shx, shy = proj(u, v, 0, tx, ty)
             end
@@ -2505,7 +2505,7 @@ local function badgeLayer(id, up, asFull, board, x, y, rot, sx, sy, a, dim, tx, 
                 T.gDim = 0
                 local oa2 = T.gAlpha
                 T.gAlpha = oa2 * .42
-                g.translate(shx + 3, shy + 6)
+                g.translate(shx + 2, shy + 4)
                 if tilted and math.abs(ba) > .05 then g.shear(0, bc / ba); g.scale(ba, bd - bb * bc / ba); g.shear(bb / ba, 0) end
                 badgeDraw(b, 0, 0)
                 T.gAlpha = oa2
