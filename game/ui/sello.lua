@@ -949,9 +949,8 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
     local alpha = oldA * ia
     local okk = true
     if kind == "peq" and state == "apagado" then state = "normal" end
-    do   -- en las mesas de combate los botones van sin gemas (menos los que piden opts.gems, como «Terminar turno»)
-        local Vn = package.loaded["ui.ventana"]
-        Z.noGem = (Vn and Vn.battle and not opts.gems and NOGEM[kind]) and true or false
+    do   -- botones sin gemas en todo el juego, menos los que piden opts.gems («Terminar turno»)
+        Z.noGem = (not opts.gems and NOGEM[kind]) and true or false   -- gemas solo en «Terminar turno» (opts.gems)
     end
     local noGem = Z.noGem
     g.setColor(0, 0, 0, .38 * alpha)

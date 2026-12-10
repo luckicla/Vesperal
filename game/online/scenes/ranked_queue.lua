@@ -203,7 +203,7 @@ function S.draw(app)
     T.gAlpha = old * k
     local PW, PH = 560, 300
     local px, py = (T.W - PW) / 2, (T.H - PH) / 2 - 20 - (1 - k) * 18
-    VW.begin(app, px, py, PW, PH, {key = "ranked_queue"})
+    VW.begin(app, px, py, PW, PH, {key = "ranked_queue", gems = true})
     local found = st.phase == "found"
     if st.phase == "error" then
         T.text(MU.errorText(st.error), px + 40, py + 60, "ui", 18, T.red, PW - 80, "center")

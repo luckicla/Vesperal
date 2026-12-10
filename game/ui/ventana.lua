@@ -26,8 +26,8 @@ local MARG = 4                   -- margen transparente de la imagen
 local INSET = 10                 -- del borde visible al interior (el anillo oscuro empieza a 10 px)
 local GEMS = {{32.5, 28.5}, {566.5, 28.5}, {32.5, 370.5}, {566.5, 370.5}}   -- centros de las gemas (px de la imagen)
 local FRAME_A = .9            -- opacidad del marco dorado
-local KEEP_GEMS = true        -- gemas de las esquinas: solo en ventanas y paneles grandes, nunca en el combate (ver gemsFor)
-local function gemsFor(calm, w, h) return KEEP_GEMS and not calm and w >= 300 and h >= 200 end
+local KEEP_GEMS = true        -- gemas de las esquinas: solo en las pantallas de espera / carga (opts.gems)
+local function gemsFor(opts) return KEEP_GEMS and opts and opts.gems == true end   -- solo donde se piden (pantallas de espera / carga)
 local OPEN_T, CLOSE_T = .30, .16
 V.CLOSE_T = CLOSE_T
 
@@ -616,7 +616,7 @@ function V.begin(app, x, y, w, h, opts)
     -- marco (un poquito translúcido)
     T.color({1, 1, 1}, FRAME_A)
     local fx, fy, fw, fh = X - MARG * s, Y - MARG * s, W + 2 * MARG * s, H + 2 * MARG * s
-    local gems = gemsFor(calm, W, H)
+    local gems = gemsFor(opts)
     if not drawFrame(fx, fy, fw, fh, s, nil, gems) then
         T.rrect(X - 2, Y - 2, W + 4, H + 4, 6, T.goldDk, 1, "line")
     end
@@ -780,7 +780,7 @@ function V.flat(app, x, y, w, h, opts)
         g.draw(wimg, ix, iy, 0, iw, ih)
         g.setShader()
     end
-    local gems = gemsFor(calm, W, H)
+    local gems = gemsFor(opts)
     T.color({1, 1, 1}, FRAME_A)
     drawFrame(FX, FY, FW, FH, s, nil, gems)
     T.color({1, 1, 1}, 1)
