@@ -22,8 +22,19 @@ if not _VESPERAL_BOOT then
     local bm = fs.getInfo("build_mode.lua") and fs.read("build_mode.lua") or ""
     if fs.getInfo(UPD) and not bm:find('"online"', 1, true) then
         local base = ver(fs.read("version.lua"))
+        -- una descarga a medias o rota no se usa: tiene que traer los archivos principales del juego
+        local function complete()
+            for _, f in ipairs({"main.lua", "version.lua", "ui/theme.lua", "ui/common.lua", "ui/cardview.lua", "ui/deckview.lua",
+                    "scenes/combat.lua", "scenes/menu.lua", "logic/fight.lua", "data/cards.lua"}) do
+                if not fs.getInfo(f) then return false end
+            end
+            return true
+        end
         if pcall(fs.mount, UPD, "", false) and fs.getInfo("main.lua") then
             local upd = ver(fs.read("version.lua"))
+            if base and upd and newerV(upd, base) and not complete() then
+                pcall(fs.unmount, UPD); pcall(fs.remove, UPD); upd = nil   -- incompleta: se borra y se usa el juego instalado
+            end
             if base and upd and newerV(upd, base) then
                 local chunk = fs.load("main.lua")
                 if chunk then
@@ -1056,13 +1067,23 @@ function app:downloadUpdate(tag)
         local dir, url, win = ...
         local part, final = dir .. "/Vesperal.part", dir .. "/Vesperal.love"
         if win then part = part:gsub("/", "\\"); final = final:gsub("/", "\\") end
-        local cmd = 'curl -L -s -f -m 600 -o "' .. part .. '" "' .. url .. '"'
-        local ok = pcall(function() local h = io.popen(cmd); if h then h:read("*a"); h:close() end end)
-        local f = ok and io.open(part, "rb")
+        -- sin tope corto de tiempo (el juego pesa cientos de MB) y solo vale si curl termina bien
+        local cmd = 'curl -L -s -f -m 7200 --retry 3 -o "' .. part .. '" "' .. url .. '"'
+        local exitOk = false
+        local ok = pcall(function()
+            local h = io.popen(cmd .. (win and ' && echo VESPERAL_OK' or ' && echo VESPERAL_OK'))
+            if h then exitOk = (h:read("*a") or ""):find("VESPERAL_OK", 1, true) ~= nil; h:close() end
+        end)
+        local f = ok and exitOk and io.open(part, "rb")
         local good = false
         if f then
-            local head = f:read(2); local size = f:seek("end"); f:close()
-            good = head == "PK" and size and size > 100000
+            -- un zip completo termina con el registro de fin de directorio central («PK\5\6») en los últimos 64 KB
+            local head = f:read(2); local size = f:seek("end")
+            local tailLen = math.min(size or 0, 65557)
+            f:seek("set", (size or 0) - tailLen)
+            local tail = f:read(tailLen) or ""
+            f:close()
+            good = head == "PK" and size and size > 100000 and tail:find("PK\5\6", 1, true) ~= nil
         end
         if good then
             os.remove(final)
