@@ -11,6 +11,19 @@ local g = love.graphics
 local S = {}
 
 local showcase = {"s1_10", "s4_9", "s2_8"}
+-- cartas del escaparate que se pueden agarrar: estado del muelle de cada una, la que llevas cogida y dónde se dibujó cada una
+local grab, held, rects = {}, nil, {}
+local function cardAt(x, y)
+    for _, i in ipairs({held and held.i or 3, 3, 2, 1}) do
+        local r = rects[i]
+        if r then
+            local c, s = math.cos(-r.rot), math.sin(-r.rot)
+            local lx, ly = (x - r.x) * c - (y - r.y) * s, (x - r.x) * s + (y - r.y) * c
+            if math.abs(lx) <= r.w / 2 and math.abs(ly) <= r.h / 2 then return i end
+        end
+    end
+    return nil
+end
 
 -- Vesperal Online (app.mode == "online") usa ESTE mismo menú; lo que cambia (logotipo, columna de botones con el selector
 -- de modos, victorias online y ficha de la cuenta) está en online/mainmenu.lua, que en el juego normal no se carga.
@@ -326,15 +339,44 @@ function S.draw(app)
     local t = motion and app.t or 0
     local cdx, cdy = I.par(app, 3)   -- capas de cartas: ~3 px (cada una un poco distinta)
     local cards = {{showcase[1], 790, 380, -.24}, {showcase[3], 1110, 390, .22}, {showcase[2], 950, 350, .02}}
-    for i, c in ipairs(cards) do
+    -- se pueden agarrar: la carta sigue al ratón con un poco de retraso, se ladea con la velocidad y al soltarla vuelve
+    -- a su sitio con un rebote (muelle). La que tienes cogida se dibuja encima de las demás.
+    local dt = math.min(.05, love.timer.getDelta())
+    if held and not app.mobile and not love.mouse.isDown(1) then held = nil end
+    local order = {1, 2, 3}
+    if held then table.remove(order, held.i); order[#order + 1] = held.i end
+    for _, i in ipairs(order) do
+        local c = cards[i]
         local fy = math.sin(t * .9 + i * 1.7) * 8
         local w = i == 3 and 250 or 215
         local lay = i == 3 and 1.15 or (i == 1 and .8 or .95)
         local x = c[2] + R + cdx * lay + (1 - e) * 80
         local py = c[3] + fy + cdy * lay
-        T.glow(x, py, w * 1.1, C.suits[C.byId[c[1]].suit].color, .16)
-        V.card(c[1], false, x, py, w, {rot=c[4], alpha=e, eager=true})
+        local g2 = grab[i]
+        if not g2 then g2 = {dx = 0, dy = 0, vx = 0, vy = 0, r = 0, lift = 0}; grab[i] = g2 end
+        local mine = held and held.i == i
+        local tx, ty = 0, 0
+        if mine then tx, ty = app.mx - held.ox - x, app.my - held.oy - py end
+        local k, damp = mine and 420 or 140, mine and 26 or 9
+        for _ = 1, 4 do   -- en 4 pasos: estable aunque un fotograma tarde
+            local h = dt / 4
+            g2.vx = g2.vx + ((tx - g2.dx) * k - g2.vx * damp) * h
+            g2.vy = g2.vy + ((ty - g2.dy) * k - g2.vy * damp) * h
+            g2.dx, g2.dy = g2.dx + g2.vx * h, g2.dy + g2.vy * h
+        end
+        local tr = math.max(-.4, math.min(.4, g2.vx * .0012))
+        g2.r = g2.r + (tr - g2.r) * math.min(1, dt * 12)
+        g2.lift = g2.lift + ((mine and 1 or 0) - g2.lift) * math.min(1, dt * 10)
+        local cx, cy = x + g2.dx, py + g2.dy
+        local cw = w * (1 + .08 * g2.lift)
+        local rot = c[4] + g2.r
+        rects[i] = {x = cx, y = cy, w = cw, h = cw * V.CH / V.CW, rot = rot}
+        T.glow(cx, cy, cw * 1.1, C.suits[C.byId[c[1]].suit].color, .16 + .12 * g2.lift)
+        V.card(c[1], false, cx, cy, cw, {rot=rot, alpha=e, eager=true, shadow=g2.lift > .05})
     end
+    -- cursor: mano abierta encima de una carta, cerrada mientras la llevas
+    if held then require("ui.cursor").hint(app, "agarrar")
+    elseif not app.modal and cardAt(app.mx or -9999, app.my or -9999) then require("ui.cursor").hint(app, "abierta") end
     if app.data.options.particles and motion then
         for i = 1, 14 do
             local px = (i * 97 + t * (8 + i)) % 560 + 680 + R
@@ -438,7 +480,15 @@ end
 
 function S.mousepressed(app, x, y, b)
     local OM = onlineMenu(app)
-    return OM ~= nil and OM.mousepressed(app, x, y, b)
+    if OM ~= nil and OM.mousepressed(app, x, y, b) then return true end
+    if b == 1 then
+        local i = cardAt(x, y)
+        if i then held = {i = i, ox = x - rects[i].x, oy = y - rects[i].y}; return true end
+    end
+    return false
+end
+function S.mousereleased(app, x, y, b)
+    if b == 1 then held = nil end
 end
 function S.textinput(app, text)
     local OM = onlineMenu(app)

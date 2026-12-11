@@ -14,7 +14,7 @@ local Cur = {}
 
 local DIR = "art/cursores/"
 Cur.VARIANTS = {"normal", "hover", "click", "abierta", "agarrar", "apuntar", "prohibido", "esperar"}
-local POINTING = {normal = true, hover = true, click = true, apuntar = true}
+local POINTING = {normal = true, hover = true, click = true, apuntar = true, tijera_abierta = true, tijera_cerrada = true}
 
 local NAMES = {"Espectral", "Bruja", "Hada", "Sombra", "Templo", "Cristal", "Esqueleto", "Rúnica", "Tarotista", "Ascuas", "Zarza",
     "Lunar", "Eclipse", "Lacre", "Abismo", "Esqueleto rúnico", "Mago", "Alquimista", "Oráculo", "Nigromante", "Micelio", "Sirena", "Relojero"}
@@ -119,6 +119,46 @@ local function cursorFor(set, variant, size)
     return c or nil
 end
 
+-- Fotogramas animados (giro al cargar y saludo en reposo): la misma imagen girada/desplazada, en un lienzo con margen
+-- para que no se corten las esquinas. ang en grados; pivot "center" (gira sobre sí misma) o "wrist" (abajo, la muñeca).
+local animCache = {}
+local function animCursor(set, variant, size, ang, dy, pivot)
+    local key = set .. "|" .. variant .. "|" .. size .. "|" .. ang .. "|" .. dy .. "|" .. pivot
+    local c = animCache[key]
+    if c ~= nil then return c or nil end
+    c = false
+    local data = loadData(set, variant, size <= 32 and 32 or 64) or loadData(set, variant, 32)
+    if data then
+        local ok, cur = pcall(function()
+            local src = scaled(data, size)
+            local pad = math.ceil(size * .22)
+            local N = size + 2 * pad
+            local px, py = N / 2, pivot == "wrist" and pad + size * .9 or N / 2
+            local a = math.rad(ang)
+            local ca, sa = math.cos(a), math.sin(a)
+            local out = love.image.newImageData(N, N)
+            out:mapPixel(function(x, y)
+                local rx, ry = x + .5 - px, y + .5 - py
+                local sx = rx * ca + ry * sa + px - pad
+                local sy = -rx * sa + ry * ca + py - pad - dy
+                if sx < 0 or sy < 0 or sx >= size or sy >= size then return 0, 0, 0, 0 end
+                return src:getPixel(math.floor(sx), math.floor(sy))
+            end)
+            local h = hotspot(set, variant)
+            local hx, hy
+            if size == 64 then hx, hy = h[3], h[4] else hx, hy = h[1] * size / 32, h[2] * size / 32 end
+            local qx, qy = hx + pad - px, hy + pad + dy - py
+            local fx, fy = qx * ca - qy * sa + px, qx * sa + qy * ca + py
+            fx = math.max(0, math.min(N - 1, math.floor(fx + .5)))
+            fy = math.max(0, math.min(N - 1, math.floor(fy + .5)))
+            return love.mouse.newCursor(out, fx, fy)
+        end)
+        if ok and cur then c = cur end
+    end
+    animCache[key] = c
+    return c or nil
+end
+
 -- Imagen pixelada de una variante (para dibujar las manos en el selector)
 local imgCache = {}
 function Cur.image(set, variant)
@@ -193,24 +233,47 @@ end
 local function variantFor(app)
     if app.loading or sealBlocking(app) then return "esperar" end
     local hint = app.cursorHint
-    if hint == "esperar" or hint == "agarrar" or hint == "apuntar" then return hint end
+    if hint == "esperar" or hint == "agarrar" or hint == "apuntar" or hint == "tijera" or hint == "tijera_rapida" then return hint end
     local down = love.mouse.isDown(1)
     local mx, my = app.mx or -9999, app.my or -9999
     -- guía del bufón: solo sus botones reaccionan
     local gd = app.guide
     local hits = app.hits
     if gd and not require("ui.guide").passthrough(app) then hits = gd.btns end
-    if down then return "click" end
+    local overBtn = not app.blockHover and overList(hits, mx, my)
+    -- pulsando: dedo encima de un botón; en vacío, la mano se cierra
+    if down then return (overBtn or hint) and "click" or "agarrar" end
     if hint then return hint end
-    if not app.blockHover and overList(hits, mx, my) then
+    if overBtn then
         return (love.timer.getTime() % .7) < .55 and "hover" or "normal"
     end
     if not app.blockHover and not gd and overList(app.noHits, mx, my) then return "prohibido" end
-    return app.cursorWeak or "normal"
+    -- fuera de botones, la mano abierta (el dedo estirado solo encima de lo que se puede pulsar)
+    return app.cursorWeak or "abierta"
 end
 
 local applied   -- clave del último cursor puesto (para no llamar a setCursor cada fotograma)
 local SYS = "sistema"
+local lastX, lastY, stillSince = nil, nil, 0
+
+-- animación del fotograma: al cargar («esperar») la mano da vueltas sobre sí misma; en reposo (mano abierta, ratón quieto
+-- un rato) saluda de vez en cuando con un botecito. Devuelve ang, dy, pivot o nil (sin animar).
+local function animFor(app, v)
+    local now = love.timer.getTime()
+    if v == "esperar" then return (math.floor(now * 14) % 12) * 30, 0, "center" end
+    local mx, my = app.mx, app.my
+    if mx ~= lastX or my ~= lastY or love.mouse.isDown(1) then lastX, lastY, stillSince = mx, my, now end
+    if v ~= "abierta" then return nil end
+    local idle = now - stillSince
+    if idle < 2.5 then return nil end
+    local ph = (idle - 2.5) % 3.2   -- cada 3,2 s: botecito y saludo (1,4 s), luego quieta
+    if ph > 1.4 then return nil end
+    local dy = ph < .3 and -math.floor(math.sin(ph / .3 * math.pi) * 4 + .5) or 0
+    local env = math.sin(math.min(1, ph / 1.4) * math.pi)
+    local ang = math.floor(math.sin(ph * 4 * math.pi) * 16 * env / 4 + .5) * 4
+    if ang == 0 and dy == 0 then return nil end
+    return ang, dy, "wrist"
+end
 
 function Cur.update(app)
     local preview, hint = app.cursorPreview, app.cursorHint
@@ -223,9 +286,15 @@ function Cur.update(app)
         end
         local v = variantFor(app)
         local size = Cur.size()
-        local key = set .. "|" .. v .. "|" .. size
+        -- tijeras (abrir sobres): alternan abierta/cerrada; si esa mano no trae sus imágenes, se cierra (agarrar)
+        if v == "tijera" or v == "tijera_rapida" then
+            local frame = math.floor(love.timer.getTime() * (v == "tijera" and 3 or 9)) % 2 == 0 and "tijera_abierta" or "tijera_cerrada"
+            v = loadData(set, frame, 32) and frame or "agarrar"
+        end
+        local ang, dy, pivot = animFor(app, v)
+        local key = set .. "|" .. v .. "|" .. size .. (ang and ("|" .. ang .. "|" .. dy) or "")
         if key == applied then return end
-        local c = cursorFor(set, v, size)
+        local c = ang and animCursor(set, v, size, ang, dy, pivot) or cursorFor(set, v, size)
         if c then love.mouse.setCursor(c); applied = key
         elseif applied ~= SYS then love.mouse.setCursor(); applied = SYS end
     end)

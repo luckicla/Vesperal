@@ -892,6 +892,18 @@ local BLACK = {0, 0, 0}
 
 -- Z.button(app, id, label, x, y, w, h, fn, opts): igual que T.button. opts: kind ("grande" | "normal" | "peq"), icon, size, font,
 -- disabled, selected, pulse, tint (color que multiplica el marco), content (function(x, y, w, h, txtColor) dibuja el interior). Devuelve over, lift.
+-- ¿Mesa de batalla? (combate offline y online, todos contra todos, relevos y la fase de combate del cooperativo)
+local BATTLE = {combat = true, ffa = true, match_duel = true, duel = true, relay = true}
+local function inBattle(app)
+    local sn = app and app.sceneName
+    if BATTLE[sn] then return true end
+    if sn == "coop_game" then
+        local v = app.scene and app.scene.view   -- la escena activa del cooperativo: su fase (mapa, combate...)
+        return type(v) == "table" and v.phase == "fight"
+    end
+    return false
+end
+
 function Z.button(app, id, label, x, y, w, h, fn, opts)
     opts = opts or {}
     local kind = opts.kind or "normal"
@@ -949,8 +961,8 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
     local alpha = oldA * ia
     local okk = true
     if kind == "peq" and state == "apagado" then state = "normal" end
-    do   -- botones sin gemas en todo el juego, menos los que piden opts.gems («Terminar turno»)
-        Z.noGem = (not opts.gems and NOGEM[kind]) and true or false   -- gemas solo en «Terminar turno» (opts.gems)
+    do   -- botones sin gemas solo en batalla, menos los que piden opts.gems («Terminar turno»); fuera de batalla, con gemas
+        Z.noGem = (not opts.gems and NOGEM[kind] and inBattle(app)) and true or false
     end
     local noGem = Z.noGem
     g.setColor(0, 0, 0, .38 * alpha)

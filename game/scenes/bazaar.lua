@@ -990,7 +990,13 @@ local function cardAura(app, c, x, y, w, ww, rot, power, burst)
     if lvl < 2 then return true end
     local rc = C.rarities[C.byId[c.id].rarity].color
     local sp = c.foil or c.full
-    return Au.draw(x, y, math.max(ww, 10), w * 1.4, rot, rc, {power=power, t=app.t, still=not app.data.options.motion,
+    local h = w * 1.4
+    -- la carta inclinada en 3D se mueve y encoge: el hueco del aura sigue su caja real (la del fotograma anterior) y es un
+    -- poco más pequeño que ella, así nunca asoma por una esquina
+    local b = c.box
+    if b then x, y, ww, h, rot = b[1], b[2], b[3], b[4], b[5] end
+    ww, h = ww * .94, h * .96
+    return Au.draw(x, y, math.max(ww, 10), h, rot, rc, {power=power, t=app.t, still=not app.data.options.motion,
         foil=sp and 1 or (lvl >= 4 and .55 or nil), burst=burst, reach=w * (lvl >= 4 and 1.25 or .95),
         punch=lvl >= 4 and 1.7 or (sp and 1.4 or 1)})
 end
@@ -1660,6 +1666,13 @@ end
 
 local function updateGesture(app, o, dt)
     local gs = o.gst
+    -- cursor de tijeras sobre el sobre (corta deprisa mientras rasgas; agarrar mientras lo mueves)
+    if o.stage == "hold" then
+        local Cu = require("ui.cursor")
+        if gs and gs.mode == "tear" then Cu.hint(app, "tijera_rapida")
+        elseif gs and gs.mode == "drag" then Cu.hint(app, "agarrar")
+        elseif toLocal(o, app.mx or -9999, app.my or -9999) then Cu.hint(app, "tijera") end
+    end
     if not gs then return end
     if o.stage ~= "hold" then o.gst = nil; return end
     if not love.mouse.isDown(1) then endGesture(app, o); return end
@@ -2068,6 +2081,7 @@ local function drawCards(app, o)
         if c.ffx then FF.behind(app, c.ffx, x, y, w) end
         V.card(c.id, false, x, y, w, {flip=fparam, rot=rot, foil=c.foil or nil, foilStyle=c.foilStyle, full=c.full or nil,
             glow=(c.shown and lvl >= 2 and not aura) and rc or nil, glowPulse=.35 + .25 * math.sin(app.t * 3)})
+        c.box = V.lastBox
         if c.ffx then FF.front(app, c.ffx, x, y, w) end
         -- brillo que recorre la carta al verse: mínimo en las normales, más largo y de color en las especiales
         if c.shown and c.glintT0 and motion then
@@ -2209,6 +2223,7 @@ local function drawSummary(app, o)
         end
         V.card(c.id, false, x, y, w, {rot=rot, foil=c.foil or nil, foilStyle=c.foilStyle, full=c.full or nil,
             glow=(q.sel and not aura) and q.rc or nil, glowPulse=.6, alpha=q.alpha})
+        c.box = V.lastBox
         if k >= 1 and c.new then
             T.newTag(x + math.sin(a) * w * .7, y - math.cos(a) * w * .7 - 26)
         end

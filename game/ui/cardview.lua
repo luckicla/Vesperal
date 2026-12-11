@@ -2666,6 +2666,8 @@ function V.card(id, up, x, y, w, o)
             g.pop()
         end
     elseif o.shadow ~= false then overlay(x + (o.shadowDX or 6) * (1 + .8 * tkk), y + (o.shadowDY or 10) * (1 + .8 * tkk), rot, ww, h, 14 * s * 2, {0,0,0}, (o.shadowA or .35) * a * (1 + .25 * tkk)) end
+    -- caja real de la carta en pantalla (con la inclinación 3D): la usan las aureolas que se pintan detrás (ui/aura.lua)
+    V.lastBox = {pcx, pcy, pw2, ph2, rot}
     -- sin halos grandes detrás de la carta: la selección es una luz suave alrededor de la carta (V.cardLight) en el combate
     -- resplandor pequeño que sale de detrás de la carta (misma posición y giro; la carta lo tapa y solo asoma por los bordes)
     if o.glow and not V.pixelHalo then V.cardLight(pcx, pcy, pw2, ph2, rot, o.glow, math.min(1, .75 * (o.glowPulse or 1)) * a, o.sparkSeed or (x * .013 + y * .007), true, .4) end

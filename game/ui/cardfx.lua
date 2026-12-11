@@ -534,8 +534,8 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     c = clamp(c, 0.0, 1.0);
     vec4 res = vec4(c * a, a);
 
-    // ECLIPSE: el halo tambien asoma por fuera de la carta
-    if (uAmt.x > 0.001 && uStyle > 2.5 && uStyle < 3.5 && d > 0.0 && d < uPa * 4.0) {
+    // ECLIPSE: el halo que asomaba por fuera de la carta, quitado (nada alrededor de las cartas)
+    if (false) {
         float w1 = 0.5 + 0.5 * cos(TAU * (uPer - lightAng));
         w1 = w1 * w1;
         float w2 = 0.5 + 0.5 * cos(TAU * (uPer * 2.0 - uT * 0.05 - uSeed - F * 0.06));
@@ -560,7 +560,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
         reach = min(reach, 3.5) * uPa;
         float glow = clamp(1.0 - max(d, 0.0) / reach, 0.0, 1.0);
         float lvl = qz(glow * (0.55 + 0.45 * w01), 4.0, cellA);
-        float aa = lvl * uAmt.z * 0.62 * step(-0.5, d);
+        float aa = 0.0;   // sin contorno por fuera de la carta: solo queda el borde interior
         vec3 acol = mix(uAuraCol * vec3(1.0, 0.92, 0.85), vec3(1.0, 0.96, 0.78), lvl * w01 * 0.6);
         // un borde interior apenas encendido
         float rimIn = (1.0 - clamp(-d / (uPa * 2.0), 0.0, 1.0)) * step(d, 0.0);
