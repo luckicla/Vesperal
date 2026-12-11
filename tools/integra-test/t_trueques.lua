@@ -392,7 +392,7 @@ check(type(a4) == "table" and a4[1] and a4[1][2] == "Invitar", "pasado el rato s
 
 -- 7. Tutorial del bufón ------------------------------------------------------------------------------------------------------
 app.data.options.tut_online_amigos = nil
-app.data.options.milo_intro = true; app.data.options.milo_v3 = true   -- (la presentación de Milo ya vista: así pregunta por el tutorial)
+app.data.options.milo_intro = true; app.data.options.milo_v4 = true   -- (la presentación de Milo ya vista: así pregunta por el tutorial)
 local saves0 = app.saves or 0
 enter("scenes.menu", {}, "menu")
 frames(60)

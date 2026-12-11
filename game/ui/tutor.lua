@@ -182,10 +182,11 @@ function Tutor.update(app, dt)
     if app.sceneName ~= st.scene then st.scene = app.sceneName; st.t = 0 end
     st.t = st.t + (dt or 0)
     -- primer arranque del juego normal: Jester pregunta por el tutorial básico (tras la pregunta de la mano)
-    if app.mode ~= "online" and app.sceneName == "menu" and not app.data.tutAsked and (app.data.runs or 0) == 0
-        and app.data.cursorAsked and st.t > 1.5 and require("ui.milo").seen(app) and not app.guide and not app.modal and not app.trans
+    if app.mode ~= "online" and app.sceneName == "menu" and not app.data.tutAsked and ((app.data.runs or 0) == 0 or app.data.miloRedo)
+        and app.data.cursorAsked and st.t > .4 and require("ui.milo").seen(app) and not app.guide and not app.modal and not app.trans
         and not app.cursorAsking and not app.introPending then
         app.data.tutAsked = true
+        app.data.miloRedo = nil
         pcall(function() app:save() end)
         require("ui.practice").askWithJester(app, {})
         return

@@ -14,7 +14,7 @@ local g = love.graphics
 
 local M = {}
 M.KEY = "milo_intro"
-M.V2 = "milo_v3"   -- (subir el número vuelve a lanzar la presentación y los tutoriales a todas las cuentas)
+M.V2 = "milo_v4"   -- (subir el número vuelve a lanzar la presentación y los tutoriales a todas las cuentas)
 
 M.LINES = {
     "Bueno, bueno... ¿a quién tenemos aquí? Vaya quesito :3",
@@ -50,6 +50,8 @@ function M.migrate(app)
         Gd.resetTips(app)                      -- consejos de primera vez y el tutorial básico (tip_practice)
         d.tutorialAgain = true                 -- tutorial de la expedición
         d.seenBazaar = nil
+        d.tutAsked = nil                       -- que Milo vuelva a ofrecer el tutorial básico al acabar la presentación
+        d.miloRedo = true                      -- (aunque la cuenta ya tenga partidas: ui/tutor.lua)
     end
     pcall(function() app:save() end)
 end
