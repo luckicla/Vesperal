@@ -33,7 +33,7 @@ local Gd = {}
 local CPS = 55 -- letras por segundo
 local IMPATIENT = 8     -- segundos esperando al jugador antes de impacientarse
 local HAPPY = 1.1       -- segundos de alegría tras un acierto
-Gd.NAME = "Jester"
+Gd.NAME = "Milo"
 
 local NUDGES = {"¿Hola? Aquí, cielo.", "Te espero, ¿eh?", "Que no muerdo... mucho."}
 local PRAISES = {"¡Eso es!", "¡Así, así!", "Mmm, qué bien."}
@@ -72,7 +72,7 @@ function Gd.resetTips(app)
 end
 
 local function lineOf(gd, i)
-    local l = gd.lines[i or gd.i]
+    local l = gd.lines and gd.lines[i or gd.i]   -- (un guía sin líneas no rompe nada)
     if type(l) == "table" then return l end
     return {text = l}
 end
@@ -166,20 +166,20 @@ function Gd.mousepressed(app, x, y, b)
     for _, h in ipairs(gd.btns or {}) do
         if T.inside(h.x, h.y, h.w, h.h, x, y) then h.fn(); return true end
     end
-    -- pasos que esperan al jugador: solo vale tocar lo señalado
+    -- El guía NUNCA bloquea el juego: el clic siempre llega a la escena. En los pasos «toca aquí» (tap), tocar lo señalado
+    -- o cualquier otra cosa hace avanzar el consejo (antes se ignoraban los clics fuera del foco y el jugador se quedaba sin
+    -- poder jugar ni entrar en nada si no veía o no encontraba lo señalado).
+    if not gd.lines then return false end
     local l = lineOf(gd)
-    if l.wait or l.tap then
+    if l.tap then
         local f = Gd.focusRect(app)
-        if f then
-            if T.inside(f.x - 4, f.y - 4, f.w + 8, f.h + 8, x, y) then
-                if l.tap == "swallow" then nextLine(app); return true end
-                if l.tap then gd.tapped = true end
-            else
-                gd.shakeAt = app.t     -- Jester se enfurruña un poco
-                return true
-            end
-        elseif l.tap then
-            nextLine(app); return true     -- sin foco que tocar: vale un clic cualquiera
+        if f and T.inside(f.x - 4, f.y - 4, f.w + 8, f.h + 8, x, y) then
+            if l.tap == "swallow" then nextLine(app); return true end   -- tocó lo señalado: avanza el recorrido
+            gd.tapped = true
+        else
+            -- tocó otra cosa: se cierra el consejo (como «Saltar») y el clic llega al juego, así nunca se queda atascado
+            Gd.skip(app)
+            return false
         end
     end
     return false

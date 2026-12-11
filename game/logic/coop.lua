@@ -120,7 +120,7 @@ end
 -- Se le da una baraja según el nivel y juega siempre en piloto automático (ver Coop.new).
 local BOT_DECKS = {{"starter"}, {"starter", "ember", "tide", "thorn"}, {"starter", "ember", "tide", "thorn", "eclipse"}}
 local function botSpec(sp)
-    local lvl = math.tointeger(tonumber(sp.level) or 2) or 2
+    local lvl = math.floor(tonumber(sp.level) or 2)   -- (math.tointeger no existe en LuaJIT)
     if lvl < 1 then lvl = 1 elseif lvl > 3 then lvl = 3 end
     sp.level = lvl
     if not K.deckById[sp.deck] then

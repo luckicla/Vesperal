@@ -135,6 +135,8 @@ local function faceOf(id, side)
     if fc and app.t < fc.t1 then return fc.st end
     local own, foe = f[side], f[side == "p" and "e" or "p"]
     if own and foe and own.hp and foe.hp then
+        -- vida propia muy baja: asustada (si no hay figura de miedo, la más parecida)
+        if own.max and own.hp > 0 and own.hp <= math.max(6, own.max * .25) and own.hp < foe.hp then return "asustada" end
         if own.hp > foe.hp then return "feliz" elseif own.hp < foe.hp then return "triste" end
     end
     return "neutra"
@@ -146,6 +148,16 @@ local function blackOnBoard(side)
         local u = s and s.lanes[l]
         if u and C.byId[u.id] and C.byId[u.id].black then return u, l end
     end
+end
+-- Reacción corta del Jester (sin texto) a lo que pasa en la mesa: no pisa una cara forzada que siga activa. Si no hay carta
+-- negra en la mesa, vale para la de la mano del jugador (bando p). Las caras que falten en art/blackcard se sustituyen solas.
+local function jesterMood(side, face, secs)
+    local u = blackOnBoard(side)
+    if not u and side ~= "p" then return end
+    local id = u and u.id or JESTER
+    local fc = view.faces and view.faces[id .. "|" .. side]
+    if fc and app.t < fc.t1 then return end
+    setFace(id, side, face, secs)
 end
 -- Bando del Jester al que se refiere un aviso (d.side, o el primero que tenga un Jester en la mesa).
 local function jesterSide(d)
@@ -327,6 +339,7 @@ local function onEvent(kind, d)
         local x, y = LANE_X[d.lane], ROW_Y[d.side]
         local v = view.vis[d.unit.uid]
         if v then v.flash = 1 end
+        if C.byId[d.unit.id] and C.byId[d.unit.id].black and d.n > 0 then jesterMood(d.side, love.math.random() < .5 and "avergonzada" or "enfado", 1.8) end
         X.float(fx, x, y - 10, "-" .. d.n, T.red, 40 + math.min(24, d.n * 3))
         X.burst(fx, x, y, {1,.55,.35}, 10 + d.n * 3, 220, .5, 5)
         X.ring(fx, x, y, 60 + d.n * 8, {1,.7,.4}, .35)
@@ -335,6 +348,7 @@ local function onEvent(kind, d)
         app:play("hit", .9 + love.math.random() * .25)
     elseif kind == "hero_damage" then
         local h = HERO[d.side]
+        if d.n > 0 then jesterMood(d.side, love.math.random() < .5 and "avergonzada" or "enfado", 1.8) end
         if d.soak > 0 then X.float(fx, h.x + 40, h.y - 10, "-" .. d.soak, T.blue, 26, {font="bold"}) end
         if d.n > 0 then
             if d.side == "e" and f.active == "p" then
@@ -381,6 +395,8 @@ local function onEvent(kind, d)
         X.float(fx, v.x, v.y - 50, d.side == "e" and "¡Derribada!" or "Caída", d.side == "e" and T.gold or T.muted, 26, {font="display", life=1.2})
         view.vis[u.uid] = nil
         view.hitstop = app.t + .08
+        -- el Jester de enfrente se ríe cuando cae una criatura del bando contrario
+        if d.side == "e" or d.side == "p" then jesterMood(d.side == "e" and "p" or "e", "risa", 2.2) end
         app:play("death")
         if d.side == "e" then app:play("ding", 1.3) end
     elseif kind == "bounce" then
@@ -545,7 +561,7 @@ local function onEvent(kind, d)
             elseif now - (view.jsay[kind] or -9) > 1.5 then
                 view.jsay[kind] = now
                 if kind == "seduce" then
-                    jesterSays(side, "Ven aquí, guapo... uy, tú no, que el mío es mi jugador.", "coqueta")
+                    jesterSays(side, "Ven aquí, guapo... uy, tú no, que el mío es mi jugador.", love.math.random() < .5 and "enamorada" or "beso")
                     local _, l = blackOnBoard(side)
                     if l then X.burst(fx, LANE_X[l], ROW_Y[side], {1, .5, .75}, 14, 140, .8, 5) end
                 elseif kind == "disdain" then jesterSays(side, "Uy, no, cielo. Esto para ti.", "asco")
@@ -574,7 +590,9 @@ local function onEvent(kind, d)
         X.burst(fx, HERO.p.x, HERO.p.y, {1,.6,.3}, 60, 320, 1.2, 7)
     elseif kind == "outcome" then
         view.outcomeAt = app.t
-        if d.result == "win" then app:play("win")
+        if d.result == "win" then
+            jesterMood("p", love.math.random() < .6 and "orgullosa" or "euforica", 30)
+            app:play("win")
         elseif view.practice then app:play("lose")      -- partida de prueba: sin pantalla roja ni música de muerte
         else X.defeat(app, fx) end
         if d.result == "win" then
@@ -2406,12 +2424,16 @@ local function clocked(name, isUpdate)
         local ct = view.clk
         app.t, app.dt = ct, view.cdt or rdt
         local pt, sdt = app.pulseTime, app.sudden and app.sudden.t
-        local res = table.pack(pcall(fn, a, table.unpack(args, 1, select("#", ...))))
+        -- (LuaJIT de LÖVE no tiene table.pack ni table.unpack: se usa unpack y select)
+        local up = table.unpack or unpack
+        local nargs = select("#", ...)
+        local function pack(...) return {n = select("#", ...), ...} end
+        local res = pack(pcall(fn, a, up(args, 1, nargs)))
         app.t, app.dt = rt, rdt
         if app.pulseTime ~= pt and app.pulseTime == ct then app.pulseTime = rt end
         if app.sudden and app.sudden.t ~= sdt and app.sudden.t == ct then app.sudden.t = rt end
         if not res[1] then error(res[2], 0) end
-        return table.unpack(res, 2, res.n)
+        return up(res, 2, res.n)
     end
 end
 clocked("update", true)
