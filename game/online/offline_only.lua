@@ -18,7 +18,7 @@ local Mz = require("logic.mazo")
 
 local OO = {}
 
-OO.MSG = "Esta carta solo se puede usar en Vesperal (offline)"
+OO.MSG = "Esta carta solo se puede usar en Vesperial (offline)"
 
 function OO.is(id)
     local c = C.byId[id]

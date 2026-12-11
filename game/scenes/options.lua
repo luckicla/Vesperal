@@ -253,7 +253,7 @@ function S.draw(app)
                 love.system.openURL("https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Android.apk")
             end, {size=16})
         else
-            T.text("Las actualizaciones se instalan desde Vesperal Launcher.", PX + 352, y + 22, "ui", 14, T.muted, 300)
+            T.text("Las actualizaciones se instalan desde Vesperial Launcher.", PX + 352, y + 22, "ui", 14, T.muted, 300)
         end
         T.text("Versión instalada: v" .. (app.version or "?"), PX + 672, y + 22, "ui", 14, T.muted, 200)
         y = y + ROW

@@ -569,23 +569,28 @@ end
 function T.load()
     local glow = love.image.newImageData(64, 64)
     glow:mapPixel(function(x, y)
-        local dx, dy = (x - 31.5) / 32, (y - 31.5) / 32
+        -- el borde de la imagen llega a 0 (radio = mitad del lado menos medio píxel): sin cortes cuadrados al ampliarlo
+        local dx, dy = (x - 31.5) / 31.5, (y - 31.5) / 31.5
         local d = math.sqrt(dx*dx + dy*dy)
         local v = math.max(0, 1 - d)
         return 1, 1, 1, v * v
     end)
     T.glowImg = g.newImage(glow)
+    -- el filtro por defecto de LÖVE amplía con «nearest»: el brillo se veía a bloques y recortado en cuadrado
+    T.glowImg:setFilter("linear", "linear")
+    T.glowImg:setWrap("clamp", "clamp")
     local grad = love.image.newImageData(1, 64)
     grad:mapPixel(function(x, y) return 1, 1, 1, 1 - y / 63 end)
     T.gradImg = g.newImage(grad)
     T.gradImg:setFilter("linear", "linear")
     local dot = love.image.newImageData(16, 16)
     dot:mapPixel(function(x, y)
-        local dx, dy = (x - 7.5) / 8, (y - 7.5) / 8
+        local dx, dy = (x - 7.5) / 7.5, (y - 7.5) / 7.5
         local v = math.max(0, 1 - math.sqrt(dx*dx + dy*dy))
         return 1, 1, 1, v ^ 1.5
     end)
     T.dotImg = g.newImage(dot)
+    T.dotImg:setFilter("linear", "linear")
 end
 
 -- Brillo aditivo.

@@ -310,6 +310,9 @@ function Cur.maybeAsk(app)
     -- el selector del primer arranque se cierra solo un momento después de elegir (con la animación de cierre)
     local m = app.modal
     if m and m.closeAt and app.t >= m.closeAt then m.closeAt = nil; if m.close then m.close() end end
+    -- primero Milo se presenta (una sola vez); después, la pregunta de la mano y la del tutorial
+    if not app.loading and app.data and FIRST_SCENES[app.sceneName] and not (app.trans or app.modal or app.guide or sealBlocking(app) or app.introPending)
+        and require("ui.milo").start(app) then return end
     if app.mobile or app.loading or not app.data or app.data.cursorAsked or not Cur.supported(app) then return end
     if not FIRST_SCENES[app.sceneName] or app.trans or app.modal or app.guide or sealBlocking(app) or app.introPending then return end
     if app.cursorAsking then return end

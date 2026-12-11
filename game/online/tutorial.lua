@@ -46,7 +46,7 @@ local function modePanel(open)
 end
 
 Tut.LINES = {
-    {text = "Hola, soy Jester. Aquí está tu gente: toca Amigos.", focus = focusOn("m_Amigos"), arrow = true, tap = "swallow"},
+    {text = "Hola, soy Milo. Aquí está tu gente: toca Amigos.", focus = focusOn("m_Amigos"), arrow = true, tap = "swallow"},
     {text = "Y aquí, Jugar: es donde pasa la magia.", focus = focusOn("m_new"), arrow = true, tap = "swallow"},
     {text = "Arriba, rival al instante; abajo, salas con tus normas.", focus = focusOn(nil, "mq_"), arrow = true, tap = "swallow",
      onShow = function() modePanel(true) end},
@@ -86,6 +86,7 @@ function Tut.update(app, dt)
     local ok, Auth = pcall(require, "online.auth")
     if not ok or not Auth.loggedIn() then inMenu = 0; return end
     if app.sceneName ~= "menu" or app.modal or app.guide or app.trans then inMenu = 0; return end
+    if not pending and not require("ui.milo").seen(app) then inMenu = 0; return end   -- primero se presenta Milo (ui/milo.lua)
     -- con el selector de modos abierto, esperar
     local okMP, MP = pcall(require, "online.modepanel")
     if okMP and MP.view and MP.view() ~= "main" then inMenu = 0; return end

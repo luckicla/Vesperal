@@ -61,7 +61,7 @@ return {
     ["Conoces cada carta por el tacto."] = "You know every card by touch.",
     ["Oráculo de la mesa"] = "Oracle of the table",
     ["Ves la baza antes de que se juegue."] = "You see the hand before it is played.",
-    ["Leyenda de Vesperal"] = "Legend of Vesperal",
+    ["Leyenda de Vesperial"] = "Legend of Vesperial",
     ["Se cuentan historias de tus partidas."] = "Stories are told about your matches.",
     ["Dorso de vela"] = "Candle card back",
     ["Una vela sola en la oscuridad."] = "A lone candle in the dark.",

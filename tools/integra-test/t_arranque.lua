@@ -170,7 +170,7 @@ app = boot({VESPERAL_START = "online", VESPERAL_SESSION_FILE = path})
 check(app.mode == "online", "VESPERAL_START=online: app.mode = online")
 check(app.sceneName == "menu", "VESPERAL_START=online con sesion: menu de Vesperal Online (" .. tostring(app.sceneName) .. ")")
 check(io.open(path, "rb") == nil, "el archivo de sesion se lee y se borra")
-check(calls.title[#calls.title] == "Vesperal Online", "online: título de ventana «Vesperal Online» (" .. tostring(calls.title[#calls.title]) .. ")")
+check(calls.title[#calls.title] == "Vesperial Online", "online: título de ventana «Vesperial Online» (" .. tostring(calls.title[#calls.title]) .. ")")
 local gotIcon = false
 for _, p in ipairs(calls.images) do if p == "art/vesperal-online-icon.png" then gotIcon = true end end
 check(gotIcon and #calls.icon > 0, "online: icono de ventana art/vesperal-online-icon.png")
@@ -260,7 +260,7 @@ for _, c in ipairs(cases) do
     check(a.mode == c[4], c[1] .. ": app.mode = " .. c[4] .. " (" .. tostring(a.mode) .. ")")
     check(a.version == (isOn and OVer or Ver), c[1] .. ": versión que se ve = " .. (isOn and "online_version" or "version") .. " (" .. tostring(a.version) .. ")")
     check(a.sceneName == (isOn and "login" or "menu"), c[1] .. ": escena inicial (" .. tostring(a.sceneName) .. ")")
-    check((calls.title[1] == "Vesperal Online") == isOn, c[1] .. ": título de ventana " .. (isOn and "Vesperal Online" or "sin cambios"))
+    check((calls.title[1] == "Vesperial Online") == isOn, c[1] .. ": título de ventana " .. (isOn and "Vesperial Online" or "sin cambios"))
 end
 -- la compilación online no monta el update/Vesperal.love (es del juego normal y la carpeta de guardado es compartida)
 local SAVE = "./save"

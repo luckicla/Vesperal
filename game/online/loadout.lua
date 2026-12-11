@@ -323,7 +323,7 @@ function Ld.drawPicker(app)
         T.text(I.f("%d cartas", #saved), lx + 62, ly + 40, "ui", 15, T.muted, 200)
         curve(saved, lx + lw - 150, ly + 16, 130, 36)
         if why then T.text(why, lx + 20, ly + 72, "ui", 14, T.red, lw - 40)
-        else T.text("El que tienes en el Álbum de Vesperal Online.", lx + 20, ly + 72, "ui", 14, T.faint, lw - 40) end
+        else T.text("El que tienes en el Álbum de Vesperial Online.", lx + 20, ly + 72, "ui", 14, T.faint, lw - 40) end
         if isSaved then T.text("ELEGIDO", lx + lw - 150, ly + 60, "bold", 12, T.gold, 130, "center") end
         ly = ly + h1 + 14
         local temp = sel.temp

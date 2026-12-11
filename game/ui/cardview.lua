@@ -20,9 +20,10 @@ local baseColumns = {{0,0,1,2,2,3},{0,1,1,2,2,3},{0,1,1,2,2,3},{0,1,1,2,2,3}}
 local function atlas(file)
     if atlases[file] == nil then
         local path = "art/" .. file .. ".png"
-        local ok, img = pcall(g.newImage, path)
+        local ok, img = pcall(g.newImage, path, {mipmaps = true})
+        if not ok or not img then ok, img = pcall(g.newImage, path) end
         atlases[file] = ok and img or false
-        if ok then img:setFilter("linear", "linear") end
+        if ok and img then V.smooth(img) end
     end
     return atlases[file]
 end
@@ -44,17 +45,27 @@ function V.artRect(id)
     return img, column * tw + inset, row * th + inset, tw - inset*2, th - inset*2
 end
 
--- Ilustraciones pixeladas generadas una vez con ImageData (sin lienzos).
-local atlasData = {}
-local function atlasPixels(file)
-    if atlasData[file] == nil then
-        local ok, d = pcall(love.image.newImageData, "art/" .. file .. ".png")
-        atlasData[file] = ok and d or false
+-- Ilustraciones de las cartas: SIN pixelar. Se ven con su resolución real, suavizadas (filtro lineal + mipmaps, así al reducirlas
+-- no hay dientes de sierra ni parpadeo). Todo es perezoso y por id:
+--   * la ilustración propia (art/ilustraciones/<id>.png, o la de un mod) se carga al verla por primera vez; las cartas pequeñas
+--     (mano, mesa, álbum...) usan una copia suave a 512 px de ancho (lienzo con mipmaps) y la imagen completa solo se carga cuando
+--     la carta se ve grande (y se descarga sola, con un tope de 12 a la vez);
+--   * las cartas sin ilustración propia usan su trozo del atlas (art/cards|tarot|extra.png), cargado con mipmaps.
+local A = {recs = {}, views = {}, res = {}, own = {}, fulls = {}, focus = {}, atlasData = {}, sm = setmetatable({}, {__mode = "k"})}
+local SMALL_W, FULL_NEED, MAX_FULL = 512, 400, 12
+
+-- Filtro lineal con mipmaps (para ilustraciones y capas; las imágenes de T.image traen «nearest» al ampliar).
+function A.smooth(img)
+    if img and not A.sm[img] then
+        A.sm[img] = true
+        pcall(function() img:setFilter("linear", "linear") end)
+        pcall(function() img:setMipmapFilter("linear", 0) end)
     end
-    return atlasData[file]
+    return img
 end
-local artFile = {}
-local function fileOf(id)
+V.smooth = A.smooth
+
+function A.fileOf(id)
     local suit, index = id:match("^s(%d)_(%d+)$")
     index = tonumber(index)
     if not index then return "cards" end
@@ -62,214 +73,278 @@ local function fileOf(id)
     return "cards"
 end
 
--- Ilustraciones propias (ChatGPT) en art/ilustraciones/<id>.png; si no hay, la del atlas
--- (las cartas nuevas sin dibujo usan de momento la de otra carta parecida: campo artOf).
-local customData = {}
-function V.artSource(id)
-    local card = C.byId[id]
-    if customData[id] == nil then
+-- Ruta de la ilustración propia de ESTE id (art/ilustraciones/<id>.png o la del mod), o false.
+function A.ownPath(id)
+    local p = A.own[id]
+    if p == nil then
+        local card = C.byId[id]
         -- las cartas de mods traen su ilustración en la ruta de su mod (los ':' del id no valen en rutas)
-        local path = card and card.mod and card.artPath or ("art/ilustraciones/" .. id .. ".png")
-        if card and card.mod and not card.artPath then path = nil end
-        local ok, d = false, nil
-        if path and love.filesystem.getInfo(path) then ok, d = pcall(love.image.newImageData, path) end
-        customData[id] = ok and d or false
+        p = card and card.mod and card.artPath or ("art/ilustraciones/" .. id .. ".png")
+        if card and card.mod and not card.artPath then p = nil end
+        if not (p and love.filesystem.getInfo(p)) then p = false end
+        A.own[id] = p
     end
-    local d = customData[id]
-    if d then return d, 0, 0, d:getWidth(), d:getHeight() end
-    -- sin dibujo propio: usa el de la carta indicada en artOf (y si esa tiene ilustración propia, esa)
-    if card and card.artOf and card.artOf ~= id then return V.artSource(card.artOf) end
-    local aid = id
-    if not aid:match("^s%d_%d+$") then return nil end
-    local src = atlasPixels(fileOf(aid))
-    local _, ax, ay, aw, ah = V.artRect(aid)
-    return src, ax, ay, aw, ah
+    return p
 end
 
-local pixelArt = {}
-local MOBILE_ART = (love.system.getOS() == "Android" or love.system.getOS() == "iOS") and (2 / 3) or nil
-V.PIXEL = 3 -- tamaño de cada píxel de las ilustraciones
--- Crea una imagen pequeña (sw x sh) recortada del atlas, con promedio por bloques.
+-- Copia suave reducida (SMALL_W de ancho) de una imagen grande, dibujada con mipmaps en un lienzo.
+function A.shrink(im, w, h)
+    local sw, sh = SMALL_W, math.max(1, math.floor(h * SMALL_W / w + .5))
+    local ok, cv = pcall(function()
+        local okc, c = pcall(g.newCanvas, sw, sh, {dpiscale = 1, mipmaps = "auto"})
+        if not okc or not c then c = g.newCanvas(sw, sh, {dpiscale = 1}) end
+        g.push("all")
+        g.setCanvas(c); g.origin(); g.setScissor(); g.setShader(); g.clear(0, 0, 0, 0)
+        g.setBlendMode("replace")
+        g.setColor(1, 1, 1, 1)
+        g.draw(im, 0, 0, 0, sw / w, sh / h)
+        g.pop()
+        T.refreshScissor()
+        return c
+    end)
+    if ok and cv then A.smooth(cv); return cv end
+    return nil
+end
+
+-- Registro de una ilustración propia: tamaño real y sus copias (small siempre; full solo si se ve grande).
+function A.rec(path, wantFull)
+    local r = A.recs[path]
+    local now = love.timer.getTime()
+    local function load()
+        local ok, im = pcall(g.newImage, path, {mipmaps = true})
+        if not ok or not im then ok, im = pcall(g.newImage, path) end
+        if ok and im then return A.smooth(im) end
+    end
+    if r == nil then
+        r = false
+        if love.filesystem.getInfo(path) then
+            local im = load()
+            if im then
+                local w, h = im:getDimensions()
+                r = {path = path, w = w, h = h, t = now}
+                if w <= SMALL_W then r.small, r.full = im, im
+                else
+                    r.small = A.shrink(im, w, h)
+                    if wantFull or not r.small then r.full = im else pcall(im.release, im) end
+                    if not r.small then r.small = im end
+                    if r.full and r.full ~= r.small then A.fulls[#A.fulls + 1] = r end
+                end
+            end
+        end
+        A.recs[path] = r
+    end
+    if r then
+        r.t = now
+        if wantFull and not r.full then
+            r.full = load()
+            if r.full then A.fulls[#A.fulls + 1] = r end
+        end
+        -- tope de imágenes completas en memoria: se sueltan las más antiguas que no se hayan usado en el último medio segundo
+        if #A.fulls > MAX_FULL then
+            local worst, wi
+            for i, o in ipairs(A.fulls) do
+                if o ~= r and o.full and o.full ~= o.small and now - o.t > .5 and (not worst or o.t < worst.t) then worst, wi = o, i end
+            end
+            if worst then pcall(worst.full.release, worst.full); worst.full = nil; table.remove(A.fulls, wi) end
+        end
+    end
+    return r
+end
+
+-- Datos de píxeles (solo para calcular el centro de interés): el atlas se guarda; las ilustraciones propias se leen y se sueltan.
+function A.pixels(info)
+    if info.kind == "atlas" then
+        local d = A.atlasData[info.file]
+        if d == nil then
+            local ok, r = pcall(love.image.newImageData, "art/" .. info.file .. ".png")
+            d = ok and r or false
+            A.atlasData[info.file] = d
+        end
+        return d
+    end
+    local ok, r = pcall(love.image.newImageData, info.path)
+    return ok and r or false
+end
+
+-- Dónde está la ilustración de un id: {kind = "own"|"atlas", rid, path|file, ax, ay, aw, ah (en píxeles de la fuente), iw, ih}.
+function A.info(id)
+    local v = A.res[id]
+    if v ~= nil then return v end
+    A.res[id] = false
+    local rid = id
+    for _ = 1, 4 do
+        if A.ownPath(rid) then break end
+        local card = C.byId[rid]
+        if card and card.artOf and card.artOf ~= rid then rid = card.artOf else break end
+    end
+    local path = A.ownPath(rid)
+    if path then
+        local r = A.rec(path, false)
+        if r then v = {kind = "own", rid = rid, path = path, ax = 0, ay = 0, aw = r.w, ah = r.h, iw = r.w, ih = r.h} end
+    elseif rid:match("^s%d_%d+$") then
+        local img, ax, ay, aw, ah = V.artRect(rid)
+        if img then v = {kind = "atlas", rid = rid, file = A.fileOf(rid), ax = ax, ay = ay, aw = aw, ah = ah, iw = img:getWidth(), ih = img:getHeight()} end
+    end
+    A.res[id] = v or false
+    return A.res[id]
+end
+
 -- Centro de interés de una ilustración (para recortarla en las fichas de la mesa sin perder el motivo): el centroide de
 -- los bordes/contraste de la imagen, en una rejilla de 48x36, con más peso al centro. Devuelve fx, fy en 0..1 de la
 -- ventana de recorte (0,5 = centrado). Se calcula una vez por ilustración.
-local focusCache = {}
-local function artFocus(id, src, ax, ay, aw, ah)
-    local f = focusCache[id]
+function A.artFocus(id, info)
+    local f = A.focus[id]
     if f ~= nil then return f[1], f[2] end
-    local GW, GH = 48, 36
-    local lum = {}
-    local W, H = src:getWidth(), src:getHeight()
-    for j = 0, GH - 1 do
-        for i = 0, GW - 1 do
-            local px = math.min(W - 1, math.floor(ax + (i + .5) * aw / GW))
-            local py = math.min(H - 1, math.floor(ay + (j + .5) * ah / GH))
-            local r, g2, b = src:getPixel(px, py)
-            lum[j * GW + i] = r * .3 + g2 * .59 + b * .11
+    f = {.5, .45}
+    local src = A.pixels(info)
+    if src then
+        local GW, GH = 48, 36
+        local lum = {}
+        local W, H = src:getWidth(), src:getHeight()
+        local ax, ay, aw, ah = info.ax, info.ay, info.aw, info.ah
+        for j = 0, GH - 1 do
+            for i = 0, GW - 1 do
+                local px = math.min(W - 1, math.floor(ax + (i + .5) * aw / GW))
+                local py = math.min(H - 1, math.floor(ay + (j + .5) * ah / GH))
+                local r, g2, b = src:getPixel(px, py)
+                lum[j * GW + i] = r * .3 + g2 * .59 + b * .11
+            end
         end
-    end
-    local sx, sy, sw0 = 0, 0, 0
-    for j = 1, GH - 2 do
-        for i = 1, GW - 2 do
-            local gx = lum[j * GW + i + 1] - lum[j * GW + i - 1]
-            local gy = lum[(j + 1) * GW + i] - lum[(j - 1) * GW + i]
-            local e = math.sqrt(gx * gx + gy * gy) + lum[j * GW + i] * .15   -- bordes y algo de luz
-            local cx, cy = (i / (GW - 1)) - .5, (j / (GH - 1)) - .5
-            e = e * (1 - .9 * (cx * cx + cy * cy))                            -- algo de preferencia por el centro
-            sx, sy, sw0 = sx + e * i / (GW - 1), sy + e * j / (GH - 1), sw0 + e
+        local sx, sy, sw0 = 0, 0, 0
+        for j = 1, GH - 2 do
+            for i = 1, GW - 2 do
+                local gx = lum[j * GW + i + 1] - lum[j * GW + i - 1]
+                local gy = lum[(j + 1) * GW + i] - lum[(j - 1) * GW + i]
+                local e = math.sqrt(gx * gx + gy * gy) + lum[j * GW + i] * .15   -- bordes y algo de luz
+                local cx, cy = (i / (GW - 1)) - .5, (j / (GH - 1)) - .5
+                e = e * (1 - .9 * (cx * cx + cy * cy))                            -- algo de preferencia por el centro
+                sx, sy, sw0 = sx + e * i / (GW - 1), sy + e * j / (GH - 1), sw0 + e
+            end
         end
+        if sw0 > 0 then f = {sx / sw0, sy / sw0} end
     end
-    local fx, fy = .5, .45
-    if sw0 > 0 then fx, fy = sx / sw0, sy / sw0 end
-    focusCache[id] = {fx, fy}
-    return fx, fy
+    A.focus[id] = f
+    return f[1], f[2]
 end
 
-local pixelCrop = setmetatable({}, {__mode = "k"})
-local function pixelImage(id, sw, sh, fy, square)
-    -- algunas ilustraciones tienen el motivo arriba o abajo: artY fija el encuadre vertical
+-- Ventana de recorte (en píxeles de la fuente) para cubrir un recuadro de proporción w/h.
+function A.crop(id, info, w, h, fy, square)
     local cd = C.byId[id]
+    -- algunas ilustraciones tienen el motivo arriba o abajo: artY fija el encuadre vertical
     if cd and cd.artY and not square then fy = cd.artY end
     -- encuadre propio de una carta de mod (style.artFit): solo para el recuadro rectangular
     local fit = (not square) and cd and cd.mod and cd.style and cd.style.artFit or nil
     if fit then fy = fit.y end
-    local key = table.concat({id, sw, sh, fy or .5, square and "q" or "", fit and (fit.x .. "," .. fit.zoom) or ""}, "/")
-    local img = pixelArt[key]
-    if img ~= nil then return img end
-    pixelArt[key] = false
-    local src, ax, ay, aw, ah = V.artSource(id)
-    if not src or not ax then return false end
+    local ax, ay, aw, ah = info.ax, info.ay, info.aw, info.ah
     local qx, qy, qw, qh
     if square then
         local side = math.min(aw, ah) * .82
-        qx, qy, qw, qh = ax + (aw - side) / 2, ay + ah * .42 - side / 2, side, side
-    else
-        local scale = math.max(sw / aw, sh / ah)
-        qw, qh = math.min(aw, sw / scale), math.min(ah, sh / scale)
-        if fit then qw, qh = qw / fit.zoom, qh / fit.zoom end
-        -- la ventana de recorte nunca sale de la ilustración (ni por redondeos ni por un artY/artX raros)
-        local fx = fit and fit.x or cd and cd.artX
-        -- sin encuadre fijado: si hay que recortar mucho (fichas de la mesa), se centra en el motivo de la ilustración
-        -- (centro de interés) en vez de en el centro geométrico; las caras de carta (4:3 exacto) no se recortan
-        if (qw < aw * .92 or qh < ah * .92) and not fit then
-            local ffx, ffy = artFocus(id, src, ax, ay, aw, ah)
-            -- se pasa del centro de interés a la posición de la ventana (0 = izquierda, 1 = derecha)
-            local function toWin(c, full, win) if full - win < 1 then return .5 end return (c * full - win / 2) / (full - win) end
-            if not fx then fx = toWin(ffx, aw, qw) end
-            if not (cd and cd.artY) and qh < ah * .92 then fy = toWin(ffy, ah, qh) end
-        end
-        fx = math.max(0, math.min(1, fx or .5))
-        qx = ax + (aw - qw) * fx
-        qy = ay + (ah - qh) * math.max(0, math.min(1, fy or .5))
+        return ax + (aw - side) / 2, ay + ah * .42 - side / 2, side, side
     end
-    local out = love.image.newImageData(sw, sh)
-    local gray = C.byId[id] and C.byId[id].gray
-    local inv = false   -- variante invertida: ahora se invierte la carta entera en V.card (las insignias, aparte, no)
-    local bw, bh = qw / sw, qh / sh
-    local W, H = src:getWidth(), src:getHeight()
-    for y = 0, sh - 1 do
-        for x = 0, sw - 1 do
-            local r, g2, b, n = 0, 0, 0, 0
-            for j = 0, 1 do
-                for i = 0, 1 do
-                    local px = math.min(W - 1, math.max(0, math.floor(qx + (x + .25 + i * .5) * bw)))
-                    local py = math.min(H - 1, math.max(0, math.floor(qy + (y + .25 + j * .5) * bh)))
-                    local rr, gg, bb = src:getPixel(px, py)
-                    r, g2, b, n = r + rr, g2 + gg, b + bb, n + 1
-                end
-            end
-            local cr, cg, cb = r / n, g2 / n, b / n
-            if gray then
-                -- tonos grises (Espejo ciego): mezcla con la luminancia
-                local l = cr * .3 + cg * .59 + cb * .11
-                cr, cg, cb = cr + (l - cr) * gray, cg + (l - cg) * gray, cb + (l - cb) * gray
-            end
-            if inv then out:setPixel(x, y, 1 - cr, 1 - cg, 1 - cb, 1)
-            else out:setPixel(x, y, cr, cg, cb, 1) end
-        end
+    local scale = math.max(w / aw, h / ah)
+    qw, qh = math.min(aw, w / scale), math.min(ah, h / scale)
+    if fit then qw, qh = qw / fit.zoom, qh / fit.zoom end
+    local fx = fit and fit.x or cd and cd.artX
+    -- sin encuadre fijado: si hay que recortar mucho (fichas de la mesa), se centra en el motivo de la ilustración
+    -- (centro de interés) en vez de en el centro geométrico; las caras de carta (4:3 exacto) no se recortan
+    if (qw < aw * .92 or qh < ah * .92) and not fit then
+        local ffx, ffy = A.artFocus(id, info)
+        -- se pasa del centro de interés a la posición de la ventana (0 = izquierda, 1 = derecha)
+        local function toWin(c, full, win) if full - win < 1 then return .5 end return (c * full - win / 2) / (full - win) end
+        if not fx then fx = toWin(ffx, aw, qw) end
+        if not (cd and cd.artY) and qh < ah * .92 then fy = toWin(ffy, ah, qh) end
     end
-    img = g.newImage(out)
-    img:setFilter("nearest", "nearest")
-    pixelArt[key] = img
-    if not square then pixelCrop[img] = {qx, qy, qw, qh} end   -- ventana de la ilustración original (para la capa pop)
-    return img
+    fx = math.max(0, math.min(1, fx or .5))
+    qx = ax + (aw - qw) * fx
+    qy = ay + (ah - qh) * math.max(0, math.min(1, fy or .5))
+    return qx, qy, qw, qh
+end
+
+-- Imagen (con su escala respecto a la fuente) con la que se dibuja una ilustración: completa si se ve grande, si no la copia suave.
+function A.tex(info, big)
+    if info.kind == "atlas" then
+        local img = atlas(info.file)
+        return img, 1
+    end
+    local r = A.rec(info.path, big)
+    if not r then return nil end
+    local img = (big and r.full) or r.small
+    if not img then return nil end
+    return img, img:getWidth() / info.iw
+end
+
+-- Vista lista para dibujar: {img, q, qw, qh (en píxeles de la imagen), x0, y0, crop = {qx, qy, qw, qh en píxeles de la fuente}} o false.
+function A.view(id, w, h, fy, square, need)
+    local info = A.info(id)
+    if not info then return false end
+    local big = (not square) and need > FULL_NEED
+    local ratio = square and 1 or (w / math.max(.01, h))
+    local key = string.format("%s/%.3f/%s/%s", id, ratio, tostring(fy or .5), square and "q" or "r")
+    local v = A.views[key]
+    if not v then
+        local qx, qy, qw, qh = A.crop(id, info, w, h, fy, square)
+        v = {crop = {qx, qy, qw, qh}}
+        A.views[key] = v
+    end
+    local img, k = A.tex(info, big)
+    if not img then return false end
+    if v.img ~= img then
+        local iw, ih = img:getDimensions()
+        local c = v.crop
+        v.img, v.x0, v.y0, v.qw, v.qh = img, c[1] * k, c[2] * k, c[3] * k, c[4] * k
+        v.q = g.newQuad(v.x0, v.y0, v.qw, v.qh, iw, ih)
+    end
+    return v
+end
+
+-- Variante en tonos grises (Espejo ciego): mezcla con la luminancia en un shader sencillo.
+function A.grayShader()
+    if A.gsh == nil then
+        local ok, sh = pcall(g.newShader, [[
+            extern number gray;
+            vec4 effect(vec4 color, Image tex, vec2 uv, vec2 sc) {
+                vec4 p = Texel(tex, uv);
+                float l = dot(p.rgb, vec3(.3, .59, .11));
+                return vec4(mix(p.rgb, vec3(l), gray), p.a) * color;
+            }]])
+        A.gsh = ok and sh or false
+    end
+    return A.gsh
 end
 
 -- Estilo propio de una carta de mod (solo las cartas de mods lo tienen; las del juego base nunca).
 local function styleOf(card) return card and card.mod and card.style or nil end
 V.styleOf = styleOf
 
--- Ilustración de una carta de mod sin pixelar (style.pixel = 0): la imagen original, recortada para cubrir.
-local smoothQuads = {}
-local function smoothArt(id, x, y, w, h, fy, a)
-    local card = C.byId[id]
-    local img = card and card.artPath and T.image(card.artPath)
-    if not img then return false end
-    local iw, ih = img:getDimensions()
-    local fit = styleOf(card) and styleOf(card).artFit
-    local scale = math.max(w / iw, h / ih)
-    local qw, qh = math.min(iw, w / scale), math.min(ih, h / scale)
-    if fit then qw, qh = qw / fit.zoom, qh / fit.zoom end
-    local fx = math.max(0, math.min(1, fit and fit.x or .5))
-    local fyy = math.max(0, math.min(1, fit and fit.y or fy or .5))
-    local key = table.concat({tostring(img), qw, qh, fx, fyy}, "/")
-    local q = smoothQuads[key]
-    if not q then
-        img:setFilter("linear", "linear")
-        q = g.newQuad((iw - qw) * fx, (ih - qh) * fyy, qw, qh, iw, ih)
-        smoothQuads[key] = q
-    end
+-- Dibuja la ilustración recortada para cubrir (x,y,w,h), sin pixelar. a = opacidad.
+function A.draw(v, id, x, y, w, h, a)
     T.color({1,1,1}, a)
-    g.draw(img, q, x, y, 0, w / qw, h / qh)
-    return true
-end
-
--- Tamaño de la rejilla de píxeles de la ilustración para un recuadro w x h (la misma cuenta que V.art; también la usa la capa pop).
-local function artGrid(id, w, h)
-    local px = V.PIXEL
-    if C.byId[id] and C.byId[id].pixel then px = C.byId[id].pixel end
-    if MOBILE_ART then px = px * MOBILE_ART end
-    return math.max(4, math.floor(w / px + .5)), math.max(4, math.floor(h / px + .5))
-end
-
--- Dibuja la ilustración recortada para cubrir (x,y,w,h), en estilo pixelado.
-function V.art(id, x, y, w, h, fy, a)
-    local px = V.PIXEL
-    -- las cartas «Joana» usan píxeles más finos (card.pixel) para conservar la belleza del dibujo
-    if C.byId[id] and C.byId[id].pixel then px = C.byId[id].pixel end
-    local st = styleOf(C.byId[id])
-    if st and st.pixel then
-        if st.pixel == 0 then
-            if smoothArt(id, x, y, w, h, fy, a) then return end
-        else px = st.pixel end
+    local gr = C.byId[id] and C.byId[id].gray
+    local sh = gr and A.grayShader()
+    if sh then
+        local prev = g.getShader()
+        g.setShader(sh); sh:send("gray", gr)
+        g.draw(v.img, v.q, x, y, 0, w / v.qw, h / v.qh)
+        g.setShader(prev)
+    else
+        g.draw(v.img, v.q, x, y, 0, w / v.qw, h / v.qh)
     end
-    -- en móvil la pantalla es muy densa y las cartas salen grandes: cada píxel del arte quedaba de 9-10 px
-    -- físicos (en PC unos 4). Allí el pixelado es 2/3 más fino para que se vea como en PC. En PC no cambia.
-    if MOBILE_ART then px = px * MOBILE_ART end
-    local sw, sh = math.max(4, math.floor(w / px + .5)), math.max(4, math.floor(h / px + .5))
-    local img = pixelImage(id, sw, sh, fy)
-    if not img then
-        T.rrect(x, y, w, h, 0, C.suits[C.byId[id].suit].dark, a)
+end
+
+function V.art(id, x, y, w, h, fy, a)
+    -- píxeles reales que ocupa en pantalla (decide si basta la copia suave o hace falta la imagen completa)
+    local need = A.need or (w * (T.localScale or 1) * (T.screenScale or 1) * ((g.getDPIScale and g.getDPIScale()) or 1))
+    local v = A.view(id, w, h, fy, false, need)
+    if not v then
+        local cd = C.byId[id]
+        T.rrect(x, y, w, h, 0, cd and cd.suit and C.suits[cd.suit] and C.suits[cd.suit].dark or T.panel2, a)
         return
     end
-    T.color({1,1,1}, a)
-    g.draw(img, x, y, 0, w / sw, h / sh)
+    A.draw(v, id, x, y, w, h, a)
 end
 
--- Ilustración a resolución completa (sin pixelar): para cajitas del HUD (artefactos...). Mismo recorte que V.art,
--- pero muestreada a ~2x los píxeles reales y dibujada con filtro lineal.
-function V.artFull(id, x, y, w, h, fy, a)
-    local card = C.byId[id]
-    if card and card.style and card.style.pixel == 0 and smoothArt(id, x, y, w, h, fy, a) then return end
-    local dpi = (g.getDPIScale and g.getDPIScale()) or 1
-    local k = math.max(1, math.min(3, dpi * (T.screenScale or 1) * 2))
-    local sw, sh = math.max(8, math.floor(w * k + .5)), math.max(8, math.floor(h * k + .5))
-    local img = pixelImage(id, sw, sh, fy)
-    if not img then T.rrect(x, y, w, h, 0, C.suits[card.suit].dark, a); return end
-    img:setFilter("linear", "linear")
-    T.color({1,1,1}, a)
-    g.draw(img, x, y, 0, w / sw, h / sh)
-end
+-- Para cajitas del HUD (artefactos...): misma ilustración, mismo recorte.
+function V.artFull(id, x, y, w, h, fy, a) return V.art(id, x, y, w, h, fy, a) end
 
 -- Retrato circular a partir de una imagen propia (art/retratos/...).
 local imgMeshes = {}
@@ -325,26 +400,26 @@ function V.portraitImage(path, cx, cy, r, a)
     return true
 end
 
--- Retrato circular (malla con la imagen pixelada).
+-- Retrato circular (malla con la ilustración, suavizada). Siempre la copia suave: el retrato es pequeño.
 local circleMeshes = {}
 function V.portrait(id, cx, cy, r, a, override)
     if override and V.portraitImage(override, cx, cy, r, a) then return end
     local key = id .. "/" .. r
     local mesh = circleMeshes[key]
     if mesh == nil then
-        local n = math.max(8, math.floor(r))
-        local img = pixelImage(id, n, n, .5, true)
         mesh = false
-        if img then
-            local verts = {{0, 0, .5, .5, 1, 1, 1, 1}}
+        local v = A.view(id, 1, 1, .5, true, 0)
+        if v then
+            local iw, ih = v.img:getDimensions()
+            local verts = {{0, 0, (v.x0 + v.qw * .5) / iw, (v.y0 + v.qh * .5) / ih, 1, 1, 1, 1}}
             local seg = 40
             for i = 0, seg do
                 local an = i / seg * math.pi * 2
                 local c, s2 = math.cos(an), math.sin(an)
-                verts[#verts+1] = {c * r, s2 * r, .5 + c * .5, .5 + s2 * .5, 1, 1, 1, 1}
+                verts[#verts+1] = {c * r, s2 * r, (v.x0 + v.qw * (.5 + c * .5)) / iw, (v.y0 + v.qh * (.5 + s2 * .5)) / ih, 1, 1, 1, 1}
             end
             mesh = g.newMesh(verts, "fan", "static")
-            mesh:setTexture(img)
+            mesh:setTexture(v.img)
         end
         circleMeshes[key] = mesh
     end
@@ -1633,6 +1708,7 @@ local function drawFull(id, up, board)
     local layeredDone = V.layeredArt(id, 5, 5, W - 10, H - 10, true)
     local img = (not layeredDone) and fpath and T.image(fpath)
     if img then
+        V.smooth(img)   -- ampliada también con filtro lineal (T.image la trae «nearest» al ampliar)
         local iw, ih = img:getDimensions()
         local aw, ah = W - 10, H - 10
         local sc = math.max(aw / iw, ah / ih)
@@ -1643,15 +1719,16 @@ local function drawFull(id, up, board)
         local lf = par and not card.mod and T.image("art/fullart/capas/" .. id .. "_fondo.png")
         local lg = lf and T.image("art/fullart/capas/" .. id .. "_figura.png")
         if lf and lg then
+            V.smooth(lf); V.smooth(lg)
             local z = 1.04
             local ww, wh = aw / sc / z, ah / sc / z
             local mx, my = (iw - ww) / 2, (ih - wh) / 2
-            local step = math.max(1, math.floor(3 / (sc * z) + .5))
             local function layer(img2, amt)
                 local q = parQuads[key .. amt]
                 if not q then q = g.newQuad(0, 0, ww, wh, iw, ih); parQuads[key .. amt] = q end
-                local ox = math.floor((mx - par.x * mx * amt) / step + .5) * step
-                local oy = math.floor((my - par.y * my * amt) / step + .5) * step
+                -- desplazamiento continuo (sin saltos de píxel): con filtro lineal se mueve suave
+                local ox = mx - par.x * mx * amt
+                local oy = my - par.y * my * amt
                 q:setViewport(ox, oy, ww, wh)
                 T.color({1,1,1}); g.draw(img2, q, 5, 5, 0, sc * z, sc * z)
             end
@@ -2265,44 +2342,32 @@ local function popLoad(id, full)
     return d
 end
 
--- Capa pop de una ilustración pixelada: misma rejilla y ventana que V.art, ampliada hacia arriba y los lados.
+-- Capa pop de una ilustración: misma ventana que V.art, ampliada hacia arriba y los lados. Se dibuja con un quad de la imagen de
+-- la capa (sin hornear nada píxel a píxel): suave y sin coste de carga.
 local function bakeFace(id, ax, ay, aw, ah, fy)
     local d = popLoad(id, false)
     if not d then return false end
-    local src, _, _, iw, ih = V.artSource(id)
-    if not src or not customData[id] then return false end   -- solo ilustraciones propias (la capa casa con ellas)
-    local sw, sh = artGrid(id, aw, ah)
-    local img = pixelImage(id, sw, sh, fy)
-    local crop = img and pixelCrop[img]
-    if not crop then return false end
-    local c = aw / sw
+    local info = A.info(id)
+    if not info or info.kind ~= "own" or info.rid ~= id then return false end   -- solo ilustraciones propias (la capa casa con ellas)
+    local v = A.view(id, aw, ah, fy, false, 0)
+    if not v then return false end
+    local c = v.crop
+    local kx, ky = c[3] / aw, c[4] / ah                     -- píxeles de la ilustración por unidad de carta
     local el = 10
     local et = math.min(.18 * V.CH, ay + 10)
-    local nl, nt = math.ceil(el / c), math.ceil(et / c)
-    local ow, oh = sw + 2 * nl, sh + nt
-    local out = love.image.newImageData(ow, oh)
     local pw, ph = d:getWidth(), d:getHeight()
-    local rx, ry = pw / iw, ph / ih
-    local bw, bh = crop[3] / sw, crop[4] / sh
-    for y = 0, oh - 1 do
-        for x = 0, ow - 1 do
-            local sr, sg, sb, sa = 0, 0, 0, 0
-            for j = 0, 1 do
-                for i = 0, 1 do
-                    local px = math.floor((crop[1] + (x - nl + .25 + i * .5) * bw) * rx)
-                    local py = math.floor((crop[2] + (y - nt + .25 + j * .5) * bh) * ry)
-                    if px >= 0 and py >= 0 and px < pw and py < ph then
-                        local r, g2, b, a = d:getPixel(px, py)
-                        sr, sg, sb, sa = sr + r * a, sg + g2 * a, sb + b * a, sa + a
-                    end
-                end
-            end
-            if sa > 0 then out:setPixel(x, y, sr / sa, sg / sa, sb / sa, sa / 4) else out:setPixel(x, y, 0, 0, 0, 0) end
-        end
-    end
-    local im = g.newImage(out)
-    im:setFilter("nearest", "nearest")
-    return {img = im, x = ax - nl * c, y = ay - nt * c, s = c}
+    local rx, ry = pw / info.iw, ph / info.ih
+    local x0 = math.max(0, math.floor((c[1] - el * kx) * rx))
+    local y0 = math.max(0, math.floor((c[2] - et * ky) * ry))
+    local x1 = math.min(pw, math.ceil((c[1] + c[3] + el * kx) * rx))
+    local y1 = math.min(ph, math.ceil((c[2] + c[4]) * ry))
+    if x1 <= x0 or y1 <= y0 then return false end
+    local ok, im = pcall(g.newImage, d, {mipmaps = true})
+    if not ok or not im then ok, im = pcall(g.newImage, d) end
+    if not ok or not im then return false end
+    V.smooth(im)
+    return {img = im, q = g.newQuad(x0, y0, x1 - x0, y1 - y0, pw, ph), x = ax + (x0 / rx - c[1]) / kx, y = ay + (y0 / ry - c[2]) / ky,
+        s = 1 / (rx * kx), sy = 1 / (ry * ky)}
 end
 
 -- Capa pop de un full art (imagen sin pixelar, recortada para cubrir la carta menos 5 px de marco).
@@ -2324,8 +2389,9 @@ local function bakeFull(id, fimg)
     if x1 <= x0 or y1 <= y0 then return false end
     local out = love.image.newImageData(x1 - x0, y1 - y0)
     out:paste(d, 0, 0, x0, y0, x1 - x0, y1 - y0)
-    local im = g.newImage(out)
-    im:setFilter("linear", "linear")
+    local ok2, im = pcall(g.newImage, out, {mipmaps = true})
+    if not ok2 or not im then im = g.newImage(out) end
+    V.smooth(im)
     return {img = im, x = 5 + (x0 / rx - cx0) * sc, y = 5 + (y0 / ry - cy0) * sc, s = sc / rx, sy = sc / ry}
 end
 
@@ -2384,9 +2450,14 @@ end
 -- Sin ficheros se usa la ilustración normal. El recorte se hace moviendo la ventana de origen de la imagen (quad), sin lienzos ni
 -- stencil. Solo se piden las imágenes de cartas visibles y grandes (V.LAYER_MIN_W / V.BLACK_MIN_W).
 V.BLACK_FACES = {"neutra", "mona", "euforica", "feliz", "triste", "coqueta", "tsundere", "asco", "enfado", "impaciente", "sorprendida"}
+-- Expresiones OPCIONALES (solo si existe figura_<estado>.png / cara_<estado>.png; si no, se usa la más parecida de la lista):
+V.BLACK_FACES_EXTRA = {"risa", "picara", "beso", "enamorada", "sonrojada", "orgullosa", "pensativa", "celosa", "avergonzada", "asustada", "aburrida", "dormida"}
 V.LAYER_MIN_W, V.BLACK_MIN_W = 140, 100
 local LC = {on = false}        -- contexto del V.card que se está pintando (lo fija V.card antes de dibujar el cuerpo)
 V.LC = LC
+LC.fallback = {risa = {"euforica", "feliz"}, picara = {"coqueta"}, beso = {"coqueta"}, enamorada = {"coqueta"},
+    sonrojada = {"tsundere", "coqueta"}, orgullosa = {"feliz", "euforica"}, pensativa = {"impaciente"}, celosa = {"enfado", "asco"},
+    avergonzada = {"tsundere", "triste"}, asustada = {"sorprendida"}, aburrida = {"impaciente"}, dormida = {"aburrida", "impaciente"}}
 local layerSets, blackSets, blackSt, qcache = {}, {}, {}, {}
 local blackSweep = 0
 local function clamp(v, a, b) return v < a and a or (v > b and b or v) end
@@ -2415,7 +2486,7 @@ local function triSet(id)
         if cd and not cd.mod and suit and (cd.rarity or 1) >= 3 and n >= (suit == 4 and 201 or 101) then
             local base = "art/capas/" .. id .. "/"
             local fo = T.image(base .. "fondo.png")
-            if fo then s = {fondo = fo, figura = T.image(base .. "figura.png") or false, delante = T.image(base .. "delante.png") or false} end
+            if fo then s = {fondo = V.smooth(fo), figura = V.smooth(T.image(base .. "figura.png")) or false, delante = V.smooth(T.image(base .. "delante.png")) or false} end
         end
         layerSets[id] = s
     end
@@ -2426,7 +2497,7 @@ local function blackSet(id)
     local s = blackSets[id]
     if s == nil then
         local base = "art/blackcard/" .. id .. "/"
-        local function im(n) return T.image(base .. n .. ".png") or false end
+        local function im(n) return V.smooth(T.image(base .. n .. ".png")) or false end
         s = {base = base, caras = {}, lejano = im("fondo_lejano") or im("fondo"), medio = im("fondo_medio"), cerca = im("fondo_cerca"),
             cuerpo = im("cuerpo"), brazos = im("cuerpo_brazos_cruzados"), pupilas = im("pupilas"), adornos = im("adornos")}
         -- figuras completas (figura_<estado>.png: el personaje entero de pecho para arriba, una imagen por expresión): si existen,
@@ -2441,10 +2512,28 @@ local function blackFace(s, state)
     local im = s.caras[state]
     if im == nil then
         local pre = s.fig and "figura_" or "cara_"
-        im = T.image(s.base .. pre .. tostring(state) .. ".png") or (state ~= "neutra" and T.image(s.base .. pre .. "neutra.png")) or false
-        s.caras[state] = im
+        im = V.smooth(T.image(s.base .. pre .. tostring(state) .. ".png")) or false
+        if not im then
+            for _, alt in ipairs(LC.fallback[state] or {}) do
+                im = V.smooth(T.image(s.base .. pre .. alt .. ".png"))
+                if im then break end
+            end
+        end
+        if not im and state ~= "neutra" then im = V.smooth(T.image(s.base .. pre .. "neutra.png")) or false end
+        s.caras[state] = im or false
+        im = s.caras[state]
     end
     return im
+end
+-- ¿Existe de verdad el archivo de esta expresión (no un sustituto)? Las reacciones nuevas solo se usan si existe.
+function LC.hasFace(s, state)
+    s.exact = s.exact or {}
+    local v = s.exact[state]
+    if v == nil then
+        v = T.image(s.base .. (s.fig and "figura_" or "cara_") .. state .. ".png") and true or false
+        s.exact[state] = v
+    end
+    return v
 end
 
 -- Cartas pintadas en el fotograma anterior (para que el Jester mire a las de alrededor): lista plana x, y, ancho.
@@ -2496,20 +2585,34 @@ function V.tt(s)
 end
 
 -- Estados de animación del Jester (uno por carta pintada, por hkey): caras, cuerpo, pupilas, respiración, parpadeo, eventos...
-local EVENTS = {{"look", 3}, {"read", 2}, {"jingle", 3}, {"hop", 2}, {"wink", 2}, {"peek", 1}}
+local EVENTS = {{"look", 3}, {"read", 2}, {"jingle", 3}, {"hop", 2}, {"wink", 2}, {"peek", 1}, {"picara", 2}, {"orgullosa", 1.5}, {"beso", 1.2}}
+LC.needs = {picara = true, orgullosa = true, beso = true}   -- solo si existe su archivo
+LC.BORED_T, LC.SLEEP_T = 30, 90          -- segundos sin tocarla: aburrida, y luego dormida
 local SOFT = {neutra = true, feliz = true, triste = true, impaciente = true, sorprendida = true}
-local function pickEvent(last)
-    for _ = 1, 2 do
+local function pickEvent(last, usable)
+    for _ = 1, 3 do
         local tot, r = 0, nil
-        for _, e in ipairs(EVENTS) do tot = tot + e[2] end
+        for _, e in ipairs(EVENTS) do if usable(e[1]) then tot = tot + e[2] end end
         local x = love.math.random() * tot
-        for _, e in ipairs(EVENTS) do x = x - e[2]; if x <= 0 then r = e[1]; break end end
+        for _, e in ipairs(EVENTS) do
+            if usable(e[1]) then x = x - e[2]; if x <= 0 then r = e[1]; break end end
+        end
         r = r or "look"
         if r ~= last then return r end
     end
     return "jingle"
 end
-local EV_DUR = {look = 1.5, read = 2.3, jingle = 1.2, hop = .7, wink = .9, peek = 1.4}
+local EV_DUR = {look = 1.5, read = 2.3, jingle = 1.2, hop = .7, wink = .9, peek = 1.4, picara = 1.6, orgullosa = 1.8, beso = 1.3}
+-- ¿Está el ratón encima de OTRA carta (no esta)? Usa las cartas del fotograma anterior (noteCard).
+function LC.mouseOnOther(x, y)
+    local mx, my = V.mx, V.my
+    if not mx then return false end
+    for i = 0, cntB - 1 do
+        local cx, cy, cw = seenB[i * 3 + 1], seenB[i * 3 + 2], seenB[i * 3 + 3]
+        if (cx - x) ^ 2 + (cy - y) ^ 2 > 100 and math.abs(mx - cx) < cw / 2 and math.abs(my - cy) < cw * .7 then return true end
+    end
+    return false
+end
 local rnd = function(a, b) return a + love.math.random() * (b - a) end
 
 local function blackUpdate(id, s, o, x, y, w, key)
@@ -2518,7 +2621,7 @@ local function blackUpdate(id, s, o, x, y, w, key)
     local motion = V.animTime() ~= nil
     if not st then
         st = {phi = love.math.random() * 6.28, t = t, nextEv = t + rnd(1.5, 4), nextBlink = t + rnd(1.5, 4), nextSac = t,
-            px = 0, py = 0, monaK = 0, fk = 1, bk = 1, dx = 0, dy = 0, rot = 0, sxk = 0, syk = 0, blink = 0, base = o.face or "neutra"}
+            px = 0, py = 0, monaK = 0, fk = 1, bk = 1, dx = 0, dy = 0, rot = 0, sxk = 0, syk = 0, blink = 0, base = o.face or "neutra", lastTouch = t, jealCd = t + 4}
         blackSt[key] = st
     end
     local fr = math.floor(t * 120)
@@ -2538,25 +2641,46 @@ local function blackUpdate(id, s, o, x, y, w, key)
         local mx, my = V.mx, V.my
         local over = o.hover
         if over == nil then over = mx ~= nil and not V.blockHover and math.abs(mx - x) < w / 2 and math.abs(my - y) < w * .7 end
+        local idleT = t - st.lastTouch
+        local asleep = idleT > LC.SLEEP_T and LC.hasFace(s, "dormida")
+        local bored = (asleep or idleT > LC.BORED_T) and (LC.hasFace(s, "aburrida") or LC.hasFace(s, "dormida"))
         if over and mx then
             if not st.over then
                 st.tsun = (love.math.random() < .28) and t + rnd(2.2, 3) or nil
+                st.sonro = (not st.tsun and love.math.random() < .3 and LC.hasFace(s, "sonrojada")) and t + rnd(1.8, 2.6) or nil
+                -- despierta de golpe si dormía (o se aburría tanto): un instante sorprendida
+                st.wake = (idleT > LC.BORED_T and bored) and t + .9 or nil
                 if love.math.random() < .4 then V.blackHovered = {id = id, x = x, y = y, t = t} end
             end
+            st.lastTouch = t
             if SOFT[base] then
                 hov = true
-                if st.tsun and t < st.tsun then want, wantBody = "tsundere", "brazos" else want = "mona" end
+                if st.wake and t < st.wake then want = "sorprendida"
+                elseif st.tsun and t < st.tsun then want, wantBody = "tsundere", "brazos"
+                elseif st.sonro and t < st.sonro then want = "sonrojada"
+                else want = "mona" end
                 tgx, tgy = clamp((mx - x) / (w * .5), -1, 1), clamp((my - y) / (w * .7), -1, 1)
             end
         end
         st.over = over and true or false
+        -- celos: el ratón se queda un momento en otra carta
+        if mx and not over and LC.mouseOnOther(x, y) then st.otherT = st.otherT or t else st.otherT = nil end
+        if st.otherT and t - st.otherT > .5 and t > st.jealCd and SOFT[base] and not st.ev and LC.hasFace(s, "celosa") then
+            st.jeal = t + rnd(1.3, 2); st.jealCd = t + rnd(8, 14); st.otherT = nil
+        end
+        if st.jeal and t >= st.jeal then st.jeal = nil end
+        st.bored, st.asleep = bored and SOFT[base] and not over, asleep and SOFT[base] and not over
         -- reacciones al cambiar la cara de fondo (feliz, triste, enfado...)
-        if st.base ~= base then st.base = base; st.react = {k = base, t0 = t} end
+        if st.base ~= base then st.base = base; st.react = {k = base, t0 = t}; st.lastTouch = t end
         -- eventos de reposo, encadenados con pausas de duración variable
         local ev = st.ev
         if ev and t > ev.t0 + ev.dur then st.ev, ev = nil, nil; st.nextEv = t + rnd(2, 6.5) end
-        if not ev and not hov and SOFT[base] and t >= st.nextEv then
-            local k = pickEvent(st.lastEv)
+        if not ev and not hov and SOFT[base] and not st.bored and not st.jeal and t >= st.nextEv then
+            local k = pickEvent(st.lastEv, function(n)
+                if LC.needs[n] and not LC.hasFace(s, n) then return false end
+                if n == "beso" and not V.mx then return false end
+                return true
+            end)
             st.lastEv = k
             ev = {k = k, t0 = t, dur = EV_DUR[k] * rnd(.85, 1.2)}
             st.ev = ev
@@ -2572,16 +2696,29 @@ local function blackUpdate(id, s, o, x, y, w, key)
         if ev and not hov then
             local u = clamp((t - ev.t0) / ev.dur, 0, 1)
             local e = math.sin(u * math.pi)
-            if ev.k == "look" or ev.k == "read" then want = "mona"; tgx, tgy = ev.tx, ev.ty
+            if ev.k == "read" and LC.hasFace(s, "pensativa") then want = "pensativa"; tgx, tgy = ev.tx, ev.ty   -- «lee» su descripción pensativa
+            elseif ev.k == "look" or ev.k == "read" then want = "mona"; tgx, tgy = ev.tx, ev.ty
             elseif ev.k == "peek" then
                 want = "mona"
                 if V.mx then tgx, tgy = clamp((V.mx - x) / (w * .5), -1, 1), clamp((V.my - y) / (w * .7), -1, 1) end
-            elseif ev.k == "wink" then want = "coqueta" end
+            elseif ev.k == "wink" then want = "coqueta"
+            elseif ev.k == "picara" or ev.k == "orgullosa" then want = ev.k
+            elseif ev.k == "beso" then
+                want = "beso"
+                if V.mx then tgx = clamp((V.mx - x) / (w * .5), -1, 1) end
+            end
             st.evE, st.evK = e, ev.k
         else st.evE = 0 end
+        -- sin nada mejor que hacer: celosa, dormida o aburrida (nunca encima del ratón ni de una reacción forzada)
+        if not hov and not st.ev and SOFT[base] then
+            if st.jeal then want = "celosa"; tgx = clamp(((V.mx or x) - x) / (w * .5), -1, 1)
+            elseif st.asleep then want = "dormida"
+            elseif st.bored then want = "aburrida" end
+        end
         if st.troll and t > st.troll.t0 + st.troll.dur + .1 then st.troll = nil end
     else
         st.ev, st.troll, st.react, st.evE = nil, nil, nil, 0
+        st.jeal, st.bored, st.asleep = nil, nil, nil
     end
     -- imágenes de cara y cuerpo con fundido (por identidad de imagen, nunca cambio directo)
     local fimg = blackFace(s, want)
@@ -2614,17 +2751,31 @@ local function blackUpdate(id, s, o, x, y, w, key)
             elseif r.k == "enfado" and u < 1.3 then local d = 1 - u / 1.3; dx = dx + math.sin(u * 72) * 1.3 * d; rot = rot + math.sin(u * 58) * .01 * d
             elseif r.k == "coqueta" and u < 1.3 then rot = rot - .035 * math.sin(u / 1.3 * math.pi)
             elseif r.k == "asco" and u < 1.2 then dx = dx - 2.2 * math.sin(u / 1.2 * math.pi); rot = rot - .02 * math.sin(u / 1.2 * math.pi)
-            elseif r.k == "sorprendida" and u < .8 then dy = dy - 2.5 * math.sin(u / .8 * math.pi); syk = syk + .012 * math.sin(u / .8 * math.pi) end
+            elseif r.k == "sorprendida" and u < .8 then dy = dy - 2.5 * math.sin(u / .8 * math.pi); syk = syk + .012 * math.sin(u / .8 * math.pi)
+            elseif r.k == "risa" and u < 1.5 then local d = 1 - u / 1.5; dy = dy - 2 * math.abs(math.sin(u * 20)) * d; rot = rot + math.sin(u * 24) * .012 * d
+            elseif r.k == "asustada" and u < 1.6 then local d = 1 - u / 1.6; dx = dx + math.sin(u * 80) * .9 * d; syk = syk - .006 * d
+            elseif (r.k == "avergonzada" or r.k == "sonrojada") and u < 1.4 then local e = math.sin(u / 1.4 * math.pi); dy = dy + 1.6 * e; rot = rot + .02 * e; syk = syk - .01 * e
+            elseif r.k == "orgullosa" and u < 1.3 then local e = math.sin(u / 1.3 * math.pi); dy = dy - 2.2 * e; syk = syk + .01 * e
+            elseif (r.k == "enamorada" or r.k == "beso") and u < 1.6 then local e = math.sin(u / 1.6 * math.pi); rot = rot + .03 * math.sin(u * 5) * e; dy = dy - 1.2 * e
+            elseif r.k == "celosa" and u < 1.2 then local e = math.sin(u / 1.2 * math.pi); dx = dx + 1.5 * e; rot = rot - .02 * e end
         end
         if base == "euforica" then dy = dy - 1.6 * math.abs(math.sin(t * 5.5)); rot = rot + .02 * math.sin(t * 5.5) end
         if st.ev and st.evE then
             local e = st.evE
             if st.evK == "jingle" then rot = rot + math.sin(t * 14) * .035 * e; dx = dx + math.sin(t * 9) * .5 * e
             elseif st.evK == "hop" then dy = dy - 4.5 * e; syk = syk - .012 * e
-            elseif st.evK == "wink" then rot = rot - .025 * e end
+            elseif st.evK == "wink" then rot = rot - .025 * e
+            elseif st.evK == "picara" then rot = rot - .02 * e; dx = dx + .8 * e
+            elseif st.evK == "orgullosa" then dy = dy - 2 * e; syk = syk + .008 * e
+            elseif st.evK == "beso" then
+                local mx2 = V.mx and clamp((V.mx - x) / w, -1, 1) or 0
+                rot = rot + .03 * mx2 * e; dy = dy - 1 * e
+            end
         end
+        if st.jeal then rot = rot + .015 * math.sin(t * 6) end
+        if st.asleep then dy = dy + 1.2; syk = syk + .008 * math.sin(t * .8 + ph) end
         -- parpadeo: rápido y a intervalos irregulares
-        if t >= st.nextBlink then
+        if t >= st.nextBlink and not st.asleep then
             st.blinkT = t
             st.nextBlink = t + (love.math.random() < .2 and rnd(.2, .5) or rnd(2.2, 6))   -- a veces parpadea dos veces
         end
@@ -2731,6 +2882,12 @@ local function drawPop(sp, o, x, y, w, ft)
     local P = V.POP_PARALLAX
     local sx, sy = sp.s, sp.sy or sp.s
     T.color({0, 0, 0}, .35)
+    if sp.q then
+        g.draw(sp.img, sp.q, sp.x + 2.5, sp.y + 2.5, 0, sx, sy)
+        T.color({1, 1, 1}, 1)
+        g.draw(sp.img, sp.q, sp.x + tx * P, sp.y + ty * P, 0, sx, sy)
+        return
+    end
     g.draw(sp.img, sp.x + 2.5, sp.y + 2.5, 0, sx, sy)
     T.color({1, 1, 1}, 1)
     g.draw(sp.img, sp.x + tx * P, sp.y + ty * P, 0, sx, sy)
@@ -3143,14 +3300,20 @@ function V.warm(id, asFull, w, eager)
     warmWait[key] = nil
     pcall(function()
         local cd = C.byId[id]
+        -- (V.art decide copia suave o imagen completa según el tamaño en pantalla: aquí, el de la carta que se va a ver)
+        local dpi = (g.getDPIScale and g.getDPIScale()) or 1
+        A.need = (w or 150) * .9 * (T.screenScale or 1) * dpi
         if asFull then
             local fpath = cd and (cd.mod and cd.fullartPath or (not cd.mod and ("art/fullart/" .. id .. ".png"))) or nil
-            if not (fpath and T.image(fpath)) then V.art(id, 5, 5, V.CW - 10, V.CH - 10, .3, 0) end
+            if fpath and T.image(fpath) then V.smooth(T.image(fpath))
+            else V.art(id, 5, 5, V.CW - 10, V.CH - 10, .3, 0) end
         else
             V.art(id, 16, 52, V.CW - 32, 201, .45, 0)
         end
+        A.need = nil
         if w and w >= V.POP_MIN_W then hasPop(id, asFull) end
     end)
+    A.need = nil
     warmSpent = warmSpent + (love.timer.getTime() - t0)
     warmed[key] = true
     return true
@@ -3588,12 +3751,16 @@ end
 -- Olvida las ilustraciones guardadas en memoria (al recargar los mods).
 function V.resetArt()
     boldNames = nil   -- los mods pueden traer palabras clave nuevas
-    for k in pairs(customData) do customData[k] = nil end
-    for k in pairs(pixelArt) do pixelArt[k] = nil end
+    for _, r in pairs(A.recs) do
+        if r then
+            if r.full and r.full ~= r.small then pcall(r.full.release, r.full) end
+            if r.small then pcall(r.small.release, r.small) end
+        end
+    end
+    A.recs, A.views, A.res, A.own, A.fulls, A.focus = {}, {}, {}, {}, {}, {}
     for k in pairs(circleMeshes) do circleMeshes[k] = nil end
     for k in pairs(fullQuads) do fullQuads[k] = nil end
     for k in pairs(parQuads) do parQuads[k] = nil end
-    for k in pairs(smoothQuads) do smoothQuads[k] = nil end
     FX.clearBodies()
     for k in pairs(warmed) do warmed[k] = nil end
 end

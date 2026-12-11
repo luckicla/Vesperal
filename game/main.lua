@@ -217,7 +217,7 @@ end
 function app:applyBranding()
     if self.mobile then return end
     if self.mode ~= "online" then return end
-    pcall(love.window.setTitle, "Vesperal Online")
+    pcall(love.window.setTitle, "Vesperial Online")
     if love.filesystem.getInfo("art/vesperal-online-icon.png") then
         if not self.onlineIcon then
             local ok, img = pcall(love.image.newImageData, "art/vesperal-online-icon.png")
@@ -945,7 +945,7 @@ function app:pickProfileImage()
     local cmd
     if osName == "Windows" then
         cmd = 'powershell -NoProfile -STA -Command "Add-Type -AssemblyName System.Windows.Forms; ' ..
-            '$f = New-Object System.Windows.Forms.OpenFileDialog; $f.Title = \'Vesperal\'; ' ..
+            '$f = New-Object System.Windows.Forms.OpenFileDialog; $f.Title = \'Vesperial\'; ' ..
             '$f.Filter = \'PNG o JPG|*.png;*.jpg;*.jpeg\'; if ($f.ShowDialog() -eq \'OK\') { [Console]::Out.Write($f.FileName) }"'
     elseif osName == "OS X" then
         cmd = [[osascript -e 'POSIX path of (choose file of type {"png","jpg","jpeg","public.png","public.jpeg"})' 2>/dev/null]]

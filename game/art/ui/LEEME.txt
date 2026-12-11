@@ -1,3 +1,11 @@
 reverso.png: reverso de las cartas (5:7).
 logo.png: logotipo (si falta, se usa art/vesper.png).
 guia.png y guia_habla.png: guía del tutorial.
+
+Menu principal (todo opcional, PNG con fondo transparente; si falta, se usa lo de siempre):
+logo_vesperial.png: logo del juego normal, centrado arriba (recomendado ~2000x800 px; se dibuja a unos 640x236 como maximo).
+  Con este archivo, el "sello" de la animacion de inicio del juego normal pasa a ser este logo.
+logo_vesperial_online.png: logo de Vesperial Online (mismas medidas, con el rotulo ONLINE ya dibujado).
+nubes_izq.png / nubes_der.png: nubes de cada lado (recomendado ~900x1000 px; se dibujan a unos 470x520 pegadas al lateral;
+  el borde que toca el lateral de la pantalla puede ir cortado, el resto debe fundirse a transparente).
+  Flotan despacio y entran desde los lados al abrir el menu (quietas si la opcion de movimiento esta apagada).

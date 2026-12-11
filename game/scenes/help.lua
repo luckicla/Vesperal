@@ -31,7 +31,11 @@ function S.draw(app)
                 {style="gold", size=16, icon = okI and Tr.icon("trueque") or "amigos"})
         end
     end
-    -- tutorial básico: duelo de práctica contra un bot con Jester explicando (ui/practice.lua)
+    -- volver a ver la presentación de Milo (ui/milo.lua)
+    T.button(app, "hp_milo", "Conocer a Milo", 390, 38, 230, 42, function()
+        require("ui.milo").start(app, {force = true})
+    end, {style="gold", size=16})
+    -- tutorial básico: duelo de práctica contra un bot con Milo explicando (ui/practice.lua)
     if S.back ~= "combat" then
         T.button(app, "hp_practice", "Partida de prueba", 630, 38, 230, 42, function()
             require("ui.practice").start(app, {back = "menu"})

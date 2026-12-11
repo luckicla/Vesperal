@@ -125,7 +125,7 @@ end
 function P.first(app)
     local function ask() if not app.modal then open(app, true) else app.cursorAsking = nil end end
     Gd.say(app, {
-        {text = "Hola, soy Jester. ¿Con qué mano te identificas más? Elige: será tu puntero."},
+        {text = "Una cosita, cielo: ¿con qué mano te identificas más? Elige: será tu puntero."},
     }, {
         side = "left",
         done = ask,

@@ -1,7 +1,7 @@
 -- Traducciones al inglés: cursor del ratón (ui/cursor.lua, ui/cursorpicker.lua).
 return {
     ["¿Con qué mano te identificas más?"] = "Which hand do you identify with most?",
-    ["Hola, soy Jester. ¿Con qué mano te identificas más? Elige: será tu puntero."] = "Hi, I'm Jester. Which hand do you identify with most? Pick one: it will be your pointer.",
+    ["Una cosita, cielo: ¿con qué mano te identificas más? Elige: será tu puntero."] = "One little thing, sweetheart: which hand do you identify with most? Pick one: it will be your pointer.",
     ["Pásale el ratón para probarla y haz clic en la tuya."] = "Hover over one to try it and click yours.",
     ["Usar el cursor del sistema"] = "Use the system cursor",
     ["Cursor del sistema"] = "System cursor",

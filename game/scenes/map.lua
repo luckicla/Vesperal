@@ -49,7 +49,7 @@ function S.enter(app, args)
     local run = app.data.run
     if run and run.tutorial and not run.tutMap then
         run.tutMap = true
-        Gd.say(app, {{text = "Soy Jester. Elige un duelo iluminado, cielo.", focus = {x=100, y=180, w=110, h=400}, arrow = true, tap = true}},
+        Gd.say(app, {{text = "Soy Milo. Elige un duelo iluminado, cielo.", focus = {x=100, y=180, w=110, h=400}, arrow = true, tap = true}},
             {side = "right", skip = function() end})
     end
 end

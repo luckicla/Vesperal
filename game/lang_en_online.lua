@@ -241,7 +241,7 @@ return {
     ["El servidor todavía no está configurado. Cuando lo esté, aquí podrás iniciar sesión."] = "The server is not set up yet. Once it is, you will be able to sign in here.",
     ["Tu sesión ha caducado. Inicia sesión de nuevo."] = "Your session has expired. Sign in again.",
     -- menú online provisional
-    ["Vesperal Online"] = "Vesperal Online",
+    ["Vesperial Online"] = "Vesperial Online",
     ["Inicia sesión para jugar en línea."] = "Sign in to play online.",
     ["JUGAR"] = "PLAY",
     ["Próximamente"] = "Coming soon",
@@ -622,11 +622,11 @@ return {
     -- Vesperal Online: mazo y baraja de póker propios (no se comparten con el juego normal)
     ["Mazo online"] = "Online deck",
     ["En uso"] = "In use",
-    ["En uso en Vesperal Online"] = "In use in Vesperal Online",
-    ["Usar en Vesperal Online"] = "Use in Vesperal Online",
+    ["En uso en Vesperial Online"] = "In use in Vesperial Online",
+    ["Usar en Vesperial Online"] = "Use in Vesperial Online",
     ["Jugarás tus partidas online con esta baraja de póker."] = "You will play your online matches with this poker deck.",
     ["Tu mazo online tenía cartas que ya no tienes: se han quitado."] = "Your online deck had cards you no longer own: they were removed.",
-    ["Esta carta solo se puede usar en Vesperal (offline)"] = "This card can only be used in Vesperal (offline)",
+    ["Esta carta solo se puede usar en Vesperial (offline)"] = "This card can only be used in Vesperial (offline)",
     ["¡Rival encontrado!"] = "Opponent found!",
     ["¡Compañero encontrado!"] = "Teammate found!",
     ["¡Rivales encontrados!"] = "Opponents found!",

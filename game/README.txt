@@ -1,4 +1,4 @@
-VESPERAL
+VESPERIAL
 ========
 
 Roguelike de cartas: criaturas de fantasía en tres carriles y una baza de

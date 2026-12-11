@@ -297,7 +297,7 @@ function S.draw(app)
     T.gAlpha = oa * kh
     V.playerPortrait(MX + 44, 70, 22, nil, 1, app.data.options.portraitRes)
     T.text("Estadísticas", 156, 30, "display", 42, T.gold)
-    T.text("Tu historial en Vesperal.", 158, 86, "ui", 17, T.muted)
+    T.text("Tu historial en Vesperial.", 158, 86, "ui", 17, T.muted)
     T.gAlpha = oa
     T.button(app, "hdr_back", "Volver", 1110, 38, 130, 42, function() app:go("menu") end, {style="ghost", size=17})
     hero(app, v)

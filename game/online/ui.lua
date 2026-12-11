@@ -141,7 +141,7 @@ local function drawChip(app, onClick)
         if st == "none" then body = body .. ". Pulsa para iniciar sesión."
         elseif Sync.pending() > 0 then body = body .. " · " .. Sync.pending() .. " cambios por enviar" end
         if st ~= "none" then body = body .. "\n" .. require("idioma").tr("Pulsa para abrir Mi cuenta.") end
-        T.tooltip(app, "Vesperal Online", body, {x = x0 + 78, y = y0, w = 280})
+        T.tooltip(app, "Vesperial Online", body, {x = x0 + 78, y = y0, w = 280})
     end
 end
 

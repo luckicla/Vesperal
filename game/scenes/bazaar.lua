@@ -377,7 +377,7 @@ local function packFront(app, pack, opts)
     T.shadowText(pack.name, 18, 302, "display", 30, T.paper, 284, "center")
     T.text(pack.count .. " cartas", 18, 338, "ui", 15, col, 284, "center")
     T.divider(40, 376, 240, T.gold, .8)
-    T.text("VESPERAL", 18, 386, "display", 16, T.gold, 284, "center")
+    T.text("VESPERIAL", 18, 386, "display", 16, T.gold, 284, "center")
     -- runas del borde (se encienden al cargar)
     local charge = opts.charge or 0
     for i = 1, RUNES do
@@ -617,7 +617,7 @@ local function deckBack(app, d, w, h)
         T.text(st[1], 12, yy - 2 * s, "ui", 7 * s, T.muted)
         for j = 1, 5 do T.rrect(70 * s + (j - 1) * 11 * s, yy, 9 * s, 6 * s, 1, j <= st[2] and st[3] or {.2,.16,.24}) end
     end
-    T.spaced(#d.cards .. " cartas · Vesperal", 10 * s, h - 15 * s, "serifR", 5.5 * s, T.faint, w - 20 * s, "center", .25)
+    T.spaced(#d.cards .. " cartas · Vesperial", 10 * s, h - 15 * s, "serifR", 5.5 * s, T.faint, w - 20 * s, "center", .25)
 end
 
 -- Lomo: nombre en vertical.
@@ -794,7 +794,7 @@ local function pokerBack(app, d, w, h)
             yy = yy + 10 * s
         end
     end
-    T.spaced("Vesperal · Naipes de medianoche", 20 * s, h - 17 * s, "serifR", 5 * s, T.faint, w - 40 * s, "center", .25)
+    T.spaced("Vesperial · Naipes de medianoche", 20 * s, h - 17 * s, "serifR", 5 * s, T.faint, w - 40 * s, "center", .25)
 end
 
 local function pokerSpine(app, d, dd, h)

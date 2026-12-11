@@ -18,7 +18,7 @@ return {
     ["La elegiste a mano: esta expedición no cuenta para los récords."] = "You picked it by hand: this expedition does not count for records.",
     ["La expedición empezó antes de las semillas: esta semilla solo controla lo que se genere a partir de ahora."] = "This expedition started before seeds existed: this seed only controls what is generated from now on.",
     ["Estadísticas"] = "Statistics",
-    ["Tu historial en Vesperal."] = "Your history in Vesperal.",
+    ["Tu historial en Vesperial."] = "Your history in Vesperial.",
     ["Expediciones jugadas"] = "Expeditions played",
     ["Victorias"] = "Victories",
     ["Derrotas"] = "Defeats",
@@ -48,7 +48,7 @@ return {
     ["Tras el último guardián, y tras cada jefe del infinito, puedes retirarte con tu oro o seguir (sin multiplicador)."] = "After the last guardian, and after every endless boss, you can retire with your gold or keep going (no multiplier).",
     ["más en tu álbum"] = "more in your album",
     ["Descargar la última versión"] = "Download the latest version",
-    ["Las actualizaciones se instalan desde Vesperal Launcher."] = "Updates are installed from Vesperal Launcher.",
+    ["Las actualizaciones se instalan desde Vesperial Launcher."] = "Updates are installed from Vesperial Launcher.",
     -- Pantalla de estadísticas rehecha
     ["Combate"] = "Combat",
     ["Colección"] = "Collection",

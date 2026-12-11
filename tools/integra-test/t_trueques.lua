@@ -392,12 +392,13 @@ check(type(a4) == "table" and a4[1] and a4[1][2] == "Invitar", "pasado el rato s
 
 -- 7. Tutorial del bufón ------------------------------------------------------------------------------------------------------
 app.data.options.tut_online_amigos = nil
+app.data.options.milo_intro = true   -- (la presentación de Milo ya vista: así pregunta por el tutorial)
 local saves0 = app.saves or 0
 enter("scenes.menu", {}, "menu")
 frames(60)
-check(app.guide ~= nil and Gd.lineOf(app.guide).text:find("Tutorial básico", 1, true), "al entrar en el menú online Jester pregunta por el tutorial básico")
+check(app.guide ~= nil and Gd.lineOf(app.guide).text:find("Tutorial básico", 1, true), "al entrar en el menú online Milo pregunta por el tutorial básico")
 check(app.data.options.tut_online_amigos == true and (app.saves or 0) > saves0, "queda marcado en los ajustes de la cuenta (y se guarda)")
-check(#Tut.LINES == 3 and Tut.LINES[1].text:find("Jester", 1, true), "Jester: recorrido corto (3 toques)")
+check(#Tut.LINES == 3 and Tut.LINES[1].text:find("Milo", 1, true), "Milo: recorrido corto (3 toques)")
 frames(30)
 shot("tq-11-bufon")
 app.guide = nil

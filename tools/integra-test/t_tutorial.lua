@@ -52,6 +52,7 @@ local function frame(mx, my)
     app.t = app.t + 1 / 30; CLOCK = app.t; app.dt = 1 / 30
     app.mx, app.my = mx or app.mx or 640, my or app.my or 360
     Gd.update(app)
+    pcall(require("ui.cursor").maybeAsk, app)   -- como main.lua: primero la presentación de Milo, luego la mano
     pcall(Tut.update, app, 1 / 30)
     if cur.update then local ok, err = pcall(cur.update, app, 1 / 30); if not ok then errors[#errors + 1] = "update: " .. tostring(err) end end
     REC.reset(); app.hits = {}; app.tip = nil
@@ -96,9 +97,18 @@ end
 
 -- 1. Recorrido del menú ------------------------------------------------------------------------------------------------
 app.data.options[Tut.KEY] = nil
+app.data.options.milo_intro = nil
 go("menu")
 frames(60, 1100, 650)
-check(app.guide ~= nil and Gd.lineOf(app.guide).text:find("Tutorial básico", 1, true), "menú: Jester pregunta primero por el tutorial básico")
+-- presentación de Milo: primero, una sola vez, con sus líneas; después sigue lo de siempre
+local Milo = require("ui.milo")
+check(app.guide ~= nil and app.guide.lines == Milo.LINES, "menú: primero se presenta Milo")
+check(#Milo.LINES >= 4 and #Milo.LINES <= 6, "presentación: entre 4 y 6 frases")
+check(Milo.seen(app), "presentación: queda recordada")
+for _ = 1, #Milo.LINES do if app.guide and app.guide.lines == Milo.LINES then advanceLine() end end
+check(app.guide == nil or app.guide.lines ~= Milo.LINES, "presentación: termina con clics")
+frames(90, 1100, 650)
+check(app.guide ~= nil and Gd.lineOf(app.guide).text:find("Tutorial básico", 1, true), "menú: Milo pregunta primero por el tutorial básico")
 advanceLine(); frames(5, 1100, 650)
 check(app.modal ~= nil, "menú: sale la ventana ¿Tutorial básico? (se puede decir que no)")
 shot("tuto-menu-pregunta")
@@ -125,12 +135,7 @@ for i = 1, 3 do
         check(fr ~= nil and require("online.modepanel").view() == "modes", "menú: paso 3 abre Jugar y señala las partidas rápidas")
     end
     shot("tuto-menu-" .. i)
-    if i == 1 then
-        local before = app.guide.i
-        clickAt(640, 360); frames(5, 1100, 650)           -- fuera del foco
-        check(app.guide and app.guide.i == before, "menú: un clic fuera del foco no avanza")
-        check(app.sceneName == "menu", "menú: no se cuela el clic a la escena")
-    end
+    -- (un clic fuera del foco cierra el recorrido y llega al juego: el guía nunca bloquea; no se prueba aquí para seguir)
     tapFocus()
     if i < 3 then check(app.guide ~= nil and app.guide.i == i + 1, "menú: tocar lo señalado avanza") end
     check(app.sceneName == "menu", "menú: el clic del foco no abre otra pantalla (se queda en el menú)")
@@ -157,8 +162,8 @@ check(app.sceneName == "combat" and app.defeatAt == nil, "prueba: entra al duelo
 local C = scenes.combat
 local f = C._view() and Pr.current.run.fight
 frames(120, 640, 600)
-check(app.guide ~= nil, "prueba: Jester empieza")
-check(Gd.lineOf(app.guide).text:find("Jester", 1, true) ~= nil, "prueba: se presenta como Jester")
+check(app.guide ~= nil, "prueba: Milo empieza")
+check(Gd.lineOf(app.guide).text:find("Milo", 1, true) ~= nil, "prueba: se presenta como Milo")
 local function oneLine(i) local t = Gd.lineOf(app.guide).text; return #t < 80 and not t:find("\n") end
 check(oneLine(), "prueba: frase de una línea")
 shot("tuto-prueba-1-criatura")
@@ -177,7 +182,7 @@ end
 local function idxOf(id) for i, c in ipairs(f.p.hand) do if c.id == id then return i end end end
 C._play(idxOf("s1_1"), {lane = 2})
 frames(8, 640, 600)
-check(app.guide.happyAt ~= nil and app.t - app.guide.happyAt < 1.1, "prueba: Jester se alegra al acertar")
+check(app.guide.happyAt ~= nil and app.t - app.guide.happyAt < 1.1, "prueba: Milo se alegra al acertar")
 shot("tuto-prueba-2-feliz")
 frames(60, 640, 600)
 check(Gd.lineOf(app.guide).text:find("equipo") ~= nil, "prueba: sigue con el equipo")
@@ -204,9 +209,9 @@ if sawReact then
 end
 for _ = 1, 600 do frame(640, 600); if f.active == "p" and not C._busy() and not C._view().reacting then break end end
 frames(40)
-check(app.guide ~= nil and Gd.lineOf(app.guide).text:find("Listo") ~= nil, "prueba: vuelve tu turno y Jester se despide")
+check(app.guide ~= nil and Gd.lineOf(app.guide).text:find("Listo") ~= nil, "prueba: vuelve tu turno y Milo se despide")
 advanceLine()
-check(app.guide == nil, "prueba: Jester termina")
+check(app.guide == nil, "prueba: Milo termina")
 -- salir desde la pausa
 app.defeatAt = 1
 C.keypressed(app, "escape"); frames(5)
@@ -230,7 +235,7 @@ app.data.options.tip_practice = nil
 local Tutor0 = require("ui.tutor")
 go("menu"); app.t = app.t + 0
 for _ = 1, 120 do frame(640, 360); pcall(Tutor0.update, app, 1 / 30) end
-check(app.guide ~= nil and Gd.lineOf(app.guide).text:find("Tutorial básico", 1, true), "offline: Jester pregunta en el primer arranque")
+check(app.guide ~= nil and Gd.lineOf(app.guide).text:find("Tutorial básico", 1, true), "offline: Milo pregunta en el primer arranque")
 check(app.data.tutAsked == true, "offline: solo una vez")
 advanceLine(); frames(5)
 local yes
@@ -238,7 +243,7 @@ for _, h in ipairs(app.hits) do if h.id == "tut_yes" then yes = h end end
 check(app.modal ~= nil and yes ~= nil, "offline: ventana con «¡Vamos!»")
 if yes then yes.fn() end
 frames(120, 640, 600)
-check(app.sceneName == "combat" and app.guide ~= nil, "offline: ¡Vamos! te pone en el duelo de práctica con Jester")
+check(app.sceneName == "combat" and app.guide ~= nil, "offline: ¡Vamos! te pone en el duelo de práctica con Milo")
 local runP = Pr.current.run
 local ids = {}
 for _, c in ipairs(runP.fight.p.deck) do ids[#ids + 1] = c.id end
@@ -267,14 +272,16 @@ local function need(t) if type(t) == "string" and Lang.tr(t) == t then missing[#
 for _, l in ipairs(Tutor.basics(ctx, {equip = true, bot = true, last = "Listo, estrella. Sigue con el bot o sal con Esc."})) do need(l.text) end
 for _, l in ipairs(Tutor.basics(ctx)) do need(l.text) end
 for _, l in ipairs(Tut.LINES) do need(l.text) end
+for _, t in ipairs(require("ui.milo").LINES) do need(t) end
+need("Conocer a Milo"); need("Una cosita, cielo: ¿con qué mano te identificas más? Elige: será tu puntero.")
 for _, t in pairs(Tutor.SCENE_TIPS) do need(t.text) end
 for _, t in ipairs({"Instantáneo: se lanza en el turno rival, antes de que ataquen.", "Refuerzo: va detrás de una criatura tuya y le cubre las espaldas.",
     "Equipo: suéltalo sobre una criatura y la deja estupenda.", "Artefacto: se queda contigo y hace su magia solo.",
     "Cambios: marca cartas de póker y cámbialas por una jugada mejor.", "¿Hola? Aquí, cielo.", "Te espero, ¿eh?", "Que no muerdo... mucho.",
-    "¡Eso es!", "¡Así, así!", "Mmm, qué bien.", "Soy Jester. Elige un duelo iluminado, cielo.",
+    "¡Eso es!", "¡Así, así!", "Mmm, qué bien.", "Soy Milo. Elige un duelo iluminado, cielo.",
     "Este mazo es solo online. Toca «Automático» y te lo monto yo.", "Caben 17 cartas. Toca «Automático» y te lo monto yo."}) do need(t) end
 for _, m in ipairs(missing) do print("FALLO sin traducir: " .. m) end
-check(#missing == 0, "inglés: todas las frases de Jester traducidas")
+check(#missing == 0, "inglés: todas las frases de Milo traducidas")
 pcall(Lang.set, "es")
 for _, e in ipairs(errors) do print("ERROR " .. e) end
 check(#errors == 0, "sin errores")

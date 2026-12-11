@@ -75,7 +75,7 @@ function S.draw(app)
     local old = T.gAlpha
     T.gAlpha = old * k
     T.text("Clasificación", 56, 36, "display", 42, T.gold)
-    T.text("Los mejores jugadores de Vesperal Online.", 58, 90, "ui", 17, T.muted)
+    T.text("Los mejores jugadores de Vesperial Online.", 58, 90, "ui", 17, T.muted)
     T.button(app, "lb2_back", "Volver", 1110, 38, 130, 42, function() leave(app) end, {style = "ghost", size = 17})
     local py = PY - (1 - k) * 16
     T.panel(PX, py, PW, PH, {gold = true})

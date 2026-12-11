@@ -34,7 +34,7 @@ C.keywordOrder = {"haste","flying","stealth","aegis","thorns","deadly","drain","
 C.keywords.bloodthirst = {name="Sanguinario", text="Cada vez que mata a una criatura, gana +1/+1 hasta el final del duelo. Solo cuentan las que mata ella (atacando, defendiendo o con su efecto), no las de tus hechizos."}
 C.keywords.hoard = {name="Acumula", text="Gana +1/+1 por cada carta que tengas en la mano."}
 C.keywords.gambler = {name="Apostador", text="Gana +1 de ataque por cada baza de póker que hayas jugado en el duelo (hasta +6)."}
-C.keywords.pot = {name="Rico", text="Gana +1/+1 por cada 20 fichas que tengas (hasta +5). Solo en Vesperal (offline)."}
+C.keywords.pot = {name="Rico", text="Gana +1/+1 por cada 20 fichas que tengas (hasta +5). Solo en Vesperial (offline)."}
 C.keywords.tempered = {name="Forjado", text="Cada Equipo que lleve le da +1/+1 extra."}
 C.keywords.seduce = {name="Seducir", text="La criatura enemiga de enfrente queda Enamorada."}
 C.keywords.disdain = {name="Rebote", text="La primera vez que el rival le lanza un hechizo rápido o de un solo uso, no le hace nada y vuelve a la mano del rival."}
@@ -60,12 +60,12 @@ C.termOrder[#C.termOrder+1] = "pair"
 C.terms.colossus = {name="Coloso", text="Carta muy cara (8 a 10 de maná) y muy fuerte que se va abaratando según lo que pase en el duelo (cada Coloso tiene su propia regla). Nunca cuesta menos de 4."}
 C.terms.formation = {name="Fila", text="Fila N: puede tener hasta N Refuerzos detrás, uno tras otro. Cuando muere, sale el primero y los demás se quedan detrás de él. Cada Refuerzo cuesta su maná más el de la criatura."}
 C.terms.bet = {name="Apuesta", text="Efecto extra al jugar la carta si tu baza de póker en ese momento es la que pide o una mejor. Conviene mejorar la baza antes de jugarla."}
-C.terms.stake = {name="Apostar fichas", text="Pagas N fichas para conseguir un efecto fuerte, a veces con riesgo. Si no tienes N fichas, no pasa nada. Solo en Vesperal (offline)."}
+C.terms.stake = {name="Apostar fichas", text="Pagas N fichas para conseguir un efecto fuerte, a veces con riesgo. Si no tienes N fichas, no pasa nada. Solo en Vesperial (offline)."}
 C.terms.overflow = {name="Mano llena", text="Se activa mientras tengas 8 o más cartas en la mano."}
 C.terms.scarce = {name="Mano vacía", text="Se activa mientras tengas 4 o menos cartas en la mano."}
 C.terms.handmax = {name="Mano máxima", text="Debajo de tu mano ves cuántas cartas llevas y cuántas caben (por ejemplo 7/12). Hay cartas que suben ese máximo +1, +2 o x2. No hay tope y los x2 se acumulan."}
 C.terms.onkill = {name="Al matar", text="Se activa cuando esta criatura mata a otra (atacando, defendiendo o con su efecto), no cuando la matas con un hechizo."}
-C.terms.enamored = {name="Enamorada", text="Mientras el Jester esté delante, no ataca, no hace sus efectos de cada turno y no da bonus a las demás. Sus efectos al entrar y al morir siguen funcionando."}
+C.terms.enamored = {name="Enamorada", text="Mientras Milo esté delante, no ataca, no hace sus efectos de cada turno y no da bonus a las demás. Sus efectos al entrar y al morir siguen funcionando."}
 for _, k in ipairs({"colossus","formation","bet","stake","overflow","scarce","handmax","onkill","enamored"}) do C.termOrder[#C.termOrder+1] = k end
 
 -- type: "unit" o "spell".
@@ -965,7 +965,7 @@ local list = {
         text="Robas tantas cartas como bazas hayas jugado en el duelo (máx. 5).", flavor="Cada mano jugada deja una marca. Esta noche, las cobra."},
 
     -- BLACKCARD · Jester (categoría interna: no enseña su rareza, marco negro y sorteo propio, muy raro)
-    {id="s4_jester", name="Jester", type="unit", cost=3, atk=1, hp=1, kw={seduce=true, haste=true, disdain=true}, rar=3, black=true, suit=4, index=0, artOf="s4_7", terms={"enamored"},
+    {id="s4_jester", name="Milo", type="unit", cost=3, atk=1, hp=1, kw={seduce=true, haste=true, disdain=true}, rar=3, black=true, suit=4, index=0, artOf="s4_7", terms={"enamored"},
         flavor="Me has encontrado. Úsame con cariño."},
 }
 

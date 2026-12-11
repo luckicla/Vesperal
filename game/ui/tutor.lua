@@ -48,7 +48,7 @@ function Tutor.basics(ctx, o)
     end
     local function idle() return f().active == "p" and not ctx.busy and not v().reacting end
     local L = {}
-    L[#L + 1] = {text = "Hola, soy Jester. Arrastra una criatura a tu fila, cielo.",
+    L[#L + 1] = {text = "Hola, soy Milo. Arrastra una criatura a tu fila, cielo.",
         focus = function() return R().table end, at = "top", side = "right",
         wait = function() return myUnits() > 0 or v().placed == true end}
     if o.equip then
@@ -183,7 +183,7 @@ function Tutor.update(app, dt)
     st.t = st.t + (dt or 0)
     -- primer arranque del juego normal: Jester pregunta por el tutorial básico (tras la pregunta de la mano)
     if app.mode ~= "online" and app.sceneName == "menu" and not app.data.tutAsked and (app.data.runs or 0) == 0
-        and app.data.cursorAsked and st.t > 1.5 and not app.guide and not app.modal and not app.trans
+        and app.data.cursorAsked and st.t > 1.5 and require("ui.milo").seen(app) and not app.guide and not app.modal and not app.trans
         and not app.cursorAsking and not app.introPending then
         app.data.tutAsked = true
         pcall(function() app:save() end)

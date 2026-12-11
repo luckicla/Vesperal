@@ -1,7 +1,8 @@
 -- Menú principal de Vesperal Online: es el MISMO menú del juego (scenes/menu.lua: logotipo, cartas flotantes, fondo,
 -- columna de botones, barra inferior, mods y versión). scenes/menu.lua llama aquí solo en el modo online
 -- (app.mode == "online") para lo que cambia:
---   * el logotipo de Vesperal Online (art/ui/logo_online.png; si falta, el normal con el rótulo «Online»);
+--   * el logotipo de Vesperal Online (art/ui/logo_vesperial_online.png, que carga scenes/menu.lua; si falta, art/ui/logo_online.png;
+--     si falta, el normal con el rótulo «Online»);
 --   * la columna: Jugar (abre el selector de modos, online/modepanel.lua) y Bazar, Tienda, Álbum, Amigos, Clasificación,
 --     Inventario (todo lo comprado, para equiparlo), Opciones y Salir, con el mismo tamaño y separación que los botones del juego;
 --   * las victorias de la barra inferior son las del online;

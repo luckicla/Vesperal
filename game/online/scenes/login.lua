@@ -525,7 +525,7 @@ local function drawUnconfigured(app, k, ck)
     local PH = 270
     local py = math.floor((T.H - PH) / 2) - (1 - k) * 18
     T.panel(PX, py, PW, PH, {gold = true})
-    T.text("Vesperal Online", PX, py + 30, "display", 34, T.gold, PW, "center")
+    T.text("Vesperial Online", PX, py + 30, "display", 34, T.gold, PW, "center")
     T.text("El servidor todavía no está configurado. Cuando lo esté, aquí podrás iniciar sesión.", CX, py + 86, "ui", 16, T.paper, CW, "center")
     T.button(app, "lg_back", "Volver", CX + CW / 2 - 110, py + 190, 220, 50, function() leave(app) end, {style = "gold", size = 18})
 end

@@ -1,4 +1,4 @@
-VESPERAL — PUNTOS CALIENTES
+VESPERIAL — PUNTOS CALIENTES
 Coordenadas (x, y) de base cero desde la esquina superior izquierda.
 Cada línea indica variante: (x,y) en 32×32 | (x,y) en 64×64.
 Para @2x se duplica cada coordenada y se usa el píxel superior izquierdo del bloque 2×2.

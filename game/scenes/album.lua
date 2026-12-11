@@ -474,9 +474,9 @@ function S.drawDecks(app)
     if online then
         -- la baraja de póker con la que juegas en Vesperal Online (se guarda en la cuenta, aparte del juego normal)
         if mine.poker == d.id then
-            T.button(app, "al_usepk", "En uso en Vesperal Online", 916, 646, 308, 44, nil, {style="ghost", size=16})
+            T.button(app, "al_usepk", "En uso en Vesperial Online", 916, 646, 308, 44, nil, {style="ghost", size=16})
         else
-            T.button(app, "al_usepk", "Usar en Vesperal Online", 916, 646, 308, 44, function()
+            T.button(app, "al_usepk", "Usar en Vesperial Online", 916, 646, 308, 44, function()
                 mine.poker = d.id; app:save(); app:play("chord")
                 app:notify("Jugarás tus partidas online con esta baraja de póker.", T.gold)
             end, {style="gold", size=16})

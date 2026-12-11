@@ -21,8 +21,16 @@ return {
     ["¡Eso es!"] = "That's it!",
     ["¡Así, así!"] = "Yes, just like that!",
     ["Mmm, qué bien."] = "Mmm, nice.",
+    -- presentación de Milo (ui/milo.lua)
+    ["Vaya, vaya... una cara nueva en la mesa. Y qué cara, cielo."] = "Well, well... a new face at the table. And what a face, sweetheart.",
+    ["Soy Milo, y esto es Vesperial: naipes, noche y buena compañía."] = "I'm Milo, and this is Vesperial: cards, night and good company.",
+    ["Me han mandado guiar a los recién llegados. Qué suerte la tuya."] = "They sent me to guide the newcomers. Lucky you.",
+    ["Con esas manos seguro que barajas de maravilla. Lo noto, ¿eh?"] = "With those hands, I bet you shuffle beautifully. I can tell, you know.",
+    ["No es que me importe si ganas... pero me caerías mejor ganando."] = "Not that I care if you win... but I'd like you better winning.",
+    ["Prometo portarme bien... casi siempre. Vamos, estrella."] = "I promise to behave... mostly. Come on, star.",
+    ["Conocer a Milo"] = "Meet Milo",
     -- lo básico del duelo (primer duelo y partida de prueba)
-    ["Hola, soy Jester. Arrastra una criatura a tu fila, cielo."] = "Hi, I'm Jester. Drag a creature onto your row, sweetheart.",
+    ["Hola, soy Milo. Arrastra una criatura a tu fila, cielo."] = "Hi, I'm Milo. Drag a creature onto your row, sweetheart.",
     ["Ahora el equipo: suéltalo sobre ella y la dejas guapísima."] = "Now the equipment: drop it on your creature and make it gorgeous.",
     ["Tu baza de póker: pulsa «Usar baza»."] = "Your poker play: press «Use play».",
     ["Y «Terminar turno»: tus criaturas atacan solas."] = "And «End turn»: your creatures attack on their own.",
@@ -46,11 +54,11 @@ return {
     ["Relevos: la mesa va rotando entre el equipo. Juega cuando te toque."] = "Relay: the table rotates around the team. Play when it's your turn.",
     ["Todos contra todos: toca una ficha de arriba para elegir a quién atacas."] = "Free-for-all: click a token on top to choose who you attack.",
     -- mapa y mazo (primera vez)
-    ["Soy Jester. Elige un duelo iluminado, cielo."] = "I'm Jester. Pick a lit-up duel, sweetheart.",
+    ["Soy Milo. Elige un duelo iluminado, cielo."] = "I'm Milo. Pick a lit-up duel, sweetheart.",
     ["Este mazo es solo online. Toca «Automático» y te lo monto yo."] = "This deck is online only. Tap «Auto-build» and I'll build it for you.",
     ["Caben 17 cartas. Toca «Automático» y te lo monto yo."] = "It holds 17 cards. Tap «Auto-build» and I'll build it for you.",
     -- recorrido del menú online
-    ["Hola, soy Jester. Aquí está tu gente: toca Amigos."] = "Hi, I'm Jester. Your people are here: tap Friends.",
+    ["Hola, soy Milo. Aquí está tu gente: toca Amigos."] = "Hi, I'm Milo. Your people are here: tap Friends.",
     ["Y aquí, Jugar: es donde pasa la magia."] = "And here, Play: where the magic happens.",
     ["Arriba, rival al instante; abajo, salas con tus normas."] = "On top, an instant rival; below, rooms with your rules.",
     ["Eh, tú. ¿Tutorial básico? No es que me importe... bueno, un poquito."] = "Hey, you. Basic tutorial? Not that I care... well, a little.",

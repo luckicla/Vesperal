@@ -252,7 +252,7 @@ function FF.jesterPlate(app, st, x, y, w, a)
     T.rrect(bx, by, bw, bh, 12, {.06, .02, .08}, .94 * a)
     T.rrect(bx + .5, by + .5, bw - 1, bh - 1, 12, PINK, .9 * a, "line")
     T.star(bx + 22, by + 22, 6, PINK, a)
-    T.text("Jester", bx + 38, by + 10, "display", 20, PINK, bw - 60, "left", a)
+    T.text("Milo", bx + 38, by + 10, "display", 20, PINK, bw - 60, "left", a)
     T.text(st.msg, bx + 18, by + 42, "body", 17, {1, .93, .97}, bw - 36, "left", a)
     return bh
 end

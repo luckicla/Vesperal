@@ -7,6 +7,7 @@ local K = require("data.content")
 local C = require("data.cards")
 local Lang = require("idioma")
 local Z = require("ui.sello")
+local MA = require("ui.menuart")
 local g = love.graphics
 local S = {}
 
@@ -206,37 +207,51 @@ function S.draw(app)
     local oldGA = T.gAlpha
     if IS then e = IS.ui end
     -- en pantallas más anchas que 16:9 (móviles, ultrapanorámicos) se reparte hacia los lados
-    local L = math.floor(math.max(T.X0, -240) * .8)
-    local R = math.floor(math.min(T.X1 - T.W, 240) * .8)
+    local Lw = math.floor(math.max(T.X0, -240) * .8)    -- cartas del lado izquierdo
+    local R = math.floor(math.min(T.X1 - T.W, 240) * .8)  -- cartas del lado derecho
+    local L = 278    -- botones y barra de abajo centrados (columna de 556 de ancho: x = 84 + L = 362)
     local mob = app.mobile
     local OM = onlineMenu(app)
-    -- logotipo (Vesperal Online: el suyo, centrado sobre la columna; si falta, el normal con el rótulo «Online»)
-    local logo = OM and OM.logo() or app.logo
+    -- nubes de los lados (art/ui/nubes_izq.png y nubes_der.png, opcionales): detrás del logo, entran desde los laterales
+    MA.clouds(app, IS and IS.clouds or e)
+    -- logotipo centrado arriba. Offline: art/ui/logo_vesperial.png; online: art/ui/logo_vesperial_online.png. Si faltan, el de siempre
+    -- (Vesperal Online: logo_online.png; si falta, el normal con el rótulo «Online»).
+    local newLogo = MA.logo(app.mode == "online")
+    local logo = newLogo or (OM and OM.logo() or app.logo)
+    local rect
     if logo then
         local w, h = logo:getDimensions()
-        local s = math.min(560 / w, 200 / h)
-        local bob = math.sin(app.t * 1.3) * 4
+        rect = MA.rect(app, logo)
+        local s = rect.s
+        local bobM, breath = MA.breath(app)
+        local bob = bobM
         local lpx, lpy = I.par(app, 2)
-        local lx = 80 + L + (OM and math.floor((556 - w * s) / 2) or 0)
-        local lk, lsc = e, 1
-        if IS then lk = math.min(1, IS.logo * 6) end
-        local lcx, lcy = lx + w * s / 2, (mob and 30 or 50) + h * s / 2 + bob
+        local lx = rect.x
+        local lk, lsc = e, breath
+        if IS then lk = math.min(1, IS.logo * 6); lsc = 1 end
+        local ly0 = rect.y + bob
+        local lcx, lcy = lx + w * s / 2, ly0 + h * s / 2
+        -- el sello de la intro (offline, con logo nuevo) es el propio logo: necesita saber dónde acaba
+        Z.menuLogo = {img = logo, cx = lcx + lpx, cy = lcy + lpy, s = s * lsc, w = w, h = h}
         g.push(); g.translate(lpx, lpy)
         -- el logotipo también se puede coger y mover (ui/grab.lua)
         do
             local Gb = require("ui.grab")
-            local lyT = (mob and 30 or 50) + bob
-            local gx, gy, gr = Gb.offset(app, "logo", lx + lpx, lyT + lpy, w * s, h * s, Gb.on(app))
+            local gx, gy, gr = Gb.offset(app, "logo", lx + lpx, ly0 + lpy, w * s, h * s, Gb.on(app))
             if gx ~= 0 or gy ~= 0 or gr ~= 0 then
                 g.translate(gx, gy)
                 g.translate(lcx, lcy); g.rotate(gr); g.translate(-lcx, -lcy)
             end
         end
         if lsc ~= 1 then g.translate(lcx, lcy); g.scale(lsc); g.translate(-lcx, -lcy) end
-        T.glow(lx + w * s / 2, 150 + bob, 300, T.gold, (.12 + .05 * math.sin(app.t * 2) + (IS and (1 - IS.logo) * .35 or 0)) * (IS and lk or 1))
-        local split = IS and OM and logo ~= app.logo     -- logo propio de Online: primero VESPERAL, luego ONLINE
-        local ly0 = (mob and 30 or 50) + bob
-        if IS and IS.logo < 1 then
+        local logoInFlight = IS and IS.logoMode and IS.logo < 1     -- lo pinta ui/sello.lua mientras cae y sube a su sitio
+        -- luz detrás del logo: elipse suave que se funde a transparente (sin bordes)
+        MA.glow(lcx, lcy, w * s * .62 + 40, h * s * .78 + 40, T.gold,
+            (.12 + .05 * math.sin(app.t * 2) + (IS and (1 - IS.logo) * .35 or 0)) * (IS and lk or 1))
+        local split = IS and OM and not newLogo and logo ~= app.logo     -- logo propio de Online (antiguo): primero VESPERAL, luego ONLINE
+        if logoInFlight then
+            -- (nada: el logo va por encima, en la capa de la intro)
+        elseif IS and IS.logo < 1 then
             drawLogoTiles(logo, lx, ly0, s, IS.logo, split and ONLINE_CUT or 1)
         elseif split then
             local Q, y0 = drawStrip(logo)
@@ -247,27 +262,28 @@ function S.draw(app)
             g.draw(logo, Q.bot, lx, ly0 + y0 * s + (1 - ok) * 12, 0, s, s)
         else
             g.setColor(1, 1, 1, lk)
-            g.draw(logo, lx - (IS and 0 or (1 - e) * 30), ly0, 0, s, s)
-            if IS and IS.logoT < .25 then   -- destello pequeño al encajar la última pieza
+            g.draw(logo, lx, ly0 + (IS and 0 or (1 - e) * -30), 0, s, s)
+            if IS and not IS.logoMode and IS.logoT < .25 then   -- destello pequeño al encajar la última pieza
                 local mode = g.getBlendMode()
                 g.setBlendMode("add")
                 g.setColor(1, .93, .75, math.max(0, 1 - IS.logoT * 5) * .45)
-                g.draw(logo, lx, (mob and 30 or 50) + bob, 0, s, s)
+                g.draw(logo, lx, ly0, 0, s, s)
                 g.setBlendMode(mode)
             end
         end
-        if OM and logo == app.logo then
+        if OM and not newLogo and logo == app.logo then
             -- «Online» aparece después, ya montado el logotipo
             local ok = IS and IS.online or 1
-            T.spaced("Online", 80 + L, (mob and 30 or 50) + h * s - 4 + bob + (1 - ok) * 10, "display", 26, T.gold, 556, "center", .5, IS and ok or lk)
+            T.spaced("Online", rect.x, ly0 + h * s - 4 + (1 - ok) * 10, "display", 26, T.gold, rect.w, "center", .5, IS and ok or lk)
         end
         g.pop()
     else
-        T.shadowText("VESPERAL", 80, 70, "display", 90, T.gold)
+        Z.menuLogo = nil
+        T.shadowText("VESPERIAL", T.W / 2 - 300, 70, "display", 90, T.gold, 600, "center")
     end
     -- botones (tan anchos como el logotipo)
     local BX, BW = 84 + L, 556
-    local y = mob and 250 or 270
+    local y = rect and MA.buttonsY(app, rect) or (mob and 250 or 270)
     local cpx, cpy = I.par(app, 1.5)
     g.push(); g.translate(cpx, cpy)
     Z.ox, Z.oy = cpx, cpy   -- los hits de los botones con imagen siguen al dibujo
@@ -348,7 +364,8 @@ function S.draw(app)
     local motion = app.data.options.motion
     local t = motion and app.t or 0
     local cdx, cdy = I.par(app, 3)   -- capas de cartas: ~3 px (cada una un poco distinta)
-    local cards = {{showcase[1], 790, 380, -.24}, {showcase[3], 1110, 390, .22}, {showcase[2], 950, 350, .02}}
+    -- a los lados de la columna de botones (izquierda: una; derecha: dos); el último campo es el lado (-1 izquierda, 1 derecha)
+    local cards = {{showcase[1], 165, 505, -.22, -1}, {showcase[3], 1175, 520, .22, 1}, {showcase[2], 1045, 440, .03, 1}}
     -- se pueden agarrar: la carta sigue al ratón con un poco de retraso, se ladea con la velocidad y al soltarla vuelve
     -- a su sitio con un rebote (muelle). La que tienes cogida se dibuja encima de las demás.
     local dt = math.min(.05, love.timer.getDelta())
@@ -360,7 +377,7 @@ function S.draw(app)
         local fy = math.sin(t * .9 + i * 1.7) * 8
         local w = i == 3 and 250 or 215
         local lay = i == 3 and 1.15 or (i == 1 and .8 or .95)
-        local x = c[2] + R + cdx * lay + (1 - e) * 80
+        local x = c[2] + (c[5] < 0 and Lw or R) + cdx * lay + (1 - e) * 80 * c[5]
         local py = c[3] + fy + cdy * lay
         local g2 = grab[i]
         if not g2 then g2 = {dx = 0, dy = 0, vx = 0, vy = 0, r = 0, lift = 0}; grab[i] = g2 end
@@ -389,7 +406,7 @@ function S.draw(app)
     elseif not app.modal and cardAt(app.mx or -9999, app.my or -9999) then require("ui.cursor").hint(app, "abierta") end
     if app.data.options.particles and motion then
         for i = 1, 14 do
-            local px = (i * 97 + t * (8 + i)) % 560 + 680 + R
+            local px = (i * 97 + t * (8 + i)) % 1100 + 90
             local py = 700 - ((t * (14 + i * 3) + i * 53) % 640)
             T.glow(px, py, 6 + (i % 3) * 3, T.gold, .5)
         end
@@ -437,7 +454,7 @@ function S.creditsModal(app)
             local w, h = 560, 520   -- cabe la sección de ilustraciones sin tapar el botón
             local x, y = T.W / 2 - w / 2, 100
             VW.begin(app, x, y, w, h)
-            T.text("Vesperal", x, y + 22, "display", 40, T.gold, w, "center")
+            T.text("Vesperial", x, y + 22, "display", 40, T.gold, w, "center")
             T.text("Un juego de luckicla", x, y + 74, "ui", 17, T.paper, w, "center")
             T.color(T.gold, .5); g.rectangle("fill", T.W / 2 - 60, y + 106, 120, 2)
             local cy = y + 124

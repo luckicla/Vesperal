@@ -359,7 +359,7 @@ return {
     ["Noche de las manos"] = "Night of Hands",
     ["Robas tantas cartas como bazas hayas jugado en el duelo (máx. 5)."] = "Draw as many cards as hands you have played in the duel (max 5).",
     ["Cada mano jugada deja una marca. Esta noche, las cobra."] = "Every hand played leaves a mark. Tonight, it collects them.",
-    ["Jester"] = "Jester",
+    ["Milo"] = "Milo",
     ["Me has encontrado. Úsame con cariño."] = "You found me. Use me with care.",
 
     -- fichas (tokens)
@@ -381,7 +381,7 @@ return {
     ["Cada vez que mata a una criatura, gana +1/+1 hasta el final del duelo. Solo cuentan las que mata ella (atacando, defendiendo o con su efecto), no las de tus hechizos."] = "Each time it kills a creature, it gains +1/+1 until the end of the duel. Only kills it makes itself count (attacking, defending or with its effect), not the ones from your spells.",
     ["Gana +1/+1 por cada carta que tengas en la mano."] = "It gains +1/+1 for each card in your hand.",
     ["Gana +1 de ataque por cada baza de póker que hayas jugado en el duelo (hasta +6)."] = "It gains +1 attack for each poker hand you have played in the duel (up to +6).",
-    ["Gana +1/+1 por cada 20 fichas que tengas (hasta +5). Solo en Vesperal (offline)."] = "It gains +1/+1 for every 20 chips you have (up to +5). Only in Vesperal (offline).",
+    ["Gana +1/+1 por cada 20 fichas que tengas (hasta +5). Solo en Vesperial (offline)."] = "It gains +1/+1 for every 20 chips you have (up to +5). Only in Vesperial (offline).",
     ["Cada Equipo que lleve le da +1/+1 extra."] = "Each Equipment it carries gives it an extra +1/+1.",
     ["La primera vez que el rival le lanza un hechizo rápido o de un solo uso, no le hace nada y vuelve a la mano del rival."] = "The first time the rival casts a quick or one-use spell on it, it does nothing and goes back to the rival's hand.",
     ["Se pone detrás de una criatura tuya y cuesta su maná más el de esa criatura. Cuando esa criatura muere, el Refuerzo ocupa su sitio y ataca al instante a quien la mató."] = "It goes behind one of your creatures and costs its mana plus that creature's mana. When that creature dies, the Reinforcement takes its place and instantly attacks whoever killed it.",
@@ -398,11 +398,11 @@ return {
     ["Carta muy cara (8 a 10 de maná) y muy fuerte que se va abaratando según lo que pase en el duelo (cada Coloso tiene su propia regla). Nunca cuesta menos de 4."] = "A very expensive (8 to 10 mana), very strong card that gets cheaper depending on what happens in the duel (each Colossus has its own rule). It never costs less than 4.",
     ["Fila N: puede tener hasta N Refuerzos detrás, uno tras otro. Cuando muere, sale el primero y los demás se quedan detrás de él. Cada Refuerzo cuesta su maná más el de la criatura."] = "Row N: it can have up to N Reinforcements behind it, one after another. When it dies, the first one comes out and the rest stay behind it. Each Reinforcement costs its mana plus the creature's mana.",
     ["Efecto extra al jugar la carta si tu baza de póker en ese momento es la que pide o una mejor. Conviene mejorar la baza antes de jugarla."] = "Extra effect when you play the card if your poker hand at that moment is the one it asks for or a better one. It pays to improve your hand before playing it.",
-    ["Pagas N fichas para conseguir un efecto fuerte, a veces con riesgo. Si no tienes N fichas, no pasa nada. Solo en Vesperal (offline)."] = "You pay N chips for a strong effect, sometimes with a risk. If you don't have N chips, nothing happens. Only in Vesperal (offline).",
+    ["Pagas N fichas para conseguir un efecto fuerte, a veces con riesgo. Si no tienes N fichas, no pasa nada. Solo en Vesperial (offline)."] = "You pay N chips for a strong effect, sometimes with a risk. If you don't have N chips, nothing happens. Only in Vesperial (offline).",
     ["Se activa mientras tengas 8 o más cartas en la mano."] = "Active while you have 8 or more cards in your hand.",
     ["Se activa mientras tengas 4 o menos cartas en la mano."] = "Active while you have 4 or fewer cards in your hand.",
     ["Debajo de tu mano ves cuántas cartas llevas y cuántas caben (por ejemplo 7/12). Hay cartas que suben ese máximo +1, +2 o x2. No hay tope y los x2 se acumulan."] = "Below your hand you see how many cards you hold and how many fit (for example 7/12). Some cards raise that maximum by +1, +2 or x2. There is no cap and the x2 stack.",
     ["Se activa cuando esta criatura mata a otra (atacando, defendiendo o con su efecto), no cuando la matas con un hechizo."] = "It triggers when this creature kills another one (attacking, defending or with its effect), not when you kill it with a spell.",
-    ["Mientras el Jester esté delante, no ataca, no hace sus efectos de cada turno y no da bonus a las demás. Sus efectos al entrar y al morir siguen funcionando."] = "While the Jester is in front of it, it doesn't attack, doesn't trigger its effects each turn and gives no bonuses to the others. Its effects on enter and on death still work.",
+    ["Mientras Milo esté delante, no ataca, no hace sus efectos de cada turno y no da bonus a las demás. Sus efectos al entrar y al morir siguen funcionando."] = "While Milo is in front of it, it doesn't attack, doesn't trigger its effects each turn and gives no bonuses to the others. Its effects on enter and on death still work.",
     ["Fila 2"] = "Row 2",   -- aviso flotante al dar Fila 2
 }

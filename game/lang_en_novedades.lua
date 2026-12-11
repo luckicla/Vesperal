@@ -22,7 +22,7 @@ return {
     ["Al verte"] = "On seeing you",
     ["besos"] = "kisses",
     ["cartita"] = "little card",
-    ["Jester"] = "Jester",
+    ["Milo"] = "Milo",
     ["¡Por fin! Llevaba tanto tiempo esperándote... Ahora soy tuyo, solo tuyo. Úsame como quieras, cariño, pero no me mires así que me pongo rojo."] =
         "At last! I've waited so long for you... Now I'm yours, only yours. Use me however you like, darling, but don't look at me like that, I'll blush.",
     ["¿T-tú me has encontrado? ...No es que me alegre, ¿eh? Bueno, un poquito. Vale, mucho. Llévame contigo y no me sueltes."] =

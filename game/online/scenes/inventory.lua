@@ -435,8 +435,8 @@ local function drawPreview(app)
     local on = isEquipped(app, it)
     local label, fn, style
     if it.kind == "deck" or it.kind == "poker_deck" then
-        if on then label, fn, style = "En uso en Vesperal Online", nil, "ghost"
-        else label, fn, style = "Usar en Vesperal Online", function() equip(app, it, true) end, "gold" end
+        if on then label, fn, style = "En uso en Vesperial Online", nil, "ghost"
+        else label, fn, style = "Usar en Vesperial Online", function() equip(app, it, true) end, "gold" end
     elseif on then label, fn, style = "Quitar", function() equip(app, it, false) end, "ghost"
     else label, fn, style = "Equipar", function() equip(app, it, true) end, "gold" end
     T.button(app, "inv_act", label, p.x + 18, p.y + p.h - 74, p.w - 36, 54, fn,

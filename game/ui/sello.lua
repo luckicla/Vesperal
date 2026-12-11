@@ -118,6 +118,7 @@ function Z.preload(tick)
         img(p, p:find("botones", 1, true) and "nearest" or nil)
         if tick then tick(i / #list) end
     end
+    pcall(function() require("ui.menuart").preload() end)   -- logo y nubes opcionales del menú
 end
 
 local function playSfx(app, name, pitch) app:play(name, pitch) end
@@ -390,7 +391,9 @@ local TI = {fall0 = .15, hit = .6, irisA = .65, irisB = 1.75, charge = .9, moteA
 function Z.startIntro(app)
     if not motionOn(app) then return end
     app.introDone = true
-    Z.intro = {fresh = true, t = 0, speed = 1, skipped = false, ev = {}, order = {}, landed = {}, nBtn = 0, Rmax = irisMax()}
+    -- juego normal con logo nuevo: el sello es el logo (en Vesperial Online el sello se queda como está)
+    local logoMode = app.mode ~= "online" and require("ui.menuart").logo(false) ~= nil
+    Z.intro = {fresh = true, t = 0, speed = 1, skipped = false, ev = {}, order = {}, landed = {}, nBtn = 0, Rmax = irisMax(), logoMode = logoMode}
     Z.dark = 1
     local it = Z.intro
     local function ev(t, f) it.ev[#it.ev + 1] = {t = t, f = f} end
@@ -403,7 +406,7 @@ function Z.startIntro(app)
     ev(TI.brk, function()
         playSfx(app, "rip"); playSfx(app, "reveal_boom"); hit(app, 22, .6)
         FX.shockwave(app, CX, CY, 1.5)   -- la misma onda expansiva que la victoria
-        explode(app, 1)
+        if not logoMode then explode(app, 1) end   -- (con el logo como sello no hay trozos de sello)
         dust(app, CX, CY, 90, 640, 1.2, 8)
         FX.ring(fxOf(app), CX, CY, 220, GOLD2, .7)
     end)
@@ -415,7 +418,12 @@ end
 function Z.introState()
     local it = Z.intro
     if not it then return nil end
-    return {logo = prog(it.t, TI.logo, TI.logo + .5), logoT = it.t - TI.logo, ui = prog(it.t, TI.logo + .1, TI.logo + .6), online = prog(it.t, TI.logo + .5, TI.logo + .75), t = it.t}
+    -- logo: 0..1 de la llegada del logo a su sitio (con logo nuevo, el viaje desde el centro tras el estallido);
+    -- clouds: 0..1 de la entrada de las nubes de los lados
+    local l0, l1 = TI.logo, TI.logo + .5
+    if it.logoMode then l0, l1 = TI.brk, TI.brk + .6 end
+    return {logo = prog(it.t, l0, l1), logoT = it.t - l1, ui = prog(it.t, TI.logo + .1, TI.logo + .6), online = prog(it.t, TI.logo + .5, TI.logo + .75),
+        clouds = prog(it.t, l0 + .1, l0 + .9), logoMode = it.logoMode, t = it.t}
 end
 
 function Z.blocking(app)
@@ -649,6 +657,42 @@ function Z.shakeOff(app)
     return sin(app.t * 91) * Z.shake * .6, cos(app.t * 77) * Z.shake * .6
 end
 
+-- Intro del juego normal con logo nuevo (art/ui/logo_vesperial.png): el «sello» es el propio logo. Cae al centro, late con la
+-- energía de las motas y, con el estallido, sube a su sitio del menú (Z.menuLogo, que rellena scenes/menu.lua cada fotograma).
+local function drawIntroLogo(it, t)
+    local M = Z.menuLogo
+    local im = M.img
+    local k = prog(t, TI.fall0, TI.hit)
+    local f = ei(k)
+    local x, y, sc, rot = CX, lerp(-140, CY, f), lerp(1.6, 1, f), (1 - f) * -.3
+    local since = t - TI.hit
+    if since > 0 then sc = sc * (1 + .05 * exp(-since * 9) * cos(since * 40)) end
+    local fr = moteFrac(it.motes)
+    local jit = prog(t, TI.moteA + .3, TI.brk) * 4
+    local fl = fr * .35 + fr * .15 * sin(t * (10 + fr * 24)) + prog(t, 1.75, TI.brk) * .35
+    sc = sc * (1 + .02 * fr * sin(t * (9 + fr * 22)))
+    local m = prog(t, TI.brk, TI.brk + .6)
+    if m > 0 then
+        local e = back(m)
+        x, y, rot, jit = lerp(CX, M.cx, e), lerp(CY, M.cy, e), 0, 0
+        fl = max(0, .5 * (1 - m * 2))
+    else x, y = x + (rand() - .5) * jit, y + (rand() - .5) * jit end
+    local alpha = clamp(k * 5)
+    local s = M.s * sc
+    local iw, ih = im:getDimensions()
+    g.setColor(0, 0, 0, .4 * alpha)
+    g.draw(im, x + 7 * sc, y + 14 * sc, rot, s, s, iw / 2, ih / 2)
+    g.setColor(1, 1, 1, alpha)
+    g.draw(im, x, y, rot, s, s, iw / 2, ih / 2)
+    if fl > .01 then
+        local mode = g.getBlendMode()
+        g.setBlendMode("add")
+        g.setColor(1, .9, .7, clamp(fl) * .5 * alpha)
+        g.draw(im, x, y, rot, s, s, iw / 2, ih / 2)
+        g.setBlendMode(mode)
+    end
+end
+
 function Z.drawOverlay(app)
     local it, tr = Z.intro, (app.trans and app.trans.kind == "seal") and app.trans or nil
     if (it or tr) and Z.dark and Z.dark > .003 then
@@ -661,7 +705,9 @@ function Z.drawOverlay(app)
     end
     if it then
         local t = it.t
-        if t > TI.fall0 and t < TI.brk then
+        if it.logoMode and Z.menuLogo then
+            if t > TI.fall0 and t < TI.brk + .6 then drawIntroLogo(it, t) end
+        elseif t > TI.fall0 and t < TI.brk then
             local k = prog(t, TI.fall0, TI.hit)
             local f = ei(k)
             local y, sc, rot = lerp(-80, CY, f), lerp(2.6, 1, f), (1 - f) * -.5
