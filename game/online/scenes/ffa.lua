@@ -963,7 +963,7 @@ local function drawUnit(i, u, glow, dimmed)
     local s = sideOf(i)
     local atk = F.attackOf({}, fightSide(s), u.lane)
     local att = {}
-    if u.backup then att[#att + 1] = {id = u.backup.id, up = u.backup.up} end
+    for _, b in ipairs(u.backups or (u.backup and {u.backup} or {})) do att[#att + 1] = {id = b.id, up = b.up} end   -- todos los Refuerzos
     for _, id in ipairs(u.equips or {}) do att[#att + 1] = {id = id} end
     local cw = UW * v.s * .9
     for k = #att, 1, -1 do

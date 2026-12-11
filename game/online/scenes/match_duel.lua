@@ -153,6 +153,11 @@ local function applyView(v)
             if type(sim) == "table" then
                 side.playsThisTurn, side.spellsThisTurn = tonumber(sim.plays) or 0, tonumber(sim.spells) or 0
                 side.capBonus = tonumber(sim.capBonus) or 0
+                -- cartas nuevas: mano máxima extra (Cangrejo cargado), descuento del próximo Equipo (Escudero forjado) y
+                -- muertes del duelo (Colosos que se abaratan por muertes)
+                side.handBonus = tonumber(sim.handBonus) or 0
+                side.equipDiscount = tonumber(sim.equipDiscount) or nil
+                if sim.deaths ~= nil then f.deaths = tonumber(sim.deaths) or 0 end
                 if type(sim.rs) == "table" then side.rs = sim.rs end
                 st.countsKnown = true
             end

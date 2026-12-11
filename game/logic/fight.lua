@@ -2518,10 +2518,16 @@ function F.startTurn(f, side)
         if u and not u.mute and C.byId[u.id].turn and not F.isEnamored(f, side, l) then trigger(f, side, l, C.byId[u.id].turn, u) end
     end
     -- Refuerzos detrás con behind.turn (behind.hurt: solo si la criatura de delante está herida)
+    -- (todos los Refuerzos de la fila, no solo el primero: con Formación puede haber varios)
     for l = 1, F.LANES do
         local u = side.lanes[l]
-        local bh = u and u.backup and not u.mute and C.byId[u.backup.id].behind
-        if bh and bh.turn and not f.outcome and (not bh.hurt or u.hp < u.max) then trigger(f, side, l, bh.turn, u) end
+        if u and not u.mute then
+            for _, b in ipairs(F.backupList(u)) do
+                local bh = C.byId[b.id] and C.byId[b.id].behind
+                if f.outcome or side.lanes[l] ~= u then break end
+                if bh and bh.turn and (not bh.hurt or u.hp < u.max) then trigger(f, side, l, bh.turn, u) end
+            end
+        end
     end
     -- los efectos que miran tu baza de póker (poker_if) esperan a que se reparta la nueva
     local late
@@ -2642,8 +2648,10 @@ end
 function F.attackFx(u)
     if u.mute then return nil end
     local out
-    local bh = u.backup and C.byId[u.backup.id] and C.byId[u.backup.id].behind
-    if bh and bh.attack then out = {bh.attack} end
+    for _, b in ipairs(F.backupList(u)) do   -- todos los Refuerzos de la fila
+        local bh = C.byId[b.id] and C.byId[b.id].behind
+        if bh and bh.attack then out = out or {}; out[#out + 1] = bh.attack end
+    end
     for _, id in ipairs(u.equips or {}) do
         local eq = C.byId[id] and C.byId[id].equip
         if eq and eq.attack and (not eq.fresh or u.sick) then
@@ -3238,23 +3246,26 @@ function F.ai(f, who)
         return c.bet ~= nil or c.effect == "power_damage" or c.effect == "double_nothing" or c.effect == "bank_shield"
             or c.effect == "snake_eyes" or (c.enter ~= nil and c.enter[1] == "poker_mult")
     end
+    -- el tope de jugadas es por turno: lo jugado antes de la baza cuenta (si no, podía hacer el doble)
+    local left = limit
     if not p.used then
         local pre = false
         for _, inst in ipairs(side.hand) do if needsPoker(C.byId[inst.id]) then pre = true end end
         if pre then
-            F.aiCards(f, side, limit, needsPoker)
+            left = left - (F.aiCards(f, side, limit, needsPoker) or 0)
             if f.outcome then return end
         end
     end
     F.pokerPlay(f, side)
     if f.outcome then return end
     -- 2) Cartas, de mayor a menor valor.
-    F.aiCards(f, side, limit)
+    if left > 0 then F.aiCards(f, side, left) end
 end
 
 -- Juega hasta `limit` cartas, de mayor a menor valor (only: filtro opcional de cartas).
 function F.aiCards(f, side, limit, only)
     local diff = f.difficulty
+    local played = 0
     for _ = 1, limit do
         local best, bi, bt
         for i, inst in ipairs(side.hand) do
@@ -3269,9 +3280,11 @@ function F.aiCards(f, side, limit, only)
         end
         if not bi or best < .8 then break end
         F.play(f, side, bi, bt)
+        played = played + 1
         E.wait(.25)
-        if f.outcome then return end
+        if f.outcome then return played end
     end
+    return played
 end
 
 -- Para la interfaz: ¿queda algo útil por hacer?

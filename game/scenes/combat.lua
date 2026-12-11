@@ -109,12 +109,13 @@ local function enemyHandPos(i, n)
     return 800 + (i - 1) * spacing, 34, (i - (n + 1) / 2) * .06
 end
 
--- Coste real de un Coloso en la mano (F.costOf); el resto de cartas lo pinta V.card como siempre.
+-- Coste real de una carta en la mano (F.costOf): Colosos, descuentos de equipo (Fragua sin fin, Escudero forjado,
+-- Grebas del yunque con Templado), Desborde (Contracorriente de memoria), Grumete... Si coincide con el de la carta, nil.
 local function handCost(inst)
     local cd = C.byId[inst.id]
-    if cd and cd.colossus and f and f.p then
+    if cd and f and f.p then
         local ok, v = pcall(F.costOf, f, f.p, inst)
-        if ok and type(v) == "number" then return v end
+        if ok and type(v) == "number" and v ~= C.cost(inst.id, inst.up) then return v end
     end
     return nil
 end
@@ -969,7 +970,10 @@ local function drawUnit(side, lane, u, glow, dimmed)
     -- cartas puestas debajo (refuerzo y equipos): asoman por detrás. Al pasar el ratón por la criatura,
     -- las de detrás suben y la de delante baja; al quitarlo vuelven a su sitio.
     local att = {}
-    if u.backup then att[#att+1] = {id=u.backup.id, up=u.backup.up, kind="reinforce", side=side, pair=C.byId[u.backup.id] and C.byId[u.backup.id].pair == u.id and not u.mute} end
+    -- todos los Refuerzos de la fila (con Formación puede haber varios), en orden: el primero es el que sale antes
+    for _, b in ipairs(F.backupList and F.backupList(u) or (u.backup and {u.backup} or {})) do
+        att[#att+1] = {id=b.id, up=b.up, kind="reinforce", side=side, pair=C.byId[b.id] and C.byId[b.id].pair == u.id and not u.mute}
+    end
     for _, id in ipairs(u.equips or {}) do att[#att+1] = {id=id, kind="equip", side=side} end
     local cx0, cy0 = v.x + ox, v.y + oy
     local cw = UW * v.s * .9

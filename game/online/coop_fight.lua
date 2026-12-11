@@ -716,6 +716,13 @@ local function drawUnit(S, app, side, lane, u, atk, glow, un, dimmed)
         r = r + ((hover and 1 or 0) - r) * math.min(1, app.dt * 10)
         F.rise[u.uid] = r
         local e = r * r * (3 - 2 * r)
+        -- con Formación hay más Refuerzos: asoman detrás del primero, un poco más arriba y a la derecha
+        local list = u.backups or {u.backup}
+        for k = #list, 2, -1 do
+            local bk = list[k]
+            V.card(bk.id, bk.up, cx0 + 10 * k + e * (8 + 18 * (k - 1)), cy0 - 8 * k - e * (UH * .42 + 22 * (k - 1)), cw,
+                {cos = cosOf(S, side), shadow = e > .1, rot = e * .05 * k, dim = e < .5})
+        end
         V.card(u.backup.id, u.backup.up, cx0 + 10 + e * 8, cy0 - 8 - e * (UH * .42), cw, {cos = cosOf(S, side), shadow = e > .1, rot = e * .05, dim = e < .5, glow = e > .6 and T.gold or nil, glowPulse = .4})
         if e > .6 then
             local tw = T.width("Refuerzo", "ui", 12) + 14
