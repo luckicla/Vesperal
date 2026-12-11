@@ -1837,6 +1837,30 @@ local function drawLeftColumn()
     end
 end
 
+-- (fuera de drawCombatBody: LuaJIT no admite más de 60 variables de fuera en una función)
+local function drawSpeedButton()
+    if battleSpeedOn() and not f.outcome then
+        T.button(app, "cb_speed", battleLabel(), BTN_SPEED.x, BTN_SPEED.y, BTN_SPEED.w, BTN_SPEED.h, cycleBattleSpeed, {style="ghost", size=16})
+    end
+end
+-- contador de la mano (cartas / máximo) y, con una mano enorme, los «+N» de las cartas que no se dibujan
+local function drawHandCounter()
+        local n, mxh = #f.p.hand, handMaxOf(f.p)
+        local col = n >= mxh and T.red or (n > 7 and T.gold or T.muted)
+        T.rrect(577 - 80, 699, 160, 20, 8, {.04,.03,.06}, .72)
+        T.text("Cartas en mano " .. n .. "/" .. mxh, 577 - 80, 701, "ui", 13, col, 160, "center")
+        if n > HAND_VIS then
+            local vis, off = handWindow(n)
+            local left, right = off, n - vis - off
+            if left > 0 then
+                T.button(app, "hand_left", "< +" .. left, 577 - 80 - 92, 696, 84, 26, function() view.handOff = math.max(0, off - 3) end, {size=13, style="ghost"})
+            end
+            if right > 0 then
+                T.button(app, "hand_right", "+" .. right .. " >", 577 + 80 + 8, 696, 84, 26, function() view.handOff = math.min(n - vis, off + 3) end, {size=13, style="ghost"})
+            end
+        end
+end
+
 local function drawCombatBody(a)
     local notMine = notMyTurn()
     SD.backdrop(app, view.sd)
@@ -1999,9 +2023,7 @@ local function drawCombatBody(a)
     end
     end
     -- velocidad de batalla (solo offline)
-    if battleSpeedOn() and not f.outcome then
-        T.button(app, "cb_speed", battleLabel(), BTN_SPEED.x, BTN_SPEED.y, BTN_SPEED.w, BTN_SPEED.h, cycleBattleSpeed, {style="ghost", size=16})
-    end
+    drawSpeedButton()
     -- reliquias y menú
     T.button(app, "cb_menu", "", 1222, 12, 44, 40, (D or not busy()) and function() openMenu() end or nil, {style="ghost", content=function(bx, by, bw, bh, txt)
         -- icono de ajustes del juego (ruedecita)
@@ -2060,23 +2082,7 @@ local function drawCombatBody(a)
             end
         end
     end
-    -- contador de la mano (cartas / máximo) y, con una mano enorme, los «+N» de las cartas que no se dibujan
-    do
-        local n, mxh = #f.p.hand, handMaxOf(f.p)
-        local col = n >= mxh and T.red or (n > 7 and T.gold or T.muted)
-        T.rrect(577 - 80, 699, 160, 20, 8, {.04,.03,.06}, .72)
-        T.text("Cartas en mano " .. n .. "/" .. mxh, 577 - 80, 701, "ui", 13, col, 160, "center")
-        if n > HAND_VIS then
-            local vis, off = handWindow(n)
-            local left, right = off, n - vis - off
-            if left > 0 then
-                T.button(app, "hand_left", "< +" .. left, 577 - 80 - 92, 696, 84, 26, function() view.handOff = math.max(0, off - 3) end, {size=13, style="ghost"})
-            end
-            if right > 0 then
-                T.button(app, "hand_right", "+" .. right .. " >", 577 + 80 + 8, 696, 84, 26, function() view.handOff = math.min(n - vis, off + 3) end, {size=13, style="ghost"})
-            end
-        end
-    end
+    drawHandCounter()
     if view.combo and app.t - view.combo.t < 2.2 and view.combo.hits >= 2 then
         local c = view.combo
         local k = app.t - c.t
