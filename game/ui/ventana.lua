@@ -788,7 +788,7 @@ function V.flat(app, x, y, w, h, opts)
         g.draw(wimg, ix, iy, 0, iw, ih)
         g.setShader()
     end
-    local gems = gemsFor(opts, app, w, h)
+    local gems = KEEP_GEMS and opts ~= nil and opts.gems == true   -- paneles de contenido: sin gemas (tapaban títulos y contadores)
     T.color({1, 1, 1}, FRAME_A)
     drawFrame(FX, FY, FW, FH, s, nil, gems)
     T.color({1, 1, 1}, 1)
