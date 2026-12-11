@@ -98,7 +98,7 @@ end
 -- 1. Recorrido del menú ------------------------------------------------------------------------------------------------
 app.data.options[Tut.KEY] = nil
 app.data.options.milo_intro = nil
-app.data.options.milo_v2 = nil
+app.data.options.milo_v3 = nil
 app.data.cursorAsked = true      -- cuenta vieja: con la versión 2 lo vuelve a hacer todo
 go("menu")
 frames(60, 1100, 650)
@@ -106,7 +106,7 @@ frames(60, 1100, 650)
 local Milo = require("ui.milo")
 check(app.guide ~= nil and app.guide.lines == Milo.LINES, "menú: primero se presenta Milo")
 check(#Milo.LINES >= 3 and #Milo.LINES <= 6, "presentación: entre 3 y 6 frases")
-check(app.data.options.milo_v2 == true and app.data.cursorAsked == nil, "presentación v2: la cuenta vieja vuelve a elegir mano")
+check(app.data.options.milo_v3 == true and app.data.cursorAsked == nil, "presentación v2: la cuenta vieja vuelve a elegir mano")
 check(not Milo.seen(app), "presentación: no cuenta como vista hasta acabar")
 for _ = 1, #Milo.LINES do if app.guide and app.guide.lines == Milo.LINES then advanceLine() end end
 check(app.guide == nil or app.guide.lines ~= Milo.LINES, "presentación: termina con clics")

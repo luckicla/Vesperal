@@ -14,7 +14,7 @@ local g = love.graphics
 
 local M = {}
 M.KEY = "milo_intro"
-M.V2 = "milo_v2"
+M.V2 = "milo_v3"   -- (subir el número vuelve a lanzar la presentación y los tutoriales a todas las cuentas)
 
 M.LINES = {
     "Bueno, bueno... ¿a quién tenemos aquí? Vaya quesito :3",

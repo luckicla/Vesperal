@@ -386,7 +386,7 @@ function S.draw(app)
         local mine = held and held.i == i
         local tx, ty = 0, 0
         if mine then tx, ty = app.mx - held.ox - x, app.my - held.oy - py end
-        local k, damp = mine and 420 or 140, mine and 26 or 9
+        local k, damp = mine and 420 or 320, mine and 26 or 33
         for _ = 1, 4 do   -- en 4 pasos: estable aunque un fotograma tarde
             local h = dt / 4
             g2.vx = g2.vx + ((tx - g2.dx) * k - g2.vx * damp) * h

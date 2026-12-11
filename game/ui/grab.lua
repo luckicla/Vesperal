@@ -1,7 +1,7 @@
 -- Agarrar y mover cosas del menú principal (offline y online, también el panel de modos de «Jugar»): botones y logotipo.
 --   * Un clic corto sigue siendo un clic: el botón se activa AL SOLTAR (si no lo has arrastrado ni lo has mantenido).
 --   * Si mantienes pulsado (más de HOLD s) o arrastras (más de MOVE px), lo coges: sigue al ratón con un poco de retraso,
---     se ladea con la velocidad y al soltarlo vuelve a su sitio con un rebote (muelle). Entonces NO hace clic.
+--     se ladea con la velocidad y al soltarlo vuelve a su sitio rápido y casi sin rebote. Entonces NO hace clic.
 --   * Solo en el menú, en PC (en móvil el toque ya va al soltar y desliza listas), sin ventana abierta ni transición.
 --   * Solo los botones del menú (ids «m_...» y los del panel de modos) y el logotipo: nada más del juego cambia.
 -- Enganches: Gb.offset (desde Z.button y el logotipo), Gb.press / Gb.release (desde main.lua).
@@ -34,7 +34,7 @@ local function step(it, tx, ty, mine, now)
     local dt = math.min(.05, math.max(0, now - (it.t or now)))
     it.t = now
     if dt <= 0 then return end
-    local k, damp = mine and 420 or 140, mine and 26 or 9
+    local k, damp = mine and 420 or 320, mine and 26 or 33   -- al soltar: vuelta rápida y casi sin rebote
     for _ = 1, 4 do   -- en 4 pasos: estable aunque un fotograma tarde
         local h = dt / 4
         it.vx = it.vx + ((tx - it.dx) * k - it.vx * damp) * h
