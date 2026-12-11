@@ -100,7 +100,7 @@ jobs:
           cat gradle.properties | grep '^app\.'
           for f in $(find app/src -name 'love.png'); do
             S=$(python3 -c "from PIL import Image; print(Image.open('$f').size[0])" 2>/dev/null || echo 192)
-            python3 -c "from PIL import Image; Image.open('../.github/icon.png').resize(($S,$S), Image.NEAREST).save('$f')" || true
+            python3 -c "from PIL import Image; Image.open('../.github/icon.png').resize(($S,$S), Image.LANCZOS).save('$f')" || true
           done
 
       - name: Llave de firma
@@ -153,10 +153,10 @@ jobs:
           ./love.AppImage --appimage-extract > /dev/null
           cat squashfs-root/bin/love Vesperal.love > love-fused
           mv love-fused squashfs-root/bin/love && chmod +x squashfs-root/bin/love
-          sed -i 's/^Name=.*/Name=Vesperal/' squashfs-root/*.desktop || true
+          sed -i 's/^Name=.*/Name=Vesperial/' squashfs-root/*.desktop || true
           pip install -q pillow
           for f in squashfs-root/*.png; do
-            [ -f "$f" ] && python3 -c "from PIL import Image; im=Image.open('$f'); Image.open('.github/icon.png').resize(im.size, Image.NEAREST).save('$f')" || true
+            [ -f "$f" ] && python3 -c "from PIL import Image; im=Image.open('$f'); Image.open('.github/icon.png').resize(im.size, Image.LANCZOS).save('$f')" || true
           done
           ARCH=x86_64 ./appimagetool --appimage-extract-and-run squashfs-root Vesperal-Linux.AppImage > /dev/null
 

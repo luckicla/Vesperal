@@ -1,4 +1,4 @@
-<p align="center"><img src=".github/readme/logo.webp" width="640" alt="Vesperal"></p>
+<p align="center"><img src=".github/readme/logo.webp" width="640" alt="Vesperial"></p>
 
 <p align="center"><b>Roguelike de cartas de fantasía en pixel art, con una baraja de póker de apoyo.</b></p>
 

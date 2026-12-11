@@ -34,7 +34,7 @@ local function step(it, tx, ty, mine, now)
     local dt = math.min(.05, math.max(0, now - (it.t or now)))
     it.t = now
     if dt <= 0 then return end
-    local k, damp = mine and 420 or 320, mine and 26 or 33   -- al soltar: vuelta rápida y casi sin rebote
+    local k, damp = mine and 420 or 1100, mine and 26 or 46   -- al soltar: vuelta seca (como mucho un rebote corto)
     for _ = 1, 4 do   -- en 4 pasos: estable aunque un fotograma tarde
         local h = dt / 4
         it.vx = it.vx + ((tx - it.dx) * k - it.vx * damp) * h

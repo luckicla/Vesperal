@@ -3,7 +3,7 @@ Unicode true
 !ifndef VERSION
   !define VERSION "0.0.0"
 !endif
-Name "Vesperal"
+Name "Vesperial"
 OutFile "Vesperal-Instalar.exe"
 InstallDir "$LOCALAPPDATA\Programs\Vesperal"
 RequestExecutionLevel user
