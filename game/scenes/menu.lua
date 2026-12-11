@@ -330,7 +330,7 @@ function S.draw(app)
     g.push(); g.translate(ppx, ppy)
     T.panel(84 + L, 646, 556, 52, {r=10, fill={.06,.04,.08}, alpha=.85})
     T.icon("coin", 112 + L, 672, 12, T.gold)
-    T.text(d.oro .. " oro", 132 + L, 660, "bold", 20, T.gold)
+    T.text(require("ui.oro").str(d.oro) .. " oro", 132 + L, 660, "bold", 20, T.gold)
     local owned, total = 0, 0
     -- las cartas de mods no cuentan en el total del juego base
     for _, c in ipairs(C.list) do

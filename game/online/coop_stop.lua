@@ -232,8 +232,13 @@ local function restPanel(app, S, slot, id)
         T.color(ok and T.mix(T.goldDk, T.gold, hv) or T.faint, ok and .9 or .4)
         g.polygon("fill", c[1], c[2] - 4, c[1] + 4, c[2], c[1], c[2] + 4, c[1] - 4, c[2])
     end
-    medallion(x + 54, y + 52, 32, accent, hv, app.t, ok)
-    T.icon(d.icon, x + 54, y + 52, 19, nil, ok and 1 or .4)
+    if T.emblem("hoguera_" .. id) then
+        if ok then T.glow(x + 54, y + 52, 32 * 2.2, accent, .16 + .24 * hv + .04 * math.sin(app.t * 2.2)) end
+        T.drawEmblem("hoguera_" .. id, x + 54, y + 52, 32 * 1.2, ok and 1 or .4, hv)
+    else
+        medallion(x + 54, y + 52, 32, accent, hv, app.t, ok)
+        T.icon(d.icon, x + 54, y + 52, 19, nil, ok and 1 or .4)
+    end
     local tw = PW - 112
     local size = 24
     local n, lh = T.lines(d.title, "display", size, tw)
@@ -287,8 +292,14 @@ function M.rest(S, app)
         local opt = REST[ps.chosen or "rest"] or REST.rest
         T.panel(x, y, w, h, {fill = {.09,.065,.115}, border = T.goldDk, gold = true})
         T.vgrad(x + 3, y + 3, w - 6, 90, opt.color, .18)
-        medallion(x + 70, y + 66, 38, opt.color, 1, app.t, true)
-        T.icon(opt.icon, x + 70, y + 66, 23)
+        local eid = "hoguera_" .. (ps.chosen or "rest")
+        if T.emblem(eid) then
+            T.glow(x + 70, y + 66, 38 * 2.2, opt.color, .16 + .24 + .04 * math.sin(app.t * 2.2))
+            T.drawEmblem(eid, x + 70, y + 66, 38 * 1.2, 1, 1)
+        else
+            medallion(x + 70, y + 66, 38, opt.color, 1, app.t, true)
+            T.icon(opt.icon, x + 70, y + 66, 23)
+        end
         local gift = r.gift
         local tw = gift and 560 or 880
         T.text(opt.title, x + 140, y + 22, "display", 30, T.gold, tw)
@@ -673,7 +684,8 @@ function M.finish(S, app)
         T.text(tostring(it[2]), cx - 60, y + 98, "num", 22, T.paper, 120, "center")
         T.text(it[1], cx - 60, y + 124, "ui", 13, T.muted, 120, "center")
     end
-    T.button(app, "cp_back", "Volver al menú online", T.W / 2 - 150, 600, 300, 56, function() S.exit() end, {style = "gold", size = 20, pulse = true})
+    -- sin botón: clic / toque en cualquier sitio (no antes de que termine de entrar el resumen)
+    T.tapAnywhere(app, "volver al menú online", (app.t - ps.t0 > .8) and function() S.exit() end or nil, 612, k)
     X.update(ps.fx, app.dt or 0)
     X.draw(ps.fx)
 end

@@ -288,6 +288,9 @@ function S.keypressed(app, key)
     if skipEnd() then return true end
     local v = S.view
     if key == "escape" and W.escape(app) then return true end
+    -- resumen final: Espacio / Intro equivalen al clic en cualquier sitio (no antes de que termine de entrar)
+    if v and (v.over or v.phase == "end") and (key == "return" or key == "space") and S.ps and S.ps.endChecked and not S.ps.endfx
+        and S.ps.t0 and app.t - S.ps.t0 > .8 then S.exit(); return true end
     if v and v.phase == "fight" and not v.over then return Fight.keypressed(S, app, key) end
     return not v      -- esperando: Escape solo pulsa «Cancelar» (nunca sale de golpe al menú)
 end

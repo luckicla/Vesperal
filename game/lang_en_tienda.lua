@@ -358,6 +358,7 @@ return {
     ["Te faltan %d de oro"] = "You are %d gold short",
     ["Temporada"] = "Season",
     ["Tienes %d de oro"] = "You have %d gold",
+    ["Tienes %s de oro"] = "You have %s gold",
     ["Tu sitio en la mesa"] = "Your seat at the table",
     ["Tus cartas ahora"] = "Your cards now",
     ["Verano"] = "Summer",

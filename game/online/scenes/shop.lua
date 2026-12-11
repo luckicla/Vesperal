@@ -1185,7 +1185,9 @@ local function drawDock(app)
     end
     if st == "buy" then
         local pt = priceOf(it)
-        if app.data.oro < pt then
+        if require("ui.oro").on() then
+            T.text(I.f("Tienes %s de oro", require("ui.oro").SYMBOL), ax, d.y + 92, "ui", 14, T.muted, aw)
+        elseif app.data.oro < pt then
             T.text(I.f("Te faltan %d de oro", pt - app.data.oro), ax, d.y + 92, "ui", 14, T.red, aw)
         else
             T.text(I.f("Tienes %d de oro", app.data.oro), ax, d.y + 92, "ui", 14, T.muted, aw)
@@ -1299,7 +1301,7 @@ function S.draw(app)
     local tw = T.font("display", 42):getWidth(require("idioma").tr("La Tienda"))
     local gx = math.max(290, 56 + tw + 26)
     T.icon("coin", gx, 64, 14, T.gold)
-    T.text(app.data.oro .. " oro", gx + 22, 48, "display", 24, T.gold)
+    T.text(require("ui.oro").str(app.data.oro) .. " oro", gx + 22, 48, "display", 24, T.gold)
     T.button(app, "sh_bazaar", "Bazar", 960, 38, 130, 42, function()
         app:go("bazaar", {online = true, back = "online_shop"})
     end, {style = "ghost", size = 17, icon = "bag"})

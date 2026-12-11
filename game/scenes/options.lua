@@ -280,18 +280,16 @@ function S.draw(app)
             if S.secret >= 10 then
                 S.secret = 0
                 app.data.debug = not app.data.debug
-                -- con sesión online el oro es del servidor: no se guarda ni se restaura el local (se rellena allí:
-                -- online/debug_gold.lua, para cualquier cuenta desde la 0031)
+                -- oro infinito (ui/oro.lua): al activar se guarda el oro de ahora; al desactivar se vuelve exactamente a él.
+                -- Con sesión, el servidor hace lo mismo con su saldo (online/debug_gold.lua, migración 0054) y manda el oro
+                -- definitivo al desactivar.
+                local O = require("ui.oro")
                 local online = app.online and app.online.loggedIn and app.online.loggedIn()
-                if app.data.debug then app.data.oroAntes = app.data.oro end
-                if not app.data.debug and app.data.oroAntes then
-                    if not online then app.data.oro = app.data.oroAntes end
-                    app.data.oroAntes = nil
-                end
+                if app.data.debug then O.enter(app.data) else O.leave(app.data) end
                 app:save(); app:play("rare")
                 app:notify(app.data.debug and "Modo depuración: oro infinito." or "Modo depuración desactivado.", T.gold)
-                if online and app.data.debug then
-                    pcall(function() require("online.debug_gold").refill(app, "toggle") end)
+                if online then
+                    pcall(function() require("online.debug_gold").toggle(app, app.data.debug) end)
                 end
             end
         end)

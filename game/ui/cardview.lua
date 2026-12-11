@@ -2429,7 +2429,10 @@ local function blackSet(id)
         local function im(n) return T.image(base .. n .. ".png") or false end
         s = {base = base, caras = {}, lejano = im("fondo_lejano") or im("fondo"), medio = im("fondo_medio"), cerca = im("fondo_cerca"),
             cuerpo = im("cuerpo"), brazos = im("cuerpo_brazos_cruzados"), pupilas = im("pupilas"), adornos = im("adornos")}
-        s.any = (s.lejano or s.medio or s.cerca or s.cuerpo or s.adornos or im("cara_neutra") or im("cara_mona")) and true or false
+        -- figuras completas (figura_<estado>.png: el personaje entero de pecho para arriba, una imagen por expresión): si existen,
+        -- se usan en lugar de cuerpo + cara (quedan mejor que una cara pegada sobre un cuerpo con la cara vacía)
+        s.fig = im("figura_neutra") and true or false
+        s.any = (s.lejano or s.medio or s.cerca or s.cuerpo or s.adornos or s.fig or im("cara_neutra") or im("cara_mona")) and true or false
         blackSets[id] = s
     end
     return s
@@ -2437,7 +2440,8 @@ end
 local function blackFace(s, state)
     local im = s.caras[state]
     if im == nil then
-        im = T.image(s.base .. "cara_" .. tostring(state) .. ".png") or (state ~= "neutra" and T.image(s.base .. "cara_neutra.png")) or false
+        local pre = s.fig and "figura_" or "cara_"
+        im = T.image(s.base .. pre .. tostring(state) .. ".png") or (state ~= "neutra" and T.image(s.base .. pre .. "neutra.png")) or false
         s.caras[state] = im
     end
     return im
@@ -2583,7 +2587,7 @@ local function blackUpdate(id, s, o, x, y, w, key)
     local fimg = blackFace(s, want)
     if want == "mona" and not fimg then fimg = blackFace(s, "neutra") end
     if fimg ~= st.faceImg then st.prevFace, st.faceImg, st.fadeF = st.faceImg, fimg, t end
-    local bimg = (wantBody == "brazos" and s.brazos) or s.cuerpo
+    local bimg = (not s.fig) and ((wantBody == "brazos" and s.brazos) or s.cuerpo) or nil   -- con figuras completas no hay cuerpo aparte
     if bimg ~= st.bodyImg then st.prevBody, st.bodyImg, st.fadeB = st.bodyImg, bimg, t end
     st.fk = motion and smoothstep((t - (st.fadeF or -9)) / .26) or 1
     st.bk = motion and smoothstep((t - (st.fadeB or -9)) / .3) or 1
@@ -2666,23 +2670,24 @@ local function blackPost(id, asFull, o, x, y, w, ft)
     end
     g.push()
     g.translate(px, py); g.rotate(st.rot); g.scale(sx, sy)
-    if not asFull and st.bodyImg then   -- sombra de la figura sobre el marco
-        local iw, ih = st.bodyImg:getDimensions()
+    local shImg = st.bodyImg or (s.fig and st.faceImg) or nil
+    if not asFull and shImg then   -- sombra de la figura sobre el marco
+        local iw, ih = shImg:getDimensions()
         local sc = math.max(ww / iw, wh / ih)
         T.color({0, 0, 0}, .30)
-        g.draw(st.bodyImg, 2.5, 3.5, 0, sc, sc, iw / 2, ih)
+        g.draw(shImg, 2.5, 3.5, 0, sc, sc, iw / 2, ih)
     end
     xfade(st.prevBody, st.bodyImg, st.bk, draw)
     -- cara: el parpadeo la aplasta en Y alrededor de la línea de los ojos y esconde las pupilas
     g.push()
     local eye = -wh * .56
-    g.translate(0, eye); g.scale(1, 1 - .6 * st.blink); g.translate(0, -eye)
+    g.translate(0, eye); g.scale(1, 1 - .6 * st.blink * (s.fig and 0 or 1)); g.translate(0, -eye)   -- (figura completa: sin aplastar)
     xfade(st.prevFace, st.faceImg, st.fk, draw)
     if s.pupilas and st.monaK > .02 then
         local a = st.monaK * (1 - st.blink)
         if asFull then
-            T.color({1, 1, 1}, a); layer(s.pupilas, -ww / 2, -wh, ww, wh, tx * 2 + st.px * 5, ty * 2 + st.py * 3, 9)
-        else plain(s.pupilas, a, st.px * 6, st.py * 3.5) end
+            T.color({1, 1, 1}, a); layer(s.pupilas, -ww / 2, -wh, ww, wh, tx * 2 + st.px * 2, ty * 2 + st.py * 1.2, 9)
+        else plain(s.pupilas, a, st.px * 2, st.py * 1.2) end   -- recorrido corto: las pupilas no se salen del ojo
     end
     g.pop()
     g.pop()

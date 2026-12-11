@@ -628,7 +628,9 @@ local function drawRules(app)
             if isBet and (host and r.mode ~= "ranked" or (tonumber(r.bet) or 0) > 0) then
                 local pot = (host and S.bet or tonumber(r.bet) or 0) * #members()
                 local curBet = host and S.bet or tonumber(r.bet) or 0
-                infoText = (curBet > 0 and I.f("Tu oro: %d. Bote: %d oro.", gold, pot) or I.f("Tu oro: %d.", gold)) ..
+                local oroTxt = require("ui.oro").on() and require("ui.oro").SYMBOL or nil   -- oro infinito: «∞»
+                infoText = (oroTxt and (curBet > 0 and I.f("Tu oro: %s. Bote: %d oro.", oroTxt, pot) or I.f("Tu oro: %s.", oroTxt))
+                    or (curBet > 0 and I.f("Tu oro: %d. Bote: %d oro.", gold, pot) or I.f("Tu oro: %d.", gold))) ..
                     " " .. I.tr("La apuesta se bloquea al empezar y la gana el ganador.")
                 local n, lhh = T.lines(infoText, "ui", 13, vp.w - 62)
                 il = n * lhh

@@ -25,6 +25,7 @@ local UW = 132
 local UH = UW * V.TH / V.TW
 local HERO = {e={x=582, y=58, r=30}, p={x=66, y=556, r=40}}
 local HAND_W, HAND_Y = 128, 598   -- la mano entera dentro de los 720 px (antes 640: se cortaba por abajo en ventanas 16:9)
+local BTN_SPEED = {x=1150, y=150, w=72, h=36}
 local PANEL = {x=912, y=318, w=356, h=394}
 local suitCol = function(s) return C.suits[s].color end
 
@@ -225,6 +226,25 @@ end
 
 -- Eventos de la lógica -------------------------------------------------------
 local function speed() return app.data.options.speed == "Rápida" and .55 or 1 end
+
+-- Velocidad de batalla (solo duelo offline): x1, x1.5, x2, x3. Acelera el reloj de las animaciones (ver S.update al final);
+-- no toca la lógica, los clics, la música ni los sonidos. En línea (conductor D, partida de prueba o app.mode online) no existe.
+local BATTLE_SPEEDS = {1, 1.5, 2, 3}
+local function battleSpeedOn() return not D and not (view and view.practice) and app.mode ~= "online" end
+local function battleMult()
+    if not battleSpeedOn() then return 1 end
+    local m = tonumber(app.data.options.battleSpeed)
+    for _, v in ipairs(BATTLE_SPEEDS) do if v == m then return m end end
+    return 1
+end
+local function battleLabel() local m = battleMult(); return "x" .. (m == 1.5 and "1.5" or tostring(math.floor(m))) end
+local function cycleBattleSpeed()
+    local m = battleMult()
+    local nxt = 1
+    for i, v in ipairs(BATTLE_SPEEDS) do if v == m then nxt = BATTLE_SPEEDS[i % #BATTLE_SPEEDS + 1] end end
+    app.data.options.battleSpeed = nxt
+    app:save()
+end
 
 local function onEvent(kind, d)
     local fx = view.fx
@@ -1978,6 +1998,10 @@ local function drawCombatBody(a)
         end
     end
     end
+    -- velocidad de batalla (solo offline)
+    if battleSpeedOn() and not f.outcome then
+        T.button(app, "cb_speed", battleLabel(), BTN_SPEED.x, BTN_SPEED.y, BTN_SPEED.w, BTN_SPEED.h, cycleBattleSpeed, {style="ghost", size=16})
+    end
     -- reliquias y menú
     T.button(app, "cb_menu", "", 1222, 12, 44, 40, (D or not busy()) and function() openMenu() end or nil, {style="ghost", content=function(bx, by, bw, bh, txt)
         -- icono de ajustes del juego (ruedecita)
@@ -2082,7 +2106,12 @@ local function drawCombatBody(a)
             local nl, lh = T.lines("«" .. line .. "»", "body", 18, 800)
             by = math.max(400, 384 + nl * lh + 16)
         end
-        T.button(app, "end_go", view.practice and "Volver al menú" or (win and "Recompensas" or "Ver resumen"), T.W/2 - 130, by, 260, 58, finishFight, {style="gold", size=21})
+        -- sin botón: clic / toque en cualquier sitio (o Espacio / Intro); se ignora mientras entra el cartel, para que el último
+        -- ataque o el clic que soltó la carta no lo salten sin querer
+        view.tapAt = view.tapAt or app.t
+        view.tapReady = app.t - view.tapAt > .6
+        T.tapAnywhere(app, view.practice and "volver al menú" or (win and "ver las recompensas" or "continuar"),
+            view.tapReady and finishFight or nil, by + 14, k)
     end
 end
 
@@ -2306,7 +2335,7 @@ function S.keypressed(a, key)
         return true
     end
     if f.outcome then
-        if not D and (key == "return" or key == "space") and not busy() and view.outcomeAt then finishFight() end
+        if not D and (key == "return" or key == "space") and not busy() and view.outcomeAt and view.tapReady then finishFight() end
         return true
     end
     if key == "space" and f.active == "p" and not busy() then
@@ -2343,10 +2372,46 @@ function S.update(a, dt)
         local cd = C.byId[hv.id]
         if cd and cd.black and love.timer.getTime() - hv.t < .5 and app.t - (view.hoverSayT or -9) > 8 then
             view.hoverSayT = app.t
-            X.float(view.fx, math.max(220, math.min(900, hv.x)), math.max(70, hv.y - 110), "¿Q-qué miras? ...Sigue mirando.", {1, .55, .8}, 20, {font="display", life=2.2, rise=30})
+            -- tsundere: se hace el ofendido aunque le encanta que le miren
+            local LINES = {"¿Q-qué miras?", "¿Q-qué miras? ¡Hmph!", "¡N-no me mires tanto!", "¿Qué? ¡No es que me guste que me mires!"}
+            X.float(view.fx, math.max(220, math.min(900, hv.x)), math.max(70, hv.y - 110), LINES[love.math.random(#LINES)], {1, .55, .8}, 20, {font="display", life=2.2, rise=30})
         end
     end
     baseUpdate(a, dt)
 end
+
+-- Reloj de batalla: con velocidad distinta de x1, update/draw/ratón/teclas de este escenario corren con app.t y app.dt
+-- escalados (view.clk). Todo lo que se anima por app.t, app.dt, dt o E.wait va a la vez; al salir se restauran los reales.
+-- Mientras la velocidad sea x1 y nunca se haya cambiado, se llama directo (idéntico al comportamiento anterior).
+local function clocked(name, isUpdate)
+    local fn = S[name]
+    S[name] = function(a, ...)
+        if not view then return fn(a, ...) end
+        local m = battleMult()
+        if m == 1 and not view.clk then return fn(a, ...) end
+        local rt, rdt = app.t, app.dt
+        view.clk = view.clk or rt
+        local args = {...}
+        if isUpdate then
+            view.cdt = (args[1] or rdt or 0) * m
+            view.clk = view.clk + view.cdt
+            args[1] = view.cdt
+        end
+        local ct = view.clk
+        app.t, app.dt = ct, view.cdt or rdt
+        local pt, sdt = app.pulseTime, app.sudden and app.sudden.t
+        local res = table.pack(pcall(fn, a, table.unpack(args, 1, select("#", ...))))
+        app.t, app.dt = rt, rdt
+        if app.pulseTime ~= pt and app.pulseTime == ct then app.pulseTime = rt end
+        if app.sudden and app.sudden.t ~= sdt and app.sudden.t == ct then app.sudden.t = rt end
+        if not res[1] then error(res[2], 0) end
+        return table.unpack(res, 2, res.n)
+    end
+end
+clocked("update", true)
+clocked("draw")
+clocked("mousepressed")
+clocked("mousereleased")
+clocked("keypressed")
 
 return S

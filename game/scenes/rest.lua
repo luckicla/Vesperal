@@ -493,10 +493,13 @@ function S.drawFrame(app, fl)
         diamond(mx + s * 182, my, 2.5, T.goldDk)
     end
     T.glow(mx, my, 50, {1,.55,.22}, .30 * fl)
-    T.color({.07,.04,.08}); g.circle("fill", mx, my, 22, 28)
-    g.setLineWidth(3); T.color(T.gold); g.circle("line", mx, my, 22, 28)
-    g.setLineWidth(1); T.color(T.goldDk); g.circle("line", mx, my, 17, 28)
-    if T.image("art/iconos/fire.png") then T.icon("fire", mx, my + 1, 14) else T.icon("star", mx, my, 14, T.gold) end
+    -- art/ui/emblemas/hoguera_insignia.png sustituye al aro y al icono de código
+    if not T.drawEmblem("hoguera_insignia", mx, my, 25) then
+        T.color({.07,.04,.08}); g.circle("fill", mx, my, 22, 28)
+        g.setLineWidth(3); T.color(T.gold); g.circle("line", mx, my, 22, 28)
+        g.setLineWidth(1); T.color(T.goldDk); g.circle("line", mx, my, 17, 28)
+        if T.image("art/iconos/fire.png") then T.icon("fire", mx, my + 1, 14) else T.icon("star", mx, my, 14, T.gold) end
+    end
     -- adornos del lado y de abajo
     for _, p in ipairs({{SX - 6, SY + SH / 2}, {SX + SW + 6, SY + SH / 2}}) do
         diamond(p[1], p[2], 8, T.gold); diamond(p[1], p[2], 4, {.10,.06,.11})
@@ -628,8 +631,14 @@ local function option(app, slot, id)
         T.color(ok and T.mix(T.goldDk, T.gold, hv) or T.faint, ok and .9 or .4)
         g.polygon("fill", c[1], c[2] - 4, c[1] + 4, c[2], c[1], c[2] + 4, c[1] - 4, c[2])
     end
-    medallion(x + 54, y + 52, 32, accent, hv, app.t, ok)
-    d.icon(x + 54, y + 52, 19, ok)
+    -- art/ui/emblemas/hoguera_<opción>.png sustituye al aro y al icono de código (apagado: más tenue)
+    if T.emblem("hoguera_" .. id) then
+        if ok then T.glow(x + 54, y + 52, 32 * 2.2, accent, .16 + .24 * hv + .04 * math.sin(app.t * 2.2)) end
+        T.drawEmblem("hoguera_" .. id, x + 54, y + 52, 32 * 1.2, ok and 1 or .4, hv)
+    else
+        medallion(x + 54, y + 52, 32, accent, hv, app.t, ok)
+        d.icon(x + 54, y + 52, 19, ok)
+    end
     local tw = PW - 112
     local size = 24
     local n, lh = T.lines(d.title, "display", size, tw)
@@ -692,8 +701,13 @@ local function drawResult(app)
     local x, y, w, h = SX, PY, SW, 170
     T.panel(x, y, w, h, {fill={.09,.065,.115}, border=T.goldDk, gold=true})
     T.vgrad(x + 3, y + 3, w - 6, 90, d.color, .18)
-    medallion(x + 70, y + 66, 38, d.color, 1, app.t, true)
-    d.icon(x + 70, y + 66, 23, true)
+    if T.emblem("hoguera_" .. (S.done or "rest")) then
+        T.glow(x + 70, y + 66, 38 * 2.2, d.color, .16 + .24 + .04 * math.sin(app.t * 2.2))
+        T.drawEmblem("hoguera_" .. (S.done or "rest"), x + 70, y + 66, 38 * 1.2, 1, 1)
+    else
+        medallion(x + 70, y + 66, 38, d.color, 1, app.t, true)
+        d.icon(x + 70, y + 66, 23, true)
+    end
     local gift = S.gift
     local tw = gift and 560 or 880
     T.text(d.title, x + 140, y + 22, "display", 30, T.gold, tw)

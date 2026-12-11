@@ -12,6 +12,7 @@ local M = {}
 local X0, DX = 150, 162
 local ROWS = {[1] = 206, [2] = 332, [3] = 458}
 local icons = {duel = "swords", elite = "skull", shop = "bag", rest = "fire", event = "question", treasure = "chest", boss = "crown"}
+local emblemName = {duel = "mapa_duelo", elite = "mapa_elite", shop = "mapa_tienda", rest = "mapa_hoguera", event = "mapa_evento", treasure = "mapa_tesoro", boss = "mapa_jefe"}
 local colors = {duel = {.85,.80,.78}, elite = {1,.45,.4}, shop = T.gold, rest = {1,.6,.3}, event = {.65,.6,1}, treasure = {1,.85,.45}, boss = {1,.35,.35}}
 
 local function setCols(n) DX = n >= 7 and 162 or math.floor(980 / math.max(1, n - 1)) end
@@ -151,6 +152,9 @@ function M.draw(S, app, mv, res)
                 else
                     V.bossFrame(qx, qy, (rr - 2 * P) * V.BOSS_K, past and .4 or (dim and .5 or 1))
                 end
+            elseif T.emblem(emblemName[n.type]) then
+                -- art/ui/emblemas/mapa_<tipo>.png sustituye al marco + icono de código (igual que en el mapa normal)
+                T.drawEmblem(emblemName[n.type], qx, qy, rr * 1.25, past and .45 or (dim and .4 or (can and 1 or .8)), 0, true)
             else
                 local ring = visited and T.gold or can and col or {.42,.36,.50}
                 local al = past and .5 or (dim and .45 or 1)

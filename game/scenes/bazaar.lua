@@ -2470,7 +2470,7 @@ function S.draw(app)
         local tw = T.font("display", 42):getWidth(require("idioma").tr("El Bazar"))
         local gx = math.max(290, 56 + tw + 26)
         T.icon("coin", gx, 64, 14, T.gold)
-        T.text(app.data.oro .. " oro", gx + 22, 48, "display", 24, T.gold)
+        T.text(require("ui.oro").str(app.data.oro) .. " oro", gx + 22, 48, "display", 24, T.gold)
         if S.tab ~= "poker" then S.tab = "packs" end
         T.button(app, "tab_packs", "Sobres", 520, 40, 140, 48, function() S.tab = "packs" end, {selected=S.tab == "packs", style=S.tab == "packs" and "normal" or "ghost", size=18})
         T.button(app, "tab_poker", "Barajas de póker", 670, 40, 210, 48, function() S.tab = "poker" end, {selected=S.tab == "poker", style=S.tab == "poker" and "normal" or "ghost", size=18})

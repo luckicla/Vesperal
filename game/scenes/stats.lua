@@ -283,7 +283,7 @@ local function tiempo(app, v, delay)
     T.text("Tiempo jugado", ix, iy - 2, "ui", 16, T.muted, iw)
     T.text(clock(st.time * k), ix, iy + 14, "display", 40, T.paper, iw)
     row(ix, iy + 70, iw, "coin", "Oro ganado en total", whole(st.goldTotal, k), T.gold)
-    row(ix, iy + 106, iw, "bag", "Oro en tu bolsa", whole(v.d.oro or 0, k))
+    row(ix, iy + 106, iw, "bag", "Oro en tu bolsa", require("ui.oro").on() and require("ui.oro").SYMBOL or whole(v.d.oro or 0, k))
     finish(oa)
 end
 

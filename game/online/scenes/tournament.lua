@@ -611,7 +611,7 @@ local function goldBox(app)
     local oro = app.data and app.data.oro
     if oro then
         T.text("Tu oro", 820, 30, "ui", 14, T.muted, 80, "right")
-        W.gold(910, 26, oro, 20, "left")
+        W.gold(910, 26, require("ui.oro").on() and require("ui.oro").SYMBOL or oro, 20, "left")
     end
 end
 

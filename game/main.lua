@@ -226,6 +226,8 @@ local function bootAll(tick)
     tick(.02)
     app.data = S.load()
     S.stats(app.data)   -- estadísticas del perfil (valores por defecto en perfiles viejos)
+    -- reset del oro a 225, una sola vez por perfil (con sesión, el oro lo vuelve a poner el servidor, que ya lo tiene a 225)
+    if require("ui.oro").reset225(app.data) then pcall(S.write, app.data) end
     app.data.options.language = app.data.options.language or "en"
     app.data.options.master = app.data.options.master or 100
     require("idioma").set(app.data.options.language)
@@ -399,9 +401,10 @@ function love.update(dt)
         local r = love.thread.getChannel("vesperal_pick"):pop()
         if r then app.pickThread = nil; app:loadProfileFromPath(r) end
     end
-    -- modo depuración: oro infinito en local. Con sesión online el oro es del servidor y no se falsea aquí (se vería un número
-    -- que el servidor no acepta): online/debug_gold.lua se lo pide al servidor, que solo lo da a las cuentas de desarrollo
-    if app.data and app.data.debug and not (app.online and app.online.loggedIn and app.online.loggedIn()) then app.data.oro = 999999 end
+    -- modo depuración: oro infinito (ui/oro.lua). El oro interno se mantiene alto para que comprar no lo gaste y todas las
+    -- pantallas enseñan «∞». El de verdad se guarda en app.data.oroAntes y, con sesión, en el servidor (online/debug_gold.lua,
+    -- migración 0054), y al desactivarlo se vuelve exactamente a ese oro.
+    if app.data and app.data.debug then app.data.oro = require("ui.oro").FORCED end
     if app.data and app.mx then T.relicMotion = app.data.options.motion; T.relicMx, T.relicMy = app.mx, app.my end
     if app.data and app.mx then V.mx, V.my = app.mx, app.my; V.eyeFollow = app.data.options.eyeFollow ~= false
         local o = app.data.options

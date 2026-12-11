@@ -218,6 +218,8 @@ return {
     ["Tu mazo no es válido para estas normas."] = "Your deck is not valid for these rules.",
     ["Tu mazo tiene cartas de más rareza de la permitida."] = "Your deck has cards above the allowed rarity.",
     ["Tu oro: %d."] = "Your gold: %d.",
+    ["Tu oro: %s."] = "Your gold: %s.",
+    ["Tu oro: %s. Bote: %d oro."] = "Your gold: %s. Pot: %d gold.",
     ["Tu oro: %d. Bote: %d oro."] = "Your gold: %d. Pot: %d gold.",
     ["Tu sesión ha caducado. Vuelve a entrar."] = "Your session has expired. Sign in again.",
     ["Título"] = "Title",

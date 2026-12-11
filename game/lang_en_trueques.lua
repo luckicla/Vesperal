@@ -10,6 +10,7 @@ return {
     ["Lo que das"] = "What you give",
     ["Lo que recibes"] = "What you get",
     ["Tu oro libre: %d"] = "Your free gold: %d",
+    ["Tu oro libre: %s"] = "Your free gold: %s",
     ["Colección de %s"] = "%s's collection",
     ["Oro que das"] = "Gold you give",
     ["Oro que pides"] = "Gold you ask",

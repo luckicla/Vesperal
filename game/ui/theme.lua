@@ -137,25 +137,89 @@ function T.drawContain(img, x, y, w, h, a)
     T.color({1,1,1}, a)
     g.draw(img, x + w / 2, y + h / 2, 0, s, s, iw / 2, ih / 2)
 end
-function T.forgetImage(path) imgCache[path] = nil end
+local imgRetry = {}     -- ruta -> {t=hora del próximo intento, n=intentos, exists=bool}
+function T.forgetImage(path) imgCache[path] = nil; imgRetry[path] = nil end
 T.imagePath = setmetatable({}, {__mode = "k"})   -- imagen -> ruta (para medirla: V.frameInner)
+-- Carga una imagen probando varias vías (ruta directa con y sin mipmaps; datos de imagen con y sin mipmaps).
+local function loadImage(path)
+    local function finish(i)
+        pcall(function() i:setFilter("linear", "nearest") end)
+        pcall(function() i:setMipmapFilter("linear", 0) end)
+        return i
+    end
+    local ok, i = pcall(g.newImage, path, {mipmaps=true})
+    if ok and i then return finish(i) end
+    local err = tostring(i)
+    ok, i = pcall(g.newImage, path)
+    if ok and i then return finish(i) end
+    local okD, d = pcall(love.image.newImageData, path)
+    if okD and d then
+        ok, i = pcall(g.newImage, d, {mipmaps=true})
+        if ok and i then return finish(i) end
+        ok, i = pcall(g.newImage, d)
+        if ok and i then return finish(i) end
+        err = tostring(i)
+    else
+        err = tostring(d)
+    end
+    return nil, err
+end
+-- Una carga fallida NO se guarda para siempre: «false» solo dura unos segundos y luego se vuelve a intentar
+-- (la imagen puede haberse pedido en un mal momento: durante la carga repartida del arranque, con un lienzo activo,
+-- al recargar mods...). T.imageState(path) dice si el archivo existe aunque aún no se haya podido cargar.
+T.imageErrors = {}      -- ruta -> último error (para depurar)
+function T.imageState(path)
+    local st = imgRetry[path]
+    return st and st.exists or false
+end
 function T.image(path)
     local img = imgCache[path]
-    if img == nil then
-        img = false
-        if love.filesystem.getInfo(path) then
-            local ok, i = pcall(g.newImage, path, {mipmaps=true})
-            if not ok then ok, i = pcall(g.newImage, path) end
-            if ok then
-                i:setFilter("linear", "nearest")
-                pcall(function() i:setMipmapFilter("linear", 0) end)
-                img = i
-                T.imagePath[i] = path
-            end
+    if img then return img end
+    local now = love.timer and love.timer.getTime() or 0
+    local st = imgRetry[path]
+    if img == false and st and now < st.t then return false end
+    st = st or {n = 0}
+    imgRetry[path] = st
+    img = false
+    st.exists = false
+    local okI, info = pcall(love.filesystem.getInfo, path)
+    if okI and info then
+        st.exists = true
+        local i, err = loadImage(path)
+        if i then
+            img = i
+            T.imagePath[i] = path
+            T.imageErrors[path] = nil
+            imgRetry[path] = nil
+        else
+            T.imageErrors[path] = err
         end
-        imgCache[path] = img
     end
+    if not img then
+        st.n = (st.n or 0) + 1
+        -- ausente: se vuelve a mirar cada 5 s (un mod puede añadirla); existe pero falló: cada 0,5 s al principio, luego cada 3 s
+        st.t = now + (st.exists and (st.n < 10 and .5 or 3) or 5)
+    end
+    imgCache[path] = img
     return img
+end
+-- Emblemas opcionales: art/ui/emblemas/<nombre>.png (PNG cuadrado, fondo transparente; ya lleva su aro y su icono).
+-- Si existe, sustituye al aro + icono dibujados con código. Devuelve la imagen o false.
+function T.emblem(name)
+    return name and T.image("art/ui/emblemas/" .. name .. ".png") or false
+end
+-- Dibuja el emblema `name` centrado en (x, y) cabiendo en un cuadrado de lado 2r (r = radio del aro de código).
+-- hv (0..1) = realce con el ratón encima; con las animaciones activas respira un poco, como los iconos. Devuelve true si se dibujó.
+function T.drawEmblem(name, x, y, r, a, hv, still)
+    local img = T.emblem(name)
+    if not img then return false end
+    local k = 1 + (hv or 0) * .06
+    if not still and T.relicMotion ~= false then
+        local tt = love.timer and love.timer.getTime() or 0
+        k = k * (1 + math.sin(tt * 1.3 + x * .013 + y * .007) * .02)
+    end
+    T.drawFit(img, x, y, r * k, a)
+    return true
 end
 -- Dibuja una imagen centrada que cabe en un cuadrado de lado 2r.
 function T.drawFit(img, x, y, r, a)
@@ -1157,6 +1221,11 @@ function T.relicIcon(n, x, y, r, a, id, opts)
     if img then
         T.glow(x, y, r * 1.6 * gk, gcol, (rar and rar.key ~= "common" and .26 or .18) * a)
         T.drawFit(img, x, y, r * 1.15, a)
+        return
+    end
+    if id and T.imageState("art/reliquias/" .. id .. ".png") then
+        -- el archivo existe pero aún no ha cargado (se reintenta solo): nada de círculo de reserva, solo el halo
+        T.glow(x, y, r * 1.6 * gk, gcol, (rar and rar.key ~= "common" and .26 or .18) * a)
         return
     end
     T.glow(x, y, r * 1.6 * gk, gcol, (rar and rar.key ~= "common" and .26 or .18) * a)

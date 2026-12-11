@@ -45,12 +45,15 @@ function MU.badge(app, cx, cy, r, leagueName, a, glow)
     local oa = T.gAlpha
     T.gAlpha = oa * a
     if glow and glow > 0 then T.glow(cx, cy, r * 2.2, l.color, .35 * glow) end
-    T.color({.03, .02, .05}, 1); V.pixelDisc(cx, cy, r + 6, 3)
-    T.color(T.mix(l.color, {0, 0, 0}, .4), 1); V.pixelDisc(cx, cy + 1, r + 4, 3)
-    T.color(l.color, 1); V.pixelDisc(cx, cy - 1, r + 3, 3)
-    T.color({.07, .05, .10}, 1); V.pixelDisc(cx, cy, r - 2, 3)
-    T.color(l.color, .22); V.pixelDisc(cx, cy, r - 2, 3)
-    T.icon(l.icon, cx, cy, r * .62, l.color)
+    -- art/ui/emblemas/liga_<nombre>.png (bronce, plata, oro, arcano, eclipse) sustituye al disco + icono de código
+    if not T.drawEmblem("liga_" .. l.name:lower(), cx, cy, r + 6, 1) then
+        T.color({.03, .02, .05}, 1); V.pixelDisc(cx, cy, r + 6, 3)
+        T.color(T.mix(l.color, {0, 0, 0}, .4), 1); V.pixelDisc(cx, cy + 1, r + 4, 3)
+        T.color(l.color, 1); V.pixelDisc(cx, cy - 1, r + 3, 3)
+        T.color({.07, .05, .10}, 1); V.pixelDisc(cx, cy, r - 2, 3)
+        T.color(l.color, .22); V.pixelDisc(cx, cy, r - 2, 3)
+        T.icon(l.icon, cx, cy, r * .62, l.color)
+    end
     T.gAlpha = oa
 end
 

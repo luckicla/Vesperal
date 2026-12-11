@@ -8,7 +8,10 @@ return {
     ["de vida por turno"] = "life per turn",
     ["Cartas en mano"] = "Cards in hand",
     ["Ven aquí, guapo... uy, tú no, que el mío es mi jugador."] = "Come here, handsome... oh, not you, mine is my player.",
-    ["¿Q-qué miras? ...Sigue mirando."] = "W-what are you looking at? ...Keep looking.",
+    ["¿Q-qué miras?"] = "W-what are you looking at?",
+    ["¿Q-qué miras? ¡Hmph!"] = "W-what are you looking at? Hmph!",
+    ["¡N-no me mires tanto!"] = "D-don't stare at me so much!",
+    ["¿Qué? ¡No es que me guste que me mires!"] = "What? It's not like I like you looking at me!",
     ["¡Oye! Solo me toca mi jugador."] = "Hey! Only my player gets to touch me.",
     ["Uy, no, cielo. Esto para ti."] = "Oh, no, sweetheart. This is for you.",
     ["¿Ves? Juntos somos imparables, cariño."] = "See? Together we're unstoppable, darling.",
@@ -26,4 +29,8 @@ return {
         "Y-you found me? ...It's not like I'm happy, okay? Well, a little. Fine, a lot. Take me with you and don't let go.",
     ["Mírate, con esas manos tan rápidas... Me has abierto y ya no hay vuelta atrás: soy todo tuyo. Trátame bien y te haré ganar, guapo."] =
         "Look at you, with those quick hands... You opened me and there's no going back: I'm all yours. Treat me well and I'll make you win, handsome.",
+    ["Haz clic en cualquier sitio para ver las recompensas"] = "Click anywhere to see the rewards",
+    ["Toca en cualquier sitio para ver las recompensas"] = "Tap anywhere to see the rewards",
+    ["Haz clic en cualquier sitio para continuar"] = "Click anywhere to continue",
+    ["Toca en cualquier sitio para continuar"] = "Tap anywhere to continue",
 }

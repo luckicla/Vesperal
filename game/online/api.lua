@@ -110,7 +110,8 @@ local SPEC = {
     get_cosmetics      = {"user_ids", retries = 1, timeout = 10},
     import_local_profile = {"collection", "gold", "decks", timeout = 20},   -- una sola vez por cuenta
     get_foil_styles    = {retries = 2, timeout = 12},   -- (0040) estilo de cada copia foil: {styles = {card_id = {estilo, ...}}}
-    debug_refill_gold  = {retries = 1, timeout = 12},   -- (0030) oro a 999999, solo cuentas de desarrollo; ver online/debug_gold.lua
+    debug_refill_gold  = {retries = 1, timeout = 12},   -- (0030) obsoleta desde la 0054 (solo activa el infinito); ver online/debug_gold.lua
+    debug_gold_set     = {"enabled", retries = 1, timeout = 12},   -- (0054) oro infinito del modo depuración: activar/desactivar; el saldo lo calcula el servidor
     submit_offline_run = {"run_id", "rewards", retries = 2},   -- idempotente: el servidor descarta repetidos
     -- amigos
     friend_request     = {"user_id"},

@@ -5,6 +5,11 @@ local g = love.graphics
 local Au = {}
 
 local SRC = [[
+#ifdef GL_ES
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#endif
+#endif
 uniform vec2 hsize;     // mitad del ancho y del alto de la carta
 uniform vec2 box;       // tamaño total del área que se pinta
 uniform float rad;      // radio de las esquinas
@@ -30,8 +35,10 @@ vec4 effect(vec4 color, Image tex, vec2 uv, vec2 sc) {
     vec2 p = (uv - 0.5) * box;
     if (quad > 0.5) {
         // punto de pantalla -> sistema de la carta (centrado, en px): la aureola sigue la forma real, también inclinada en 3D
-        vec3 s = vec3(org + uv * box, 1.0);
+        // (el punto va relativo a la esquina del área: números pequeños, que en móvil no pierden precisión)
+        vec3 s = vec3(uv * box, 1.0);
         vec3 h = vec3(dot(hm0, s), dot(hm1, s), dot(hm2, s));
+        if (h.z <= 0.0) { return vec4(0.0); }
         vec2 cu = h.xy / h.z;
         p = (cu - 0.5) * 2.0 * hsize;
     }
@@ -161,7 +168,12 @@ local function invHomography(q)
     local D, E, F = f * gg - d, a - c * gg, c * d - a * f
     local G, H, I = d * hh - e * gg, b * gg - a * hh, a * e - b * d
     if math.abs(a * A + b * D + c * G) < 1e-9 then return nil end
-    return {A, B, Cc}, {D, E, F}, {G, H, I}
+    -- la matriz vale igual multiplicada por cualquier número (se divide por z): se normaliza para que G..I sean pequeños y
+    -- positivos (z > 0 dentro de la carta) y los números no se disparen en la GPU del móvil
+    local m = math.max(math.abs(A), math.abs(B), math.abs(Cc), math.abs(D), math.abs(E), math.abs(F), math.abs(G), math.abs(H), math.abs(I))
+    if m < 1e-12 then return nil end
+    local k = (I < 0 and -1 or 1) / m
+    return {A * k, B * k, Cc * k}, {D * k, E * k, F * k}, {G * k, H * k, I * k}
 end
 
 -- Aureola con la forma real de la carta: q = {x1,y1, x2,y2, x3,y3, x4,y4 (esquinas en pantalla, en orden), hw, hh (media
@@ -169,20 +181,26 @@ end
 function Au.drawQuad(q, color, o)
     init()
     if not shader then return false end
-    local r0, r1, r2 = invHomography(q)
-    if not r0 then return true end
     local minx, maxx, miny, maxy = math.huge, -math.huge, math.huge, -math.huge
     for i = 1, 7, 2 do
         minx, maxx = math.min(minx, q[i]), math.max(maxx, q[i])
         miny, maxy = math.min(miny, q[i + 1]), math.max(maxy, q[i + 1])
     end
+    if maxx - minx < 1 or maxy - miny < 1 then return true end
     o.quadT = true
-    return core(q.hw * 2, q.hh * 2, q.rad, color, o, function(pad)
+    local okq = true
+    local res = core(q.hw * 2, q.hh * 2, q.rad, color, o, function(pad)
         local bx, by, bw, bh = minx - pad, miny - pad, maxx - minx + pad * 2, maxy - miny + pad * 2
-        send("quad", 1); send("org", {bx, by})
+        -- homografía con las esquinas relativas a la esquina del área (en móvil los shaders pierden precisión con números grandes)
+        local lq = {}
+        for i = 1, 7, 2 do lq[i], lq[i + 1] = q[i] - bx, q[i + 1] - by end
+        local r0, r1, r2 = invHomography(lq)
+        if not r0 then okq = false; return bx, by, 0, 0 end
+        send("quad", 1); send("org", {0, 0})
         send("hm0", r0); send("hm1", r1); send("hm2", r2)
         return bx, by, bw, bh
     end)
+    return okq and res or true
 end
 
 function Au.available() init(); return shader and true or false end

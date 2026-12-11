@@ -428,7 +428,7 @@ local function drawColumn(app, side, k)
     T.icon(side == "give" and "bag" or "chest", x + 30, y + 26, 12, T.gold)
     T.text(title, x + 50, y + 10, "display", 26, T.gold, w - 70)
     local sub
-    if side == "give" then sub = I.f("Tu oro libre: %d", S.freeGold(app))
+    if side == "give" then sub = require("ui.oro").on() and I.f("Tu oro libre: %s", require("ui.oro").SYMBOL) or I.f("Tu oro libre: %d", S.freeGold(app))
     else sub = I.f("Colección de %s", Social.nameOf(S.partner)) end
     local sw = math.min(w * .5, UI.userWidth(sub, "ui", 14) + 4)
     UI.userText(UI.fit(sub, "ui", 14, w * .5), x + w - 20 - sw, y + 18, "ui", 14, T.muted, sw + 2, "right")
