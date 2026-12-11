@@ -74,33 +74,68 @@ function M.glow(cx, cy, rx, ry, col, a)
     g.setBlendMode(mode)
 end
 
--- Nubes de los lados. k = entrada 0..1 (entran deslizándose desde el lateral y se funden). Flotan despacio.
+-- ¿Hay nubes? (entonces el menú no pone cartas flotantes a los lados: las nubes son el marco)
+function M.hasClouds() return (load(M.PATHS.left) or load(M.PATHS.right)) and true or false end
+
+-- Decoración que flota entre las nubes: estrellitas que titilan y motas doradas, en tres profundidades (parallax con el ratón).
+local DECO = {}
+for i = 1, 26 do
+    local side = i % 2 == 0 and 1 or -1
+    DECO[i] = {side = side, x = .04 + (i * 0.137 % 1) * .3, y = .06 + (i * 0.291 % 1) * .88, d = 1 + i % 3,
+        r = 3 + (i * 7 % 5), ph = i * 1.31, star = i % 3 ~= 0}
+end
+
+local function drawDeco(app, t, e, depthPx)
+    for _, d in ipairs(DECO) do
+        local px, py = depthPx(d.d)
+        local x = d.side < 0 and (T.X0 + d.x * T.W * .9) or (T.X1 - d.x * T.W * .9)
+        local y = d.y * T.H + math.sin(t * (.5 + d.d * .2) + d.ph) * (6 + d.d * 3) + py
+        x = x + math.sin(t * .3 + d.ph) * 5 + px
+        local tw = .55 + .45 * math.sin(t * (1.6 + d.d * .4) + d.ph * 2)
+        if d.star then
+            T.star(x, y, d.r * (.8 + .25 * tw), d.d == 3 and T.gold or {1, .88, .7}, e * (.35 + .55 * tw))
+        else
+            T.glow(x, y, d.r * 3, {1, .62, .35}, e * .35 * tw)
+        end
+    end
+end
+
+-- Nubes de los lados. k = entrada 0..1 (entran deslizándose desde el lateral y se funden). Flotan despacio y, con el ratón,
+-- se mueven en capas: una capa de nubes al fondo (más oscura, se mueve poco), la decoración en medio y las nubes delante.
 function M.clouds(app, k)
     local L, R = load(M.PATHS.left), load(M.PATHS.right)
     if not (L or R) or k <= 0 then return end
     local t = motionOn(app) and app.t or 0
-    local px, py = I.par(app, 2.4)
+    local mx, my = I.par(app, 1)          -- -1..1 (cero sin ratón o sin movimiento)
+    local function depthPx(dd) return mx * (6 + dd * 7), my * (4 + dd * 4) end
     local e = 1 - (1 - math.min(1, k)) ^ 3
     local old = T.gAlpha
-    for side = -1, 1, 2 do
-        local im = side < 0 and L or R
-        if im then
-            local iw, ih = im:getDimensions()
-            local s = math.min(520 / ih, 470 / iw)
-            local w, h = iw * s, ih * s
-            local ph = side * 1.7
-            local fx = math.sin(t * .17 + ph) * 16
-            local fy = math.sin(t * .23 + ph * 1.3) * 7
-            local br = 1 + .018 * math.sin(t * .31 + ph)
-            -- pegada al lateral de la pantalla (también en pantallas más anchas) y algo metida fuera
-            local x = side < 0 and (T.X0 - w * .06 + fx) or (T.X1 - w + w * .06 + fx)
-            x = x + side * (1 - e) * w * .75 + px * side * .6
-            local y = -30 + fy + py
-            T.gAlpha = old * e
-            g.setColor(1, 1, 1, e * old)
-            g.draw(im, x + w / 2, y + h / 2, 0, s * br, s * br, iw / 2, ih / 2)
+    local function layer(back)
+        for side = -1, 1, 2 do
+            local im = side < 0 and L or R
+            if im then
+                local iw, ih = im:getDimensions()
+                local s = (back and 640 or 760) / ih
+                local w, h = iw * s, ih * s
+                local ph = side * 1.7 + (back and 2.1 or 0)
+                local fx = math.sin(t * .17 + ph) * 14
+                local fy = math.sin(t * .23 + ph * 1.3) * 8
+                local br = 1 + .015 * math.sin(t * .31 + ph)
+                local dx, dy = depthPx(back and 0 or 3)
+                local x = side < 0 and (T.X0 - w * (back and .02 or .12) + fx) or (T.X1 - w + w * (back and .02 or .12) + fx)
+                x = x + side * (1 - e) * w * .75 + dx + (back and side * -40 or 0)
+                local y = (back and -10 or -30) + fy + dy + (back and 40 or 0)
+                T.gAlpha = old * e
+                if back then g.setColor(.55, .38, .5, e * old * .85) else g.setColor(1, 1, 1, e * old) end
+                -- la de atrás, en espejo vertical para que no se repita la misma forma
+                g.draw(im, x + w / 2, y + h / 2, 0, s * br, s * br * (back and -1 or 1), iw / 2, ih / 2)
+            end
         end
     end
+    layer(true)
+    T.gAlpha = old
+    drawDeco(app, t, e * old, depthPx)
+    layer(false)
     T.gAlpha = old
 end
 

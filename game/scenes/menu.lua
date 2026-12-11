@@ -366,11 +366,13 @@ function S.draw(app)
     local cdx, cdy = I.par(app, 3)   -- capas de cartas: ~3 px (cada una un poco distinta)
     -- a los lados de la columna de botones (izquierda: una; derecha: dos); el último campo es el lado (-1 izquierda, 1 derecha)
     local cards = {{showcase[1], 165, 505, -.22, -1}, {showcase[3], 1175, 520, .22, 1}, {showcase[2], 1045, 440, .03, 1}}
+    if MA.hasClouds() then cards = {}; held = nil; rects = {} end   -- con nubes, el marco son ellas: sin cartas a los lados
     -- se pueden agarrar: la carta sigue al ratón con un poco de retraso, se ladea con la velocidad y al soltarla vuelve
     -- a su sitio con un rebote (muelle). La que tienes cogida se dibuja encima de las demás.
     local dt = math.min(.05, love.timer.getDelta())
     if held and not app.mobile and not love.mouse.isDown(1) then held = nil end
-    local order = {1, 2, 3}
+    local order = {}
+    for i = 1, #cards do order[i] = i end
     if held then table.remove(order, held.i); order[#order + 1] = held.i end
     for _, i in ipairs(order) do
         local c = cards[i]
