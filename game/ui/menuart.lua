@@ -47,7 +47,7 @@ M.motionOn = motionOn
 function M.rect(app, img)
     local iw, ih = img:getDimensions()
     local mob = app.mobile
-    local s = math.min(640 / iw, (mob and 216 or 236) / ih)
+    local s = math.min(700 / iw, (mob and 210 or 240) / ih)   -- (logo recortado a su contenido: algo más grande que antes)
     local w, h = iw * s, ih * s
     return {x = T.W / 2 - w / 2, y = mob and 14 or 24, w = w, h = h, s = s}
 end
