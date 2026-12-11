@@ -94,7 +94,12 @@ love.image.newImageData = function(w, h)
     d.mapPixel = function() end; d.setPixel = function() end
     return d
 end
-g.newQuad = function(x, y, w, h, sw, sh) return {quad = true, x = x, y = y, w = w, h = h, sw = sw, sh = sh} end
+g.newQuad = function(x, y, w, h, sw, sh)
+    local q = {quad = true, x = x, y = y, w = w, h = h, sw = sw, sh = sh}
+    function q:setViewport(nx, ny, nw, nh) self.x, self.y, self.w, self.h = nx, ny, nw, nh end   -- como Quad:setViewport de LÖVE
+    function q:getViewport() return self.x, self.y, self.w, self.h end
+    return q
+end
 g.newCanvas = function() return obj({canvas = true}) end
 g.setCanvas = function(c) if c and os.getenv("DBGC") and not R.dbgd then R.dbgd = true; print(debug.traceback("setCanvas", 2)) end R.canvas = c end
 g.getCanvas = function() return R.canvas end
