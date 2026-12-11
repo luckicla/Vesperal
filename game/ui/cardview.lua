@@ -2451,13 +2451,13 @@ end
 -- stencil. Solo se piden las imágenes de cartas visibles y grandes (V.LAYER_MIN_W / V.BLACK_MIN_W).
 V.BLACK_FACES = {"neutra", "mona", "euforica", "feliz", "triste", "coqueta", "tsundere", "asco", "enfado", "impaciente", "sorprendida"}
 -- Expresiones OPCIONALES (solo si existe figura_<estado>.png / cara_<estado>.png; si no, se usa la más parecida de la lista):
-V.BLACK_FACES_EXTRA = {"risa", "picara", "beso", "enamorada", "sonrojada", "orgullosa", "pensativa", "celosa", "avergonzada", "asustada", "aburrida", "dormida"}
+V.BLACK_FACES_EXTRA = {"risa", "picara", "beso", "enamorada", "sonrojada", "orgullosa", "pensativa", "celosa", "avergonzada", "asustada", "aburrida", "dormida", "gatito", "flipada"}
 V.LAYER_MIN_W, V.BLACK_MIN_W = 140, 100
 local LC = {on = false}        -- contexto del V.card que se está pintando (lo fija V.card antes de dibujar el cuerpo)
 V.LC = LC
 LC.fallback = {risa = {"euforica", "feliz"}, picara = {"coqueta"}, beso = {"coqueta"}, enamorada = {"coqueta"},
     sonrojada = {"tsundere", "coqueta"}, orgullosa = {"feliz", "euforica"}, pensativa = {"impaciente"}, celosa = {"enfado", "asco"},
-    avergonzada = {"tsundere", "triste"}, asustada = {"sorprendida"}, aburrida = {"impaciente"}, dormida = {"aburrida", "impaciente"}}
+    avergonzada = {"tsundere", "triste"}, asustada = {"sorprendida"}, aburrida = {"impaciente"}, dormida = {"aburrida", "impaciente"}, gatito = {"picara", "coqueta", "feliz"}, flipada = {"sorprendida", "risa"}}
 local layerSets, blackSets, blackSt, qcache = {}, {}, {}, {}
 local blackSweep = 0
 local function clamp(v, a, b) return v < a and a or (v > b and b or v) end
