@@ -543,6 +543,38 @@ function V.cardLightMapped(map, w, h, col, a, seed, ms)
     g.setBlendMode(pb, pa)
     T.gAlpha = oa
 end
+-- Criatura Enamorada (frente al Jester): capa rosa que late sobre la carta y corazones pixelados (el icono de la vida) que suben
+-- alrededor. k = 0..1 (fundido de entrada y salida), seed distingue cartas. Con el movimiento apagado: capa fija y 3 corazones quietos.
+local LOVE_PINK, LOVE_HOT = {1, .55, .78}, {1, .32, .62}
+function V.enamoredFx(cx, cy, w, h, rot, k, seed)
+    if (k or 0) <= .01 then return end
+    seed = seed or 0
+    local t = V.animTime()
+    local pb, pa = g.getBlendMode()
+    g.push(); g.translate(cx, cy); g.rotate(rot or 0)
+    -- capa rosa encima de la carta (aditiva y suave, latiendo como un corazón)
+    local beat = t and (.5 + .5 * math.max(0, math.sin(t * 5.2 + seed)) ^ 6) or .5
+    g.setBlendMode("add", "alphamultiply")
+    T.rrect(-w / 2, -h / 2, w, h, w * .07, LOVE_PINK, (.16 + .10 * beat) * k)
+    g.setBlendMode(pb, pa)
+    T.rrect(-w / 2, -h / 2, w, h, w * .07, LOVE_HOT, (.07 + .05 * beat) * k)
+    -- corazones: suben desde el borde inferior hasta por encima de la carta, se balancean y se desvanecen
+    local n = t and 7 or 3
+    for i = 1, n do
+        local ph = t and ((t * .32 + i / n + seed * .13) % 1) or (i / (n + 1))
+        local side = (i % 2 == 0) and 1 or -1
+        local x = side * (w * .5 + 4 - (i % 3) * 3) + (t and math.sin(t * 2.3 + i * 1.7) * 4 or 0)
+        local y = h * .45 - ph * (h * 1.05)
+        local a = k * math.min(1, ph * 5) * math.min(1, (1 - ph) * 3)
+        local r = (w * .055 + (i % 3) * 1.5) * (t and (1 + .15 * math.sin(t * 6 + i)) or 1)
+        T.icon("heart", math.floor(x + .5), math.floor(y + .5), r, i % 3 == 0 and LOVE_HOT or LOVE_PINK, a)
+    end
+    -- corazón grande encima de la carta, latiendo
+    local br = w * .09 * (1 + .18 * beat)
+    T.icon("heart", 0, math.floor(-h / 2 - br * 1.2 + (t and math.sin(t * 2) * 2 or 0) + .5), br, LOVE_HOT, k)
+    g.pop()
+end
+
 -- compatibilidad: los sitios que llamaban a los brillitos reciben la luz suave (aro alrededor, sin lavar la carta)
 function V.sparkles(cx, cy, w, h, rot, col, a, seed)
     V.cardLight(cx, cy, w, h, rot, col, a, seed, false)
@@ -1588,6 +1620,7 @@ end
 
 -- Versión full art: la ilustración ocupa toda la carta y el texto va sobre un cristal oscuro.
 local fullQuads, parQuads = {}, {}
+local blackFullCall   -- {id, fn}: figura de la BlackCard que se pinta dentro de drawFull (la pone V.card)
 local function drawFull(id, up, board)
     local card = C.byId[id]
     V.setPieceStyle(card)
@@ -1643,6 +1676,9 @@ local function drawFull(id, up, board)
     elseif not layeredDone then
         V.art(id, 5, 5, W - 10, H - 10, .3)
     end
+    -- BlackCard en carta completa o tablero: la figura (Jester) va aquí, sobre la ilustración y DEBAJO del oscurecido, el texto y
+    -- las insignias (si se pintaba al final tapaba el texto). La deja preparada V.card en blackFullCall.
+    if blackFullCall and blackFullCall[1] == id then blackFullCall[2]() end
     -- las cartas «Joana» oscurecen menos la ilustración (es pintura, no se quiere perder)
     local gl = card.joana and .72 or 1
     T.vgrad(5, 5, W - 10, 90, {0,0,0}, .55 * gl)
@@ -3261,8 +3297,16 @@ function V.card(id, up, x, y, w, o)
                 LC.on, LC.o, LC.x, LC.y, LC.w, LC.ft = true, o, x, y, w, ftilt
                 LC.troll = nil
                 if cd.black and V.animTime() then local bs = blackSt[tostring(o.hkey or o.fkey or id)]; LC.troll = bs and bs.troll or nil end
-                if o.board then drawFull(id, up, true) elseif asFull then drawFull(id, up) else drawFace(id, up) end
+                -- BlackCard en carta completa o tablero: su figura se pinta dentro de drawFull, antes del texto
+                if cd.black and (asFull or o.board) and w >= V.BLACK_MIN_W and not o.nopop then
+                    blackFullCall = {id, function() blackPost(id, true, o, x, y, w, ftilt) end}
+                end
+                local okb, eb = pcall(function()
+                    if o.board then drawFull(id, up, true) elseif asFull then drawFull(id, up) else drawFace(id, up) end
+                end)
+                blackFullCall = nil
                 LC.on = false
+                if not okb then error(eb, 0) end
             end
             local arcano = cd.rarity == 4
             if o.lazy and not V.warm(id, asFull, w, o.eager) then drawBack(o.owner); noBadgesNow = true; skipBadges = false; return end   -- carga repartida solo en rejillas grandes (o.lazy)
@@ -3286,7 +3330,7 @@ function V.card(id, up, x, y, w, o)
             if not o.nopop and w >= V.POP_MIN_W then
                 local sp = hasPop(id, asFull)
                 if sp then drawPop(sp, o, x, y, w, ftilt) end
-                if cd.black and w >= V.BLACK_MIN_W then blackPost(id, asFull or o.board and true or false, o, x, y, w, ftilt) end
+                if cd.black and w >= V.BLACK_MIN_W and not (asFull or o.board) then blackPost(id, false, o, x, y, w, ftilt) end
             end
         end
         skipBadges = false

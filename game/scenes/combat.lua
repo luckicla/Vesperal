@@ -1067,6 +1067,16 @@ local function drawUnit(side, lane, u, glow, dimmed)
         scale=(1 + usc) * isc, prio=true, squash=Dg.squash(land), dim=dimmed or nil,
         -- foil: online, el rival lleva los suyos (cos, del servidor); tuyas y contra la IA, los de tu perfil como siempre.
         cos=cosOfSide(side), foil=(not cosOfSide(side)) and ((not D or side == "p") and V.variant(u.id) or false) or nil})
+    -- Enamorada (frente al Jester): capa rosa y corazones, con fundido al empezar y al acabar
+    view.loveK = view.loveK or {}
+    local lk = view.loveK[u.uid or (side .. lane)] or 0
+    local inLove = u.enamored or (F.isEnamored and F.isEnamored(f, f[side], lane)) or false
+    lk = lk + ((inLove and 1 or 0) - lk) * math.min(1, (app.dt or .016) * 6)
+    view.loveK[u.uid or (side .. lane)] = lk > .005 and lk or nil
+    if lk > .01 then
+        local uw = UH * V.CW / V.CH * v.s
+        V.enamoredFx(v.x + ox + ix, v.y + oy + drop + ib + eb, uw, UH * v.s, ir, lk, (u.uid or lane) * .37)
+    end
 end
 
 -- Artefactos: fila discreta de huecos junto a tu retrato (y el del rival si tiene).

@@ -985,6 +985,10 @@ local function drawUnit(i, u, glow, dimmed)
         glowPulse = math.sin(app.t * 6) * .3 + .7, showSick = mine, squash = Dg.squash(land), dim = dimmed or nil, prio = true,
         hover = hov, key = u.uid or (i .. ":" .. u.lane),
         cos = cosOf(i), foil = (mine and V.variant(u.id)) or nil})
+    if u.enamored and V.enamoredFx then   -- Enamorada (frente al Jester): capa rosa y corazones
+        local uw = UW * v.s
+        V.enamoredFx(v.x + ox, v.y + oy + ib, uw, uw * V.CH / V.CW, ir, 1, (u.uid or u.lane) * .37)
+    end
 end
 
 -- Una ficha de rival ---------------------------------------------------------------------------------------
