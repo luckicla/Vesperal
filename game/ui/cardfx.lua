@@ -301,7 +301,8 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
             float wnTxt = calmIn(q, uCalm, cell) * (1.0 - uStats * bCore);
             // la franja del tipo tambien se invierte, a juego con la caja de texto
             float wtxt = max(wnTxt, calmIn(q, uCalm3, cell)) * uTxtInv;
-            float wn = max(clamp((wgt - 0.62) / 0.33, 0.0, 1.0), wtxt) * uAmt.x;
+            // solo lo opaco de la carta: la sombra suave del marco (semitransparente) sigue oscura y no asoma clara por detrás
+            float wn = max(clamp((wgt - 0.62) / 0.33, 0.0, 1.0), wtxt) * uAmt.x * smoothstep(0.55, 0.92, a);
             vec3 inv = vec3(1.0) - c;
             float li = 1.0 - lumC;
             vec3 nm = negRamp(li * (0.55 + 0.45 * li));

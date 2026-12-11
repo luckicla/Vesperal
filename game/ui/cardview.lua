@@ -1873,7 +1873,9 @@ V.inGray = inGray
 local INV_SRC = [[
 vec4 effect(vec4 col, Image tex, vec2 tc, vec2 sc) {
     vec4 t = Texel(tex, tc) * col;
-    return vec4(vec3(1.0) - t.rgb, t.a);
+    // solo lo opaco de la carta: la sombra suave del marco (semitransparente) no se aclara al invertir
+    float k = smoothstep(0.55, 0.92, t.a);
+    return vec4(mix(t.rgb, vec3(1.0) - t.rgb, k), t.a);
 }
 ]]
 local invShader
