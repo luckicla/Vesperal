@@ -2080,7 +2080,8 @@ local function drawCards(app, o)
         end
         if c.ffx then FF.behind(app, c.ffx, x, y, w) end
         V.card(c.id, false, x, y, w, {flip=fparam, rot=rot, foil=c.foil or nil, foilStyle=c.foilStyle, full=c.full or nil,
-            glow=(c.shown and lvl >= 2 and not aura) and rc or nil, glowPulse=.35 + .25 * math.sin(app.t * 3)})
+            glow=(c.shown and lvl >= 2 and not aura) and rc or nil, glowPulse=.35 + .25 * math.sin(app.t * 3),
+            shadow=(lvl < 2) and nil or false})   -- con aureola, sin sombra: sobre la luz se veía como una franja oscura
         c.box = V.lastBox
         if c.ffx then FF.front(app, c.ffx, x, y, w) end
         -- brillo que recorre la carta al verse: mínimo en las normales, más largo y de color en las especiales
@@ -2222,7 +2223,7 @@ local function drawSummary(app, o)
             aura = cardAura(app, c, x, y, w, w, rot, AURA_POWER[level(c)] * (.45 + .35 * sk) * q.alpha * smooth((k - .5) * 2), nil)
         end
         V.card(c.id, false, x, y, w, {rot=rot, foil=c.foil or nil, foilStyle=c.foilStyle, full=c.full or nil,
-            glow=(q.sel and not aura) and q.rc or nil, glowPulse=.6, alpha=q.alpha})
+            glow=(q.sel and not aura) and q.rc or nil, glowPulse=.6, alpha=q.alpha, shadow=(level(c) < 2) and nil or false})
         c.box = V.lastBox
         if k >= 1 and c.new then
             T.newTag(x + math.sin(a) * w * .7, y - math.cos(a) * w * .7 - 26)

@@ -936,6 +936,15 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
     end
     if ia <= 0 then return false, 0 end
     local ox, oy = Z.ox, Z.oy
+    -- menú principal: el botón se puede coger y mover (ui/grab.lua); vuelve a su sitio con un rebote
+    local grot = 0
+    do
+        local Gb = require("ui.grab")
+        if Gb.grabbable(id) and Gb.on(app) then
+            local gx, gy, gr = Gb.offset(app, id, x, y, w, h)
+            x, y, grot = x + gx, y + gy, gr
+        end
+    end
     if opts.disabled and not it then require("ui.cursor").noHit(app, x + ox, y + oy, w, h) end   -- cursor «prohibido» encima
     local over = enabled and not it and T.inside(x + ox, y + oy, w, h, app.mx, app.my) and not app.blockHover
     local hv = hov[id] or 0
@@ -956,6 +965,7 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
     local oldA = T.gAlpha
     g.push()
     g.translate(cx + idx, cy + bob)
+    if grot ~= 0 then g.rotate(grot) end
     g.scale(pk, pk)
     g.translate(-cx, -cy)
     -- sombra
@@ -964,6 +974,14 @@ function Z.button(app, id, label, x, y, w, h, fn, opts)
     if kind == "peq" and state == "apagado" then state = "normal" end
     do   -- botones sin gemas solo en batalla, menos los que piden opts.gems («Terminar turno»); fuera de batalla, con gemas
         Z.noGem = (not opts.gems and NOGEM[kind] and inBattle(app)) and true or false
+        -- fuera de batalla: si con las gemas el texto no cabe (pestañas estrechas), el botón va sin ellas
+        if not Z.noGem and not opts.gems and NOGEM[kind] and not opts.content and label and label ~= "" then
+            local K0 = KINDS[kind]
+            local room = w - 2 * K0.gem * h / K0.H - 2 * K0.pad * h / K0.H - (opts.icon and ((opts.size or 20) * 1.05 + 5) or 0)
+            local sz = math.max(opts.minSize or 10, (opts.size or (h < 46 and 17 or 20)) - 2)
+            local okW, tw = pcall(function() return T.font(opts.font or "ui", sz):getWidth(Lang.tr(label)) end)
+            if okW and tw > room then Z.noGem = true end
+        end
     end
     local noGem = Z.noGem
     g.setColor(0, 0, 0, .38 * alpha)

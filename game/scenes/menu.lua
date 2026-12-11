@@ -222,6 +222,16 @@ function S.draw(app)
         if IS then lk = math.min(1, IS.logo * 6) end
         local lcx, lcy = lx + w * s / 2, (mob and 30 or 50) + h * s / 2 + bob
         g.push(); g.translate(lpx, lpy)
+        -- el logotipo también se puede coger y mover (ui/grab.lua)
+        do
+            local Gb = require("ui.grab")
+            local lyT = (mob and 30 or 50) + bob
+            local gx, gy, gr = Gb.offset(app, "logo", lx + lpx, lyT + lpy, w * s, h * s, Gb.on(app))
+            if gx ~= 0 or gy ~= 0 or gr ~= 0 then
+                g.translate(gx, gy)
+                g.translate(lcx, lcy); g.rotate(gr); g.translate(-lcx, -lcy)
+            end
+        end
         if lsc ~= 1 then g.translate(lcx, lcy); g.scale(lsc); g.translate(-lcx, -lcy) end
         T.glow(lx + w * s / 2, 150 + bob, 300, T.gold, (.12 + .05 * math.sin(app.t * 2) + (IS and (1 - IS.logo) * .35 or 0)) * (IS and lk or 1))
         local split = IS and OM and logo ~= app.logo     -- logo propio de Online: primero VESPERAL, luego ONLINE

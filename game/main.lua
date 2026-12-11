@@ -48,7 +48,8 @@ local A = require("audio")
 local Gd = require("ui.guide")
 local Seal = require("ui.sello")
 local RF = require("ui.runfx")
-local Cur = require("ui.cursor")   -- cursor del ratón (23 manos; ui/cursor.lua)
+local Cur = require("ui.cursor")
+local Grab = require("ui.grab")   -- agarrar y mover los botones y el logotipo del menú   -- cursor del ratón (23 manos; ui/cursor.lua)
 local g = love.graphics
 
 -- Modo de la aplicación (appmode.lua): «online» si el launcher abre Vesperal Online (VESPERAL_START=online); si no, «offline».
@@ -498,6 +499,7 @@ function love.update(dt)
     if app.scene and app.scene.update and not RF.blocksScene() then app.scene.update(app, dt) end
     Gd.update(app)
     Cur.maybeAsk(app)   -- primer arranque: el bufón pregunta qué mano quieres
+    pcall(Grab.update, app)   -- menú: pulsado -> cogido (al mantener o arrastrar)
 end
 
 -- Onda expansiva de ruido (victoria): la pantalla se pinta en un lienzo y se deforma.
@@ -831,6 +833,8 @@ function love.mousepressed(x, y, b, istouch)
         elseif b == 2 and app.modal.outside then app.modal.outside(app) end
         return
     end
+    -- menú principal: mantener pulsado un botón o el logotipo lo coge (ui/grab.lua); el clic corto va al soltar
+    if not defer and Grab.press(app, x, y, b) then return end
     if app.scene.mousepressed and app.scene.mousepressed(app, x, y, b) then return end
     if b == 1 then
         if not defer then clickHits(x, y)
@@ -843,6 +847,7 @@ function love.mousereleased(x, y, b)
     if app.longPressed and b == 1 then app.longPressed = false; return end
     if app.pend and b == 1 then app.touchFinish() end   -- móvil: el clic diferido (si no hubo arrastre)
     x, y = toVirtual(x, y)
+    if Grab.release(app, x, y, b) then return end   -- menú: clic corto o soltar lo que llevabas cogido
     if app.onlineRelease and app.onlineRelease(app, x, y, b) then return end
     if app.modal or (app.guide and not Gd.passthrough(app)) then return end
     if app.scene and app.scene.mousereleased then app.scene.mousereleased(app, x, y, b) end
