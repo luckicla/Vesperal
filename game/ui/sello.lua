@@ -903,6 +903,7 @@ local function inBattle(app)
     end
     return false
 end
+Z.inBattle = inBattle
 
 function Z.button(app, id, label, x, y, w, h, fn, opts)
     opts = opts or {}

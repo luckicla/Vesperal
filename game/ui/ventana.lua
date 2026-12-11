@@ -27,7 +27,15 @@ local INSET = 10                 -- del borde visible al interior (el anillo osc
 local GEMS = {{32.5, 28.5}, {566.5, 28.5}, {32.5, 370.5}, {566.5, 370.5}}   -- centros de las gemas (px de la imagen)
 local FRAME_A = .9            -- opacidad del marco dorado
 local KEEP_GEMS = true        -- gemas de las esquinas: solo en las pantallas de espera / carga (opts.gems)
-local function gemsFor(opts) return KEEP_GEMS and opts and opts.gems == true end   -- solo donde se piden (pantallas de espera / carga)
+-- gemas de las esquinas: en todas las ventanas y paneles fuera de batalla (como los botones); en batalla, solo donde se piden
+local function gemsFor(opts, app, w, h)
+    if not KEEP_GEMS then return false end
+    if opts and opts.gems == true then return true end
+    if opts and opts.gems == false then return false end
+    if (w or 0) < 200 or (h or 0) < 110 then return false end   -- cajas pequeñas: sin gemas (quedaban apretadas)
+    local okZ, Z = pcall(require, "ui.sello")
+    return not (okZ and Z.inBattle and Z.inBattle(app))
+end
 local OPEN_T, CLOSE_T = .30, .16
 V.CLOSE_T = CLOSE_T
 
@@ -616,7 +624,7 @@ function V.begin(app, x, y, w, h, opts)
     -- marco (un poquito translúcido)
     T.color({1, 1, 1}, FRAME_A)
     local fx, fy, fw, fh = X - MARG * s, Y - MARG * s, W + 2 * MARG * s, H + 2 * MARG * s
-    local gems = gemsFor(opts)
+    local gems = gemsFor(opts, app, w, h)
     if not drawFrame(fx, fy, fw, fh, s, nil, gems) then
         T.rrect(X - 2, Y - 2, W + 4, H + 4, 6, T.goldDk, 1, "line")
     end
@@ -780,7 +788,7 @@ function V.flat(app, x, y, w, h, opts)
         g.draw(wimg, ix, iy, 0, iw, ih)
         g.setShader()
     end
-    local gems = gemsFor(opts)
+    local gems = gemsFor(opts, app, w, h)
     T.color({1, 1, 1}, FRAME_A)
     drawFrame(FX, FY, FW, FH, s, nil, gems)
     T.color({1, 1, 1}, 1)

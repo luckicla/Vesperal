@@ -83,3 +83,74 @@ Para @2x se duplica cada coordenada y se usa el píxel superior izquierdo del bl
   prohibido: (15, 19) | (30, 38)
   esperar: (15, 19) | (30, 38)
 
+
+# tijeras (abrir sobres): punta de los dedos
+01_espectral
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+02_bruja
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+03_hada
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+04_sombra
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+05_templo
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+06_cristal
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+07_esqueleto
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+08_runica
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+09_tarotista
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+10_ascuas
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+11_zarza
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+12_lunar
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+13_eclipse
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+14_lacre
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+15_abismo
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+16_esqueletorunico
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+17_mago
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+18_alquimista
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+19_oraculo
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+20_nigromante
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+21_micelio
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+22_sirena
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)
+23_relojero
+  tijera_abierta: (11,0) | (23,0)
+  tijera_cerrada: (7,0) | (14,0)

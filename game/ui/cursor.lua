@@ -48,7 +48,7 @@ local function parseHot(path)
         local set = line:match("^(%d%d_[%w_]+)%s*$")
         if set then cur = set; HOT[cur] = HOT[cur] or {}
         elseif cur then
-            local v, a, b, c, d = line:match("^%s*(%a+):%s*%((%d+),%s*(%d+)%)%s*|%s*%((%d+),%s*(%d+)%)")
+            local v, a, b, c, d = line:match("^%s*([%a_]+):%s*%((%d+),%s*(%d+)%)%s*|%s*%((%d+),%s*(%d+)%)")
             if v then HOT[cur][v] = {tonumber(a), tonumber(b), tonumber(c), tonumber(d)} end
         end
     end
