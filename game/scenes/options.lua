@@ -250,7 +250,7 @@ function S.draw(app)
         -- las actualizaciones se hacen desde el launcher (en el móvil, descargando el APK nuevo)
         if app.mobile then
             T.button(app, "o_upd", "Descargar la última versión", PX + 352, y + 8, 300, 46, function()
-                love.system.openURL("https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Android.apk")
+                love.system.openURL("https://github.com/luckicla/Vesperial/releases/latest/download/Vesperal-Android.apk")
             end, {size=16})
         else
             T.text("Las actualizaciones se instalan desde Vesperial Launcher.", PX + 352, y + 22, "ui", 14, T.muted, 300)

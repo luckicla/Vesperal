@@ -1021,7 +1021,7 @@ function app:checkUpdates(manual)
     if not love.thread or self.updThread then return end
     local code = [[
         require("love.thread")
-        local cmd = 'curl -s -m 8 -H "Accept: application/vnd.github+json" https://api.github.com/repos/luckicla/Vesperal/releases/latest'
+        local cmd = 'curl -s -L -m 8 -H "Accept: application/vnd.github+json" https://api.github.com/repos/luckicla/Vesperial/releases/latest'
         local ok, r = pcall(function()
             local h = io.popen(cmd)
             if not h then return "" end
@@ -1042,7 +1042,7 @@ function app:pollUpdates()
     local tag = r:match('"tag_name"%s*:%s*"v?([^"]+)"')
     local url = r:match('"html_url"%s*:%s*"(https://github.com/[^"]-/releases/tag/[^"]+)"')
     if tag and newer(tag, self.version) then
-        self.update = {version=tag, url=url or "https://github.com/luckicla/Vesperal/releases/latest"}
+        self.update = {version=tag, url=url or "https://github.com/luckicla/Vesperial/releases/latest"}
         self:downloadUpdate(tag)
         if manual then self:notify("Hay una versión nueva (" .. tag .. "). Descargando...", T.gold) end
     elseif manual then
@@ -1050,7 +1050,7 @@ function app:pollUpdates()
         elseif self.mobile then
             -- el móvil no puede comprobarlo por sí solo: se descarga el APK más reciente para instalarlo encima
             self:notify("Descargando el instalador más reciente. Ábrelo al terminar para actualizar.", T.gold)
-            love.system.openURL("https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Android.apk")
+            love.system.openURL("https://github.com/luckicla/Vesperial/releases/latest/download/Vesperal-Android.apk")
         else self:notify("No se pudo comprobar. Revisa tu conexión a internet.", T.red) end
     end
 end
@@ -1061,7 +1061,7 @@ function app:downloadUpdate(tag)
     if os_ == "iOS" or not love.thread then return end
     love.filesystem.createDirectory("update")
     local dir = love.filesystem.getSaveDirectory() .. "/update"
-    local urlL = "https://github.com/luckicla/Vesperal/releases/download/v" .. tag .. "/Vesperal.love"
+    local urlL = "https://github.com/luckicla/Vesperial/releases/download/v" .. tag .. "/Vesperal.love"
     local code = [[
         require("love.thread")
         local dir, url, win = ...
