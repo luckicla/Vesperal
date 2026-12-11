@@ -14,7 +14,7 @@ local GAP = 8
 local SCALE = 3                      -- 32 px × 3 = 96 px
 local GESTURE_T = .55                -- segundos por gesto (sin ratón encima)
 
-local function open(app, first)
+local function open(app, first, after)
     local sets = Cur.SETS
     local rows = math.max(1, math.ceil(#sets / COLS))
     local w = COLS * (CW + GAP) - GAP + 76
@@ -26,6 +26,7 @@ local function open(app, first)
         app.cursorAsking = nil
         app.data.cursorAsked = true
         app:save()
+        if after then local f = after; after = nil; f() end   -- presentación de Milo (ui/milo.lua): sigue con la persecución
     end
     m.close = close
     m.outside = function() close() end
@@ -59,7 +60,7 @@ local function open(app, first)
         VW.begin(app, x0, y0, w, h)
         -- cabecera: Jester y su pregunta
         Gd.mascot(app, x0 + 74, y0 + 82, false, .5)
-        T.shadowText("¿Con qué mano te identificas más?", x0 + 140, y0 + 24, "display", 28, T.gold, w - 180)
+        T.shadowText(after and "Elige una de estas manos :3" or "¿Con qué mano te identificas más?", x0 + 140, y0 + 24, "display", 28, T.gold, w - 180)
         T.text("Pásale el ratón para probarla y haz clic en la tuya.",
             x0 + 140, y0 + 66, "body", 16, T.muted, w - 190)
         local chosen = Cur.chosen(app)
@@ -119,6 +120,12 @@ function P.open(app)
     if app.mobile then return end
     app:play("tap")
     open(app, false)
+end
+
+-- Presentación de Milo (ui/milo.lua): el selector sin su pregunta; after() al elegir o cerrar
+function P.openFirst(app, after)
+    if app.mobile then after(); return end
+    open(app, true, after)
 end
 
 -- Primer arranque: Jester pregunta y, al terminar (o saltar la charla), abre el selector. «Saltar» no pregunta más.

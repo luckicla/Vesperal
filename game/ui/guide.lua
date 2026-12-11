@@ -1,4 +1,4 @@
--- Jester, el guía del juego: bufón (femboy coqueto) con bocadillos de UNA línea que señala y enfoca lo que hay que tocar.
+-- Milo, el guía del juego (femboy coqueto) con bocadillos de UNA línea que señala y enfoca lo que hay que tocar.
 -- Usa art/ui/guia.png y art/ui/guia_habla.png si existen; si no, el retrato de la carta «El Loco» (que es otra cosa).
 -- Solo hay dos imágenes (callada y hablando): el humor (feliz al acertar, impaciente si tarda) se hace con movimiento,
 -- destellos y un cartelito, sin caras nuevas.
@@ -35,8 +35,8 @@ local IMPATIENT = 8     -- segundos esperando al jugador antes de impacientarse
 local HAPPY = 1.1       -- segundos de alegría tras un acierto
 Gd.NAME = "Milo"
 
-local NUDGES = {"¿Hola? Aquí, cielo.", "Te espero, ¿eh?", "Que no muerdo... mucho."}
-local PRAISES = {"¡Eso es!", "¡Así, así!", "Mmm, qué bien."}
+local NUDGES = {"¿Hola? Aquí, cielo :l", "Te espero, ¿eh? :3", "Que no muerdo... mucho ;3"}
+local PRAISES = {"¡Eso es! c:", "¡Así, así! :3", "Mmm, qué bien :P"}
 
 function Gd.say(app, lines, opts)
     opts = opts or {}

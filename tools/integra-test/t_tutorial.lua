@@ -98,15 +98,31 @@ end
 -- 1. Recorrido del menú ------------------------------------------------------------------------------------------------
 app.data.options[Tut.KEY] = nil
 app.data.options.milo_intro = nil
+app.data.options.milo_v2 = nil
+app.data.cursorAsked = true      -- cuenta vieja: con la versión 2 lo vuelve a hacer todo
 go("menu")
 frames(60, 1100, 650)
 -- presentación de Milo: primero, una sola vez, con sus líneas; después sigue lo de siempre
 local Milo = require("ui.milo")
 check(app.guide ~= nil and app.guide.lines == Milo.LINES, "menú: primero se presenta Milo")
-check(#Milo.LINES >= 4 and #Milo.LINES <= 6, "presentación: entre 4 y 6 frases")
-check(Milo.seen(app), "presentación: queda recordada")
+check(#Milo.LINES >= 3 and #Milo.LINES <= 6, "presentación: entre 3 y 6 frases")
+check(app.data.options.milo_v2 == true and app.data.cursorAsked == nil, "presentación v2: la cuenta vieja vuelve a elegir mano")
+check(not Milo.seen(app), "presentación: no cuenta como vista hasta acabar")
 for _ = 1, #Milo.LINES do if app.guide and app.guide.lines == Milo.LINES then advanceLine() end end
 check(app.guide == nil or app.guide.lines ~= Milo.LINES, "presentación: termina con clics")
+local sawChase, sawCaught
+for _ = 1, 900 do
+    frame(1100, 650)
+    if app.guide and app.guide.lines[1] == Milo.CHOSEN then advanceLine()
+    elseif app.modal and app.modal.sticky and not app.guide and app.modal.outside and app.data.cursorAsked == nil and app.modal.close and app.modal.fx then
+        app.modal.close()                                                        -- selector de manos (si lo hay)
+    elseif app.modal and app.guide == nil and not app.modal.fx then sawChase = true
+    elseif app.guide and app.guide.lines == Milo.CAUGHT then sawCaught = true; break end
+end
+check(sawChase, "presentación: Milo persigue al puntero")
+check(sawCaught, "presentación: al pillarte se sonroja y habla")
+for _ = 1, #Milo.CAUGHT do if app.guide and app.guide.lines == Milo.CAUGHT then advanceLine() end end
+check(Milo.seen(app) and app.data.cursorAsked == true, "presentación: queda recordada")
 frames(90, 1100, 650)
 check(app.guide ~= nil and Gd.lineOf(app.guide).text:find("Tutorial básico", 1, true), "menú: Milo pregunta primero por el tutorial básico")
 advanceLine(); frames(5, 1100, 650)
@@ -272,13 +288,14 @@ local function need(t) if type(t) == "string" and Lang.tr(t) == t then missing[#
 for _, l in ipairs(Tutor.basics(ctx, {equip = true, bot = true, last = "Listo, estrella. Sigue con el bot o sal con Esc."})) do need(l.text) end
 for _, l in ipairs(Tutor.basics(ctx)) do need(l.text) end
 for _, l in ipairs(Tut.LINES) do need(l.text) end
-for _, t in ipairs(require("ui.milo").LINES) do need(t) end
+for _, k in ipairs({"LINES", "LINES_MOBILE", "CAUGHT"}) do for _, t in ipairs(require("ui.milo")[k]) do need(t) end end
+need(require("ui.milo").CHOSEN); need("¡Ven aquí, cielo!"); need("Elige una de estas manos :3")
 need("Conocer a Milo"); need("Una cosita, cielo: ¿con qué mano te identificas más? Elige: será tu puntero.")
 for _, t in pairs(Tutor.SCENE_TIPS) do need(t.text) end
 for _, t in ipairs({"Instantáneo: se lanza en el turno rival, antes de que ataquen.", "Refuerzo: va detrás de una criatura tuya y le cubre las espaldas.",
     "Equipo: suéltalo sobre una criatura y la deja estupenda.", "Artefacto: se queda contigo y hace su magia solo.",
-    "Cambios: marca cartas de póker y cámbialas por una jugada mejor.", "¿Hola? Aquí, cielo.", "Te espero, ¿eh?", "Que no muerdo... mucho.",
-    "¡Eso es!", "¡Así, así!", "Mmm, qué bien.", "Soy Milo. Elige un duelo iluminado, cielo.",
+    "Cambios: marca cartas de póker y cámbialas por una jugada mejor.", "¿Hola? Aquí, cielo :l", "Te espero, ¿eh? :3", "Que no muerdo... mucho ;3",
+    "¡Eso es! c:", "¡Así, así! :3", "Mmm, qué bien :P", "Soy Milo. Elige un duelo iluminado, cielo.",
     "Este mazo es solo online. Toca «Automático» y te lo monto yo.", "Caben 17 cartas. Toca «Automático» y te lo monto yo."}) do need(t) end
 for _, m in ipairs(missing) do print("FALLO sin traducir: " .. m) end
 check(#missing == 0, "inglés: todas las frases de Milo traducidas")

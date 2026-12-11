@@ -92,6 +92,7 @@ end
 local KINDS_PRE = {"boton_grande_a_", "boton_a_", "boton_peq_a_"}
 -- Trozos del sello ------------------------------------------------------------
 local function explode(app, power, every)
+    if Z.sealLogo and Z.sealLogo() then return end   -- con el logo como sello no hay trozos de sello
     local k = SEAL_S / 512
     local list = shardList()
     Z.shards = {}
@@ -189,7 +190,31 @@ local function drawIris(app, R, edgeA)
 end
 
 -- Sello ------------------------------------------------------------------------
+-- Con logo nuevo (art/ui/logo_vesperial*.png) el «sello» es el logo EN TODAS PARTES: intro y cargas, normal y online.
+local function sealLogo()
+    local MA = require("ui.menuart")
+    return (Z.online and MA.logo(true)) or MA.logo(false)
+end
+Z.sealLogo = sealLogo
+
 local function drawSeal(stage, x, y, sc, rot, flash, alpha)
+    local logo = sealLogo()
+    if logo then
+        local iw, ih = logo:getDimensions()
+        local s = math.min(SEAL_S * 1.9 / iw, SEAL_S * 1.1 / ih) * sc
+        g.setColor(0, 0, 0, .4 * alpha)
+        g.draw(logo, x + 8 * sc, y + 16 * sc, rot, s, s, iw / 2, ih / 2)
+        g.setColor(1, 1, 1, alpha)
+        g.draw(logo, x, y, rot, s, s, iw / 2, ih / 2)
+        if flash and flash > .01 then
+            local mode = g.getBlendMode()
+            g.setBlendMode("add")
+            g.setColor(1, .9, .7, clamp(flash) * .5 * alpha)
+            g.draw(logo, x, y, rot, s, s, iw / 2, ih / 2)
+            g.setBlendMode(mode)
+        end
+        return
+    end
     local im = img(DIR .. "sello/" .. (stage > 0 and ("sello_v_grietas_" .. stage) or "sello_v") .. ".png")
     if not im then return end
     local s = SEAL_S / 512 * sc
@@ -392,7 +417,8 @@ function Z.startIntro(app)
     if not motionOn(app) then return end
     app.introDone = true
     -- juego normal con logo nuevo: el sello es el logo (en Vesperial Online el sello se queda como está)
-    local logoMode = app.mode ~= "online" and require("ui.menuart").logo(false) ~= nil
+    Z.online = app.mode == "online"
+    local logoMode = sealLogo() ~= nil
     Z.intro = {fresh = true, t = 0, speed = 1, skipped = false, ev = {}, order = {}, landed = {}, nBtn = 0, Rmax = irisMax(), logoMode = logoMode}
     Z.dark = 1
     local it = Z.intro
@@ -509,6 +535,7 @@ function Z.newTrans(app, name, args)
         -- con título: el sello aguanta más para que se lea el acto
         TL.brk, TL.openB = 2.6, 3.3
     end
+    Z.online = app.mode == "online"
     local tr = {kind = "seal", TL = TL, motes = newMotes(TL.moteA, TL.brk - .06, title and 36 or 28), title = title, to = name, args = args, t = 0, tt = 0, speed = 1, switched = false, ev = {}, fl = {}, Rmax = irisMax()}
     for i, s in ipairs(shardList()) do
         local ox, oy = (s.x + s.w / 2 - 256) * k, (s.y + s.h / 2 - 256) * k
