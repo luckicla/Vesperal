@@ -182,11 +182,23 @@ local function rollPack(app, pack, preset)
         local full = C.isFull[id] and love.math.random() < (pack.full or .04)
         app.data.foils = app.data.foils or {}
         app.data.fullarts = app.data.fullarts or {}
-        local isNew = (app.data.collection[id] or 0) == 0
-        local newVariant = (foil and not app.data.foils[id]) or (full and not app.data.fullarts[id])
+        local have = app.data.collection[id] or 0
+        local isNew = have == 0
+        -- copias normales que ya tenías (las que no son foil ni full art)
+        local plainHave = math.max(0, have - (app.data.foils[id] or 0) - (app.data.fullarts[id] or 0))
         -- cada copia foil tiene su estilo, sorteado aquí (data/foilstyles.lua: cuanto más bonito, más raro)
-        local style = nil
-        if foil then app.data.foils[id] = (app.data.foils[id] or 0) + 1; style = FStyles.add(app.data, id, FStyles.roll()) end
+        local style, styleNew = nil, false
+        if foil then
+            style = FStyles.roll()
+            styleNew = true
+            local list = type(app.data.foilStyles) == "table" and app.data.foilStyles[id] or {}
+            for _, st in ipairs(list) do if st == style then styleNew = false; break end end
+        end
+        -- también es nueva una versión que no tenías: un estilo de foil nuevo, el primer full art o la versión normal de una
+        -- carta que solo tenías en foil o full art (antes contaban como repetidas y se convertían en oro)
+        local newVariant = (foil and (not app.data.foils[id] or styleNew)) or (full and not app.data.fullarts[id])
+            or (not isNew and not foil and not full and plainHave == 0)
+        if foil then app.data.foils[id] = (app.data.foils[id] or 0) + 1; style = FStyles.add(app.data, id, style) end
         if full then app.data.fullarts[id] = (app.data.fullarts[id] or 0) + 1 end
         local gold = (isNew or newVariant) and 0 or K.dupGold[C.byId[id].rarity]
         app.data.collection[id] = (app.data.collection[id] or 0) + 1

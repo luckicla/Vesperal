@@ -326,7 +326,7 @@ local function fromTemplate(s) for _, p in ipairs(pats) do if s:find(p) then ret
 local list = {}
 for s in pairs(untranslated) do
     -- nombres y correos de usuario, frases (ya traducidas) y datos de prueba que no son del catálogo
-    local skip = fromTemplate(s) or s:find("^@") or s:find("@") or s:find("^«") or s == "vigia" or s == "Flying · Lifesteal"
+    local skip = fromTemplate(s) or s:find("^@") or s:find("@") or s:find("^«") or s == "vigia" or s == "Flying · Lifesteal" or s == "Combo"   -- «Combo» es igual en inglés (la negrita lo pinta suelto)
     if not outputs[s] and not CATALOG[s] and not skip and s ~= "aria" and s ~= "Aria" and s ~= "Selene" then list[#list + 1] = s end
 end
 table.sort(list)

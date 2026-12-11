@@ -379,11 +379,11 @@ local function onEvent(kind, d)
         X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 40, "¡Refuerzo!", T.gold, 28, {font="display"})
         X.burst(fx, LANE_X[d.lane], ROW_Y[d.side], T.gold, 24, 200, .7, 6)
     elseif kind == "brutal" then
-        X.float(fx, LANE_X[d.lane], ROW_Y[d.side] + 30, "Brutal " .. d.n, {1,.4,.3}, 24, {font="display"})
+        X.float(fx, LANE_X[d.lane], ROW_Y[d.side] + 30, "Arrollar " .. d.n, {1,.4,.3}, 24, {font="display"})
     elseif kind == "echo" then
-        X.float(fx, LANE_X[d.lane], ROW_Y[d.side] + 20, "¡Eco!", {.6,.85,1}, 24, {font="display"})
+        X.float(fx, LANE_X[d.lane], ROW_Y[d.side] + 20, "¡Regresa!", {.6,.85,1}, 24, {font="display"})
     elseif kind == "reveal" then
-        X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 20, "Acecho", T.muted, 18, {font="ui"})
+        X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 20, "Sigilo", T.muted, 18, {font="ui"})
     elseif kind == "tag" then
         -- texto corto de un efecto (Augurio, Silenciada, -1/-1, ¡Combo!...) sobre una criatura o un retrato
         if d.lane then
@@ -399,7 +399,7 @@ local function onEvent(kind, d)
     elseif kind == "stun_end" then
         X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 20, "Se recupera", T.muted, 18, {font="ui"})
     elseif kind == "aegis" then
-        X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 20, "Égida", T.gold, 24, {font="ui"})
+        X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 20, "Protección", T.gold, 24, {font="ui"})
         X.ring(fx, LANE_X[d.lane], ROW_Y[d.side], 80, T.gold, .5)
         app:play("shield")
     elseif kind == "bolt" then
@@ -1103,7 +1103,7 @@ local function drawArtifacts(side)
             if T.inside(x - 18, y - 18, 36, 36, app.mx, app.my) then
                 local desc = C.describe(ar.id, ar.up)
                 if side == "p" and un and un.kind == "artifact" and un.uid == ar.uid then desc = desc .. "\n\nDoble clic: devolver a la mano." end
-                T.tooltip(app, card.name .. " · Artefacto", desc, {color=C.suits[card.suit].color})
+                T.tooltip(app, card.name .. " · Artefacto", desc, {color=C.suits[card.suit].color, rich=true})
             end
         else
             frame(x, y, 36, {.05,.04,.08}, {.22, .18, .28})

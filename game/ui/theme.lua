@@ -309,6 +309,51 @@ textImpl = function(s, x, y, kind, size, c, w, align, a, wamp, wph)
     return rawFont(kind, size)
 end
 
+-- Texto con palabras en NEGRITA (falsa: la fuente pixel no tiene negrita, así que cada trozo en negrita se dibuja otra vez
+-- desplazado 1 px de carta a la derecha). Misma firma que T.text, más `spans`: lista ordenada de {desde, hasta} (bytes del
+-- texto YA traducido). Sin `spans` se usa T.boldSpans(texto) (gancho que pone ui/cardview.lua: nombres de palabras clave y
+-- términos). La anchura de cada letra no cambia: el corte de líneas es el de siempre (T.lines vale igual) y nunca se sale
+-- de su caja. Sin onda (se usa en cartas y ayudas, donde T.noWave está activo).
+T.boldSpans = nil
+function T.rich(s, x, y, kind, size, c, w, align, a, spans)
+    s = Lang.tr(s)
+    spans = spans or (T.boldSpans and T.boldSpans(s))
+    if not spans or #spans == 0 or s == "" then return T.text(s, x, y, kind, size, c, w, align, a) end
+    local dpi = (g.getDPIScale and g.getDPIScale()) or 1
+    local k = T.screenScale * quantScale(T.localScale) * dpi
+    local f = rawFont(kind, size * k)
+    local kk = f:getHeight() / rawFont(kind, size):getHeight()
+    if kk <= 0 then kk = k end
+    local lines
+    if w then local _, ls = rawFont(kind, size):getWrap(s, w); lines = ls else lines = {s} end
+    g.setFont(f)
+    T.color(c or T.paper, a)
+    g.push()
+    g.translate(x, y)
+    g.scale(1 / kk)
+    local lh = f:getHeight() * (f.getLineHeight and f:getLineHeight() or 1)
+    local W = (w or 0) * kk
+    local off = math.max(1, math.floor(kk + .5))      -- 1 px de carta
+    local pos = 1
+    for li, line in ipairs(lines) do
+        local a0, b0 = s:find(line, pos, true)
+        if not a0 then a0, b0 = pos, pos - 1 end
+        pos = b0 + 1
+        local lx = 0
+        if w and align == "center" then lx = (W - f:getWidth(line)) / 2
+        elseif w and align == "right" then lx = W - f:getWidth(line) end
+        lx = math.floor(lx + .5)
+        local ly = (li - 1) * lh
+        g.print(line, lx, ly)
+        for _, sp in ipairs(spans) do
+            local i, j = math.max(sp[1], a0), math.min(sp[2], b0)
+            if i <= j then g.print(s:sub(i, j), lx + f:getWidth(line:sub(1, i - a0)) + off, ly) end
+        end
+    end
+    g.pop()
+    return rawFont(kind, size)
+end
+
 -- Texto con sombra suave para leer sobre ilustraciones.
 function T.shadowText(s, x, y, kind, size, c, w, align, a)
     if kind == "display" then return T.text(s, x, y, kind, size, c, w, align, a) end
@@ -1229,7 +1274,10 @@ function T.drawTooltipBody(app, tip)
     local tw = w - pad * 2
     if th > 0 then T.text(tip.title, x + pad, y + pad - 2, "ui", 17, tip.opts.color or T.gold, tw) end
     if tagH > 0 then T.text(tip.opts.tag, x + pad, y + pad + th - 4, "ui", 13, tip.opts.tagColor or T.muted, tw) end
-    if nb > 0 then T.text(tip.body, x + pad, y + pad + th + tagH, "body", 15, T.paper, tw) end
+    if nb > 0 then
+        -- opts.rich: las palabras clave del texto salen en negrita (ayudas de cartas)
+        (tip.opts.rich and T.rich or T.text)(tip.body, x + pad, y + pad + th + tagH, "body", 15, T.paper, tw)
+    end
 end
 
 -- Ayuda emergente de una reliquia: nombre, rareza (con su color) y texto.

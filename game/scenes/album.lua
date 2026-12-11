@@ -12,6 +12,7 @@ local Gd = require("ui.guide")
 local Mods = require("mods")
 local FStyles = require("data.foilstyles")
 local FF = require("ui.foilfx")
+local O = require("ui.ordenar")
 local g = love.graphics
 local S = {}
 
@@ -111,7 +112,7 @@ function S.mousereleased(app, x, y, b)
     if b == 1 and d and not d.moved then app.clickHits(x, y) end
 end
 
-function S.draw(app)
+local function drawAlbum(app)
     S.hv, S.cells, S.tip = S.hv or {}, S.cells or {}, S.tip or {}
     B.draw(app, "album", .3)
     -- el progreso del álbum cuenta solo las cartas del juego base (las de mods van en su pestaña)
@@ -184,6 +185,12 @@ function S.draw(app)
     end
     local list = {}
     for _, c in ipairs(C.list) do if cur.match(c) then list[#list+1] = c end end
+    -- orden elegido por el jugador (por defecto, el del álbum)
+    O.sort(list, app, "sort_album", {default = "album", def = function(c) return c end,
+        qty = function(c) return app.data.collection[c.id] or 0 end,
+        hidden = function(c) return (app.data.collection[c.id] or 0) == 0 end})
+    O.button(app, "sort_album", 1030, 88, 210, 34, {default = "album", qty = true, album = true,
+        onChange = function() S.vs.target = 0; S.vs.y = 0 end})
     -- scroll
     local rows = math.ceil(#list / 7)
     local contentH = rows * 160 + 20
@@ -256,6 +263,11 @@ function S.draw(app)
 end
 
 
+function S.draw(app)
+    drawAlbum(app)
+    O.flush(app)   -- menú desplegable de «Ordenar», por encima de todo
+end
+
 -- Constructor de mazo: eliges tus 17 cartas para las expediciones ---------------
 function S.drawMazo(app)
     local d = Mz.data(app)       -- el mazo de este modo: en Vesperal Online, el online (propio); si no, el de siempre
@@ -283,11 +295,10 @@ function S.drawMazo(app)
     for _, c in ipairs(Mz.pool(d)) do
         if S.mf == 0 or c.suit == S.mf then list[#list + 1] = c end
     end
-    table.sort(list, function(a, b)
-        if a.cost ~= b.cost then return a.cost < b.cost end
-        if a.suit ~= b.suit then return a.suit < b.suit end
-        return a.name < b.name
-    end)
+    O.sort(list, app, "sort_mazo", {default = "cost", def = function(c) return c end,
+        qty = function(c) return Mz.available(d, c.id) end})
+    O.button(app, "sort_mazo", 1030, 88, 210, 34, {default = "cost", qty = true,
+        onChange = function() S.vs.target = 0; S.vs.y = 0 end})
     local rows = math.ceil(#list / 7)
     local scrollY, maxS = scrollUpdate(app, rows * 166 + 20)
     U.scissorVirtual(40, GRID_Y0, 850, GRID_Y1 - GRID_Y0)
@@ -358,11 +369,7 @@ function S.drawMazo(app)
         if not counts[id] then counts[id] = 0; order[#order + 1] = id end
         counts[id] = counts[id] + 1
     end
-    table.sort(order, function(a, b)
-        local ca, cb = C.byId[a], C.byId[b]
-        if ca.cost ~= cb.cost then return ca.cost < cb.cost end
-        return ca.name < cb.name
-    end)
+    O.sort(order, app, "sort_mazo", {default = "cost", def = function(id) return C.byId[id] end, qty = function(id) return counts[id] end})
     local ly = py + 128
     local rowH = math.min(26, math.floor(360 / math.max(1, #order)))
     local listHover, listY

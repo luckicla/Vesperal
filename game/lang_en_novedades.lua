@@ -15,7 +15,7 @@ return {
     ["No me dejes así... que aún te quiero."] = "Don't leave me like this... I still love you.",
     ["Seducirte"] = "Seduce you",
     ["Prisa por verte"] = "Haste to see you",
-    ["Desdén (contigo no)"] = "Disdain (not with you)",
+    ["Rebote (contigo no)"] = "Rebound (not with you)",
     ["Al verte"] = "On seeing you",
     ["besos"] = "kisses",
     ["cartita"] = "little card",

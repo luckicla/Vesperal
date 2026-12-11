@@ -23,6 +23,7 @@ local PV = require("online.profileview")
 local UI = require("online.ui")
 local I = require("online.i18n")
 local Tr = require("online.trades")
+local O = require("ui.ordenar")
 local OO = require("online.offline_only")     -- cartas solo offline: salen en gris y no se pueden cambiar
 local g = love.graphics
 local S = {}
@@ -219,12 +220,14 @@ function S.list(side)
             end
         end
     end
-    table.sort(out, function(a, b)
-        if a.rarity ~= b.rarity then return a.rarity > b.rarity end
-        if a.variant ~= b.variant then return a.variant > b.variant end
-        if a.name ~= b.name then return a.name < b.name end
-        return a.card_id < b.card_id
-    end)
+    -- orden elegido por el jugador (el mismo en las dos columnas); por defecto, el de siempre: rareza y variante
+    O.sort(out, S.app, "sort_trade", {default = "rarity", def = function(it) return C.byId[it.card_id] end,
+        qty = function(it) return it.free end,
+        extra = function(a, b)
+            if a.variant ~= b.variant then return a.variant > b.variant and -1 or 1 end
+            if a.card_id ~= b.card_id then return a.card_id < b.card_id and -1 or 1 end
+            return 0
+        end})
     return out
 end
 
@@ -461,6 +464,8 @@ function S.draw(app)
     end
     drawColumn(app, "give", k)
     drawColumn(app, "want", k)
+    O.button(app, "sort_trade", 732, 40, 200, 38, {default = "rarity", qty = true,
+        onChange = function() for _, col in pairs(S.cols) do col.target = 0 end end})
     -- el sello del trueque entre las dos columnas
     local cx, cy = 640, COLS.give.y + 30
     T.rrect(cx - 24, cy - 24, 48, 48, 24, {.03,.02,.05}, .95)
@@ -498,6 +503,7 @@ function S.draw(app)
     T.button(app, "tq_send", S.counter and "Enviar contraoferta" or "Enviar propuesta", 884, by + 18, 336, 60,
         (not prob and not S.busy) and function() send(app) end or nil, {style = "gold", size = 21, icon = Tr.icon("trueque"), disabled = prob ~= nil or S.busy})
     T.gAlpha = old
+    O.flush(app)   -- menú desplegable de «Ordenar», por encima de todo
 end
 
 -- Entrada ------------------------------------------------------------------------------------------------------------

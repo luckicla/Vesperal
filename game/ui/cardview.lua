@@ -1,6 +1,7 @@
 -- Dibujo de cartas: cara completa, ficha en el tablero, reverso y cartas de póker.
 local T = require("ui.theme")
 local C = require("data.cards")
+local Lang = require("idioma")
 local PK = require("data.poker")
 local FX = require("ui.cardfx")
 local IDLE = require("ui.idle")
@@ -1244,6 +1245,89 @@ local function parchQuad(img, key, qx, qy, qw, qh)
     end
     return e[1], e[2], e[3]
 end
+-- ===== Negrita de las palabras clave y los términos =====
+-- T.rich pinta en negrita (falsa) los trozos que le dice esta función: cada nombre de C.keywords y C.terms (ya traducido) que
+-- aparece en el texto, con su número si lo lleva («Fila 3», «Adivina 2»), tanto en la línea de palabras clave («Prisa · Seducir»)
+-- como dentro del texto de reglas. Solo cuenta el nombre exacto (mayúscula inicial) como palabra entera.
+local boldNames, boldLang, boldCache, boldN = nil, nil, {}, 0
+local function wordByteBefore(s, i)   -- ¿el carácter anterior a i es una letra o un número?
+    local b = s:byte(i - 1)
+    if not b then return false end
+    if b < 128 then return (b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122) end
+    if b >= 192 then return false end                       -- inicio de carácter multibyte: se mira abajo
+    local lead = s:byte(i - 2)
+    return lead == 195 and b ~= 151 and b ~= 183            -- letras latinas con tilde (no × ni ÷)
+end
+local function isLetterAt(s, i)       -- ¿el carácter que empieza en i es una letra o un número?
+    local b = s:byte(i)
+    if not b then return false end
+    if b < 128 then return (b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122) end
+    return b == 195 and s:byte(i + 1) ~= 151 and s:byte(i + 1) ~= 183
+end
+local function buildBoldNames()
+    local list, seen = {}, {}
+    local function add(n, need)
+        local key = n .. "\0" .. (need or "")
+        if not seen[key] then seen[key] = true; list[#list + 1] = {name = n, need = need} end
+    end
+    for _, tbl in ipairs({C.keywords, C.terms or {}}) do
+        for _, it in pairs(tbl) do
+            local n = it.name and Lang.tr(it.name)
+            if n and n ~= "" then
+                add(n, it.boldNext)    -- boldNext = ":" -> solo en negrita si va seguido de «:» (Pareja, Detrás)
+                -- «Al matar» / «Al salir del sigilo» (On kill / On reveal) también a mitad de frase: «Al entrar y al salir del sigilo»
+                local first, rest = n:match("^(%u%l)(.*)$")
+                if (n:find("^Al ") or n:find("^On ")) and first then add(n:sub(1, 1):lower() .. n:sub(2), it.boldNext) end
+            end
+        end
+    end
+    table.sort(list, function(a, b) if #a.name ~= #b.name then return #a.name > #b.name end return a.name < b.name end)
+    boldNames, boldLang, boldCache, boldN = list, Lang.lang, {}, 0
+end
+function V.boldSpans(s)
+    if type(s) ~= "string" or s == "" then return nil end
+    if not boldNames or boldLang ~= Lang.lang then buildBoldNames() end
+    local hit = boldCache[s]
+    if hit ~= nil then return hit or nil end
+    local spans = {}
+    local function free(i, j)
+        for _, sp in ipairs(spans) do if i <= sp[2] and j >= sp[1] then return false end end
+        return true
+    end
+    for _, nm in ipairs(boldNames) do
+        local name, from = nm.name, 1
+        while true do
+            local i, j = s:find(name, from, true)
+            if not i then break end
+            from = i + 1
+            if not wordByteBefore(s, i) then
+                local e = j
+                -- plural sencillo («Refuerzos») y número («Fila 3», «Adivina N»)
+                if s:byte(e + 1) == 115 and not isLetterAt(s, e + 2) then e = e + 1 end
+                local num = s:match("^ %d+", e + 1) or s:match("^ N", e + 1)
+                if num and not isLetterAt(s, e + 1 + #num) then e = e + #num end
+                if not isLetterAt(s, e + 1) and (not nm.need or s:sub(e + 1, e + #nm.need) == nm.need) and free(i, e) then
+                    spans[#spans + 1] = {i, e}
+                end
+            end
+        end
+    end
+    table.sort(spans, function(a, b) return a[1] < b[1] end)
+    if boldN > 3000 then boldCache, boldN = {}, 0 end
+    boldCache[s] = #spans > 0 and spans or false
+    boldN = boldN + 1
+    return #spans > 0 and spans or nil
+end
+T.boldSpans = V.boldSpans
+
+-- Como T.shadowText, con las palabras clave en negrita (kind "display" no la lleva: va con T.text).
+function V.richShadow(str, x, y, kind, size, c, w, align, a)
+    if kind == "display" then return T.shadowText(str, x, y, kind, size, c, w, align, a) end
+    local o = math.max(1, math.floor(size / 12))
+    T.rich(str, x + o, y + o, kind, size, {.05,.02,.08}, w, align, .85 * (a or 1))
+    T.rich(str, x, y, kind, size, c, w, align, a)
+end
+
 local function textBox(card, x, y, w, h)
     local key = C.suits[card.suit].key
     x, y, w, h = math.floor(x), math.floor(y), math.floor(w), math.floor(h)
@@ -1476,12 +1560,12 @@ local function drawFace(id, up)
     local used = blockH + (flavorY and (10 + flavorN * flavorLH) or 0)
     local cy = math.floor(top + math.max(0, mainBottom - top - used) * .4)
     if kwLine ~= "" then
-        T.text(kwLine, tx, cy, "bold", kwSize, KW, tw, "center")
+        T.rich(kwLine, tx, cy, "bold", kwSize, KW, tw, "center")
         local n, lh = T.lines(kwLine, "bold", kwSize, tw)
         cy = cy + n * lh + 4
     end
     if text ~= "" then
-        T.text(text, tx, cy, "body", size, INK, tw, "center")
+        T.rich(text, tx, cy, "body", size, INK, tw, "center")
         local n, lh = T.lines(text, "body", size, tw)
         cy = cy + n * lh
     end
@@ -1584,7 +1668,7 @@ local function drawFull(id, up, board)
         if line ~= "" then
             local ks = 30
             while T.width(line, kind, ks) > W - 150 and ks > 16 do ks = ks - 1 end
-            T.shadowText(line, 75, sy + 54, kind, ks, col, W - 150, "center")
+            V.richShadow(line, 75, sy + 54, kind, ks, col, W - 150, "center")
         end
         T.suitIcon(card.suit, W / 2, H - 38, 15, tint, .95)
         if not skipBadges and (card.type == "unit" or card.type == "reinforce") then
@@ -1627,11 +1711,11 @@ local function drawFull(id, up, board)
     T.text(C.typeName(id), 48, by + 7, "ui", 14, inkCol, W - 100)
     local cy = by + 32
     local kwLine = V.tt(C.keywordLine(id))
-    if kwLine ~= "" then T.text(kwLine, 26, cy, "bold", 18, kwCol, W - 52, "center"); cy = cy + 24 end
+    if kwLine ~= "" then T.rich(kwLine, 26, cy, "bold", 18, kwCol, W - 52, "center"); cy = cy + 24 end
     local text = V.tt(C.describe(id, up))
     -- las cartas «Joana» con insignias dejan libres las esquinas de abajo: el texto va en una columna más estrecha
     local tcol = (card.joana and (card.type == "unit" or card.type == "reinforce")) and W - 140 or W - 56
-    if text ~= "" then T.text(text, (W - tcol) / 2, cy, "body", 16, inkCol, tcol, "center") end
+    if text ~= "" then T.rich(text, (W - tcol) / 2, cy, "body", 16, inkCol, tcol, "center") end
     if card.flavor and text == "" and kwLine ~= "" then T.text(card.flavor, 40, cy + 4, "italic", 15, im.textBox and inkCol or T.muted, W - 80, "center") end
     if not skipBadges and (card.type == "unit" or card.type == "reinforce") then
         local a, h = C.stats(id, up)
@@ -1700,8 +1784,8 @@ local function drawStyledToken(id, up, card, st, im, tint, rar)
         kind, size2, col = "ui", 19, ink or T.muted
     end
     if line ~= "" then
-        if ink then T.text(line, 70, 262 * fy, kind, size2, col, W - 140, "center")
-        else T.shadowText(line, 70, 262 * fy, kind, size2, col, W - 140, "center") end
+        if ink then T.rich(line, 70, 262 * fy, kind, size2, col, W - 140, "center")
+        else V.richShadow(line, 70, 262 * fy, kind, size2, col, W - 140, "center") end
     end
     T.suitIcon(card.suit, W / 2, 312 * fy, 12, tint, .8)
 end
@@ -1739,7 +1823,7 @@ local function drawToken(id, up)
     while T.width(name, "display", size) > W - 40 and size > 12 do size = size - 1 end
     T.shadowText(name, 12, 252 - T.font("display", size):getHeight() - 4, "display", size, st.nameColor or (up and T.gold or T.paper), W - 24, "center")
     local kw = C.keywordLine(id)
-    if kw ~= "" then T.text(kw, 70, 268, "bold", 20, T.gold, W - 140, "center")
+    if kw ~= "" then T.rich(kw, 70, 268, "bold", 20, T.gold, W - 140, "center")
     else
         local tag = card.death and "Al morir" or card.turn and "Cada turno" or card.aura and "Aura" or card.combo and "Combo"
         if tag then T.text(tag, 70, 268, "ui", 19, T.muted, W - 140, "center") end
@@ -2343,7 +2427,7 @@ local function nearestCard(x, y)
 end
 
 -- Texto troleado: durante 1-2 s cambia palabras (o baila letras) de la descripción del Jester. Solo visual.
-local PICANTE = {{"Seducir", "Seducirte"}, {"Prisa", "Prisa por verte"}, {"Desdén", "Desdén (contigo no)"}, {"Al entrar", "Al verte"},
+local PICANTE = {{"Seducir", "Seducirte"}, {"Prisa", "Prisa por verte"}, {"Rebote", "Rebote (contigo no)"}, {"Al entrar", "Al verte"},
     {"daño", "besos"}, {"enemiga", "guapa"}, {"criatura", "cita"}, {"carta", "cartita"}}
 local function isAlpha(b) return b and ((b >= 97 and b <= 122) or (b >= 65 and b <= 90)) end
 local function dance(s, bucket, seed)
@@ -3446,7 +3530,7 @@ function V.keywordHelp(id, x, y, w, extra, maxY)
         local tx = x + pad
         if hasIcon then V.stunIcon(x + pad + 10, y + pad + nameH / 2, 22, nil); tx = x + pad + 26 end
         T.text(it.name, tx, y + pad, "ui", nameSize, it.color or T.gold, nameW)
-        T.text(it.text, x + pad, y + pad + nameH + 3, "body", 14, T.paper, tw)
+        T.rich(it.text, x + pad, y + pad + nameH + 3, "body", 14, T.paper, tw)
         y = y + h + 6
     end
     return y
@@ -3454,6 +3538,7 @@ end
 
 -- Olvida las ilustraciones guardadas en memoria (al recargar los mods).
 function V.resetArt()
+    boldNames = nil   -- los mods pueden traer palabras clave nuevas
     for k in pairs(customData) do customData[k] = nil end
     for k in pairs(pixelArt) do pixelArt[k] = nil end
     for k in pairs(circleMeshes) do circleMeshes[k] = nil end

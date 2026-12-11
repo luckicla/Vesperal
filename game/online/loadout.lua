@@ -21,6 +21,7 @@ local U = require("ui.common")
 local C = require("data.cards")
 local PK = require("data.poker")
 local Mz = require("logic.mazo")
+local O = require("ui.ordenar")
 local OO = require("online.offline_only")      -- cartas solo offline: en gris y con aviso
 local Api = require("online.api")
 local Err = require("online.errors")
@@ -409,11 +410,8 @@ local function edPool(app)
     for _, c in ipairs(Mz.pool(d)) do
         if c.rarity <= maxr and (ed.filter == 0 or c.suit == ed.filter) then out[#out + 1] = c end
     end
-    table.sort(out, function(a, b)
-        if a.cost ~= b.cost then return a.cost < b.cost end
-        if a.suit ~= b.suit then return a.suit < b.suit end
-        return a.name < b.name
-    end)
+    O.sort(out, app, "sort_editor", {default = "cost", def = function(c) return c end,
+        qty = function(c) return Mz.available(d, c.id) end})
     return out
 end
 
@@ -463,6 +461,8 @@ function Ld.drawEditor(app)
         T.button(app, "lde_f" .. f[1], f[2], GX + (i - 1) * 140, EY + 80, 132, 44, function() ed.filter = f[1]; ed.target = 0; ed.scroll = 0 end,
             {selected = on, style = on and "normal" or "ghost", size = 15})
     end
+    O.button(app, "sort_editor", 752, EY + 80, 138, 44, {default = "cost", qty = true,
+        onChange = function() ed.target = 0; ed.scroll = 0 end})
     -- rejilla de cartas: la del Álbum (7 por fila, carta que sube y crece al pasar el ratón, copias «en mazo/tengo»)
     local A = require("scenes.album")
     ed.hv, ed.cells, ed.tip = ed.hv or {}, ed.cells or {}, ed.tip or {}
@@ -545,11 +545,7 @@ function Ld.drawEditor(app)
         if not counts[id] then counts[id] = 0; order[#order + 1] = id end
         counts[id] = counts[id] + 1
     end
-    table.sort(order, function(a, b)
-        local ca, cb = C.byId[a], C.byId[b]
-        if ca.cost ~= cb.cost then return ca.cost < cb.cost end
-        return ca.name < cb.name
-    end)
+    O.sort(order, app, "sort_editor", {default = "cost", def = function(id) return C.byId[id] end, qty = function(id) return counts[id] end})
     local ly = py + 98
     local rowH = math.min(26, math.floor(300 / math.max(1, #order)))
     for _, id in ipairs(order) do
@@ -601,6 +597,7 @@ function Ld.drawEditor(app)
         local hy = math.max(EY + hw * .7 + 10, math.min(EY + EH - hw * .7 - 10, app.my))
         V.card(hovered, false, hx, hy, hw, {glow = C.rarities[C.byId[hovered].rarity].color})
     end
+    O.flush(app)   -- menú desplegable de «Ordenar», por encima de todo
 end
 
 function Ld.openEditor(app)

@@ -178,7 +178,7 @@ return {
     ["Al entrar: aturde a la criatura de enfrente."] = "On enter: stun the creature in front.",
     ["Se llevó el ojo como pago. No dice de quién."] = "It took the eye as payment. It won't say whose.",
     ["Unicornio de la última luz"] = "Unicorn of the Last Light",
-    ["Al entrar: tus otras criaturas ganan Égida."] = "On enter: your other creatures gain Aegis.",
+    ["Al entrar: tus otras criaturas ganan Protección."] = "On enter: your other creatures gain Protection.",
     ["Queda uno solo. Aun así, protege a todos."] = "Only one is left. Still, it protects everyone.",
     ["Tejedora de pesadillas"] = "Nightmare Weaver",
     ["Al morir: crea dos Sombras 1/1 con Vuelo."] = "On death: create two 1/1 Shadows with Flying.",

@@ -1065,7 +1065,7 @@ local function foresee(f, side, n)
     for _ = 1, k - 1 do rest[#rest+1] = table.remove(side.deck) end
     for i = 1, #rest do table.insert(side.deck, 1, rest[i]) end
     side.hand[#side.hand+1] = pick
-    E.emit("tag", {side=side.key, hero=true, text="Augurio " .. k})
+    E.emit("tag", {side=side.key, hero=true, text="Adivina " .. k})
     E.emit("draw", {side=side.key, inst=pick}); E.wait(.12)
     return true
 end
@@ -1278,7 +1278,7 @@ function F.eclipseTrigger(f, side, lane, t, unit)
     elseif kind == "stealth_allies" then
         for l = 1, F.LANES do
             local u = side.lanes[l]
-            if u and not u.kw.stealth then u.kw.stealth = true; E.emit("tag", {side=side.key, lane=l, text="Acecho"}) end
+            if u and not u.kw.stealth then u.kw.stealth = true; E.emit("tag", {side=side.key, lane=l, text="Sigilo"}) end
         end
     elseif kind == "steal_front" then
         if lane and foe.lanes[lane] then
@@ -1325,7 +1325,7 @@ function F.eclipseSpell(f, side, inst, target)
         if u then
             u.aegis = true
             u.kw.stealth = true
-            E.emit("tag", {side=target.side, lane=target.lane, text="Égida · Acecho"})
+            E.emit("tag", {side=target.side, lane=target.lane, text="Protección · Sigilo"})
         end
     elseif e == "recall" then recall(f, side, v)
     elseif e == "sacrifice_draw" then
@@ -1685,7 +1685,7 @@ function F.cardSpell(f, side, inst, target)
         local u = tside and tside.lanes[target.lane]
         if u then
             u.formation = math.max(u.formation or 1, 2)
-            E.emit("tag", {side=side.key, lane=target.lane, text="Formación 2"})
+            E.emit("tag", {side=side.key, lane=target.lane, text="Fila 2"})
         end
     elseif e == "stampede" then
         E.emit("wave", {side=side.key, suit=3}); E.wait(.3)
@@ -2577,7 +2577,7 @@ function attack(f, side, lane)
         -- Al desvelarse: efecto de la carta al salir del Acecho
         local uv = C.byId[u.id].unveil
         if uv and not u.mute then
-            E.emit("tag", {side=side.key, lane=lane, text="Se desvela"})
+            E.emit("tag", {side=side.key, lane=lane, text="Sale del sigilo"})
             trigger(f, side, lane, uv, u)
             if f.outcome or side.lanes[lane] ~= u then return end
             atk = F.attackOf(f, side, lane)

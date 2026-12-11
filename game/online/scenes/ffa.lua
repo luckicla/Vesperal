@@ -1157,7 +1157,7 @@ local function drawArtifacts(s, x0, y0, size, un)
             if T.inside(x - size / 2, y - size / 2, size, size, app.mx, app.my) then
                 local desc = C.describe(ar.id, ar.up)
                 if undoable then desc = desc .. "\n\nDoble clic: devolver a la mano." end
-                T.tooltip(app, card.name .. " · Artefacto", desc, {color = C.suits[card.suit].color})
+                T.tooltip(app, card.name .. " · Artefacto", desc, {color = C.suits[card.suit].color, rich = true})
             end
         else
             frame(x, y, size, {.05, .04, .08}, {.22, .18, .28})

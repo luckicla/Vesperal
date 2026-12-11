@@ -305,9 +305,9 @@ end
 -- Visor de mazo (inventario) como ventana modal.
 -- opts: title, subtitle, filter(card) -> bool, onPick(index), cards (lista {id,up}), pickLabel, forced, cancel
 local PKD = require("data.poker")
-local SORTS = {"Coste", "Palo", "Rareza"}
+local O = require("ui.ordenar")
 
-local function groupCards(cards, sortBy, suitF, typeF)
+local function groupCards(app, cards, suitF, typeF)
     local groups, byKey = {}, {}
     for i, c in ipairs(cards) do
         local d = C.byId[c.id]
@@ -322,15 +322,9 @@ local function groupCards(cards, sortBy, suitF, typeF)
             gr.idx[#gr.idx+1] = i
         end
     end
-    table.sort(groups, function(a, b)
-        local da, db = C.byId[a.id], C.byId[b.id]
-        local ka, kb = C.cost(a.id, a.up), C.cost(b.id, b.up)
-        if sortBy == "Palo" and da.suit ~= db.suit then return da.suit < db.suit end
-        if sortBy == "Rareza" and da.rarity ~= db.rarity then return da.rarity > db.rarity end
-        if ka ~= kb then return ka < kb end
-        if da.name ~= db.name then return da.name < db.name end
-        return (a.up and 1 or 0) < (b.up and 1 or 0)
-    end)
+    -- solo se ordenan los grupos de la vista (cards, y con él los índices que devuelve onPick, no se tocan)
+    O.sort(groups, app, "sort_deck", {default = "cost", def = function(gr) return C.byId[gr.id] end,
+        up = function(gr) return gr.up end, qty = function(gr) return #gr.idx end})
     return groups
 end
 
@@ -352,14 +346,14 @@ function U.openDeck(app, opts)
     local run = app.data.run
     local cards = opts.cards or run.cards
     local picking = opts.onPick ~= nil or opts.forced
-    local st = {scroll=0, target=0, sort="Coste", suit=nil, type=nil, tab="cards", anim={}, cells={}, t0=app.t,
+    local st = {scroll=0, target=0, suit=nil, type=nil, tab="cards", anim={}, cells={}, t0=app.t,
         groups=nil, dirty=true}
     local showTabs = not picking and not opts.cards and run ~= nil
     local GX, GY, GW = 40, 150, 840
     local cols, cw, gap = 5, 148, 20
     local ch = cw * 1.4
     local function refresh()
-        st.groups = groupCards(cards, st.sort, st.suit, st.type)
+        st.groups = groupCards(app, cards, st.suit, st.type)
         st.lastHover = nil
         st.dirty = false
     end
@@ -429,13 +423,8 @@ function U.openDeck(app, opts)
             chip("unit", "Criaturas", st.type == "unit", function() st.type = st.type ~= "unit" and "unit" or nil; st.dirty = true; st.target = 0 end)
             chip("spell", "Hechizos", st.type == "spell", function() st.type = st.type ~= "spell" and "spell" or nil; st.dirty = true; st.target = 0 end)
             -- orden
-            local sx = 690
-            for _, so in ipairs(SORTS) do
-                local sel = st.sort == so
-                T.button(app, "dsort_" .. so, so, sx, 98, 62, 34, function() st.sort = so; st.dirty = true end,
-                    {style=sel and "normal" or "ghost", selected=sel, size=12})
-                sx = sx + 66
-            end
+            O.button(app, "sort_deck", 680, 98, 200, 34, {default = "cost", qty = true,
+                onChange = function() st.dirty = true; st.target = 0 end})
             -- rejilla
             local hovered
             scissorVirtual(T.X0 - 10, GY - 14, 880 - T.X0 + 10, T.H - GY + 20)
@@ -509,6 +498,7 @@ function U.openDeck(app, opts)
             else
                 U.deckSummary(app, cards, 926, 116, 310, opts.pickLabel)
             end
+            O.flush(app)
         end,
     }
 end

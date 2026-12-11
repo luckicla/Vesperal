@@ -7,6 +7,7 @@ local T = require("ui.theme")
 local V = require("ui.cardview")
 local U = require("ui.common")
 local C = require("data.cards")
+local O = require("ui.ordenar")
 local g = love.graphics
 local D = {}
 
@@ -30,13 +31,9 @@ function D.open(app, opts)
                 gr.n = gr.n + 1
             end
         end
-        table.sort(groups, function(a, b)
-            local da, db = C.byId[a.id], C.byId[b.id]
-            local ka, kb = C.cost(a.id, a.up), C.cost(b.id, b.up)
-            if ka ~= kb then return ka < kb end
-            if da.suit ~= db.suit then return da.suit < db.suit end
-            return da.name < db.name
-        end)
+        -- solo se ordena la VISTA (los grupos); el mazo real (cards) no se toca, así que el orden de robo sigue siendo secreto
+        O.sort(groups, app, "sort_view", {default = "cost", def = function(gr) return C.byId[gr.id] end,
+            up = function(gr) return gr.up end, qty = function(gr) return gr.n end})
     end
     build()
     local function countOf(id)
@@ -75,6 +72,8 @@ function D.open(app, opts)
                     st.filter = f[1]; st.target = 0; st.y = 0; build()
                 end, {selected=sel, style=sel and "normal" or "ghost", size=15})
             end
+            O.button(app, "sort_view", 752, 140, 138, 44, {default = "cost", qty = true,
+                onChange = function() build(); st.target = 0; st.y = 0 end})
             local rows = math.ceil(#groups / 7)
             local maxS = math.max(0, rows * 166 + 20 - (GY1 - GY0))
             st.target = math.max(0, math.min(maxS, st.target))
@@ -162,6 +161,7 @@ function D.open(app, opts)
             end
             if hovered then U.cardTip(app, st.tip, hovered, hx, hy, hw, hw * 1.4, 890, nil, GY0 + 2)
             else U.cardTip(app, st.tip, nil) end
+            O.flush(app)
         end,
     }
 end
