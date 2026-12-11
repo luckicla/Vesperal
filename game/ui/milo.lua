@@ -104,7 +104,7 @@ local function chase(app, fin)
         local by = st.y + math.sin(app.t * 3.1) * 12 - 40
         -- estela rosa mientras persigue
         if not c then T.glow(bx, by, 120, {1, .55, .8}, .18 + math.min(.25, k * .03)) end
-        Gd.mascot(app, bx, by - 30, false, .8 + (c and math.min(.15, c * .6) or 0), c and "happy" or nil, st.caught)
+        Gd.mascot(app, bx, by - 30, false, 1.05 + (c and math.min(.15, c * .6) or 0), c and "pillado" or "flota", st.caught)
         if c then
             -- sonrojo: destello rosa y corazones
             T.fill({1, .45, .75}, math.max(0, .45 - c * .6))

@@ -199,9 +199,11 @@ local function mascot(app, x, y, talking, scale, mood, since)
         rot = math.sin(app.t * 7) * .1
         bob = bob + math.abs(math.sin(app.t * 7)) * 4
     end
-    local img = T.image(talking and math.floor(app.t * 8) % 2 == 0 and "art/ui/guia_habla.png" or "art/ui/guia.png")
+    -- poses sueltas (presentación de Milo, ui/milo.lua): mood "flota" / "pillado" usan art/ui/guia_<mood>.png si existe
+    local pose = (mood == "flota" or mood == "pillado") and T.image("art/ui/guia_" .. mood .. ".png") or nil
+    local img = pose or T.image(talking and math.floor(app.t * 8) % 2 == 0 and "art/ui/guia_habla.png" or "art/ui/guia.png")
         or T.image("art/ui/guia.png")
-    T.color({0,0,0}, .4); g.ellipse("fill", x, y + 92 * scale, 70 * scale, 14 * scale, 24)
+    if not pose then T.color({0,0,0}, .4); g.ellipse("fill", x, y + 92 * scale, 70 * scale, 14 * scale, 24) end
     if img then
         local iw, ih = img:getDimensions()
         local s = 190 * scale / math.max(iw, ih)
