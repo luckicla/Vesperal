@@ -63,11 +63,25 @@ function B.canvas()
     return canvas, RW, RH, B.dim or .25
 end
 
+local sudPal = {c0={}, c1={}, c2={}, gold={}}
+function B.suddenPalette(pal, k)
+    local red, m = TB.derrota, .7 * k
+    for _, n in ipairs(NUM) do sudPal[n] = pal[n] end
+    sudPal.spin, sudPal.flow = pal.spin * (1 + .8 * k), pal.flow * (1 + .8 * k)
+    for _, n in ipairs(COL) do
+        for j = 1, 3 do sudPal[n][j] = pal[n][j] + (red[n][j] - pal[n][j]) * m end
+    end
+    return sudPal
+end
+
 function B.draw(app, mode, dim)
     local oldA = T.gAlpha; T.gAlpha = 1
     local key = mode or app.sceneName
     local pal = TB[sceneMap[key] or "hub"]
     if app.defeatAt then pal = TB.derrota end   -- derrota o rendición: fondo rojo oscuro hasta volver al menú (main.lua limpia defeatAt)
+    -- muerte súbita (ui/suddendeath.lua): más rápido y tirando a rojo, sin saltos (cur se acerca poco a poco a esta paleta)
+    local sd = app.sudden
+    if sd and app.t - sd.t < .25 and not app.defeatAt then pal = B.suddenPalette(pal, sd.k) end
     local motion = app.data.options.motion
     local img = false -- el fondo ilustrado se retiró: siempre el animado
     if img then

@@ -98,6 +98,8 @@ function Online.boot(app)
     if isOnline then
         -- panel de amigos superpuesto (Shift derecho): también sin servidor (enseña «Iniciar sesión»)
         pcall(function() require("online.overlay").install(app) end)
+        -- cartas «solo offline»: no valen en los mazos online (online/offline_only.lua)
+        pcall(function() require("online.offline_only").install(app) end)
     end
     local hasSessionFile = (os.getenv("VESPERAL_SESSION_FILE") or "") ~= ""
     if not Config.ok() and not hasSessionFile then return end
@@ -155,7 +157,7 @@ function Online.update(dt)
     pcall(require("online.presence").update, app, dt)
     if isOnline then pcall(require("online.social").update, app, dt) end   -- amigos e invitaciones: solo en Vesperal Online
     if isOnline then pcall(require("online.trades").update, app, dt) end   -- bandeja de trueques (aviso del latido)
-    if isOnline then pcall(require("online.tutorial").update, app, dt) end -- el bufón explica amigos y trueques (una vez)
+    if isOnline then pcall(require("online.tutorial").update, app, dt) end -- Jester enseña el menú online (una vez)
     pcall(require("online.avatar_sync").update, dt)
     pcall(require("online.debug_gold").update, app, dt)   -- modo depuración con sesión: oro del servidor (cuentas de desarrollo)
 end

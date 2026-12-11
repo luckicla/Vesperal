@@ -15,6 +15,7 @@ local R = require("logic.run")
 local Gd = require("ui.guide")
 local I = require("ui.idle")
 local Dg = require("ui.dragfx")
+local SD = require("ui.suddendeath")
 local g = love.graphics
 local S = {}
 
@@ -70,15 +71,35 @@ local function posOf(ref)
     return 577, 300
 end
 
+-- Mano máxima del jugador (F.handMax(side) si las reglas nuevas existen; si no, el 7 de siempre).
+local function handMaxOf(side)
+    if F.handMax then
+        local ok, v = pcall(F.handMax, side)
+        if ok and type(v) == "number" then return v end
+    end
+    return F.HAND or 7
+end
+
+-- Mano grande: hasta HAND_VIS cartas visibles (las cartas se aprietan y solapan más); si hay más se enseña un "+N" a cada lado y
+-- la ventana se mueve con la rueda o con los botones. Las ocultas no se dibujan (lay[i].hidden) y siguen en su sitio de la ventana.
+local HAND_VIS = 14
+local function handWindow(n)
+    local vis = math.min(n, HAND_VIS)
+    local off = math.max(0, math.min(n - vis, view and view.handOff or 0))
+    return vis, off
+end
 local function handLayout(n)
     local list = {}
     if n == 0 then return list end
-    local spacing = math.min(112, 470 / math.max(1, n - 1))
-    if n == 1 then spacing = 0 end
-    local total = spacing * (n - 1)
+    local vis, off = handWindow(n)
+    local span = math.min(520, 470 + math.max(0, vis - 7) * 10)
+    local spacing = math.min(112, span / math.max(1, vis - 1))
+    if vis == 1 then spacing = 0 end
+    local total = spacing * (vis - 1)
     for i = 1, n do
-        local k = n == 1 and 0 or (i - 1) / (n - 1) * 2 - 1
-        list[i] = {x=577 - total/2 + (i - 1) * spacing, y=HAND_Y + k * k * 14, r=k * .09}
+        local j = math.max(1, math.min(vis, i - off))
+        local k = vis == 1 and 0 or (j - 1) / (vis - 1) * 2 - 1
+        list[i] = {x=577 - total/2 + (j - 1) * spacing, y=HAND_Y + k * k * 14, r=k * .09, hidden=(i <= off or i > off + vis) or nil}
     end
     return list
 end
@@ -86,6 +107,57 @@ end
 local function enemyHandPos(i, n)
     local spacing = math.min(26, 150 / math.max(1, n))
     return 800 + (i - 1) * spacing, 34, (i - (n + 1) / 2) * .06
+end
+
+-- Coste real de un Coloso en la mano (F.costOf); el resto de cartas lo pinta V.card como siempre.
+local function handCost(inst)
+    local cd = C.byId[inst.id]
+    if cd and cd.colossus and f and f.p then
+        local ok, v = pcall(F.costOf, f, f.p, inst)
+        if ok and type(v) == "number" then return v end
+    end
+    return nil
+end
+
+-- BlackCard (Jester): cara con la que se pinta (V.card o.face). Un aviso del combate (seducir, desdén, golpe) la fuerza unos
+-- segundos; si no, feliz o triste según la vida propia frente a la del rival. Solo se calcula para las cartas black.
+local JESTER = "s4_jester"
+local function setFace(id, side, st, secs)
+    if view and view.faces then view.faces[id .. "|" .. (side or "p")] = {st = st, t1 = app.t + (secs or 3)} end
+end
+local function faceOf(id, side)
+    local cd = C.byId[id]
+    if not (cd and cd.black) then return nil end
+    side = side or "p"
+    local fc = view.faces and view.faces[id .. "|" .. side]
+    if fc and app.t < fc.t1 then return fc.st end
+    local own, foe = f[side], f[side == "p" and "e" or "p"]
+    if own and foe and own.hp and foe.hp then
+        if own.hp > foe.hp then return "feliz" elseif own.hp < foe.hp then return "triste" end
+    end
+    return "neutra"
+end
+-- Primera carta black en la mesa de un lado (para situar sus frases): devuelve unidad, carril.
+local function blackOnBoard(side)
+    local s = f[side]
+    for l = 1, F.LANES do
+        local u = s and s.lanes[l]
+        if u and C.byId[u.id] and C.byId[u.id].black then return u, l end
+    end
+end
+-- Bando del Jester al que se refiere un aviso (d.side, o el primero que tenga un Jester en la mesa).
+local function jesterSide(d)
+    local sd = d and d.side
+    if (sd == "p" or sd == "e") and blackOnBoard(sd) then return sd end
+    if blackOnBoard("p") then return "p" elseif blackOnBoard("e") then return "e" end
+end
+-- Frase corta del Jester (texto flotante sobre su carta) con su cara; side = bando del Jester.
+local function jesterSays(side, text, face, lane)
+    local u, l = blackOnBoard(side)
+    l = lane or l
+    if not l then return end
+    setFace(u and u.id or JESTER, side, face, 3.2)
+    X.float(view.fx, LANE_X[l], ROW_Y[side] - 96, text, {1, .55, .8}, 20, {font="display", life=2.2, rise=34})
 end
 
 -- Animación de visuales -------------------------------------------------------
@@ -158,6 +230,15 @@ local function onEvent(kind, d)
     if D and D.pre and D.pre(kind, d) then return end
     if kind == "turn" then
         view.turnSide = d.side
+        -- el Jester comenta cómo va el duelo (una vez cada dos turnos suyos)
+        if blackOnBoard(d.side) and f[d.side] then
+            view.jt = (view.jt or 0) + 1
+            local own, foe = f[d.side], f[d.side == "p" and "e" or "p"]
+            if view.jt % 2 == 1 and own.hp and foe.hp and own.hp ~= foe.hp then
+                if own.hp > foe.hp then jesterSays(d.side, "¿Ves? Juntos somos imparables, cariño.", "feliz")
+                else jesterSays(d.side, "No me dejes así... que aún te quiero.", "triste") end
+            end
+        end
         X.banner(fx, d.side == "p" and "Tu turno" or "Turno rival", d.side == "p" and ("Ronda " .. f.round) or foeOf().name,
             d.side == "p" and T.gold or T.red, .95 * speed() + .2)
         app:play("turn")
@@ -428,7 +509,28 @@ local function onEvent(kind, d)
     elseif kind == "poker_done" then
         if d.side == "e" then view.enemyLast = view.pokerShow and view.pokerShow.res end
     elseif kind == "fatigue" then
-        X.banner(fx, "La vela se consume", "Cada jugador pierde " .. d.n .. " de vida al empezar su turno", T.red, 1.1)
+                -- el cartel central y el indicador de la esquina los pinta SD.draw (ui/suddendeath.lua)
+        local first = not SD.active(view.sd)
+        SD.on(view.sd, app, d.n)
+        if first then X.shake(fx, 6); X.flashScreen(fx, T.red, .2); app:play("error", .7) end
+    elseif kind == "seduce" or kind == "disdain" or kind == "jester_hit" or kind == "enamored_end" then
+        -- Jester (BlackCard): frase corta y cara según lo que pasa (d.side = bando del Jester si la lógica lo manda)
+        local side = jesterSide(d)
+        if side then
+            local now = app.t
+            view.jsay = view.jsay or {}
+            if kind == "enamored_end" then
+                view.faces[JESTER .. "|" .. side] = nil
+            elseif now - (view.jsay[kind] or -9) > 1.5 then
+                view.jsay[kind] = now
+                if kind == "seduce" then
+                    jesterSays(side, "Ven aquí, guapo... uy, tú no, que el mío es mi jugador.", "coqueta")
+                    local _, l = blackOnBoard(side)
+                    if l then X.burst(fx, LANE_X[l], ROW_Y[side], {1, .5, .75}, 14, 140, .8, 5) end
+                elseif kind == "disdain" then jesterSays(side, "Uy, no, cielo. Esto para ti.", "asco")
+                else jesterSays(side, "¡Oye! Solo me toca mi jugador.", "enfado") end
+            end
+        end
     elseif kind == "relic" then
         -- aviso de una reliquia (d.id, d.msg, d.sub; con d.banner un banner, si no un texto flotante)
         local r = K.relicById[d.id]
@@ -594,7 +696,7 @@ end
 local function newView()
     return {vis={}, fx=X.new(app), ghosts={}, swapSel={}, pokerFlip={}, pokerDeal=app.t, heroFlash={p=0, e=0},
         lag={p=f.p.hp, e=f.e.hp}, sel=nil, drag=nil, press=nil, msg=nil, wait=0, extra=0,
-        colL={{key="col", kind="col", p=1}}, hintL={}, lastL={}}
+        colL={{key="col", kind="col", p=1}}, hintL={}, lastL={}, faces={}, handOff=0, sd=SD.new()}
 end
 
 -- Partida en línea: el conductor (match_duel.lua) trae `run` (mazo y héroe), `f` (estado que manda el servidor) y las
@@ -605,6 +707,7 @@ function S.enterOnline(a, driver)
     run = driver.run
     f = driver.f
     view = newView()
+    if f.round and f.round >= 12 then SD.on(view.sd, app, f.round - 11, true) end
     Burn.release()
     F.setEnv(env)
     return view
@@ -654,6 +757,7 @@ function S.enter(a, args)
     end
     f = run.fight
     view = newView()
+    if f.round >= 12 then SD.on(view.sd, app, f.round - 11, true) end   -- duelo retomado en muerte súbita: sin cartel
     view.practice = practice
     Burn.release()
     F.setEnv(env)
@@ -743,9 +847,10 @@ local function handIndexAt(mx, my)
         local v = view.vis[inst.uid]
         local x, y = lay[i].x, lay[i].y
         local w = HAND_W
+        if lay[i].hidden then w = 0 end
         if view.hoverHand == i then x, y, w = lay[i].x, 520, 216 end
         local h = w * 1.4
-        if T.inside(x - w/2, y - h/2, w, h, mx, my) then found = i end
+        if w > 0 and T.inside(x - w/2, y - h/2, w, h, mx, my) then found = i end
     end
     return found
 end
@@ -945,10 +1050,16 @@ local function drawUnit(side, lane, u, glow, dimmed)
             eb = (1 - ek) * (1 - ek) * -10
         elseif m then eb = (1 - ek) * (1 - ek) * -14 end
     end
-    local canAtk = side == "p" and f.active == "p" and not u.stun and (not u.sick or u.kw.haste) and not busy() and not f.outcome
-        V.unitCard(u, F.attackOf(f, f[side], lane), v.x + ox + ix, v.y + oy + drop + ib + eb, UH * V.CW / V.CH * v.s * 1.0, {rot = ir,
+    local canAtk = side == "p" and f.active == "p" and not u.stun and not u.enamored and (not u.sick or (F.has and F.has(f, f.p, u, "haste")) or u.kw.haste) and not busy() and not f.outcome
+    -- números en vivo (Atesorar, Bote, Tahúr, Sanguinario, Templado): F.liveStats(f, side, inst) -> ataque, vida[, vida máxima]
+    local lAtk, lHp, lMax
+    if F.liveStats then
+        local okl, la, lh, lm = pcall(F.liveStats, f, f[side], u)
+        if okl and type(la) == "number" and type(lh) == "number" then lAtk, lHp, lMax = la, lh, type(lm) == "number" and lm or nil end
+    end
+        V.unitCard(u, lAtk or F.attackOf(f, f[side], lane), v.x + ox + ix, v.y + oy + drop + ib + eb, UH * V.CW / V.CH * v.s * 1.0, {rot = ir,
         alpha=ea, ready=canAtk, outline=pinned and T.gold or nil, outlineAlpha=.9, hover=hovered, key=u.uid or (side .. lane),
-        flash=v.flash, glow=glow, glowPulse=math.sin(app.t * 6) * .3 + .7, showSick=side == "p",
+        flash=v.flash, glow=glow, glowPulse=math.sin(app.t * 6) * .3 + .7, showSick=side == "p", liveHp=lHp, liveMax=lMax, face=faceOf(u.id, side),
         scale=(1 + usc) * isc, prio=true, squash=Dg.squash(land), dim=dimmed or nil,
         -- foil: online, el rival lleva los suyos (cos, del servidor); tuyas y contra la IA, los de tu perfil como siempre.
         cos=cosOfSide(side), foil=(not cosOfSide(side)) and ((not D or side == "p") and V.variant(u.id) or false) or nil})
@@ -1588,22 +1699,6 @@ local function hintText()
         return "Elige una criatura como objetivo."
     end
     if f.active ~= "p" then return "Turno del rival…" end
-    if f.tutorial and false then
-        local hasUnit = false
-        for l = 1, F.LANES do if p.lanes[l] then hasUnit = true end end
-        if f.round == 1 and not view.placed and not hasUnit then
-            return "Paso 1 · Arrastra una criatura de tu mano a uno de tus tres carriles (la fila de abajo). Su coste en maná es la gema morada."
-        end
-        if f.round <= 2 and not p.poker.used then
-            return "Paso 2 · A la derecha tienes tu baza de póker. Pulsa «Usar baza»: la jugada da la potencia y el palo de cada carta decide el efecto."
-        end
-        if f.round <= 2 then
-            return "Paso 3 · Pulsa «Terminar turno». Tus criaturas atacan solas a lo que tengan enfrente. Si el carril de enfrente está vacío, golpean al rival."
-        end
-        if f.round <= 4 then
-            return "Consejo · Una criatura recién jugada ataca a partir de tu siguiente turno. Puedes marcar cartas de póker y pulsar «Cambiar» para buscar una jugada mejor."
-        end
-    end
     if not F.hasMoves(f) then return "No te queda nada útil por hacer: termina el turno." end
     return nil
 end
@@ -1657,7 +1752,7 @@ local function drawLeftColumn()
     -- a la altura del nombre del rival, para que la vista previa de una carta no lo tape
     T.rrect(14, 16, 246, 30, 8, {.04,.03,.06}, .8)
     T.waveText(kindName .. " · Ronda " .. f.round, 24, 22, "ui", 15, T.paper, nil, nil, nil, {seed = 8})
-    if f.round >= 10 then T.text("La vela se consume en la ronda 12", 22, 50, "ui", 13, f.round >= 12 and T.red or T.faint) end
+    if f.round >= 10 and not SD.active(view.sd) then T.text("La muerte súbita se acerca (ronda 12)", 22, 50, "ui", 13, T.faint, 250) end
     local y = 118
     if enemy.passive then
         -- la caja crece con el texto (en inglés ocupa más líneas)
@@ -1710,6 +1805,7 @@ end
 
 local function drawCombatBody(a)
     local notMine = notMyTurn()
+    SD.backdrop(app, view.sd)
     B.draw(app, "combat", .35)
     local ox, oy = X.offset(view.fx)
     g.push()
@@ -1890,8 +1986,9 @@ local function drawCombatBody(a)
     local order = {}
     for i = 1, #f.p.hand do order[#order+1] = i end
     local top = view.drag and view.drag.hi or view.hoverHand
+    local dense = #f.p.hand > 9
     for _, i in ipairs(order) do
-        if i ~= top then
+        if i ~= top and not lay[i].hidden then
             local inst = f.p.hand[i]
             local v = view.vis[inst.uid]
             if v then
@@ -1900,7 +1997,7 @@ local function drawCombatBody(a)
                 local fl = v.drawn and math.min(1, (app.t - v.drawn) / .45) * 2 - 1 or 1
                 local dy, dr, dx, dsc = idleOf(inst.uid, 2.4, fl >= 1 and restNear(v, lay[i].x, lay[i].y) or 0)
                 local reactOk = reactPlayable(inst, i)
-                V.card(inst.id, inst.up, v.x + dx, v.y + dy, HAND_W * v.s * dsc, {rot=v.r + dr, flip=fl, hover=false, hkey="hand" .. inst.uid,
+                V.card(inst.id, inst.up, v.x + dx, v.y + dy, HAND_W * v.s * dsc, {rot=v.r + dr, flip=fl, hover=false, hkey="hand" .. inst.uid, cost=handCost(inst), face=faceOf(inst.id), noTilt=dense or nil,
                     outline=((ready or reactOk) and fl > 0) and {.45,.9,1} or nil,
                     outlineAlpha=.65 + .35 * math.sin(app.t * 4), dim=f.active == "p" and not can, gray=(notMine or F.costOf(f, f.p, inst) > f.p.mana) and not reactOk})
             end
@@ -1918,10 +2015,27 @@ local function drawCombatBody(a)
         if v then
             local can = F.costOf(f, f.p, inst) <= f.p.mana
             local sdx, sdy, sda = Dg.shadow(v)
-            V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot=v.r, hover=(not view.drag and view.hoverHand == top) or false, hkey="hand" .. inst.uid, glow=(view.drag and not can) and T.red or nil,
+            V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot=v.r, hover=(not view.drag and view.hoverHand == top) or false, hkey="hand" .. inst.uid, cost=handCost(inst), face=faceOf(inst.id), glow=(view.drag and not can) and T.red or nil,
                 shadowDX=sdx, shadowDY=sdy, shadowA=sda, dim=f.active == "p" and not can and not view.drag, gray=(notMine or not can) and not reactPlayable(inst, top)})
             if not view.drag and view.hoverHand == top then
                 V.keywordHelp(inst.id, v.x + HAND_W * v.s / 2 + 12, 400, 220, nil, 700)
+            end
+        end
+    end
+    -- contador de la mano (cartas / máximo) y, con una mano enorme, los «+N» de las cartas que no se dibujan
+    do
+        local n, mxh = #f.p.hand, handMaxOf(f.p)
+        local col = n >= mxh and T.red or (n > 7 and T.gold or T.muted)
+        T.rrect(577 - 80, 699, 160, 20, 8, {.04,.03,.06}, .72)
+        T.text("Cartas en mano " .. n .. "/" .. mxh, 577 - 80, 701, "ui", 13, col, 160, "center")
+        if n > HAND_VIS then
+            local vis, off = handWindow(n)
+            local left, right = off, n - vis - off
+            if left > 0 then
+                T.button(app, "hand_left", "< +" .. left, 577 - 80 - 92, 696, 84, 26, function() view.handOff = math.max(0, off - 3) end, {size=13, style="ghost"})
+            end
+            if right > 0 then
+                T.button(app, "hand_right", "+" .. right .. " >", 577 + 80 + 8, 696, 84, 26, function() view.handOff = math.min(n - vis, off + 3) end, {size=13, style="ghost"})
             end
         end
     end
@@ -1934,6 +2048,7 @@ local function drawCombatBody(a)
         T.shadowText("x" .. c.hits .. "  ·  " .. c.dmg .. " daño", 640, 104, "display", size, T.gold, 360, "left", a)
     end
     X.drawBanners(view.fx)
+    SD.draw(app, view.sd, {x=14, y=50, w=240, h=38})
     -- resultado
     if not D and f.outcome and not busy() and view.outcomeAt and app.t - view.outcomeAt > .6 then
         local k = math.min(1, (app.t - view.outcomeAt - .6) / .4)
@@ -2196,47 +2311,25 @@ function S.keypressed(a, key)
     return false
 end
 
--- Tutorial guiado del primer duelo.
-local function tutorial()
-    if not f.tutorial or busy() or f.outcome or app.guide or f.active ~= "p" then return end
-    f.tut = f.tut or 0
-    local handRect = {x=270, y=548, w=620, h=172}
-    local myRow = {x=262, y=306, w=640, h=196}
-    if f.tut == 0 and f.p.turns >= 1 then
-        f.tut = 1
-        Gd.say(app, {"¡Hola! Soy El Loco y hoy te enseño a jugar. Tranquilo, es más fácil de lo que parece.",
-            "Abajo está tu mano. La gema morada de cada carta es lo que cuesta en maná. Tu maná está a la izquierda y sube cada turno.",
-            "Arrastra una criatura hasta uno de tus 4 carriles: la fila de abajo, la que está iluminada."},
-            {focus=handRect, side="right"})
-    elseif f.tut == 1 and view.placed then
-        f.tut = 2
-        Gd.say(app, {"¡Perfecto! Ojo: las criaturas recién llegadas no atacan este turno (salvo las que tienen Prisa). Defenderá su carril y atacará en tu próximo turno.",
-            "Ahora lo divertido: tu baza de póker. Cada turno recibes 5 cartas de póker.",
-            "La jugada (pareja, trío, color...) da la potencia. Y el palo decide qué hace: llama daño, gota escudo, hoja vida y luna maná.",
-            "Pulsa «Usar baza». Si la jugada es floja, primero marca cartas y pulsa «Cambiar»."},
-            {focus={x=PANEL.x, y=PANEL.y, w=PANEL.w, h=PANEL.h}, side="left"})
-    elseif f.tut == 2 and f.p.poker.used then
-        f.tut = 3
-        Gd.say(app, {"¡Eso es! Cuando no te quede nada útil, pulsa «Terminar turno».",
-            "Entonces tus criaturas atacan solas a lo que tengan enfrente. Si su carril está vacío... ¡golpe directo al rival!"},
-            {focus={x=946, y=222, w=280, h=72}, side="left"})
-    elseif f.tut == 3 and f.round >= 2 then
-        f.tut = 4
-        Gd.say(app, {"Bien jugado. Un último truco: si matas a una criatura y te sobra daño, lo que sobra también golpea al rival.",
-            "Pasa el ratón por cualquier carta para leer qué hace. ¡A por la victoria!"}, {focus=myRow, side="right"})
-    end
-end
-
 -- Arrastre: se activa al mover con el botón pulsado.
 local baseUpdate = S.update
 function S.update(a, dt)
-    tutorial()
     if view.practice and view.practice.update then view.practice.update(app, f, view, busy()) end
     if view.press and not view.drag and love.mouse.isDown(1) then
         local dx, dy = app.mx - view.press.x, app.my - view.press.y
         if dx*dx + dy*dy > 64 then
             view.drag = {hi=view.press.hi}
             view.sel = nil
+        end
+    end
+    -- el Jester, al pasarle el ratón, dice de vez en cuando su frase (la decide ui/cardview.lua; aquí solo se pinta)
+    local hv = V.blackHovered
+    if hv then
+        V.blackHovered = nil
+        local cd = C.byId[hv.id]
+        if cd and cd.black and love.timer.getTime() - hv.t < .5 and app.t - (view.hoverSayT or -9) > 8 then
+            view.hoverSayT = app.t
+            X.float(view.fx, math.max(220, math.min(900, hv.x)), math.max(70, hv.y - 110), "¿Q-qué miras? ...Sigue mirando.", {1, .55, .8}, 20, {font="display", life=2.2, rise=30})
         end
     end
     baseUpdate(a, dt)

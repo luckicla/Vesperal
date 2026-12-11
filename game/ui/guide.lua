@@ -1,5 +1,7 @@
--- Guía animada con bocadillos (tutorial). Usa art/ui/guia.png y art/ui/guia_habla.png
--- si existen; si no, el retrato de El Loco.
+-- Jester, el guía del juego: bufón (femboy coqueto) con bocadillos de UNA línea que señala y enfoca lo que hay que tocar.
+-- Usa art/ui/guia.png y art/ui/guia_habla.png si existen; si no, el retrato de la carta «El Loco» (que es otra cosa).
+-- Solo hay dos imágenes (callada y hablando): el humor (feliz al acertar, impaciente si tarda) se hace con movimiento,
+-- destellos y un cartelito, sin caras nuevas.
 --
 -- Gd.say(app, lines, opts)
 --   lines: lista de frases. Cada una puede ser un texto o una tabla:
@@ -9,11 +11,19 @@
 --      arrow = true | "down" | "up" | "right"               flecha que señala el foco (rebota)
 --      wait = function() -> bool                            paso que espera a que el jugador lo haga: mientras tanto
 --                                                           los clics y teclas llegan a la escena; al cumplirse, sigue
+--      tap = true | "swallow"                               paso que sigue cuando el jugador TOCA el foco (con "swallow" el
+--                                                           clic no llega a la escena: sirve para explicar un botón sin pulsarlo)
+--      (con wait o tap y foco, los clics fuera del foco se ignoran: Jester no avanza hasta que lo toques)
 --      next = true                                          (con wait) botón «Siguiente» para saltarse ese paso
+--      nudge = "frase"                                      lo que dice si el jugador tarda (por defecto, una de las de NUDGES)
 --      onShow = function()                                  se llama al mostrar la frase
---      at = "top" | "bottom" | {x, y}                       dónde va el bufón (por defecto abajo, a su lado)
+--      at = "top" | "bottom" | {x, y}                       dónde va Jester (por defecto abajo, a su lado)
 --      side = "left" | "right", bw = ancho del bocadillo}
 --   opts: {focus, side, done = fn, skip = fn (con ella sale el botón «Saltar»), bw, at}
+--
+-- Gd.tip(app, id, linea, opts)   una frase suelta que sale UNA sola vez por cuenta (ajustes: options["tip_"..id]) la primera
+--                                vez que aparece algo nuevo. false si ya se vio o hay otra guía/ventana.
+-- Gd.resetTips(app)              «Volver a ver el tutorial»: las vuelve a activar todas.
 local T = require("ui.theme")
 local V = require("ui.cardview")
 local Lang = require("idioma")
@@ -21,6 +31,12 @@ local g = love.graphics
 local Gd = {}
 
 local CPS = 55 -- letras por segundo
+local IMPATIENT = 8     -- segundos esperando al jugador antes de impacientarse
+local HAPPY = 1.1       -- segundos de alegría tras un acierto
+Gd.NAME = "Jester"
+
+local NUDGES = {"¿Hola? Aquí, cielo.", "Te espero, ¿eh?", "Que no muerdo... mucho."}
+local PRAISES = {"¡Eso es!", "¡Así, así!", "Mmm, qué bien."}
 
 function Gd.say(app, lines, opts)
     opts = opts or {}
@@ -29,6 +45,31 @@ function Gd.say(app, lines, opts)
 end
 
 function Gd.active(app) return app.guide ~= nil end
+
+function Gd.tipSeen(app, id)
+    local o = app.data and app.data.options
+    return o ~= nil and o["tip_" .. id] == true
+end
+
+-- Una frase, una vez por cuenta. Siempre se puede saltar («Saltar»).
+function Gd.tip(app, id, line, opts)
+    if app.guide or app.modal or Gd.tipSeen(app, id) then return false end
+    app.data.options = app.data.options or {}
+    app.data.options["tip_" .. id] = true
+    pcall(function() app:save() end)
+    opts = opts or {}
+    opts.skip = opts.skip or function() end
+    Gd.say(app, {line}, opts)
+    return true
+end
+
+function Gd.resetTips(app)
+    local o = app.data and app.data.options
+    if not o then return end
+    for k in pairs(o) do
+        if type(k) == "string" and k:sub(1, 4) == "tip_" then o[k] = nil end
+    end
+end
 
 local function lineOf(gd, i)
     local l = gd.lines[i or gd.i]
@@ -54,10 +95,13 @@ end
 
 local function nextLine(app)
     local gd = app.guide
+    local prev = lineOf(gd)
+    if prev.wait or prev.tap then gd.happyAt = app.t; gd.praise = PRAISES[(gd.i - 1) % #PRAISES + 1] end
     gd.i = gd.i + 1
     gd.t0 = app.t
     gd.last = 0
     gd.start = nil
+    gd.tapped = nil
     app:play("tap", 1.3)
     if gd.i > #gd.lines then
         app.guide = nil
@@ -85,20 +129,24 @@ function Gd.advance(app)
         return
     end
     -- un paso que espera al jugador no se pasa con un clic (solo con «Siguiente» si lo tiene)
-    if lineOf(gd).wait then return end
+    local l = lineOf(gd)
+    if l.wait or l.tap then return end
     nextLine(app)
 end
 
 -- ¿Deja pasar los clics y teclas a la escena? (pasos que esperan a que el jugador haga algo)
 function Gd.passthrough(app)
     local gd = app.guide
-    return gd ~= nil and lineOf(gd).wait ~= nil
+    if gd == nil then return false end
+    local l = lineOf(gd)
+    return l.wait ~= nil or l.tap ~= nil
 end
 
 function Gd.update(app)
     local gd = app.guide
     if not gd then return end
     local l = lineOf(gd)
+    if gd.tapped then nextLine(app); return end   -- tocó el foco (el clic ya llegó a la escena)
     if l.wait then
         local ok, done = pcall(l.wait)
         if ok and done then nextLine(app); return end
@@ -118,30 +166,67 @@ function Gd.mousepressed(app, x, y, b)
     for _, h in ipairs(gd.btns or {}) do
         if T.inside(h.x, h.y, h.w, h.h, x, y) then h.fn(); return true end
     end
+    -- pasos que esperan al jugador: solo vale tocar lo señalado
+    local l = lineOf(gd)
+    if l.wait or l.tap then
+        local f = Gd.focusRect(app)
+        if f then
+            if T.inside(f.x - 4, f.y - 4, f.w + 8, f.h + 8, x, y) then
+                if l.tap == "swallow" then nextLine(app); return true end
+                if l.tap then gd.tapped = true end
+            else
+                gd.shakeAt = app.t     -- Jester se enfurruña un poco
+                return true
+            end
+        elseif l.tap then
+            nextLine(app); return true     -- sin foco que tocar: vale un clic cualquiera
+        end
+    end
     return false
 end
 
-local function mascot(app, x, y, talking, scale)
+-- mood: nil | "happy" (salta y suelta destellos) | "impatient" (se balancea y suspira). Sin imágenes nuevas.
+local function mascot(app, x, y, talking, scale, mood, since)
     scale = scale or 1
     local bob = math.sin(app.t * 3) * 6 + (talking and math.abs(math.sin(app.t * 18)) * 4 or 0)
+    local rot = math.sin(app.t * 1.5) * .04
+    local sq = talking and 1 + math.sin(app.t * 18) * .02 or 1
+    if mood == "happy" then
+        local k = math.max(0, app.t - (since or app.t))
+        bob = bob - math.abs(math.sin(k * 9)) * 34 * math.max(0, 1 - k / HAPPY)
+        sq = 1 + math.sin(k * 18) * .03
+    elseif mood == "impatient" then
+        rot = math.sin(app.t * 7) * .1
+        bob = bob + math.abs(math.sin(app.t * 7)) * 4
+    end
     local img = T.image(talking and math.floor(app.t * 8) % 2 == 0 and "art/ui/guia_habla.png" or "art/ui/guia.png")
         or T.image("art/ui/guia.png")
     T.color({0,0,0}, .4); g.ellipse("fill", x, y + 92 * scale, 70 * scale, 14 * scale, 24)
     if img then
         local iw, ih = img:getDimensions()
         local s = 190 * scale / math.max(iw, ih)
-        local sq = talking and 1 + math.sin(app.t * 18) * .02 or 1
         T.color({1,1,1})
-        g.draw(img, x, y + 90 * scale + bob, math.sin(app.t * 1.5) * .04, s * sq, s / sq, iw / 2, ih)
-        return
+        g.draw(img, x, y + 90 * scale + bob, rot, s * sq, s / sq, iw / 2, ih)
+    else
+        T.glow(x, y + bob, 110 * scale, T.gold, .35)
+        V.portrait("s4_7", x, y + bob, 62 * scale)
+        g.setLineWidth(4); T.color(T.gold); g.circle("line", x, y + bob, 64 * scale, 48); g.setLineWidth(1)
+        T.star(x + 52 * scale, y - 50 * scale + bob, 9 + math.sin(app.t * 5) * 2, T.gold)
     end
-    T.glow(x, y + bob, 110 * scale, T.gold, .35)
-    V.portrait("s4_7", x, y + bob, 62 * scale)
-    g.setLineWidth(4); T.color(T.gold); g.circle("line", x, y + bob, 64 * scale, 48); g.setLineWidth(1)
-    T.star(x + 52 * scale, y - 50 * scale + bob, 9 + math.sin(app.t * 5) * 2, T.gold)
+    if mood == "happy" then
+        local k = math.max(0, app.t - (since or app.t))
+        if k < HAPPY then
+            for i = 1, 6 do
+                local a = i * 1.05 + k * 2
+                T.star(x + math.cos(a) * 80 * scale, y + 20 * scale + math.sin(a) * 70 * scale - k * 30, 5 + (i % 3) * 2, T.gold, 1 - k / HAPPY)
+            end
+        end
+    elseif mood == "impatient" then
+        T.text("...", x + 40 * scale, y - 70 * scale + math.sin(app.t * 4) * 4, "bold", 26, T.gold, 80, "left")
+    end
 end
 
-Gd.mascot = mascot   -- el bufón suelto (ui/cursorpicker.lua)
+Gd.mascot = mascot   -- Jester suelto (ui/cursorpicker.lua)
 
 -- Flecha pixelada que rebota señalando el rectángulo f (desde arriba, abajo o un lado, donde haya sitio)
 local function arrow(app, f, want)
@@ -193,6 +278,13 @@ local function resolveFocus(l, gd)
     return nil
 end
 
+-- Rectángulo del foco de la frase actual (o nil)
+function Gd.focusRect(app)
+    local gd = app.guide
+    if not gd then return nil end
+    return resolveFocus(lineOf(gd), gd)
+end
+
 local function smallButton(app, gd, label, x, y, w, h, fn, gold)
     local over = T.inside(x, y, w, h, app.mx, app.my)
     local base = gold and {.80,.58,.22} or {.35,.22,.12}
@@ -236,13 +328,19 @@ function Gd.draw(app)
     local scale = 1
     if at == "top" then my = 150; scale = .8
     elseif type(at) == "table" then mx, my = at[1] or mx, at[2] or my; scale = at.scale or scale end
-    mascot(app, mx, my - (1 - k) * 60, talking, scale)
+    -- humor: feliz un momento tras un acierto; impaciente si el jugador tarda en tocar lo señalado
+    local waiting = (l.wait or l.tap) and not talking
+    local mood
+    if gd.happyAt and app.t - gd.happyAt < HAPPY then mood = "happy"
+    elseif waiting and app.t - gd.t0 > IMPATIENT then mood = "impatient" end
+    if gd.shakeAt and app.t - gd.shakeAt < .5 then mx = mx + math.sin((app.t - gd.shakeAt) * 50) * 6 end
+    mascot(app, mx, my - (1 - k) * 60, talking, scale, mood, gd.happyAt)
     -- bocadillo (alto según el texto)
-    local bw = l.bw or gd.opts.bw or 520
+    local bw = l.bw or gd.opts.bw or 480
     local prevLang = Lang.lang; Lang.lang = "es"   -- ya está traducido
     local nl, lh = T.lines(text, "body", 20, bw - 44)
     Lang.lang = prevLang
-    local bh = math.max(150, 18 + nl * lh + 52)
+    local bh = math.max(96, 18 + nl * lh + 50)
     local bx = right and mx - 110 * scale - bw or mx + 110 * scale
     local by = my - 120 * scale
     if by + bh > T.Y1 - 6 then by = T.Y1 - 6 - bh end
@@ -263,8 +361,17 @@ function Gd.draw(app)
     T.text(shown, bx + 22, by + 18, "body", 20, {.16,.10,.12}, bw - 44)
     Lang.lang = prevLang
     g.pop()
-    local idx = gd.i .. "/" .. #gd.lines
-    T.text(idx, bx + 16, by + bh - 26, "ui", 13, {.45,.32,.25})
+    if #gd.lines > 1 then T.text(gd.i .. "/" .. #gd.lines, bx + 16, by + bh - 26, "ui", 13, {.45,.32,.25}) end
+    -- cartelitos: elogio tras un acierto / pullita si tarda
+    local function pill(text, py)
+        local pw = T.width(Lang.tr(text), "ui", 16) + 28
+        local px = math.max(T.X0 + 8, math.min(T.X1 - pw - 8, mx - pw / 2))
+        T.rrect(px, py, pw, 30, 15, {.97,.93,.84}, .96)
+        g.setLineWidth(2); T.rrect(px, py, pw, 30, 15, {.35,.22,.12}, 1, "line"); g.setLineWidth(1)
+        T.text(text, px, py + 5, "ui", 16, {.30,.14,.20}, pw, "center")
+    end
+    if mood == "happy" and gd.praise then pill(gd.praise, my - 150 * scale)
+    elseif mood == "impatient" then pill(l.nudge or NUDGES[math.floor(app.t / 6) % #NUDGES + 1], my - 150 * scale) end
     -- botones: «Saltar» (si la guía se puede saltar) y «Siguiente» en los pasos que esperan al jugador
     if gd.opts.skip then
         local sw = math.max(80, T.width(Lang.tr("Saltar"), "ui", 15) + 24)
@@ -275,7 +382,7 @@ function Gd.draw(app)
             local nw = math.max(110, T.width(Lang.tr("Siguiente"), "ui", 15) + 28)
             smallButton(app, gd, "Siguiente", bx + bw - nw - 14, by + bh - 40, nw, 30, function() nextLine(app) end, true)
         end
-    elseif not talking then
+    elseif not talking and not l.tap then
         T.text("clic para seguir", bx + bw - 170, by + bh - 28, "ui", 14, {.45,.32,.25}, 150, "right", .6 + .4 * math.sin(app.t * 5))
     end
 end

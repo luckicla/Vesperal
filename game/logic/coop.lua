@@ -75,7 +75,7 @@ local function profile()
     if not PROFILE then
         PROFILE = {collection = {}}
         for _, c in ipairs(C.list) do
-            if not c.set and not c.token then PROFILE.collection[c.id] = 1 end
+            if not c.set and not c.token and not c.black and not c.offlineOnly then PROFILE.collection[c.id] = 1 end
         end
     end
     return PROFILE
@@ -318,7 +318,7 @@ local function applyBossEffect(state, ph, silent)
                         emit("bounce", {side = "p", lane = l, unit = u})
                         local inst = {uid = u.uid, id = u.id, up = u.up, ghost = u.ghost}
                         if C.byId[u.id].token ~= true then
-                            if #f.p.hand < F.HAND then f.p.hand[#f.p.hand + 1] = inst
+                            if #f.p.hand < F.handMax(f.p) then f.p.hand[#f.p.hand + 1] = inst
                             else f.p.discard[#f.p.discard + 1] = inst end
                         end
                         if u.backup and C.byId[u.backup.id].token ~= true then
@@ -1110,7 +1110,7 @@ local function playerOptions(state, uid)
                   canRevert = (not p.used) and (p.canRevert and p.prevHand) and true or false}
     if not fight.passed[uid] then
         for _, other in ipairs(state.order) do
-            if other ~= uid and not fight.fallen[other] and #fight.slices[other].p.hand < F.HAND then
+            if other ~= uid and not fight.fallen[other] and #fight.slices[other].p.hand < F.handMax(fight.slices[other].p) then
                 opts.pass[#opts.pass + 1] = other
             end
         end
@@ -1266,7 +1266,7 @@ local function actFight(state, uid, a)
         if type(to) ~= "string" or to == uid or not state.players[to] or fight.fallen[to] then return false, "invalid_target" end
         if not isInt(a.index, 1, #side.hand) then return false, "invalid_card" end
         local g = fight.slices[to]
-        if #g.p.hand >= F.HAND then return false, "hand_full" end
+        if #g.p.hand >= F.handMax(g.p) then return false, "hand_full" end
         local inst = table.remove(side.hand, a.index)
         local given = {uid = newUid(g), id = inst.id, up = inst.up, from = uid}
         g.p.hand[#g.p.hand + 1] = given

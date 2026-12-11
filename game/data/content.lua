@@ -204,13 +204,13 @@ K.packs = {
         odds={0, 0.72, 0.2, 0.08}, guarantee=3},
     {id="arcano", name="Sobre de arcanos", price=200, count=3, art="s4_8", suit=2,
         text="3 cartas · todas Arcano",
-        odds={0, 0, 0, 1}, guarantee=4},
+        odds={0, 0, 0, 1}, guarantee=4, foil=.30},
     {id="forja", name="Sobre de la forja", price=100, count=4, art="s1_4", suit=3,
         text="4 artefactos y equipos",
         odds={0.5, 0.39, 0.09, 0.02}, types={artifact=true, equip=true}},
     {id="prisma", name="Sobre prismático", price=160, count=4, art="s4_10", suit=4,
         text="4 cartas · foils y full art mucho más fáciles",
-        odds={0, 0.7, 0.22, 0.08}, special=.6, foil=.5, full=.45, guarantee=3},
+        odds={0, 0.7, 0.22, 0.08}, special=.6, foil=.30, full=.45, guarantee=3},
     -- Todas las cartas son foil. Su arte (art/sobres/foil*.png) puede faltar: entonces usa el del prismático.
     {id="foil", name="Sobre de foils", price=180, count=3, art="s4_7", suit=4, allFoil=true, artFallback="prisma",
         text="3 cartas · todas foil",
@@ -223,7 +223,7 @@ K.packs = {
         text="4 cartas de la colección Ecos del Abismo (solo aquí)",
         odds={0.5, 0.37, 0.1, 0.03}, guarantee=2},
 }
--- cualquier carta puede salir foil en cualquier sobre, pero poco (3 %); el prismático lo hace mucho más fácil
+-- foil POR SOBRE (no por carta): 3 % en los normales, 30 % en arcanos y prismático (si trae, 15 % de que sean 2; máx. 2). El de foils, todo foil
 for _, p in ipairs(K.packs) do p.foil = p.foil or .03; p.full = p.full or .04 end
 -- los sobres se muestran de más barato a más caro
 table.sort(K.packs, function(a, b) return a.price < b.price end)

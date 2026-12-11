@@ -1,5 +1,5 @@
--- Inglés de deshacer (devolver a la mano), de la guía del bufón con foco (ui/guide.lua), del recorrido del menú online
--- (online/tutorial.lua) y de la partida de prueba (online/practice.lua). El español va en el código.
+-- Inglés de Jester, el guía del juego (ui/guide.lua, ui/tutor.lua): deshacer, sus frases cortas de lo básico y de «primera
+-- vez», el recorrido del menú online (online/tutorial.lua) y la partida de prueba (online/practice.lua). El español va en el código.
 return {
     -- deshacer
     ["Doble clic: devolver a la mano"] = "Double-click: return to hand",
@@ -14,57 +14,57 @@ return {
     -- guía
     ["Saltar"] = "Skip",
     ["Siguiente"] = "Next",
+    -- humor de Jester
+    ["¿Hola? Aquí, cielo."] = "Hello? Over here, sweetheart.",
+    ["Te espero, ¿eh?"] = "I'm waiting, you know.",
+    ["Que no muerdo... mucho."] = "I don't bite... much.",
+    ["¡Eso es!"] = "That's it!",
+    ["¡Así, así!"] = "Yes, just like that!",
+    ["Mmm, qué bien."] = "Mmm, nice.",
+    -- lo básico del duelo (primer duelo y partida de prueba)
+    ["Hola, soy Jester. Arrastra una criatura a tu fila, cielo."] = "Hi, I'm Jester. Drag a creature onto your row, sweetheart.",
+    ["Ahora el equipo: suéltalo sobre ella y la dejas guapísima."] = "Now the equipment: drop it on your creature and make it gorgeous.",
+    ["Tu baza de póker: pulsa «Usar baza»."] = "Your poker play: press «Use play».",
+    ["Y «Terminar turno»: tus criaturas atacan solas."] = "And «End turn»: your creatures attack on their own.",
+    ["Turno del bot. Tú, mírame a mí."] = "The bot's turn. You, look at me.",
+    ["Un instantáneo: arrástralo a su retrato antes de que ataque."] = "An instant: drag it onto their portrait before they attack.",
+    ["Muy bien, estrella. Ahora juega el rival."] = "Well done, star. Now the rival plays.",
+    ["Listo, estrella. Sigue con el bot o sal con Esc."] = "Done, star. Keep going against the bot or leave with Esc.",
+    -- la primera vez que aparece algo
+    ["Instantáneo: se lanza en el turno rival, antes de que ataquen."] = "Instant: cast it on the rival's turn, before they attack.",
+    ["Refuerzo: va detrás de una criatura tuya y le cubre las espaldas."] = "Reinforcement: goes behind one of your creatures and has its back.",
+    ["Equipo: suéltalo sobre una criatura y la deja estupenda."] = "Equipment: drop it on a creature and it looks fabulous.",
+    ["Artefacto: se queda contigo y hace su magia solo."] = "Artifact: it stays with you and works its magic on its own.",
+    ["Cambios: marca cartas de póker y cámbialas por una jugada mejor."] = "Swaps: mark poker cards and swap them for a better hand.",
+    ["Tus amigos, a un Mayús derecho de distancia en cualquier pantalla."] = "Your friends, one Right Shift away on any screen.",
+    ["Desde aquí le propones un trueque: cartas, foils y oro."] = "From here you propose a trade: cards, foils and gold.",
+    ["Toca cartas suyas para pedirlas y tuyas para ofrecerlas."] = "Tap their cards to ask for them and yours to offer them.",
+    ["Aquí te llegan las ofertas: aceptas, rechazas o contraofertas."] = "Offers land here: accept, decline or counter.",
+    ["Marcos, dorsos, foils y mazos: lo bonito está aquí."] = "Frames, card backs, foils and decks: the pretty stuff is here.",
+    ["Lo que compres se equipa aquí. A presumir."] = "What you buy gets equipped here. Time to show off.",
+    ["Cooperativo: jugáis juntos contra el mismo rival."] = "Co-op: you play together against the same rival.",
+    ["Relevos: la mesa va rotando entre el equipo. Juega cuando te toque."] = "Relay: the table rotates around the team. Play when it's your turn.",
+    ["Todos contra todos: toca una ficha de arriba para elegir a quién atacas."] = "Free-for-all: click a token on top to choose who you attack.",
+    -- mapa y mazo (primera vez)
+    ["Soy Jester. Elige un duelo iluminado, cielo."] = "I'm Jester. Pick a lit-up duel, sweetheart.",
+    ["Este mazo es solo online. Toca «Automático» y te lo monto yo."] = "This deck is online only. Tap «Auto-build» and I'll build it for you.",
+    ["Caben 17 cartas. Toca «Automático» y te lo monto yo."] = "It holds 17 cards. Tap «Auto-build» and I'll build it for you.",
     -- recorrido del menú online
-    ["¡Hola, hola! Soy El Loco, el bufón de la Casa. Aquí, en Vesperal Online, se juega contra gente de verdad. Te enseño el menú en un momento."] =
-        "Hello, hello! I'm The Fool, the House jester. Here in Vesperal Online you play against real people. Let me show you the menu in a moment.",
-    ["Este eres tú: tu retrato con el marco que lleves. Púlsalo para ver tu perfil y tu cuenta."] =
-        "This is you: your portrait with the frame you wear. Click it to see your profile and your account.",
-    ["En Amigos buscas gente por su nombre, ves quién está en línea y les invitas a tu sala. Truco: Mayús derecho abre tus amigos en cualquier pantalla."] =
-        "In Friends you search people by name, see who is online and invite them to your room. Tip: Right Shift opens your friends on any screen.",
-    ["¿Quieres cotillear? Pulsa el nombre o el retrato de cualquier jugador (en amigos, la Clasificación, la sala o al acabar una partida) y verás su perfil."] =
-        "Feeling nosy? Click the name or portrait of any player (in friends, the Leaderboard, the room or after a match) to see their profile.",
-    ["Desde su perfil le propones un trueque: cartas, foils y oro. Le llega a su bandeja (aviso en Amigos) y puede aceptar, rechazar o contraofertar. El cambio se hace de golpe: nada se pierde."] =
-        "From their profile you can propose a trade: cards, foils and gold. It reaches their inbox (notice in Friends) and they can accept, decline or counter. The swap happens all at once: nothing is lost.",
-    ["En la Tienda compras marcos, dorsos, foils y mazos..."] = "In the Shop you buy frames, card backs, foils and decks...",
-    ["...y en el Inventario tienes todo lo que consigues: equípalo y presume."] = "...and the Inventory holds everything you get: equip it and show off.",
-    ["El Bazar es para cartas: sobres y cartas sueltas con tu oro."] = "The Bazaar is for cards: packs and single cards for your gold.",
-    ["Y para jugar, «Jugar». Arriba, las partidas rápidas: te busco rival al instante (duelo o clasificatoria)."] =
-        "And to play, «Play». On top, quick matches: I find you a rival right away (duel or ranked).",
-    ["Debajo, las salas: creas una con tus normas (duelo, relevos, todos contra todos, cooperativo...) o te unes con un código."] =
-        "Below, rooms: create one with your rules (duel, relay, free-for-all, co-op...) or join with a code.",
-    ["¿Una partida de prueba?"] = "A practice match?",
-    ["Un duelo contra un bot, sin puntuación ni oro: te explico sobre la marcha cómo se juega (un par de minutos)."] =
-        "A duel against a bot, no rating and no gold: I explain how to play as we go (a couple of minutes).",
+    ["Hola, soy Jester. Aquí está tu gente: toca Amigos."] = "Hi, I'm Jester. Your people are here: tap Friends.",
+    ["Y aquí, Jugar: es donde pasa la magia."] = "And here, Play: where the magic happens.",
+    ["Arriba, rival al instante; abajo, salas con tus normas."] = "On top, an instant rival; below, rooms with your rules.",
+    ["Eh, tú. ¿Tutorial básico? No es que me importe... bueno, un poquito."] = "Hey, you. Basic tutorial? Not that I care... well, a little.",
+    ["¿Tutorial básico?"] = "Basic tutorial?",
+    ["Un duelo contra un bot, sin puntos ni oro. Dos minutos conmigo, no te vas a arrepentir."] = "A duel against a bot, no points and no gold. Two minutes with me, you won't regret it.",
+    ["Si te lo piensas mejor, estoy en Ayuda. No te hagas el duro."] = "If you change your mind, I'm in Help. Don't play hard to get.",
+    ["Tutorial superado. No ha estado mal... para ser tú."] = "Tutorial passed. Not bad... for you.",
+    ["Tutorial básico (duelo)"] = "Basic tutorial (duel)",
     ["Ahora no"] = "Not now",
     ["¡Vamos!"] = "Let's go!",
-    ["La tienes en Ayuda: «Partida de prueba»."] = "You'll find it in Help: «Practice match».",
     ["Recorrido del menú"] = "Menu tour",
     ["Partida de prueba"] = "Practice match",
     -- partida de prueba
     ["No cuenta para nada: sal cuando quieras."] = "It doesn't count: leave whenever you like.",
     ["Salir de la prueba"] = "Leave practice",
     ["¡Prueba superada! Ya puedes jugar contra gente de verdad."] = "Practice passed! You're ready to play real people.",
-    ["¡Partida de prueba! Un duelo contra un bot que no cuenta para nada. Te explico lo justo; pulsa «Saltar» cuando quieras."] =
-        "Practice match! A duel against a bot that doesn't count. I'll explain just enough; press «Skip» whenever you like.",
-    ["Cada carta cuesta maná: la gema morada de su esquina. Tu maná está aquí y sube cada turno."] =
-        "Every card costs mana: the purple gem in its corner. Your mana is here and grows every turn.",
-    ["Arrastra el Fósforo hasta uno de tus carriles (la fila de abajo de la mesa). Tiene Prisa: ataca este mismo turno."] =
-        "Drag the Matchstick onto one of your lanes (the bottom row of the table). It has Haste: it attacks this very turn.",
-    ["¿Te has equivocado? Doble clic sobre la carta que acabas de poner: vuelve a tu mano y recuperas el maná (mientras no pase nada más). Pruébalo."] =
-        "Made a mistake? Double-click the card you just placed: it returns to your hand and you get the mana back (as long as nothing else happened). Try it.",
-    ["Vuelve a ponerla y arrástrale encima la Espada flamígera: un equipo, +2 de ataque para ella."] =
-        "Place it again and drag the Flaming Sword onto it: equipment, +2 attack for it.",
-    ["Pasa el ratón por cualquier carta y la lees a la izquierda: Vuelo, Acecho (no la pueden elegir), Égida (aguanta un golpe)... Hay hechizos, artefactos y refuerzos."] =
-        "Hover any card to read it on the left: Flying, Stealth (can't be targeted), Aegis (blocks one hit)... There are spells, artifacts and reinforcements too.",
-    ["Tu baza de póker: la jugada (pareja, trío, color...) multiplica la potencia y el palo decide: llama daño, gota escudo, hoja vida y luna maná. Pulsa «Usar baza»."] =
-        "Your poker play: the hand (pair, three of a kind, flush...) multiplies the power and the suit decides: flame damage, drop shield, leaf health and moon mana. Press «Use play».",
-    ["Guarda 2 de maná y pulsa «Terminar turno»: tus criaturas atacan solas lo que tengan enfrente; con el carril libre, ¡al rival!"] =
-        "Keep 2 mana and press «End turn»: your creatures attack whatever is in front of them; with a free lane, straight at the rival!",
-    ["Ahora juega el bot. Atento..."] = "Now the bot plays. Watch out...",
-    ["¡Tu Rayo súbito es un instantáneo! En el turno rival se lanza antes de que ataquen: arrástralo a una criatura o a su retrato. O pulsa «No responder»."] =
-        "Your Sudden Bolt is an instant! On the rival's turn you cast it before they attack: drag it onto a creature or their portrait. Or press «Don't respond».",
-    ["Escudo: absorbe el daño antes que tu vida y se va al empezar tu turno. Aturdida: esa criatura se salta su próximo ataque. La Medusa abisal aturde a la que tenga delante."] =
-        "Shield: soaks damage before your health and fades when your turn starts. Stunned: that creature skips its next attack. The Abyssal Jellyfish stuns the one in front of it.",
-    ["¡Ya sabes jugar! Acaba con el bot o sal cuando quieras (Esc). Te espero en el menú."] =
-        "Now you know how to play! Beat the bot or leave whenever you like (Esc). See you in the menu.",
 }

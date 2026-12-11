@@ -236,7 +236,7 @@ local function variantFor(app)
     if hint == "esperar" or hint == "agarrar" or hint == "apuntar" or hint == "tijera" or hint == "tijera_rapida" then return hint end
     local down = love.mouse.isDown(1)
     local mx, my = app.mx or -9999, app.my or -9999
-    -- guía del bufón: solo sus botones reaccionan
+    -- guía de Jester: solo sus botones reaccionan
     local gd = app.guide
     local hits = app.hits
     if gd and not require("ui.guide").passthrough(app) then hits = gd.btns end
@@ -304,7 +304,7 @@ function Cur.update(app)
 end
 
 -- Primer arranque -----------------------------------------------------------------------------------------------------
--- Tras la intro, el bufón pregunta una sola vez qué mano quieres (ui/cursorpicker.lua). Se llama desde love.update.
+-- Tras la intro, Jester pregunta una sola vez qué mano quieres (ui/cursorpicker.lua). Se llama desde love.update.
 local FIRST_SCENES = {menu = true, online_menu = true}
 function Cur.maybeAsk(app)
     -- el selector del primer arranque se cierra solo un momento después de elegir (con la animación de cierre)

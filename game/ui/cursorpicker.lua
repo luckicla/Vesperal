@@ -1,7 +1,7 @@
 -- Selector de manos (cursor del ratón): ventana con las 23 manos, cada una grande y animada. Pasar el ratón por encima la
 -- prueba como cursor de verdad; un clic la elige y se guarda (app.data.options.cursor).
 --   P.open(app)    desde Opciones
---   P.first(app)   primer arranque: el bufón pregunta («¿Con qué mano te identificas más?») y luego abre el selector
+--   P.first(app)   primer arranque: Jester pregunta («¿Con qué mano te identificas más?») y luego abre el selector
 local T = require("ui.theme")
 local VW = require("ui.ventana")
 local Gd = require("ui.guide")
@@ -57,10 +57,10 @@ local function open(app, first)
         VW.dim(app, .72)
         local x0, y0 = math.floor(T.W / 2 - w / 2), math.floor(T.H / 2 - h / 2)
         VW.begin(app, x0, y0, w, h)
-        -- cabecera: el bufón y su pregunta
+        -- cabecera: Jester y su pregunta
         Gd.mascot(app, x0 + 74, y0 + 82, false, .5)
         T.shadowText("¿Con qué mano te identificas más?", x0 + 140, y0 + 24, "display", 28, T.gold, w - 180)
-        T.text("Pasa el ratón por encima para probarla: es tu puntero de verdad. Haz clic en la que más se parezca a ti.",
+        T.text("Pásale el ratón para probarla y haz clic en la tuya.",
             x0 + 140, y0 + 66, "body", 16, T.muted, w - 190)
         local chosen = Cur.chosen(app)
         local gx = x0 + 38
@@ -121,12 +121,11 @@ function P.open(app)
     open(app, false)
 end
 
--- Primer arranque: el bufón pregunta y, al terminar (o saltar la charla), abre el selector. «Saltar» no pregunta más.
+-- Primer arranque: Jester pregunta y, al terminar (o saltar la charla), abre el selector. «Saltar» no pregunta más.
 function P.first(app)
     local function ask() if not app.modal then open(app, true) else app.cursorAsking = nil end end
     Gd.say(app, {
-        "¡Eh, tú! Sí, tú, el del ratón. Antes de empezar necesito saber algo importantísimo.",
-        {text = "¿Con qué mano te identificas más? Hay veintitrés, y todas tienen sus manías. La que elijas será tu puntero.", bw = 560},
+        {text = "Hola, soy Jester. ¿Con qué mano te identificas más? Elige: será tu puntero."},
     }, {
         side = "left",
         done = ask,

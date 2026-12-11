@@ -1,8 +1,9 @@
--- Tutorial de Vesperal Online: El Loco (el bufón guía del juego, ui/guide.lua con art/ui/guia.png) enseña el menú online
--- la primera vez que entras con sesión. No solo habla: cada frase SEÑALA lo que explica (se oscurece el resto, marco
--- dorado y una flecha que rebota): tu retrato (arriba a la izquierda), Amigos (y Mayús derecho), Clasificación y perfiles,
--- trueques, Inventario, Tienda, Bazar y, abriendo «Jugar», las partidas rápidas y las salas. Se puede saltar («Saltar»).
--- Al terminar pregunta si quieres una PARTIDA DE PRUEBA contra un bot (online/practice.lua).
+-- Tutorial de Vesperal Online: Jester (el guía del juego, ui/guide.lua con art/ui/guia.png) enseña el menú online la primera
+-- vez que entras con sesión, en tres toques: Amigos, Jugar y las partidas rápidas/salas. Cada frase es de una línea, señala
+-- el botón (se oscurece el resto, marco dorado y flecha) y no sigue hasta que lo tocas; el clic no llega al botón, solo
+-- avanza la guía. Se puede saltar («Saltar»). Todo lo demás (trueques, tienda, inventario, modos por equipos...) lo explica
+-- ui/tutor.lua la primera vez que aparece.
+-- La primera vez, ANTES del recorrido, Jester pregunta si quieres el tutorial básico (duelo contra un bot, ui/practice.lua).
 --   * Sale UNA vez por cuenta: la marca va en los ajustes (app.data.options.tut_online_amigos), que se guardan en la cuenta
 --     (save_settings, online/sync.lua), así que tampoco vuelve a salir en otro ordenador.
 --   * Se puede volver a ver desde Ayuda (scenes/help.lua: «Recorrido del menú») con Tut.start(app, true): si no estás en
@@ -10,7 +11,6 @@
 -- Lo llama online/init.lua en cada fotograma (solo en Vesperal Online).
 require("online.i18n")
 local T = require("ui.theme")
-local VW = require("ui.ventana")
 local Gd = require("ui.guide")
 
 local Tut = {}
@@ -46,52 +46,15 @@ local function modePanel(open)
 end
 
 Tut.LINES = {
-    {text = "¡Hola, hola! Soy El Loco, el bufón de la Casa. Aquí, en Vesperal Online, se juega contra gente de verdad. Te enseño el menú en un momento."},
-    {text = "Este eres tú: tu retrato con el marco que lleves. Púlsalo para ver tu perfil y tu cuenta.", focus = focusOn("ui_chip"), arrow = true},
-    {text = "En Amigos buscas gente por su nombre, ves quién está en línea y les invitas a tu sala. Truco: Mayús derecho abre tus amigos en cualquier pantalla.",
-     focus = focusOn("m_Amigos"), arrow = true},
-    {text = "¿Quieres cotillear? Pulsa el nombre o el retrato de cualquier jugador (en amigos, la Clasificación, la sala o al acabar una partida) y verás su perfil.",
-     focus = focusOn("m_Clasificación"), arrow = true},
-    {text = "Desde su perfil le propones un trueque: cartas, foils y oro. Le llega a su bandeja (aviso en Amigos) y puede aceptar, rechazar o contraofertar. El cambio se hace de golpe: nada se pierde.",
-     focus = focusOn("m_Amigos")},
-    {text = "En la Tienda compras marcos, dorsos, foils y mazos...", focus = focusOn("m_Tienda"), arrow = true},
-    {text = "...y en el Inventario tienes todo lo que consigues: equípalo y presume.", focus = focusOn("m_Inventario"), arrow = true},
-    {text = "El Bazar es para cartas: sobres y cartas sueltas con tu oro.", focus = focusOn("m_Bazar"), arrow = true},
-    {text = "Y para jugar, «Jugar». Arriba, las partidas rápidas: te busco rival al instante (duelo o clasificatoria).",
-     focus = focusOn(nil, "mq_"), arrow = true, onShow = function() modePanel(true) end},
-    {text = "Debajo, las salas: creas una con tus normas (duelo, relevos, todos contra todos, cooperativo...) o te unes con un código.",
-     focus = focusOn(nil, "mm_", "mm_back"), onShow = function() modePanel(true) end},
+    {text = "Hola, soy Jester. Aquí está tu gente: toca Amigos.", focus = focusOn("m_Amigos"), arrow = true, tap = "swallow"},
+    {text = "Y aquí, Jugar: es donde pasa la magia.", focus = focusOn("m_new"), arrow = true, tap = "swallow"},
+    {text = "Arriba, rival al instante; abajo, salas con tus normas.", focus = focusOn(nil, "mq_"), arrow = true, tap = "swallow",
+     onShow = function() modePanel(true) end},
 }
 
 function Tut.seen(app)
     local o = app and app.data and app.data.options
     return o ~= nil and o[Tut.KEY] == true
-end
-
--- Pregunta final: ¿partida de prueba contra un bot?
-function Tut.askPractice(app)
-    modePanel(false)
-    local function close() app.modal = nil end
-    app.modal = {
-        outside = close,
-        draw = function()
-            VW.dim(app, .72)
-            local w, h = 560, 250
-            local x0, y0 = T.W / 2 - w / 2, T.H / 2 - h / 2
-            VW.begin(app, x0, y0, w, h)
-            T.text("¿Una partida de prueba?", x0, y0 + 24, "display", 32, T.gold, w, "center")
-            T.text("Un duelo contra un bot, sin puntuación ni oro: te explico sobre la marcha cómo se juega (un par de minutos).",
-                x0 + 40, y0 + 76, "body", 18, T.paper, w - 80, "center")
-            VW.button(app, "tut_np", "Ahora no", x0 + 40, y0 + h - 76, 220, 50, function()
-                close()
-                app:notify("La tienes en Ayuda: «Partida de prueba».")
-            end, {style = "ghost", size = 17})
-            VW.button(app, "tut_yes", "¡Vamos!", x0 + w - 260, y0 + h - 76, 220, 50, function()
-                close()
-                require("online.practice").start(app, {back = "menu"})
-            end, {style = "gold", size = 20, pulse = true})
-        end,
-    }
 end
 
 -- Empieza la explicación (force: aunque ya se haya visto, desde Ayuda).
@@ -108,8 +71,12 @@ function Tut.start(app, force)
         return true
     end
     pending = false
-    Gd.say(app, Tut.LINES, {side = "right", done = function() Tut.askPractice(app) end,
-        skip = function() modePanel(false) end})
+    local function tour() Gd.say(app, Tut.LINES, {side = "right", done = function() modePanel(false) end,
+        skip = function() modePanel(false) end}) end
+    if force then tour() else
+        -- primera vez: primero pregunta si quieres el tutorial básico (duelo contra un bot); si no, el recorrido del menú
+        require("ui.practice").askWithJester(app, {onNo = tour})
+    end
     return true
 end
 
@@ -125,7 +92,7 @@ function Tut.update(app, dt)
     inMenu = inMenu + (dt or 0)
     if inMenu >= (pending and .4 or Tut.DELAY) then
         inMenu = 0
-        Tut.start(app, true)
+        Tut.start(app, pending)       -- sola: primera vez (pregunta); pedida desde Ayuda: el recorrido
     end
 end
 

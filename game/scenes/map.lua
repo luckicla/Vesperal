@@ -47,11 +47,8 @@ function S.enter(app, args)
     local run = app.data.run
     if run and run.tutorial and not run.tutMap then
         run.tutMap = true
-        Gd.say(app, {"¡Bienvenido a Vesperal! Yo soy El Loco. Vamos a cruzar tres actos hasta la última mesa.",
-            "Esto es el mapa. Cada círculo es un lugar: duelos, misterios, mercaderes, hogueras... Al final te espera el guardián.",
-            "Tu vida se mantiene entre duelos, así que elige bien el camino. Empieza por uno de los duelos iluminados.",
-            "Un consejo para luego: las 17 cartas con las que empiezas son tu mazo. Lo puedes cambiar en el Álbum, en la pestaña «Mazo»."},
-            {focus={x=100, y=180, w=110, h=400}, side="right"})
+        Gd.say(app, {{text = "Soy Jester. Elige un duelo iluminado, cielo.", focus = {x=100, y=180, w=110, h=400}, arrow = true, tap = true}},
+            {side = "right", skip = function() end})
     end
 end
 

@@ -1,5 +1,5 @@
 -- Inglés de los trueques (online/scenes/trade.lua, online/scenes/trades.lua, online/trades.lua), sus botones en perfiles y
--- en el panel de amigos, los errores del servidor (0038) y el tutorial del bufón (online/tutorial.lua).
+-- en el panel de amigos, los errores del servidor (0038). El tutorial de Jester está en lang_en_tutorial.lua.
 -- Se carga con idioma.add desde online/i18n.lua.
 return {
     -- editor
@@ -131,20 +131,4 @@ return {
     ["Ese trueque ya no existe."] = "That trade no longer exists.",
     ["Ese trueque ya está cerrado."] = "That trade is already closed.",
     ["Ese trueque no te toca a ti."] = "That trade isn't yours to answer.",
-    -- ayuda y tutorial del bufón
-    ["Amigos y trueques"] = "Friends and trades",
-    ["¡Hola, hola! Soy El Loco, el bufón de la Casa. Aquí, en Vesperal Online, se juega contra gente de verdad. Te enseño lo básico."] =
-        "Hello, hello! I'm The Fool, jester of the House. Here in Vesperal Online you play against real people. Let me show you the basics.",
-    ["Pulsa Mayús derecho en cualquier pantalla y se abre la zona de amigos: busca a gente por su nombre, mira quién está en línea e invítalos a tu sala."] =
-        "Press Right Shift on any screen to open the friends area: search people by name, see who's online and invite them to your room.",
-    ["¿Quieres cotillear? Pulsa el nombre o el retrato de cualquier jugador (en amigos, la clasificación, la sala o al acabar una partida) y verás su perfil."] =
-        "Feeling nosy? Click any player's name or portrait (in friends, the leaderboard, the room or after a match) to see their profile.",
-    ["Desde su perfil puedes proponerle un trueque: a la izquierda lo que das y a la derecha lo que pides. Cartas, foils y oro, combinados como quieras."] =
-        "From their profile you can propose a trade: what you give on the left, what you ask for on the right. Cards, foils and gold, mixed as you like.",
-    ["Le llega a su bandeja de trueques (y un aviso en la zona de amigos): puede aceptar, rechazar o hacerte una contraoferta."] =
-        "It lands in their trades inbox (with a notice in the friends area): they can accept, decline or make you a counteroffer.",
-    ["El cambio solo se hace si los dos seguís teniendo todo, y de golpe: nada se pierde ni se duplica. Las cartas del regalo inicial no se cambian y las propuestas caducan a los 3 días."] =
-        "The swap only happens if you both still have everything, all at once: nothing is lost or duplicated. Starter gift cards can't be traded and offers expire after 3 days.",
-    ["Y en Inventario tienes todo lo que consigues en la Tienda: marcos, dorsos, foils y mazos. Equípalo y presume. ¡Suerte en la mesa!"] =
-        "And Inventory holds everything you get in the Shop: frames, card backs, foils and decks. Equip it and show off. Good luck at the table!",
 }

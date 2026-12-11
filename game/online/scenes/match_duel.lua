@@ -87,7 +87,8 @@ end
 
 local function setFoeHand(n)
     local h = f.e.hand
-    n = math.max(0, math.min(F.HAND, n or 0))
+    local cap = F.handMax and 999 or F.HAND   -- con mano máxima variable el servidor ya manda la cuenta buena
+    n = math.max(0, math.min(cap, n or 0))
     while #h > n do h[#h] = nil end
     while #h < n do h[#h + 1] = {uid = -(#h + 1), id = "back", up = false, hidden = true} end
 end

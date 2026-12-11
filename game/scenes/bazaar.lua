@@ -76,9 +76,7 @@ function S.enter(app, args)
     S.tilt = {}
     if not app.data.seenBazaar then
         app.data.seenBazaar = true
-        Gd.say(app, {"¡El Bazar! Aquí gastas el oro que ganas en las expediciones.",
-            "Los sobres traen cartas nuevas para tu álbum. Al abrir uno, gíralo con el dedo o el ratón y rasga el borde por donde quieras.",
-            "En «Barajas de póker» compras barajas con cartas especiales: rubíes, comodines, cristal... Cambian mucho tus bazas."}, {side="right"})
+        Gd.tip(app, "bazar", "Sobres con cartas nuevas: gira el sobre y rasga el borde para abrirlo.", {side="right"})
     end
 end
 
@@ -90,9 +88,19 @@ local function packOk(pack, c)
 end
 
 -- Contenido del sobre ---------------------------------------------------------
+-- Foils (pack.foil = probabilidad POR SOBRE de traer foil; 3 % normales, 30 % arcanos y prismático): si trae, un 15 % de que sean
+-- dos y nunca más de dos. El sobre de foils (pack.allFoil) trae todo foil.
+-- BlackCard (Jester...): sorteo aparte, solo en sobres de rareza Rara o mejor, ~1 de cada 400 cartas, y foil 1 de cada 20 de esas.
+-- Las black nunca salen en el sorteo normal. (El servidor online hace lo mismo por su cuenta.)
+local FOIL_DOUBLE = .15
+local BLACK_ODDS, BLACK_FOIL = 1 / 400, 1 / 20
+-- ¿Sobre de rareza Rara o mejor? (sin comunes posibles, o con una Rara asegurada)
+local function packRareOrBetter(pack)
+    return (pack.guarantee or 0) >= 2 or (pack.odds ~= nil and (pack.odds[1] or 0) == 0)
+end
 local function rollPack(app, pack, preset)
     if preset then return preset end   -- Vesperal Online: cartas que ya tiró el servidor
-    local cards, seen = {}, {}
+    local cards, seen, picks = {}, {}, {}
     local function pickRarity()
         local x, acc = love.math.random(), 0
         for i, w in ipairs(pack.odds) do
@@ -108,36 +116,69 @@ local function rollPack(app, pack, preset)
         if i == pack.count and pack.guarantee then
             local best = 0
             for _, c in ipairs(cards) do best = math.max(best, C.byId[c.id].rarity) end
+            for _, pk in ipairs(picks) do best = math.max(best, C.byId[pk.id].rarity) end
             if best < pack.guarantee then rar = math.max(rar, pack.guarantee) end
         end
         local unowned, all = {}, {}
         for _, c in ipairs(C.list) do
             local typeOk = (not pack.types or pack.types[c.type]) and packOk(pack, c)
-            if c.rarity == rar and not seen[c.id] and typeOk then
+            if c.rarity == rar and not seen[c.id] and typeOk and not c.black then
                 all[#all+1] = c.id
                 if (app.data.collection[c.id] or 0) == 0 then unowned[#unowned+1] = c.id end
             end
         end
         local pool = (#unowned > 0 and love.math.random() < .7) and unowned or all
         if #pool == 0 then
-            for _, c in ipairs(C.list) do if not seen[c.id] and (not pack.types or pack.types[c.type]) and packOk(pack, c) then pool[#pool+1] = c.id end end
+            for _, c in ipairs(C.list) do if not seen[c.id] and not c.black and (not pack.types or pack.types[c.type]) and packOk(pack, c) then pool[#pool+1] = c.id end end
         end
         if #pool == 0 then
             -- sobre de mod con menos cartas distintas que «count»: se permiten repetidas
-            for _, c in ipairs(C.list) do if (not pack.types or pack.types[c.type]) and packOk(pack, c) then pool[#pool+1] = c.id end end
+            for _, c in ipairs(C.list) do if not c.black and (not pack.types or pack.types[c.type]) and packOk(pack, c) then pool[#pool+1] = c.id end end
         end
         if #pool == 0 then break end
         -- el sobre prismático busca a propósito cartas con versión especial
         if pack.special and love.math.random() < pack.special then
             local sp = {}
             for _, c in ipairs(C.list) do
-                if (C.isFeaturedFoil[c.id] or C.isFull[c.id]) and not seen[c.id] and packOk(pack, c) then sp[#sp+1] = c.id end
+                if (C.isFeaturedFoil[c.id] or C.isFull[c.id]) and not c.black and not seen[c.id] and packOk(pack, c) then sp[#sp+1] = c.id end
             end
             if #sp > 0 then pool = sp end
         end
         local id = pool[love.math.random(#pool)]
+        local black = false
+        -- sorteo aparte de las BlackCard (1 de cada 400 cartas, solo sobres Rara o mejor)
+        if packRareOrBetter(pack) and love.math.random() < BLACK_ODDS then
+            local bp = {}
+            for _, c in ipairs(C.list) do
+                if c.black and not seen[c.id] and (not pack.types or pack.types[c.type]) and packOk(pack, c) then bp[#bp+1] = c.id end
+            end
+            if #bp > 0 then id = bp[love.math.random(#bp)]; black = true end
+        end
         seen[id] = true
-        local foil = (pack.allFoil or C.isFoil[id]) and love.math.random() < (pack.foil or .03)
+        picks[#picks+1] = {id=id, black=black}
+    end
+    -- foils: por sobre (no por carta). Las BlackCard tienen su propio sorteo de foil.
+    local foilAt = {}
+    if pack.allFoil then
+        for k = 1, #picks do foilAt[k] = true end
+    else
+        local elig = {}
+        for k, pk in ipairs(picks) do if not pk.black and C.isFoil[pk.id] then elig[#elig+1] = k end end
+        if #elig > 0 and love.math.random() < (pack.foil or .03) then
+            local n = math.min(#elig, love.math.random() < FOIL_DOUBLE and 2 or 1)
+            for _ = 1, n do
+                local r = love.math.random(#elig)
+                foilAt[elig[r]] = true
+                table.remove(elig, r)
+            end
+        end
+        for k, pk in ipairs(picks) do
+            if pk.black and love.math.random() < BLACK_FOIL then foilAt[k] = true end
+        end
+    end
+    for k, pk in ipairs(picks) do
+        local id = pk.id
+        local foil = foilAt[k] == true
         local full = C.isFull[id] and love.math.random() < (pack.full or .04)
         app.data.foils = app.data.foils or {}
         app.data.fullarts = app.data.fullarts or {}
@@ -153,7 +194,10 @@ local function rollPack(app, pack, preset)
         cards[#cards+1] = {id=id, new=isNew or newVariant, gold=gold, flipped=false, foil=foil, full=full, foilStyle=style}
     end
     -- de menos a más especial: la última carta es siempre la mejor (a igual rareza, foil y full art al final; el foil más raro, lo último)
-    local function weight(c) return C.byId[c.id].rarity * 10 + (c.full and 2 or 0) + (c.foil and 1 + FStyles.rankOf(c.foilStyle) * .1 or 0) end
+    local function weight(c)
+        local cd = C.byId[c.id]
+        return cd.rarity * 10 + (c.full and 2 or 0) + (c.foil and 1 + FStyles.rankOf(c.foilStyle) * .1 or 0)
+    end
     table.sort(cards, function(a, b) return weight(a) < weight(b) end)
     return cards
 end
@@ -985,20 +1029,19 @@ end
 
 -- Aureola (shader) de una carta especial: power según el nivel; burst = progreso de la explosión
 local AURA_POWER = {0, .75, 1, 1.3}
-local function cardAura(app, c, x, y, w, ww, rot, power, burst)
+-- Se pinta desde V.card (opción under) con las 4 esquinas reales de la carta en ESTE fotograma: así el hueco del aura tiene
+-- siempre la forma de la carta (girada, volteándose, flotando o inclinada en 3D) y no se queda atrás al moverse.
+-- Devuelve la función para o.under (o nil si la carta no lleva aureola).
+local function cardAura(app, c, w, power, burst)
     local lvl = level(c)
-    if lvl < 2 then return true end
+    if lvl < 2 then return nil end
     local rc = C.rarities[C.byId[c.id].rarity].color
     local sp = c.foil or c.full
-    local h = w * 1.4
-    -- la carta inclinada en 3D se mueve y encoge: el hueco del aura sigue su caja real (la del fotograma anterior) y es un
-    -- poco más pequeño que ella, así nunca asoma por una esquina
-    local b = c.box
-    if b then x, y, ww, h, rot = b[1], b[2], b[3], b[4], b[5] end
-    ww, h = ww * .94, h * .96
-    return Au.draw(x, y, math.max(ww, 10), h, rot, rc, {power=power, t=app.t, still=not app.data.options.motion,
-        foil=sp and 1 or (lvl >= 4 and .55 or nil), burst=burst, reach=w * (lvl >= 4 and 1.25 or .95),
-        punch=lvl >= 4 and 1.7 or (sp and 1.4 or 1)})
+    return function(q)
+        Au.drawQuad(q, rc, {power=power, t=app.t, still=not app.data.options.motion,
+            foil=sp and 1 or (lvl >= 4 and .55 or nil), burst=burst, reach=w * (lvl >= 4 and 1.25 or .95),
+            punch=lvl >= 4 and 1.7 or (sp and 1.4 or 1)})
+    end
 end
 
 -- Luz de la apertura (shaders de ui/packfx.lua) ------------------------------------------
@@ -1721,7 +1764,11 @@ local function onShown(app, o, c)
         app:play("reveal_boom"); app:play("reveal_jingle"); X.shake(S.fx, 10)
     end
     -- foil: fanfarria según la rareza de su estilo (ui/foilfx.lua); full art: el acorde de siempre
-    if c.foil then c.ffx = FF.reveal(app, S.fx, c.foilStyle, c.drawX or STACK_X, c.drawY or STACK_Y, c.drawW or STACK_W)
+    -- foil (o BlackCard): además, la animación «muy loca» (la del Jester es la más loca y trae su mensaje)
+    local black = C.byId[c.id].black == true
+    if c.foil or black then
+        c.ffx = FF.reveal(app, S.fx, c.foil and c.foilStyle or "eclipse", c.drawX or STACK_X, c.drawY or STACK_Y, c.drawW or STACK_W)
+        FF.crazy(app, S.fx, c.ffx, c.drawX or STACK_X, c.drawY or STACK_Y, c.drawW or STACK_W, {jester = black})
     elseif c.full then app:play("chord", 1.12) end
     if c.new then app:play("ding", 1.5) end
     if lvl >= 2 then c.burstT0 = app.t end     -- explosión de luz (shader) al quedar a la vista
@@ -1739,6 +1786,7 @@ local function dismissTop(app, o)
     local c = o.cards[o.cur]
     if not c then return end
     c.vt = app.t
+    FF.cancel(c.ffx)
     c.sx, c.sy, c.sw = c.drawX or STACK_X, c.drawY or STACK_Y, c.drawW or STACK_W
     o.cur = o.cur + 1
     o.cd = nil
@@ -2066,8 +2114,13 @@ local function drawCards(app, o)
         x, y = x + (c.ox or 0), y + (c.oy or 0)
         rot = rot + (c.ox or 0) * .0012
         c.drawX, c.drawY, c.drawW = x, y, w
+        -- animación «muy loca» de los foils: la carta da vueltas (flip), se menea y late
+        if c.ffx and c.shown then
+            local sf, sr, ss = FF.crazySpin(app, c.ffx)
+            if sf then fparam, rot, w = sf, rot + sr, w * ss end
+        end
         -- aureola de las especiales: crece mientras gira y respira al quedar a la vista
-        local aura = false
+        local aura, under = false, nil
         local special = c.foil or c.full
         if lvl >= 2 then
             local k = c.shown and smooth((app.t - c.shownAt) / .35) or smooth(c.fp) * .85
@@ -2076,14 +2129,15 @@ local function drawCards(app, o)
             Pf.rays(x, y, w * (lvl >= 4 and 2.2 or 1.9), {prog=bk, power=RAY_POWER[lvl] * k * (app.data.options.particles and 1 or .6),
                 color=rc, irid=special and 1 or (lvl >= 4 and .5 or 0), cnt=lvl >= 4 and 16 or 12, seed=o.cur * 7.3,
                 t=app.t, still=not motion})
-            aura = cardAura(app, c, x, y, w, w * math.abs(fparam), rot, AURA_POWER[lvl] * k, bk)
+            under = cardAura(app, c, w, AURA_POWER[lvl] * k, bk)
+            aura = under ~= nil and Au.available()
         end
-        if c.ffx then FF.behind(app, c.ffx, x, y, w) end
-        V.card(c.id, false, x, y, w, {flip=fparam, rot=rot, foil=c.foil or nil, foilStyle=c.foilStyle, full=c.full or nil,
+        if c.ffx then FF.crazyBack(app, c.ffx, x, y, w); FF.behind(app, c.ffx, x, y, w) end
+        V.card(c.id, false, x, y, w, {flip=fparam, rot=rot, face=card.black and "euforica" or nil, foil=c.foil or nil, foilStyle=c.foilStyle, full=c.full or nil,
             glow=(c.shown and lvl >= 2 and not aura) and rc or nil, glowPulse=.35 + .25 * math.sin(app.t * 3),
-            shadow=(lvl < 2) and nil or false})   -- con aureola, sin sombra: sobre la luz se veía como una franja oscura
+            shadow=(lvl < 2) and nil or false, under=under})   -- con aureola, sin sombra: sobre la luz se veía como una franja oscura
         c.box = V.lastBox
-        if c.ffx then FF.front(app, c.ffx, x, y, w) end
+        if c.ffx then FF.front(app, c.ffx, x, y, w); FF.crazyFront(app, c.ffx, x, y, w) end
         -- brillo que recorre la carta al verse: mínimo en las normales, más largo y de color en las especiales
         if c.shown and c.glintT0 and motion then
             local gk = (app.t - c.glintT0) / (lvl >= 2 and .55 or .26)
@@ -2095,11 +2149,12 @@ local function drawCards(app, o)
             hovered = c
             if c.new then T.newTag(x, y - w * .7 - 24)
             else T.text("Repetida · +" .. c.gold .. " oro", x - w / 2, y + w * .7 + 10, "ui", 15, T.muted, w, "center") end
-            T.text(C.rarities[card.rarity].name, x - w / 2, y + w * .7 + (c.new and 10 or 30), "display", 18, rc, w, "center")
+            if not card.black then T.text(C.rarities[card.rarity].name, x - w / 2, y + w * .7 + (c.new and 10 or 30), "display", 18, rc, w, "center") end
             if c.foil and c.foilStyle then
                 local pk = c.ffx and math.min(1, (app.t - c.ffx.t0) / .25) or 1
                 FF.plate(c.foilStyle, x + w / 2 + 128, y - 24, pk, {pop = pk})   -- a la derecha de la carta (abajo van rareza y contador)
             end
+            if card.black and c.ffx then FF.jesterPlate(app, c.ffx, x, y, w) end
         end
     end
     -- cartas ya vistas: vuelan a la derecha y se colocan en el montón
@@ -2218,12 +2273,13 @@ local function drawSummary(app, o)
     for _, q in ipairs(pose) do
         local c, x, y, w, rot, a, k, sk = q.c, q.x, q.y, q.w, q.rot, q.a, q.k, q.sk
         -- aureola suave de las especiales (más viva en la seleccionada)
-        local aura = false
+        local aura, under = false, nil
         if level(c) >= 2 and k >= .5 then
-            aura = cardAura(app, c, x, y, w, w, rot, AURA_POWER[level(c)] * (.45 + .35 * sk) * q.alpha * smooth((k - .5) * 2), nil)
+            under = cardAura(app, c, w, AURA_POWER[level(c)] * (.45 + .35 * sk) * q.alpha * smooth((k - .5) * 2), nil)
+            aura = under ~= nil and Au.available()
         end
         V.card(c.id, false, x, y, w, {rot=rot, foil=c.foil or nil, foilStyle=c.foilStyle, full=c.full or nil,
-            glow=(q.sel and not aura) and q.rc or nil, glowPulse=.6, alpha=q.alpha, shadow=(level(c) < 2) and nil or false})
+            glow=(q.sel and not aura) and q.rc or nil, glowPulse=.6, alpha=q.alpha, shadow=(level(c) < 2) and nil or false, under=under})
         c.box = V.lastBox
         if k >= 1 and c.new then
             T.newTag(x + math.sin(a) * w * .7, y - math.cos(a) * w * .7 - 26)
@@ -2233,7 +2289,7 @@ local function drawSummary(app, o)
     if sc and settled then
         local card = C.byId[sc.id]
         local rc = C.rarities[card.rarity].color
-        T.text(C.rarities[card.rarity].name, 0, 482, "display", 22, rc, T.W, "center")
+        if not card.black then T.text(C.rarities[card.rarity].name, 0, 482, "display", 22, rc, T.W, "center") end
         if sc.new then T.text("Nueva en tu álbum", 0, 514, "ui", 17, T.gold, T.W, "center")
         else T.text("Repetida · +" .. sc.gold .. " oro", 0, 514, "ui", 17, T.muted, T.W, "center") end
         if sc.foil and sc.foilStyle then FF.plate(sc.foilStyle, T.W / 2, 542, 1, {size = 16}) end
@@ -2256,6 +2312,7 @@ local function skipAll(app, o)
     o.cur = #o.cards + 1
     o.stage, o.t0, o.skipped, o.sel = "summary", app.t, true, #o.cards
     o.gst, o.cd, o.endAt = nil, nil, nil
+    FF.reset()
     app:play("whoosh", .6)
 end
 

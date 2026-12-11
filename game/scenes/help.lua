@@ -22,7 +22,7 @@ function S.draw(app)
         if S.back == "options" then app:go("options", {keep=true})
         else app:go(S.back == "combat" and "combat" or "menu") end
     end, {style="ghost", size=17})
-    -- Vesperal Online: volver a ver la explicación del bufón (amigos con Mayús derecho, perfiles, trueques e inventario)
+    -- Vesperal Online: volver a ver el recorrido de Jester (Amigos, Jugar)
     if app.mode == "online" then
         local okT, Tut = pcall(require, "online.tutorial")
         if okT then
@@ -30,12 +30,12 @@ function S.draw(app)
             T.button(app, "hp_tut", "Recorrido del menú", 870, 38, 230, 42, function() Tut.start(app, true) end,
                 {style="gold", size=16, icon = okI and Tr.icon("trueque") or "amigos"})
         end
-        -- duelo de prueba contra un bot con el bufón explicando (online/practice.lua)
-        if S.back ~= "combat" then
-            T.button(app, "hp_practice", "Partida de prueba", 630, 38, 230, 42, function()
-                require("online.practice").start(app, {back = "menu"})
-            end, {style="gold", size=16, icon="swords"})
-        end
+    end
+    -- tutorial básico: duelo de práctica contra un bot con Jester explicando (ui/practice.lua)
+    if S.back ~= "combat" then
+        T.button(app, "hp_practice", "Partida de prueba", 630, 38, 230, 42, function()
+            require("ui.practice").start(app, {back = "menu"})
+        end, {style="gold", size=16, icon="swords"})
     end
     for i, b in ipairs(blocks) do
         local x = 56 + ((i - 1) % 2) * 410

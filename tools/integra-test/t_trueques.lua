@@ -395,16 +395,11 @@ app.data.options.tut_online_amigos = nil
 local saves0 = app.saves or 0
 enter("scenes.menu", {}, "menu")
 frames(60)
-check(app.guide ~= nil and app.guide.lines == Tut.LINES, "al entrar en el menú online sale el bufón")
+check(app.guide ~= nil and Gd.lineOf(app.guide).text:find("Tutorial básico", 1, true), "al entrar en el menú online Jester pregunta por el tutorial básico")
 check(app.data.options.tut_online_amigos == true and (app.saves or 0) > saves0, "queda marcado en los ajustes de la cuenta (y se guarda)")
-local seenShift = false
-for _, l in ipairs(Tut.LINES) do if (type(l) == "table" and l.text or l):find("Mayús derecho", 1, true) then seenShift = true end end
-check(seenShift, "explica Mayús derecho")
+check(#Tut.LINES == 3 and Tut.LINES[1].text:find("Jester", 1, true), "Jester: recorrido corto (3 toques)")
 frames(30)
 shot("tq-11-bufon")
-for _ = 1, 4 do if app.guide then Gd.advance(app) end; if app.guide then Gd.advance(app) end end
-frames(2)
-check(app.guide == nil or app.guide.i > 3, "se avanza con clics")
 app.guide = nil
 enter("scenes.menu", {}, "menu")
 frames(60)

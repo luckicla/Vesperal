@@ -468,6 +468,80 @@ function V.cardLight(cx, cy, w, h, rot, col, a, seed, under, ms)
     g.setBlendMode(pb, pa)
     T.gAlpha = oa
 end
+-- La misma luz, pero con la forma de la carta inclinada en 3D: map(X, Y) lleva un punto del sistema de la carta plana (centrado,
+-- en px, tamaño w x h) a la pantalla con su perspectiva. Antes se pintaba el rectángulo de la caja que envuelve la carta y, al
+-- inclinarse, sus dos pasadas asomaban por los lados como bordes sueltos que no seguían la carta.
+local LSEG = 6      -- tramos de cada lado largo (la textura se interpola por triángulos: con tramos cortos no se nota)
+local lightMeshes = {}
+local function lightMesh(i)
+    local m = lightMeshes[i]
+    if m == nil then
+        local ok, mm = pcall(function()
+            local n = LSEG + 3
+            local verts, map = {}, {}
+            for _ = 1, n * n do verts[#verts + 1] = {0, 0, 0, 0, 1, 1, 1, 1} end
+            for j = 0, n - 2 do for ii = 0, n - 2 do
+                if not (ii >= 1 and ii <= n - 3 and j >= 1 and j <= n - 3) then   -- el centro no se pinta (la carta lo tapa)
+                    local a = j * n + ii + 1
+                    local b, c, d = a + 1, a + n, a + n + 1
+                    map[#map + 1] = a; map[#map + 1] = b; map[#map + 1] = c
+                    map[#map + 1] = b; map[#map + 1] = d; map[#map + 1] = c
+                end
+            end end
+            local me = g.newMesh(verts, "triangles", "stream")
+            me:setVertexMap(map)
+            return {mesh = me, verts = verts}
+        end)
+        m = ok and mm or false
+        lightMeshes[i] = m
+    end
+    return m
+end
+local function lightPassMapped(i, w, h, m, map)
+    local img = lightTex()
+    local lm = img and lightMesh(i)
+    if not lm then return end
+    local n = LSEG + 3
+    local N, B = 64, LIGHT_B
+    local function axis(L, k)   -- k = 0..n-1 -> posición (px) y coordenada de textura
+        if k == 0 then return -L / 2 - m, 0 end
+        if k == n - 1 then return L / 2 + m, 1 end
+        local f = (k - 1) / LSEG
+        return -L / 2 + L * f, (B + (N - 2 * B) * f) / N
+    end
+    local v = lm.verts
+    for j = 0, n - 1 do
+        local Y, tv = axis(h, j)
+        for ii = 0, n - 1 do
+            local X, tu = axis(w, ii)
+            local px, py = map(X, Y)
+            local vt = v[j * n + ii + 1]
+            vt[1], vt[2], vt[3], vt[4] = px, py, tu, tv
+        end
+    end
+    lm.mesh:setVertices(v)
+    lm.mesh:setTexture(img)
+    g.draw(lm.mesh)
+end
+function V.cardLightMapped(map, w, h, col, a, seed, ms)
+    a = a or 1
+    if a <= .02 or not lightTex() then return end
+    local t = V.animTime()
+    local k = t and (.82 + .18 * math.sin(t * 1.7 + (seed or 0) * 7.1)) or .9
+    local m = math.max(5, math.min(38, math.min(w, h) * .2)) * (ms or 1)
+    local oa = T.gAlpha
+    local pb, pa = g.getBlendMode()
+    g.setBlendMode("add", "alphamultiply")
+    local rc = math.min(w, h) * .07
+    T.color(col, a * k * .5)
+    lightPassMapped(1, w - 2 * rc, h - 2 * rc, m + rc, map)
+    if not sparkMobile then
+        T.color(col, a * k * .55)
+        lightPassMapped(2, w - 2 * rc, h - 2 * rc, m * .45 + rc, map)
+    end
+    g.setBlendMode(pb, pa)
+    T.gAlpha = oa
+end
 -- compatibilidad: los sitios que llamaban a los brillitos reciben la luz suave (aro alrededor, sin lavar la carta)
 function V.sparkles(cx, cy, w, h, rot, col, a, seed)
     V.cardLight(cx, cy, w, h, rot, col, a, seed, false)
@@ -937,11 +1011,22 @@ function V.playerPortrait(cx, cy, r, artId, a, res, owner)
     return V.squarePortrait(cx, cy, r, col, path, artId, a, res, top)
 end
 
+-- BlackCard: marco negro (el del palo y el de la rareza se oscurecen con tinte; no hace falta ninguna imagen)
+local BLACK_TINT, BLACK_DARK, BLACK_EDGE = {.20, .18, .25}, {.01, .01, .02}, {.05, .04, .07}
 local function frameColors(card)
     local suit = C.suits[card.suit]
     local rar = C.rarities[card.rarity]
+    if card.black then return BLACK_TINT, BLACK_DARK, BLACK_EDGE end
     return suit.color, suit.dark, rar.color
 end
+
+-- Nombre de la rareza de una carta para enseñar (las BlackCard no enseñan nunca su rareza: devuelve "").
+function V.rarName(id)
+    local cd = C.byId[id]
+    if not cd or cd.black then return "" end
+    return C.rarities[cd.rarity].name
+end
+function V.isBlack(id) local cd = C.byId[id]; return cd ~= nil and cd.black == true end
 
 -- Gema de coste.
 -- Piezas opcionales hechas con ChatGPT en art/cartas/ (ver PROMPTS-ChatGPT.txt).
@@ -1310,7 +1395,7 @@ local function drawFace(id, up)
     end
     -- ilustración
     local ax, ay, aw, ah = 16, 52, W - 32, 201   -- 4:3 exacto: la ilustración no se recorta
-    V.art(id, ax, ay, aw, ah, .45)
+    if not V.layeredArt(id, ax, ay, aw, ah, false) then V.art(id, ax, ay, aw, ah, .45) end
     if not frameImg then
         T.vgrad(ax, ay + ah - 50, aw, 50, {0,0,0}, .55, true)
         g.setLineWidth(2); T.rrect(ax - 1, ay - 1, aw + 2, ah + 2, 3, tint, .8, "line"); g.setLineWidth(1)
@@ -1350,16 +1435,18 @@ local function drawFace(id, up)
         T.suitIcon(card.suit, 32, ty + 13, 9, tint)
         T.text(C.typeName(id), 46, ty + 4, "ui", 15, T.paper)
     end
-    T.color(rar); g.polygon("fill", W - 32, ty + 5, W - 25, ty + 13, W - 32, ty + 21, W - 39, ty + 13)
-    if frameImg then T.shadowText(C.rarities[card.rarity].name, W - 160, ty + 4, "ui", 14, rar, 114, "right")
-    else T.text(C.rarities[card.rarity].name, W - 160, ty + 4, "ui", 14, rar, 114, "right") end
+    if not card.black then   -- las BlackCard no enseñan su rareza
+        T.color(rar); g.polygon("fill", W - 32, ty + 5, W - 25, ty + 13, W - 32, ty + 21, W - 39, ty + 13)
+        if frameImg then T.shadowText(C.rarities[card.rarity].name, W - 160, ty + 4, "ui", 14, rar, 114, "right")
+        else T.text(C.rarities[card.rarity].name, W - 160, ty + 4, "ui", 14, rar, 114, "right") end
+    end
     -- texto
     if not frameImg then textBox(card, bx, by, bw, bh) end
     local INK, KW, FL = st.textColor or {.17,.10,.07}, {.55,.12,.08}, {.38,.27,.18}
     if st.textColor then FL = T.mix(st.textColor, {1,1,1}, .25) end
     local unit = (card.type == "unit" or card.type == "reinforce")
-    local kwLine = C.keywordLine(id)
-    local text = C.describe(id, up)
+    local kwLine = V.tt(C.keywordLine(id))
+    local text = V.tt(C.describe(id, up))
     local top = by + 14                       -- debajo del emblema
     -- en criaturas el texto va en una columna central que no pisa los escudos de abajo
     local tw = unit and bw - 104 or bw - 28
@@ -1426,7 +1513,8 @@ local function drawFull(id, up, board)
     st = st or {}
     T.rrect(0, 0, W, H, 20, {.03,.02,.04})
     local fpath = card.mod and card.fullartPath or (not card.mod and ("art/fullart/" .. id .. ".png")) or nil
-    local img = fpath and T.image(fpath)
+    local layeredDone = V.layeredArt(id, 5, 5, W - 10, H - 10, true)
+    local img = (not layeredDone) and fpath and T.image(fpath)
     if img then
         local iw, ih = img:getDimensions()
         local aw, ah = W - 10, H - 10
@@ -1468,7 +1556,7 @@ local function drawFull(id, up, board)
         else
             T.color({1,1,1}); g.draw(img, fullQuads[key], 5, 5, 0, sc, sc)
         end
-    else
+    elseif not layeredDone then
         V.art(id, 5, 5, W - 10, H - 10, .3)
     end
     -- las cartas «Joana» oscurecen menos la ilustración (es pintura, no se quiere perder)
@@ -1487,7 +1575,7 @@ local function drawFull(id, up, board)
         local sy = H - 150
         T.rrect(14, sy, W - 28, 46, 8, {0,0,0}, .62)
         T.text(bname, 14, sy + (46 - T.font("display", bsize):getHeight()) / 2 + 1, "display", bsize, st.nameColor or (up and T.gold or T.paper), W - 28, "center")
-        local kw = C.keywordLine(id)
+        local kw = V.tt(C.keywordLine(id))
         local line, kind, col = kw, "bold", T.gold
         if kw == "" then
             line = card.death and "Al morir" or card.turn and "Cada turno" or card.aura and "Aura" or card.combo and "Combo" or ""
@@ -1538,9 +1626,9 @@ local function drawFull(id, up, board)
     T.suitIcon(card.suit, 34, by + 16, 8, tint)
     T.text(C.typeName(id), 48, by + 7, "ui", 14, inkCol, W - 100)
     local cy = by + 32
-    local kwLine = C.keywordLine(id)
+    local kwLine = V.tt(C.keywordLine(id))
     if kwLine ~= "" then T.text(kwLine, 26, cy, "bold", 18, kwCol, W - 52, "center"); cy = cy + 24 end
-    local text = C.describe(id, up)
+    local text = V.tt(C.describe(id, up))
     -- las cartas «Joana» con insignias dejan libres las esquinas de abajo: el texto va en una columna más estrecha
     local tcol = (card.joana and (card.type == "unit" or card.type == "reinforce")) and W - 140 or W - 56
     if text ~= "" then T.text(text, (W - tcol) / 2, cy, "body", 16, inkCol, tcol, "center") end
@@ -2148,8 +2236,8 @@ local function hasPop(id, asFull)
     return popFor(id, asFull)
 end
 
--- Se dibuja en el sistema de la carta (después de todo lo demás), dentro del withCard de V.card.
-local function drawPop(sp, o, x, y, w, ft)
+-- Inclinación (-1..1) con la que se desplazan las capas de profundidad: la 3D de la carta si la lleva, si no la del ratón cerca.
+local function popTilt(o, x, y, w, ft)
     local tx, ty = 0, 0
     if V.animTime() then
         ft = ft or o.tilt
@@ -2161,6 +2249,360 @@ local function drawPop(sp, o, x, y, w, ft)
             tx, ty = math.max(-1, math.min(1, dx)) * kk, math.max(-1, math.min(1, dy)) * kk
         end
     end
+    return tx, ty
+end
+
+-- ===== Capas con parallax =====
+-- (a) BlackCard (Jester), art/blackcard/<id>/, todo opcional, 1024x768 alineado (pecho para arriba), de atrás a delante:
+--     fondo_lejano.png (opaco; o fondo.png), fondo_medio.png, fondo_cerca.png, cuerpo.png / cuerpo_brazos_cruzados.png,
+--     cara_<estado>.png (neutra, mona, euforica, feliz, triste, coqueta, tsundere, asco, enfado, impaciente, sorprendida),
+--     pupilas.png (solo iris, centradas) y adornos.png.
+--     Los fondos y los adornos se recortan a la ventana de la ilustración; SOLO la figura (cuerpo, cara, pupilas) puede asomar un poco
+--     por arriba y por el lado hacia el que se inclina la carta, con su sombra sobre el marco.
+-- (b) Cartas nuevas Míticas y Arcanas (ids s1_101+, s2_101+, s3_101+, s4_201+): art/capas/<id>/fondo.png (opaco), figura.png y
+--     delante.png (transparentes). Todo recortado a la ventana, con parallax ligado a la inclinación 3D.
+-- Sin ficheros se usa la ilustración normal. El recorte se hace moviendo la ventana de origen de la imagen (quad), sin lienzos ni
+-- stencil. Solo se piden las imágenes de cartas visibles y grandes (V.LAYER_MIN_W / V.BLACK_MIN_W).
+V.BLACK_FACES = {"neutra", "mona", "euforica", "feliz", "triste", "coqueta", "tsundere", "asco", "enfado", "impaciente", "sorprendida"}
+V.LAYER_MIN_W, V.BLACK_MIN_W = 140, 100
+local LC = {on = false}        -- contexto del V.card que se está pintando (lo fija V.card antes de dibujar el cuerpo)
+V.LC = LC
+local layerSets, blackSets, blackSt, qcache = {}, {}, {}, {}
+local blackSweep = 0
+local function clamp(v, a, b) return v < a and a or (v > b and b or v) end
+local function smoothstep(k) k = clamp(k, 0, 1); return k * k * (3 - 2 * k) end
+
+-- Dibuja img cubriendo (x, y, w, h) con la imagen desplazada (ox, oy) unidades de carta, recortada a ese rectángulo.
+-- m = margen (unidades) que se reserva alrededor para poder desplazarla sin enseñar el borde de la imagen.
+local function layer(img, x, y, w, h, ox, oy, m)
+    local iw, ih = img:getDimensions()
+    local sc = math.max((w + 2 * m) / iw, (h + 2 * m) / ih)
+    local vw, vh = w / sc, h / sc
+    local cx = clamp((iw - vw) / 2 - ox / sc, 0, iw - vw)
+    local cy = clamp((ih - vh) / 2 - oy / sc, 0, ih - vh)
+    local q = qcache[img]
+    if not q then q = g.newQuad(cx, cy, vw, vh, iw, ih); qcache[img] = q else q:setViewport(cx, cy, vw, vh) end
+    g.draw(img, q, x, y, 0, sc, sc)
+end
+
+local function triSet(id)
+    local s = layerSets[id]
+    if s == nil then
+        s = false
+        local cd = C.byId[id]
+        local suit, n = id:match("^s(%d)_(%d+)$")
+        suit, n = tonumber(suit), tonumber(n)
+        if cd and not cd.mod and suit and (cd.rarity or 1) >= 3 and n >= (suit == 4 and 201 or 101) then
+            local base = "art/capas/" .. id .. "/"
+            local fo = T.image(base .. "fondo.png")
+            if fo then s = {fondo = fo, figura = T.image(base .. "figura.png") or false, delante = T.image(base .. "delante.png") or false} end
+        end
+        layerSets[id] = s
+    end
+    return s
+end
+
+local function blackSet(id)
+    local s = blackSets[id]
+    if s == nil then
+        local base = "art/blackcard/" .. id .. "/"
+        local function im(n) return T.image(base .. n .. ".png") or false end
+        s = {base = base, caras = {}, lejano = im("fondo_lejano") or im("fondo"), medio = im("fondo_medio"), cerca = im("fondo_cerca"),
+            cuerpo = im("cuerpo"), brazos = im("cuerpo_brazos_cruzados"), pupilas = im("pupilas"), adornos = im("adornos")}
+        s.any = (s.lejano or s.medio or s.cerca or s.cuerpo or s.adornos or im("cara_neutra") or im("cara_mona")) and true or false
+        blackSets[id] = s
+    end
+    return s
+end
+local function blackFace(s, state)
+    local im = s.caras[state]
+    if im == nil then
+        im = T.image(s.base .. "cara_" .. tostring(state) .. ".png") or (state ~= "neutra" and T.image(s.base .. "cara_neutra.png")) or false
+        s.caras[state] = im
+    end
+    return im
+end
+
+-- Cartas pintadas en el fotograma anterior (para que el Jester mire a las de alrededor): lista plana x, y, ancho.
+local seenA, seenB, cntA, cntB, seenFr = {}, {}, 0, 0, -1
+local function noteCard(x, y, w)
+    if w < 70 then return end
+    local fr = math.floor(love.timer.getTime() * 60)
+    if fr ~= seenFr then seenFr = fr; seenA, seenB, cntB, cntA = seenB, seenA, cntA, 0 end
+    seenA[cntA * 3 + 1], seenA[cntA * 3 + 2], seenA[cntA * 3 + 3] = x, y, w
+    cntA = cntA + 1
+end
+local function nearestCard(x, y)
+    local best, bx, by = 1e9, nil, nil
+    for i = 0, cntB - 1 do
+        local cx, cy = seenB[i * 3 + 1], seenB[i * 3 + 2]
+        local d = (cx - x) ^ 2 + (cy - y) ^ 2
+        if d > 900 and d < best then best, bx, by = d, cx, cy end
+    end
+    if bx then return bx - x, by - y end
+end
+
+-- Texto troleado: durante 1-2 s cambia palabras (o baila letras) de la descripción del Jester. Solo visual.
+local PICANTE = {{"Seducir", "Seducirte"}, {"Prisa", "Prisa por verte"}, {"Desdén", "Desdén (contigo no)"}, {"Al entrar", "Al verte"},
+    {"daño", "besos"}, {"enemiga", "guapa"}, {"criatura", "cita"}, {"carta", "cartita"}}
+local function isAlpha(b) return b and ((b >= 97 and b <= 122) or (b >= 65 and b <= 90)) end
+local function dance(s, bucket, seed)
+    local t, i, n = {}, 1, #s
+    while i <= n do
+        local a, b = s:byte(i), s:byte(i + 1)
+        if isAlpha(a) and isAlpha(b) and (i * 7 + bucket * 13 + seed) % 5 == 0 then
+            t[#t + 1] = s:sub(i + 1, i + 1); t[#t + 1] = s:sub(i, i); i = i + 2
+        else t[#t + 1] = s:sub(i, i); i = i + 1 end
+    end
+    return table.concat(t)
+end
+function V.tt(s)
+    local tr = LC.on and LC.troll
+    if not tr or s == "" then return s end
+    local el = love.timer.getTime() - tr.t0
+    if el < 0 or el > tr.dur then return s end
+    local bucket = math.floor(el * 9)
+    if el < .3 or el > tr.dur - .3 then return dance(s, bucket, tr.seed) end
+    local out, n = s, 0
+    for _, r in ipairs(PICANTE) do
+        local c
+        out, c = out:gsub(r[1], r[2]); n = n + c
+    end
+    return n > 0 and out or dance(s, bucket, tr.seed)
+end
+
+-- Estados de animación del Jester (uno por carta pintada, por hkey): caras, cuerpo, pupilas, respiración, parpadeo, eventos...
+local EVENTS = {{"look", 3}, {"read", 2}, {"jingle", 3}, {"hop", 2}, {"wink", 2}, {"peek", 1}}
+local SOFT = {neutra = true, feliz = true, triste = true, impaciente = true, sorprendida = true}
+local function pickEvent(last)
+    for _ = 1, 2 do
+        local tot, r = 0, nil
+        for _, e in ipairs(EVENTS) do tot = tot + e[2] end
+        local x = love.math.random() * tot
+        for _, e in ipairs(EVENTS) do x = x - e[2]; if x <= 0 then r = e[1]; break end end
+        r = r or "look"
+        if r ~= last then return r end
+    end
+    return "jingle"
+end
+local EV_DUR = {look = 1.5, read = 2.3, jingle = 1.2, hop = .7, wink = .9, peek = 1.4}
+local rnd = function(a, b) return a + love.math.random() * (b - a) end
+
+local function blackUpdate(id, s, o, x, y, w, key)
+    local t = love.timer.getTime()
+    local st = blackSt[key]
+    local motion = V.animTime() ~= nil
+    if not st then
+        st = {phi = love.math.random() * 6.28, t = t, nextEv = t + rnd(1.5, 4), nextBlink = t + rnd(1.5, 4), nextSac = t,
+            px = 0, py = 0, monaK = 0, fk = 1, bk = 1, dx = 0, dy = 0, rot = 0, sxk = 0, syk = 0, blink = 0, base = o.face or "neutra"}
+        blackSt[key] = st
+    end
+    local fr = math.floor(t * 120)
+    if st.fr == fr then return st end
+    st.fr = fr
+    local dt = clamp(t - st.t, 0, .05); st.t = t; st.seen = t
+    if t - blackSweep > 4 then
+        blackSweep = t
+        for k2, v2 in pairs(blackSt) do if t - (v2.seen or 0) > 20 then blackSt[k2] = nil end end
+    end
+    local base = o.face or "neutra"
+    local want, wantBody = base, "cuerpo"
+    local tgx, tgy = 0, 0
+    local hov = false
+    if motion then
+        -- ratón encima
+        local mx, my = V.mx, V.my
+        local over = o.hover
+        if over == nil then over = mx ~= nil and not V.blockHover and math.abs(mx - x) < w / 2 and math.abs(my - y) < w * .7 end
+        if over and mx then
+            if not st.over then
+                st.tsun = (love.math.random() < .28) and t + rnd(2.2, 3) or nil
+                if love.math.random() < .4 then V.blackHovered = {id = id, x = x, y = y, t = t} end
+            end
+            if SOFT[base] then
+                hov = true
+                if st.tsun and t < st.tsun then want, wantBody = "tsundere", "brazos" else want = "mona" end
+                tgx, tgy = clamp((mx - x) / (w * .5), -1, 1), clamp((my - y) / (w * .7), -1, 1)
+            end
+        end
+        st.over = over and true or false
+        -- reacciones al cambiar la cara de fondo (feliz, triste, enfado...)
+        if st.base ~= base then st.base = base; st.react = {k = base, t0 = t} end
+        -- eventos de reposo, encadenados con pausas de duración variable
+        local ev = st.ev
+        if ev and t > ev.t0 + ev.dur then st.ev, ev = nil, nil; st.nextEv = t + rnd(2, 6.5) end
+        if not ev and not hov and SOFT[base] and t >= st.nextEv then
+            local k = pickEvent(st.lastEv)
+            st.lastEv = k
+            ev = {k = k, t0 = t, dur = EV_DUR[k] * rnd(.85, 1.2)}
+            st.ev = ev
+            if k == "look" then
+                local dx, dy = nearestCard(x, y)
+                if dx then local d = math.max(1, math.sqrt(dx * dx + dy * dy)); ev.tx, ev.ty = dx / d, dy / d
+                else ev.tx, ev.ty = rnd(-1, 1), rnd(-.5, .5) end
+            elseif k == "read" then
+                ev.tx, ev.ty = 0, .9
+                st.troll = {t0 = t + .35, dur = ev.dur - .4, seed = love.math.random(1, 97)}
+            end
+        end
+        if ev and not hov then
+            local u = clamp((t - ev.t0) / ev.dur, 0, 1)
+            local e = math.sin(u * math.pi)
+            if ev.k == "look" or ev.k == "read" then want = "mona"; tgx, tgy = ev.tx, ev.ty
+            elseif ev.k == "peek" then
+                want = "mona"
+                if V.mx then tgx, tgy = clamp((V.mx - x) / (w * .5), -1, 1), clamp((V.my - y) / (w * .7), -1, 1) end
+            elseif ev.k == "wink" then want = "coqueta" end
+            st.evE, st.evK = e, ev.k
+        else st.evE = 0 end
+        if st.troll and t > st.troll.t0 + st.troll.dur + .1 then st.troll = nil end
+    else
+        st.ev, st.troll, st.react, st.evE = nil, nil, nil, 0
+    end
+    -- imágenes de cara y cuerpo con fundido (por identidad de imagen, nunca cambio directo)
+    local fimg = blackFace(s, want)
+    if want == "mona" and not fimg then fimg = blackFace(s, "neutra") end
+    if fimg ~= st.faceImg then st.prevFace, st.faceImg, st.fadeF = st.faceImg, fimg, t end
+    local bimg = (wantBody == "brazos" and s.brazos) or s.cuerpo
+    if bimg ~= st.bodyImg then st.prevBody, st.bodyImg, st.fadeB = st.bodyImg, bimg, t end
+    st.fk = motion and smoothstep((t - (st.fadeF or -9)) / .26) or 1
+    st.bk = motion and smoothstep((t - (st.fadeB or -9)) / .3) or 1
+    -- pupilas: visibles con la cara mona (se funden), siguen el objetivo con suavizado y pequeños sacádicos
+    st.monaK = st.monaK + ((want == "mona" and 1 or 0) - st.monaK) * math.min(1, dt * 9)
+    if motion then
+        if t >= st.nextSac then st.sacx, st.sacy = rnd(-.25, .25), rnd(-.15, .15); st.nextSac = t + rnd(.9, 2.8) end
+        local k = math.min(1, dt * 9)
+        st.px = st.px + (clamp(tgx + (st.sacx or 0), -1, 1) - st.px) * k
+        st.py = st.py + (clamp(tgy + (st.sacy or 0), -1, 1) - st.py) * k
+    else st.px, st.py = 0, 0 end
+    -- movimiento del cuerpo: respiración y balanceo siempre; encima, reacciones y eventos (todos con envolvente: sin saltos)
+    local dx, dy, rot, sxk, syk, blink = 0, 0, 0, 0, 0, 0
+    if motion then
+        local ph = st.phi
+        dy = -(.5 + .5 * math.sin(t * 1.4 + ph)) * 1.1
+        syk = .003 * math.sin(t * 1.4 + ph)
+        rot = .010 * math.sin(t * .85 + ph) + .004 * math.sin(t * 3.1 + ph * 2)      -- balanceo del gorro y los cascabeles
+        local r = st.react
+        if r then
+            local u = t - r.t0
+            if r.k == "feliz" and u < 1.1 then dy = dy - 4.2 * math.abs(math.sin(u * math.pi / .55)) * (1 - u / 1.1)
+            elseif r.k == "triste" and u < 1.8 then local e = math.sin(u / 1.8 * math.pi); dy = dy + 2.4 * e; syk = syk - .014 * e
+            elseif r.k == "enfado" and u < 1.3 then local d = 1 - u / 1.3; dx = dx + math.sin(u * 72) * 1.3 * d; rot = rot + math.sin(u * 58) * .01 * d
+            elseif r.k == "coqueta" and u < 1.3 then rot = rot - .035 * math.sin(u / 1.3 * math.pi)
+            elseif r.k == "asco" and u < 1.2 then dx = dx - 2.2 * math.sin(u / 1.2 * math.pi); rot = rot - .02 * math.sin(u / 1.2 * math.pi)
+            elseif r.k == "sorprendida" and u < .8 then dy = dy - 2.5 * math.sin(u / .8 * math.pi); syk = syk + .012 * math.sin(u / .8 * math.pi) end
+        end
+        if base == "euforica" then dy = dy - 1.6 * math.abs(math.sin(t * 5.5)); rot = rot + .02 * math.sin(t * 5.5) end
+        if st.ev and st.evE then
+            local e = st.evE
+            if st.evK == "jingle" then rot = rot + math.sin(t * 14) * .035 * e; dx = dx + math.sin(t * 9) * .5 * e
+            elseif st.evK == "hop" then dy = dy - 4.5 * e; syk = syk - .012 * e
+            elseif st.evK == "wink" then rot = rot - .025 * e end
+        end
+        -- parpadeo: rápido y a intervalos irregulares
+        if t >= st.nextBlink then
+            st.blinkT = t
+            st.nextBlink = t + (love.math.random() < .2 and rnd(.2, .5) or rnd(2.2, 6))   -- a veces parpadea dos veces
+        end
+        if st.blinkT then
+            local u = (t - st.blinkT) / .16
+            if u < 1 then blink = math.sin(u * math.pi) else st.blinkT = nil end
+        end
+    end
+    st.dx, st.dy, st.rot, st.sxk, st.syk, st.blink = dx, math.min(dy, .4), rot, sxk, syk, blink
+    return st
+end
+
+-- Figura del Jester (cuerpo, cara y pupilas) y adornos. Va en la etapa de encima de todo (como la capa pop), así que la figura puede
+-- salirse un poco del marco hacia donde se inclina la carta; los adornos se recortan a la ventana (+3 unidades).
+local function blackPost(id, asFull, o, x, y, w, ft)
+    local s = blackSet(id)
+    if not s.any then return end
+    local key = tostring(o.hkey or o.fkey or id)
+    local st = blackUpdate(id, s, o, x, y, w, key)
+    local tx, ty = popTilt(o, x, y, w, ft)
+    local W, H = V.CW, V.CH
+    local wx, wy, ww, wh = 16, 52, W - 32, 201
+    if asFull then wx, wy, ww, wh = 5, 5, W - 10, H - 10 end
+    local mag = math.min(1, math.sqrt(tx * tx + ty * ty))
+    local zoom = 1 + (asFull and .004 or .012) + (asFull and .012 or .028) * mag
+    local px, py = wx + ww / 2 + st.dx + tx * 3, wy + wh + st.dy
+    local sx, sy = zoom * (1 + st.sxk), zoom * (1 + st.syk)
+    local function plain(img, a, ox, oy)
+        local iw, ih = img:getDimensions()
+        local sc = math.max(ww / iw, wh / ih)
+        T.color({1, 1, 1}, a)
+        g.draw(img, ox or 0, oy or 0, 0, sc, sc, iw / 2, ih)
+    end
+    local function clipped(img, a)
+        T.color({1, 1, 1}, a)
+        layer(img, -ww / 2, -wh, ww, wh, tx * 2, ty * 2, 4)
+    end
+    local draw = asFull and clipped or plain
+    local function xfade(prev, cur, k, fn)
+        local fading = prev and prev ~= cur and k < 1
+        if fading then fn(prev, 1 - k * k) end
+        if cur then fn(cur, fading and k or 1) end
+    end
+    g.push()
+    g.translate(px, py); g.rotate(st.rot); g.scale(sx, sy)
+    if not asFull and st.bodyImg then   -- sombra de la figura sobre el marco
+        local iw, ih = st.bodyImg:getDimensions()
+        local sc = math.max(ww / iw, wh / ih)
+        T.color({0, 0, 0}, .30)
+        g.draw(st.bodyImg, 2.5, 3.5, 0, sc, sc, iw / 2, ih)
+    end
+    xfade(st.prevBody, st.bodyImg, st.bk, draw)
+    -- cara: el parpadeo la aplasta en Y alrededor de la línea de los ojos y esconde las pupilas
+    g.push()
+    local eye = -wh * .56
+    g.translate(0, eye); g.scale(1, 1 - .6 * st.blink); g.translate(0, -eye)
+    xfade(st.prevFace, st.faceImg, st.fk, draw)
+    if s.pupilas and st.monaK > .02 then
+        local a = st.monaK * (1 - st.blink)
+        if asFull then
+            T.color({1, 1, 1}, a); layer(s.pupilas, -ww / 2, -wh, ww, wh, tx * 2 + st.px * 5, ty * 2 + st.py * 3, 9)
+        else plain(s.pupilas, a, st.px * 6, st.py * 3.5) end
+    end
+    g.pop()
+    g.pop()
+    if s.adornos then
+        T.color({1, 1, 1})
+        layer(s.adornos, wx - 3, wy - 3, ww + 6, wh + 6, tx * 4, ty * 4, 5)
+    end
+end
+
+-- Fondos (y la cara normal de las cartas con tres capas) en el hueco de la ilustración, recortados a él. Devuelve true si pintó.
+function V.layeredArt(id, wx, wy, ww, wh, asFull)
+    if not LC.on then return false end
+    local cd = C.byId[id]
+    if not cd then return false end
+    if cd.black then
+        if LC.w < V.BLACK_MIN_W then return false end
+        local s = blackSet(id)
+        if not s.any then return false end
+        local tx, ty = popTilt(LC.o, LC.x, LC.y, LC.w, LC.ft)
+        if not s.lejano then V.art(id, wx, wy, ww, wh, asFull and .3 or .45) end
+        T.color({1, 1, 1})
+        if s.lejano then layer(s.lejano, wx, wy, ww, wh, tx * .6, ty * .6, 1.4) end
+        if s.medio then layer(s.medio, wx, wy, ww, wh, tx * 1.5, ty * 1.5, 2.2) end
+        if s.cerca then layer(s.cerca, wx, wy, ww, wh, tx * 2.5, ty * 2.5, 3.2) end
+        return true
+    end
+    if LC.w < V.LAYER_MIN_W then return false end
+    local s = triSet(id)
+    if not s then return false end
+    local tx, ty = popTilt(LC.o, LC.x, LC.y, LC.w, LC.ft)
+    T.color({1, 1, 1})
+    layer(s.fondo, wx, wy, ww, wh, tx * .6, ty * .6, 1.4)
+    if s.figura then layer(s.figura, wx, wy, ww, wh, tx * 2, ty * 2, 2.6) end
+    if s.delante then layer(s.delante, wx, wy, ww, wh, tx * 4, ty * 4, 4.6) end
+    return true
+end
+
+-- Se dibuja en el sistema de la carta (después de todo lo demás), dentro del withCard de V.card.
+local function drawPop(sp, o, x, y, w, ft)
+    local tx, ty = popTilt(o, x, y, w, ft)
     local P = V.POP_PARALLAX
     local sx, sy = sp.s, sp.sy or sp.s
     T.color({0, 0, 0}, .35)
@@ -2471,7 +2913,7 @@ local function badgeCtx(id, up, asFull, board)
         if (not asFull) or card.token ~= true then add("cost", 36, 32, 25) end
         if unitish then add("atk", 38, H - 36, 24); add("hp", W - 38, H - 36, 24) end
     end
-    BD.cost = C.cost(id, up)
+    BD.cost = V.costOverride or C.cost(id, up)
     if unitish then
         local a, h = C.stats(id, up)
         local ac, hc = st.numberColor, st.numberColor
@@ -2614,10 +3056,13 @@ end
 
 function V.card(id, up, x, y, w, o)
     o = o or {}
+    V.costOverride = o.cost   -- coste real (Colosos) en lugar del de la carta; lo lee badgeCtx
+    LC.on = false
     local fdy, frot = V.floatOf(id, x, y, w, o)
     y = y + fdy
     -- inclinación 3D con el ratón (muelle): sube y crece un poco; el giro lo hace la malla de drawTilted
     local tx, ty, tk = tiltOf(o, id, x, y, w, w * V.CH / V.CW)
+    if id and w >= 70 then noteCard(x, y, w) end
     if tx then
         w = w * (1 + V.TILT_GROW * math.min(1, tk))
         y = y - math.min(1, tk) * w * V.TILT_LIFT
@@ -2670,9 +3115,40 @@ function V.card(id, up, x, y, w, o)
     elseif o.shadow ~= false then overlay(x + (o.shadowDX or 6) * (1 + .8 * tkk), y + (o.shadowDY or 10) * (1 + .8 * tkk), rot, ww, h, 14 * s * 2, {0,0,0}, (o.shadowA or .35) * a * (1 + .25 * tkk)) end
     -- caja real de la carta en pantalla (con la inclinación 3D): la usan las aureolas que se pintan detrás (ui/aura.lua)
     V.lastBox = {pcx, pcy, pw2, ph2, rot}
+    -- o.under(q): para pintar algo detrás de la carta con su forma real de ESTE fotograma (las 4 esquinas en pantalla, con el giro,
+    -- el volteo, el baile y la inclinación 3D). Lo usa la aureola de la apertura de sobres, que antes iba con la caja del fotograma
+    -- anterior y siempre rectangular, así que se quedaba atrás y no seguía la forma de la carta al moverse o inclinarse.
+    if o.under then
+        local tilted = tx and tkk > .001 and not showBack and math.abs(fx) > .98
+        local fxs = math.abs(fx)
+        local cr, sr = math.cos(rot), math.sin(rot)
+        local W2, H2 = V.CW / 2, V.CH / 2
+        local q = {hw = pw2 / 2, hh = ph2 / 2, rad = 14 * s, s = s}
+        for i, cn in ipairs({{-W2, -H2}, {W2, -H2}, {W2, H2}, {-W2, H2}}) do
+            local px, py = cn[1], cn[2]
+            if tilted then px, py = proj(px, py, 0, tx, ty) end
+            px, py = px * s * fxs, py * s
+            q[2 * i - 1], q[2 * i] = x + px * cr - py * sr, y + px * sr + py * cr
+        end
+        o.under(q)
+    end
     -- sin halos grandes detrás de la carta: la selección es una luz suave alrededor de la carta (V.cardLight) en el combate
     -- resplandor pequeño que sale de detrás de la carta (misma posición y giro; la carta lo tapa y solo asoma por los bordes)
-    if o.glow and not V.pixelHalo then V.cardLight(pcx, pcy, pw2, ph2, rot, o.glow, math.min(1, .75 * (o.glowPulse or 1)) * a, o.sparkSeed or (x * .013 + y * .007), true, .4) end
+    -- con la carta inclinada en 3D la luz sigue su perspectiva (si no, el rectángulo de su caja asomaba por los lados)
+    local lightMap
+    if tx and tkk > .001 and not showBack and math.abs(fx) > .98 then
+        local cr0, sr0 = math.cos(rot), math.sin(rot)
+        lightMap = function(X, Y)
+            local px, py = proj(X / s, Y / s, 0, tx, ty)
+            px, py = px * s, py * s
+            return x + px * cr0 - py * sr0, y + px * sr0 + py * cr0
+        end
+    end
+    if o.glow and not V.pixelHalo then
+        local la, ls = math.min(1, .75 * (o.glowPulse or 1)) * a, o.sparkSeed or (x * .013 + y * .007)
+        if lightMap then V.cardLightMapped(lightMap, ww, h, o.glow, la, ls, .4)
+        else V.cardLight(pcx, pcy, pw2, ph2, rot, o.glow, la, ls, true, .4) end
+    end
     if V.pixelHalo and (o.outline or o.glow) then
         -- luz alrededor, detrás de la carta, del color del halo/selección (el de selección, outline, manda sobre el glow)
         local lcol = o.outline or o.glow
@@ -2696,7 +3172,14 @@ function V.card(id, up, x, y, w, o)
             -- las cartas «Joana» verticales son siempre full art (con su barrido de luz)
             local always = cd.fullOnly == true
             asFull = full or always or cd.token == true or o.board
-            local function body() if o.board then drawFull(id, up, true) elseif asFull then drawFull(id, up) else drawFace(id, up) end end
+            local function body()
+                -- contexto de las capas con parallax (V.layeredArt) y texto troleado del Jester
+                LC.on, LC.o, LC.x, LC.y, LC.w, LC.ft = true, o, x, y, w, ftilt
+                LC.troll = nil
+                if cd.black and V.animTime() then local bs = blackSt[tostring(o.hkey or o.fkey or id)]; LC.troll = bs and bs.troll or nil end
+                if o.board then drawFull(id, up, true) elseif asFull then drawFull(id, up) else drawFace(id, up) end
+                LC.on = false
+            end
             local arcano = cd.rarity == 4
             if o.lazy and not V.warm(id, asFull, w, o.eager) then drawBack(o.owner); noBadgesNow = true; skipBadges = false; return end   -- carga repartida solo en rejillas grandes (o.lazy)
             -- cuerpo estático: se pinta una vez a un lienzo y se reutiliza (sin valores vivos de criatura; las cartas grandes, en directo)
@@ -2719,6 +3202,7 @@ function V.card(id, up, x, y, w, o)
             if not o.nopop and w >= V.POP_MIN_W then
                 local sp = hasPop(id, asFull)
                 if sp then drawPop(sp, o, x, y, w, ftilt) end
+                if cd.black and w >= V.BLACK_MIN_W then blackPost(id, asFull or o.board and true or false, o, x, y, w, ftilt) end
             end
         end
         skipBadges = false
@@ -2803,8 +3287,8 @@ function V.unitCard(unit, atk, x, y, w, o)
     end
     local cd = C.byId[unit.id]
     local base, bhp = C.stats(unit.id, unit.up)
-    V.liveStats = {atk = atk, hp = unit.hp, max = unit.max}
-    local ok, err = pcall(V.card, unit.id, unit.up, x, y, W, {rot = rot, alpha = a, shadow = o.shadow, glow = o.glow, shadowDX = o.shadowDX, shadowDY = o.shadowDY, shadowA = o.shadowA,
+    V.liveStats = {atk = atk, hp = o.liveHp or unit.hp, max = o.liveMax or unit.max}
+    local ok, err = pcall(V.card, unit.id, unit.up, x, y, W, {face = o.face, rot = rot, alpha = a, shadow = o.shadow, glow = o.glow, shadowDX = o.shadowDX, shadowDY = o.shadowDY, shadowA = o.shadowA,
         glowPulse = o.glowPulse, flash = o.flash, foil = o.foil, cos = o.cos, prio = o.prio or o.hover, board = true, flip = flipX,
         hover = o.hover and true or false, hkey = "unit:" .. tostring(o.key or unit.uid or unit),
         dimK = (o.dim and .6 or 1) * (unit.stun and .78 or 1), tilt = o.tilt, outline = o.outline, outlineAlpha = o.outlineAlpha,

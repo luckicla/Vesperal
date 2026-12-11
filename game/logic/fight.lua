@@ -41,7 +41,9 @@ F.shuffle = shuffle
 
 local function other(f, side) return side.key == "p" and f.e or f.p end
 F.other = other
-F.HAND = 7
+F.HAND = 7          -- mano máxima BASE: la real la da F.handMax(side) (suben los artefactos, el Cangrejo cargado...)
+F.OVERFLOW = 8      -- Desborde: 8 cartas o más en la mano
+F.SCARCE = 4        -- Penuria: 4 cartas o menos en la mano
 F.LANES = 4
 F.ARTIFACTS = 3
 
@@ -121,8 +123,9 @@ end
 
 -- run: estado de la expedición; enemy: definición del rival.
 function F.new(run, enemy, difficulty, rngState)
-    local f = {uid=0, round=1, active="p", enemyId=enemy.id, outcome=nil, tutorial=run.tutorial, rngState=rngState}
+    local f = {uid=0, round=1, active="p", enemyId=enemy.id, outcome=nil, tutorial=run.tutorial, rngState=rngState, deaths=0}
     F.bindRng(f)
+    F.bindRun(f, run)
     local pcards = {}
     for _, c in ipairs(run.cards) do pcards[#pcards+1] = c end
     local ecards = {}
@@ -173,7 +176,7 @@ end
 
 -- Robo ------------------------------------------------------------------
 function F.draw(f, side, silent)
-    if #side.hand >= F.HAND then return false end
+    if #side.hand >= F.handMax(side) then return false end
     if #side.deck == 0 then
         if #side.discard == 0 then return false end
         side.deck, side.discard = side.discard, {}
@@ -227,6 +230,7 @@ local function pokerDeal(side)
     p.prevHand = nil
     p.canRevert = false
     p.nextMult = nil
+    p.dbl = nil
 end
 
 -- Estado ----------------------------------------------------------------
@@ -238,42 +242,36 @@ function F.check(f)
     return f.outcome
 end
 
-function F.attackOf(f, side, lane)
-    local u = side.lanes[lane]
-    if not u then return 0 end
-    local a = u.atk
-    for l = 1, F.LANES do
-        local o = side.lanes[l]
-        if o and l ~= lane and not o.mute and C.byId[o.id].aura and C.byId[o.id].aura.atk then
-            a = a + C.byId[o.id].aura.atk
-        end
-    end
-    for _, ar in ipairs(side.artifacts or {}) do
-        local au = C.byId[ar.id].aura
-        if au and au.atk then a = a + au.atk end
-    end
-    -- Refuerzo detrás (campo behind.atk) y su bonificación de pareja (pairBonus.atk): solo mientras siga detrás
-    if u.backup and not u.mute then a = a + F.behindAtk(u) end
-    -- Ira: +2 de ataque mientras está herida
-    if u.kw.fury and u.hp < u.max then a = a + 2 end
-    return math.max(0, a)
+-- Refuerzos detrás de una criatura (Formación N): u.backup es siempre el PRIMERO; cuando hay dos o más, la lista entera
+-- (u.backups, con u.backups[1] == u.backup) manda. F.backupList(u) devuelve siempre la lista (puede estar vacía).
+function F.backupList(u)
+    return u.backups or (u.backup and {u.backup} or {})
+end
+local function setBackups(u, list)
+    if #list == 0 then u.backup, u.backups = nil, nil
+    elseif #list == 1 then u.backup, u.backups = list[1], nil
+    else u.backup, u.backups = list[1], list end
+end
+-- Cuántos Refuerzos admite la criatura (Formación N de la carta, de un Equipo o de un hechizo). Silenciada: 1.
+function F.formationOf(u)
+    if u.mute then return 1 end
+    return math.max(C.byId[u.id].formation or 1, u.formation or 1)
+end
+function F.backupRoom(u) return F.formationOf(u) - #F.backupList(u) end
+local function addBackup(u, b)
+    local nl = {}
+    for i, x in ipairs(F.backupList(u)) do nl[i] = x end
+    nl[#nl+1] = b
+    setBackups(u, nl)
 end
 
--- Ataque extra que da el Refuerzo de detrás a su criatura: behind.atk, y pairBonus.atk si está detrás de su pareja.
--- Las cartas sin esos campos dan 0 (todo sigue igual que antes).
-function F.behindAtk(u)
-    local b = u.backup and C.byId[u.backup.id]
-    if not b then return 0 end
-    local n = b.behind and b.behind.atk or 0
-    if b.pair and b.pair == u.id and b.pairBonus and b.pairBonus.atk then n = n + b.pairBonus.atk end
-    return n
-end
-
+-- Auras de la mesa: suma de un campo numérico (aura = {atk=1, ...}) de tus criaturas y artefactos. Una criatura Enamorada
+-- (el Jester de enfrente) no da su aura.
 local function auraSum(side, key)
     local n = 0
     for l = 1, F.LANES do
         local u = side.lanes[l]
-        if u and not u.mute then
+        if u and not u.mute and not u.enamored then
             local a = C.byId[u.id].aura
             if a and a[key] then n = n + a[key] end
         end
@@ -283,6 +281,162 @@ local function auraSum(side, key)
         if a and a[key] then n = n + a[key] end
     end
     return n
+end
+-- Auras de mano (Desborde, Penuria...) que se activan con un campo verdadero.
+local function auraFlag(side, key)
+    for l = 1, F.LANES do
+        local u = side.lanes[l]
+        if u and not u.mute and not u.enamored then
+            local a = C.byId[u.id].aura
+            if a and a[key] then return true end
+        end
+    end
+    for _, ar in ipairs(side.artifacts or {}) do
+        local a = C.byId[ar.id].aura
+        if a and a[key] then return true end
+    end
+    return false
+end
+-- Multiplicador de un campo (handMult = 2): se multiplican entre sí, sin tope.
+local function auraMult(side, key)
+    local m = 1
+    for l = 1, F.LANES do
+        local u = side.lanes[l]
+        if u and not u.mute and not u.enamored then
+            local a = C.byId[u.id].aura
+            if a and a[key] then m = m * a[key] end
+        end
+    end
+    for _, ar in ipairs(side.artifacts or {}) do
+        local a = C.byId[ar.id].aura
+        if a and a[key] then m = m * a[key] end
+    end
+    return m
+end
+
+-- Mano máxima: (7 + lo que sube «al morir: mano máxima +N» en este duelo + auras handMax) x cada aura handMult. Sin tope: los x2 se acumulan.
+function F.handMax(side)
+    local n = F.HAND + (side.handBonus or 0) + auraSum(side, "handMax")
+    return math.max(1, math.floor(n * auraMult(side, "handMult") + .0001))
+end
+
+-- Fichas de la expedición (0 fuera de ella o para el rival). Solo las usa el lado del jugador.
+function F.fichas(f, side)
+    local r = f.run
+    if side and side.key ~= "p" then return 0 end
+    return r and type(r.fichas) == "number" and r.fichas or 0
+end
+-- f.run: acceso a la expedición SIN referencia circular (la expedición guarda el duelo y se serializa).
+function F.bindRun(f, run)
+    if not f then return end
+    if run and type(run.fichas) == "number" then f.run = setmetatable({}, {__index = run, __newindex = run})
+    else f.run = nil end
+end
+
+-- ¿Tiene la criatura la palabra clave k ahora mismo? Las suyas, más las que dan un Desborde/Penuria o un aura de mano.
+-- Cartas en la mano de un lado. En las vistas online del rival (o del todos contra todos) la mano puede no estar: allí solo
+-- se sabe cuántas tiene (handCount).
+local function handN(side)
+    if type(side.hand) == "table" then return #side.hand end
+    return tonumber(side.handCount) or 0
+end
+F.handN = handN
+
+function F.has(f, side, u, k)
+    if u.kw[k] then return true end
+    if k == "haste" and u.tempHaste then return true end
+    if u.mute then return false end
+    local c = C.byId[u.id]
+    local n = handN(side)
+    if k == "flying" and c.overflow and c.overflow.kw == "flying" and n >= F.OVERFLOW then return true end
+    if k == "haste" and n >= F.OVERFLOW and auraFlag(side, "overflowHaste") then return true end
+    if k == "fury" and n <= F.SCARCE and auraFlag(side, "scarceFury") then return true end
+    if k == "grow" and u.kw.pot and auraFlag(side, "potGrow") then return true end
+    return false
+end
+
+-- Bonos «en vivo» de una criatura (no tocan u.atk ni u.hp): Atesorar, Bote, Tahúr, Sanguinario, Templado, Desborde y
+-- Penuria de la propia carta y el ataque temporal de este turno. Devuelve ataque extra y vida extra.
+local function liveBonus(f, side, u)
+    local a, h = 0, 0
+    local k = u.kw
+    local c = C.byId[u.id]
+    if k.hoard then local n = handN(side); a = a + n; h = h + n end
+    if k.pot then local n = math.min(5, math.floor(F.fichas(f, side) / 20)); a = a + n; h = h + n end
+    if k.gambler then a = a + math.min(6, side.poker and side.poker.played or 0) + auraSum(side, "gamblerAtk") end
+    if k.bloodthirst then local n = u.kills or 0; a = a + n; h = h + n end
+    if k.tempered then
+        local n = #(u.equips or {}) * (c.temperX or 1)
+        a = a + n; h = h + n
+    end
+    if not u.mute then
+        if c.scarce and handN(side) <= F.SCARCE then a = a + (c.scarce.atk or 0); h = h + (c.scarce.hp or 0) end
+        if c.overflow and handN(side) >= F.OVERFLOW then a = a + (c.overflow.atk or 0); h = h + (c.overflow.hp or 0) end
+    end
+    return a + (u.tempAtk or 0), h
+end
+-- Vida real (la que cuenta para morir) y máxima real de una criatura de la mesa.
+function F.hpOf(f, side, u)
+    local _, h = liveBonus(f, side, u)
+    return u.hp + h
+end
+
+function F.attackOf(f, side, lane)
+    local u = side.lanes[lane]
+    if not u then return 0 end
+    local a = u.atk
+    for l = 1, F.LANES do
+        local o = side.lanes[l]
+        if o and l ~= lane and not o.mute and not o.enamored and C.byId[o.id].aura and C.byId[o.id].aura.atk then
+            a = a + C.byId[o.id].aura.atk
+        end
+    end
+    for _, ar in ipairs(side.artifacts or {}) do
+        local au = C.byId[ar.id].aura
+        if au and au.atk then a = a + au.atk end
+    end
+    -- Refuerzos detrás (campo behind.atk) y su bonificación de pareja (pairBonus.atk): solo mientras sigan detrás
+    if u.backup and not u.mute then a = a + F.behindAtk(u) end
+    -- Atesorar, Bote, Tahúr, Sanguinario, Templado...
+    a = a + (liveBonus(f, side, u))
+    -- Ira: +2 de ataque mientras está herida
+    if F.has(f, side, u, "fury") and u.hp < u.max then a = a + 2 end
+    return math.max(0, a)
+end
+
+-- Ataque extra que dan los Refuerzos de detrás a su criatura: behind.atk, y pairBonus.atk si está detrás de su pareja.
+-- Las cartas sin esos campos dan 0 (todo sigue igual que antes).
+function F.behindAtk(u)
+    local n = 0
+    for _, bk in ipairs(F.backupList(u)) do
+        local b = C.byId[bk.id]
+        if b then
+            n = n + (b.behind and b.behind.atk or 0)
+            if b.pair and b.pair == u.id and b.pairBonus and b.pairBonus.atk then n = n + b.pairBonus.atk end
+        end
+    end
+    return n
+end
+
+-- Números reales de una criatura para pintarla: ataque (con auras y todo), vida y vida máxima.
+--   * criatura de la mesa (inst = la tabla de side.lanes): ataque = F.attackOf, vida y máxima con los bonos en vivo.
+--   * carta de la mano (inst = {uid, id, up}): lo que tendría ahora mismo al entrar (sin auras ni equipos).
+function F.liveStats(f, side, inst)
+    if inst.kw and inst.atk ~= nil then
+        local lane
+        for l = 1, F.LANES do if side.lanes[l] == inst then lane = l end end
+        local ba, bh = liveBonus(f, side, inst)
+        local atk = lane and F.attackOf(f, side, lane) or math.max(0, inst.atk + ba)
+        return atk, inst.hp + bh, inst.max + bh
+    end
+    local c = C.byId[inst.id]
+    local a, h = C.stats(inst.id, inst.up)
+    if not a then return nil end
+    local kw = {}
+    for k, v in pairs(c.kw or {}) do kw[k] = v end
+    local fake = {id=inst.id, kw=kw, atk=a, hp=h, max=h, kills=inst.kills, equips=nil}
+    local ba, bh = liveBonus(f, side, fake)
+    return math.max(0, a + ba), h + bh, h + bh
 end
 
 function F.hasThorns(side, u)
@@ -339,31 +493,109 @@ F.hitHero = hitHero
 local trigger
 
 local attackCtx   -- ataque en curso (para Refuerzo y Brutal)
-local makeUnit, damageUnit
+local makeUnit, damageUnit, attack, buff
+-- Quién causa las muertes que ocurren ahora mismo (Sanguinario y «Al matar»): {side=, lane=, u=} una criatura, o
+-- {side=, group=true} (Baño de sangre: cuenta para todas tus criaturas con Sanguinario). nil: nadie (hechizos, artefactos).
+local killer
+
+-- Enamorada: una criatura que tiene enfrente a un Jester (Seducir) no ataca, no hace sus efectos de cada turno ni da auras.
+-- No se guarda como estado propio: depende de quién tenga enfrente ahora mismo.
+function F.isEnamored(f, side, lane)
+    if not side.lanes[lane] then return false end
+    local j = other(f, side).lanes[lane]
+    return j ~= nil and j.kw.seduce == true
+end
+-- Pone u.enamored al día en las dos mesas y avisa a la interfaz: seduce / enamored_end {side=bando del Jester, lane, to=bando de la
+-- criatura enamorada}.
+local function refreshSeduce(f)
+    for _, s2 in ipairs({f.p, f.e}) do
+        local foe = other(f, s2)
+        for l = 1, F.LANES do
+            local u = s2.lanes[l]
+            if u then
+                local now = F.isEnamored(f, s2, l)
+                if (u.enamored or false) ~= now then
+                    u.enamored = now or nil
+                    E.emit(now and "seduce" or "enamored_end", {side=foe.key, lane=l, to=s2.key})
+                end
+            end
+        end
+    end
+end
+F.refreshSeduce = refreshSeduce
+
+local function creditKill(f, k, victim)
+    local ks = k.side
+    if k.group then
+        for l = 1, F.LANES do
+            local a = ks.lanes[l]
+            if a and a.kw.bloodthirst then
+                a.kills = (a.kills or 0) + 1
+                E.emit("tag", {side=ks.key, lane=l, text="+1/+1"})
+            end
+        end
+        return
+    end
+    local u = k.u
+    if u.kw.bloodthirst then
+        u.kills = (u.kills or 0) + 1
+        E.emit("tag", {side=ks.key, lane=k.lane, text="+1/+1"})
+    end
+    -- «Al matar» de la criatura, y los artefactos de «cuando una criatura tuya mata»
+    local ok = C.byId[u.id].onKill
+    if ok and not u.mute and ks.lanes[k.lane] == u and not f.outcome then trigger(f, ks, k.lane, ok, u) end
+    for _, ar in ipairs(ks.artifacts or {}) do
+        local ak = C.byId[ar.id].onKill
+        if ak and not f.outcome then trigger(f, ks, nil, ak, nil) end
+    end
+end
+
 local function kill(f, side, lane, reason)
     local u = side.lanes[lane]
     if not u then return end
     side.lanes[lane] = nil
-    if C.byId[u.id].token ~= true and not u.ghost then side.discard[#side.discard+1] = {uid=u.uid, id=u.id, up=u.up} end
+    if C.byId[u.id].token ~= true and not u.ghost then side.discard[#side.discard+1] = {uid=u.uid, id=u.id, up=u.up, kills=u.kills} end
+    if C.byId[u.id].token ~= true then f.deaths = (f.deaths or 0) + 1 end
+    refreshSeduce(f)
     E.emit("death", {side=side.key, lane=lane, unit=u})
     E.wait(.18)
+    if killer and (killer.group or killer.side ~= side) then creditKill(f, killer, u) end
     local d = C.byId[u.id].death
     -- Silenciada: pierde también su efecto al morir
     if d and not u.mute then trigger(f, side, lane, d, u) end
     -- Eco: la primera vez que muere vuelve a la mano de su dueño
     if u.kw.echo and not u.echoed and reason ~= "vengeance_skip" then
         if #side.discard > 0 and side.discard[#side.discard].uid == u.uid then table.remove(side.discard) end
-        side.hand[#side.hand+1] = {uid=newUid(f), id=u.id, up=u.up, echoed=true, ghost=u.ghost}
+        side.hand[#side.hand+1] = {uid=newUid(f), id=u.id, up=u.up, echoed=true, ghost=u.ghost, kills=u.kills}
         E.emit("echo", {side=side.key, lane=lane, unit=u})
         E.wait(.2)
     end
-    -- REFUERZO: la carta de detrás ocupa el carril
-    local b = u.backup
+    -- REFUERZO: la carta de detrás ocupa el carril (con Formación, sale el primero y los demás siguen detrás de él)
+    local list = F.backupList(u)
+    local b = list[1]
     if b and not side.lanes[lane] and not f.outcome then
-        u.backup = nil
+        local rest = {}
+        for i = 2, #list do rest[#rest+1] = list[i] end
+        u.backup, u.backups = nil, nil
         E.wait(.15)
         local nb = makeUnit(f, side, {id=b.id, up=b.up, ghost=b.ghost}, lane, true)
         nb.sick = false
+        if #rest > 0 then
+            setBackups(nb, rest)
+            for _, rb in ipairs(rest) do
+                local bh = C.byId[rb.id].behind
+                if bh and bh.kw then nb.kw[bh.kw] = true; if bh.kw == "aegis" then nb.aegis = true end end
+            end
+        end
+        -- Almirante de la flota: sus Refuerzos salen con +1/+1 (y se lo pasan a los que siguen detrás)
+        local rbuff = C.byId[u.id].reinforceBuff or u.rbuff
+        if rbuff then
+            buff(f, side, lane, rbuff.atk or 0, rbuff.hp or 0)
+            if #rest > 0 then nb.rbuff = rbuff end
+        end
+        -- Cachorro leal: ocupa el carril con más ataque
+        local rp = C.byId[nb.id].replaceBuff
+        if rp then buff(f, side, lane, rp.atk or 0, rp.hp or 0) end
         -- Testigo del relevo: el Refuerzo entra más fuerte
         if side.mods.relay and side.mods.relay > 0 then
             nb.atk = nb.atk + side.mods.relay
@@ -389,7 +621,10 @@ local function kill(f, side, lane, reason)
                 E.emit("brutal", {side=side.key, lane=lane, n=ex})
                 E.wait(.15)
                 attackCtx = nil
+                local savedK = killer
+                killer = {side=ctx.side, lane=ctx.lane, u=ctx.u}
                 damageUnit(f, side, lane, ex, ctx.u.kw.deadly)
+                killer = savedK
                 attackCtx = ctx
             end
             -- contraataque inmediato contra quien mató a la anterior
@@ -400,7 +635,10 @@ local function kill(f, side, lane, reason)
                     E.emit("attack", {side=side.key, lane=lane, to={side=atkSide.key, lane=ctx.lane}})
                     E.wait(.2)
                     attackCtx = nil
+                    local savedK = killer
+                    killer = {side=side, lane=lane, u=nb}
                     damageUnit(f, atkSide, ctx.lane, dmg, nb.kw.deadly)
+                    killer = savedK
                     attackCtx = ctx
                 end
             end
@@ -412,20 +650,22 @@ F.kill = kill
 function damageUnit(f, side, lane, n, deadly)
     local u = side.lanes[lane]
     if not u or n <= 0 then return 0 end
+    -- el Jester se ofende si le atacan o le dañan (la pantalla le pone cara de enfado)
+    if u.kw.seduce then E.emit("jester_hit", {side=side.key, lane=lane}) end
     if u.aegis then
         u.aegis = false
         E.emit("aegis", {side=side.key, lane=lane})
         return 0
     end
     u.hp = u.hp - n
-    if deadly then u.hp = math.min(u.hp, 0) end
+    if deadly then u.hp = math.min(u.hp, -(select(2, liveBonus(f, side, u)))) end
     E.emit("damage", {side=side.key, lane=lane, n=n, unit=u})
-    if u.hp <= 0 then kill(f, side, lane) end
+    if F.hpOf(f, side, u) <= 0 then kill(f, side, lane) end
     return n
 end
 F.damageUnit = damageUnit
 
-local function buff(f, side, lane, a, h)
+function buff(f, side, lane, a, h)
     local u = side.lanes[lane]
     if not u then return end
     u.atk = u.atk + a
@@ -466,15 +706,18 @@ end
 local function bounce(f, side, lane)
     local u = side.lanes[lane]
     if u and u.backup then
-        if C.byId[u.backup.id].token ~= true and not u.backup.ghost then side.discard[#side.discard+1] = {uid=newUid(f), id=u.backup.id, up=u.backup.up} end
-        u.backup = nil
+        for _, bk in ipairs(F.backupList(u)) do
+            if C.byId[bk.id].token ~= true and not bk.ghost then side.discard[#side.discard+1] = {uid=newUid(f), id=bk.id, up=bk.up} end
+        end
+        u.backup, u.backups = nil, nil
     end
     if not u then return end
     side.lanes[lane] = nil
-    local inst = {uid=u.uid, id=u.id, up=u.up, ghost=u.ghost}
+    refreshSeduce(f)
+    local inst = {uid=u.uid, id=u.id, up=u.up, ghost=u.ghost, kills=u.kills}
     E.emit("bounce", {side=side.key, lane=lane, unit=u})
     if C.byId[u.id].token == true then return end
-    if #side.hand < F.HAND then side.hand[#side.hand+1] = inst
+    if #side.hand < F.handMax(side) then side.hand[#side.hand+1] = inst
     else side.discard[#side.discard+1] = inst end
 end
 
@@ -486,9 +729,10 @@ function makeUnit(f, side, inst, lane, fresh)
     local kw = {}
     for k, v in pairs(c.kw) do kw[k] = v end
     local u = {uid=fresh and newUid(f) or inst.uid, id=inst.id, up=inst.up, atk=a, hp=h, max=h,
-        kw=kw, sick=true, stun=false, aegis=kw.aegis or false, echoed=inst.echoed, ghost=inst.ghost}
+        kw=kw, sick=true, stun=false, aegis=kw.aegis or false, echoed=inst.echoed, ghost=inst.ghost, kills=inst.kills}
     side.lanes[lane] = u
     E.emit("summon", {side=side.key, lane=lane, unit=u})
+    refreshSeduce(f)
     E.wait(.22)
     return u
 end
@@ -504,13 +748,13 @@ function F.summonTokens(f, side, tokenId, n, fromLane)
             for d = 0, F.LANES do
                 for _, l in ipairs({fromLane - d, fromLane + d}) do
                     local u = l >= 1 and l <= F.LANES and side.lanes[l]
-                    if not host and u and not u.backup and C.byId[u.id].type == "unit" then host = l end
+                    if not host and u and F.backupRoom(u) > 0 and C.byId[u.id].type == "unit" then host = l end
                 end
                 if host then break end
             end
         end
         if host then
-            side.lanes[host].backup = {id=tokenId, up=false}
+            addBackup(side.lanes[host], {id=tokenId, up=false})
             E.emit("reinforce", {side=side.key, lane=host, inst={uid=newUid(f), id=tokenId, up=false}})
             E.wait(.3)
         else
@@ -523,7 +767,16 @@ function F.summonTokens(f, side, tokenId, n, fromLane)
 end
 
 -- Efectos al entrar, al morir y al empezar el turno.
+local triggerRaw
 trigger = function(f, side, lane, t, unit)
+    if f.outcome then return end
+    -- las muertes que cause el efecto de una criatura cuentan para ella (Sanguinario, «Al matar»); las de un artefacto o un hechizo, no
+    local saved = killer
+    killer = (unit and lane) and {side=side, lane=lane, u=unit} or nil
+    triggerRaw(f, side, lane, t, unit)
+    killer = saved
+end
+triggerRaw = function(f, side, lane, t, unit)
     if f.outcome then return end
     -- varios efectos seguidos: {{"foresee",2},{"draw",1}}
     if type(t[1]) == "table" then
@@ -614,8 +867,34 @@ end
 -- Refuerzo: su coste + el de la criatura a la que se pone detrás
 function F.reinforceCost(f, side, inst, lane)
     local u = side.lanes[lane]
+    -- Grumete: detrás de una criatura con Formación solo cuesta lo suyo (formationCost)
+    local fc = C.byId[inst.id].formationCost
+    if fc and u and F.formationOf(u) > 1 then return fc end
     return C.cost(inst.id, inst.up) + (u and C.cost(u.id, u.up) or 0)
 end
+
+-- Coloso: cuántos puntos se abarata la carta ahora mismo (colossus.per: equips, deaths, hand, reinforces, allies, pokers).
+local function colossusDrop(f, side, inst, per)
+    local n = 0
+    if per == "equips" then
+        for l = 1, F.LANES do local u = side.lanes[l]; if u then n = n + #(u.equips or {}) end end
+    elseif per == "deaths" then n = f.deaths or 0
+    elseif per == "hand" then
+        n = handN(side)
+        for _, h in ipairs(type(side.hand) == "table" and side.hand or {}) do if h == inst then n = n - 1; break end end   -- no cuenta a sí misma
+    elseif per == "reinforces" or per == "allies" then
+        for l = 1, F.LANES do
+            local u = side.lanes[l]
+            if u then
+                n = n + #F.backupList(u)
+                if per == "allies" then n = n + 1 end
+            end
+        end
+    elseif per == "pokers" then n = side.poker and side.poker.played or 0 end
+    return n
+end
+
+-- Coste real de una carta ahora mismo (Coloso, descuentos de Equipos, Desborde, reliquias...). target: {lane=} / {side=, lane=}.
 function F.costOf(f, side, inst, target)
     local c = C.byId[inst.id]
     if c.type == "reinforce" then
@@ -623,7 +902,7 @@ function F.costOf(f, side, inst, target)
         local best
         for l = 1, F.LANES do
             local u = side.lanes[l]
-            if u and not u.backup then
+            if u and F.backupRoom(u) > 0 then
                 local k = F.reinforceCost(f, side, inst, l)
                 if not best or k < best then best = k end
             end
@@ -631,6 +910,29 @@ function F.costOf(f, side, inst, target)
         return best or C.cost(inst.id, inst.up)
     end
     local cost = C.cost(inst.id, inst.up)
+    if c.colossus then
+        cost = math.max(c.colossus.min or 4, cost - colossusDrop(f, side, inst, c.colossus.per))
+    end
+    if c.type == "equip" then
+        -- Fragua sin fin (aura equipDiscount, mínimo 1) y Escudero forjado (el próximo Equipo de este turno, 1 menos)
+        local d = auraSum(side, "equipDiscount")
+        if d > 0 and cost >= 1 then cost = math.max(1, cost - d) end
+        if (side.equipDiscount or 0) > 0 then cost = math.max(0, cost - side.equipDiscount) end
+        -- Grebas del yunque: gratis en una criatura con la palabra clave equipFree (Templado)
+        if c.equipFree then
+            if target and target.lane then
+                local u = side.lanes[target.lane]
+                if u and u.kw[c.equipFree] then cost = 0 end
+            else
+                for l = 1, F.LANES do
+                    local u = side.lanes[l]
+                    if u and u.kw[c.equipFree] then cost = 0 end
+                end
+            end
+        end
+    end
+    -- Contracorriente de memoria: con Desborde cuesta 0
+    if c.overflowFree and handN(side) >= F.OVERFLOW then cost = 0 end
     if c.type == "spell" and c.instant and side.mods.sentinel then cost = math.max(0, cost - 1) end
     if c.type == "spell" and side.mods.spellDiscount and side.spellsThisTurn == 0 then
         cost = math.max(0, cost - 1)
@@ -651,7 +953,7 @@ function F.targets(f, side, hi)
     if c.type == "reinforce" then
         for l = 1, F.LANES do
             local u = side.lanes[l]
-            if u and not u.backup and F.reinforceCost(f, side, inst, l) <= side.mana then
+            if u and F.backupRoom(u) > 0 and F.reinforceCost(f, side, inst, l) <= side.mana then
                 out[#out+1] = {side=side.key, lane=l}
             end
         end
@@ -681,7 +983,7 @@ function F.targets(f, side, hi)
                     for l2 = 1, F.LANES do if not side.lanes[l2] then free = true end end
                     if not free then ok = false end
                 end
-                if c.effect == "destroy_small" and u.hp > C.value(inst.id, inst.up) then ok = false end
+                if c.effect == "destroy_small" and F.hpOf(f, foe, u) > C.value(inst.id, inst.up) then ok = false end
                 if c.effect == "execute" and u.hp >= u.max then ok = false end
                 if ok then out[#out+1] = {side=foe.key, lane=l} end
             end
@@ -692,7 +994,13 @@ function F.targets(f, side, hi)
             if i ~= hi and not (c.effect == "dup_hand" and C.byId[h.id].effect == "dup_hand") then out[#out+1] = {handUid=h.uid} end
         end
     elseif t == "ally_unit" then
-        for l = 1, F.LANES do if side.lanes[l] then out[#out+1] = {side=side.key, lane=l} end end
+        for l = 1, F.LANES do
+            local u = side.lanes[l]
+            -- Banco de peces: solo criaturas con Formación y sitio detrás
+            if u and (c.effect ~= "fill_formation" or (F.formationOf(u) > 1 and F.backupRoom(u) > 0)) then
+                out[#out+1] = {side=side.key, lane=l}
+            end
+        end
     elseif t == "any_unit" then
         for l = 1, F.LANES do if foe.lanes[l] and not hidden(foe.lanes[l]) then out[#out+1] = {side=foe.key, lane=l} end end
         for l = 1, F.LANES do if side.lanes[l] then out[#out+1] = {side=side.key, lane=l} end end
@@ -736,7 +1044,7 @@ end
 -- Casa de Eclipse: Augurio, Silencio, Combo, Al desvelarse, Devorar, copias fugaces... ------------
 -- Augurio n: mira las n primeras cartas de tu mazo, robas la de más coste y las demás van al fondo.
 local function foresee(f, side, n)
-    if (n or 0) <= 0 or #side.hand >= F.HAND then return false end
+    if (n or 0) <= 0 or #side.hand >= F.handMax(side) then return false end
     if #side.deck == 0 then
         if #side.discard == 0 then return false end
         side.deck, side.discard = side.discard, {}
@@ -771,6 +1079,7 @@ local function silence(f, side, lane)
     u.kw = {}
     u.aegis = false
     E.emit("tag", {side=side.key, lane=lane, text="Silenciada"})
+    refreshSeduce(f)
 end
 
 -- -n/-n (no es daño: atraviesa la Égida). Si su salud llega a 0, muere.
@@ -781,7 +1090,7 @@ local function weaken(f, side, lane, n)
     u.max = math.max(0, u.max - n)
     u.hp = u.hp - n
     E.emit("tag", {side=side.key, lane=lane, text="-" .. n .. "/-" .. n})
-    if u.hp <= 0 then kill(f, side, lane) end
+    if F.hpOf(f, side, u) <= 0 then kill(f, side, lane) end
 end
 
 local function freeLane(side, near)
@@ -822,7 +1131,7 @@ F.weakestAlly = weakestAlly
 local function recall(f, side, n)
     local got = 0
     for i = #side.discard, 1, -1 do
-        if got >= n or #side.hand >= F.HAND then break end
+        if got >= n or #side.hand >= F.handMax(side) then break end
         local inst = side.discard[i]
         local c = C.byId[inst.id]
         if c and c.type == "unit" then
@@ -849,7 +1158,7 @@ local function pilfer(f, side, n)
         local inst = table.remove(foe.deck)
         local mine = {uid=inst.uid, id=inst.id, up=inst.up, ghost=inst.ghost}
         E.emit("bolt", {from={hero=foe.key}, to={hero=side.key}, suit=4}); E.wait(.2)
-        if #side.hand < F.HAND then
+        if #side.hand < F.handMax(side) then
             side.hand[#side.hand+1] = mine
             E.emit("draw", {side=side.key, inst=mine}); E.wait(.12)
         elseif not mine.ghost then side.discard[#side.discard+1] = mine end
@@ -882,6 +1191,7 @@ local function takeUnit(f, side, from, dest)
     u.stun = false
     side.lanes[dest] = u
     E.emit("summon", {side=side.key, lane=dest, unit=u})
+    refreshSeduce(f)
     E.wait(.3)
     return true
 end
@@ -891,10 +1201,13 @@ local function tuck(f, side, lane)
     local u = side.lanes[lane]
     if not u then return end
     if u.backup then
-        if C.byId[u.backup.id].token ~= true and not u.backup.ghost then side.discard[#side.discard+1] = {uid=newUid(f), id=u.backup.id, up=u.backup.up} end
-        u.backup = nil
+        for _, bk in ipairs(F.backupList(u)) do
+            if C.byId[bk.id].token ~= true and not bk.ghost then side.discard[#side.discard+1] = {uid=newUid(f), id=bk.id, up=bk.up} end
+        end
+        u.backup, u.backups = nil, nil
     end
     side.lanes[lane] = nil
+    refreshSeduce(f)
     E.emit("bounce", {side=side.key, lane=lane, unit=u})
     E.emit("tag", {side=side.key, lane=lane, text="Al fondo del mazo"})
     if C.byId[u.id].token == true or u.ghost then return end
@@ -988,7 +1301,8 @@ function F.eclipseTrigger(f, side, lane, t, unit)
             checkFaceDown(f, side)
         end
     else
-        return false
+        -- efectos de las cartas nuevas (Sanguinario, Formación, Casino...): más abajo
+        return F.cardTrigger(f, side, lane, t, unit)
     end
     return true
 end
@@ -1032,7 +1346,7 @@ function F.eclipseSpell(f, side, inst, target)
     elseif e == "dup_hand" then
         local src
         for _, h in ipairs(side.hand) do if h.uid == target.handUid then src = h end end
-        if src and #side.hand < F.HAND then
+        if src and #side.hand < F.handMax(side) then
             local copy = {uid=newUid(f), id=src.id, up=src.up, ghost=true}
             side.hand[#side.hand+1] = copy
             E.emit("tag", {side=side.key, hero=true, text="Copia fugaz"})
@@ -1085,11 +1399,363 @@ function F.eclipseSpell(f, side, inst, target)
         E.emit("wave", {side=foe.key, suit=4}); E.wait(.4)
         for l = 1, F.LANES do kill(f, foe, l) end
         for l = 1, F.LANES do stunUnit(f, side, l) end
+    else
+        F.cardSpell(f, side, inst, target)
+    end
+end
+
+-- Cartas nuevas: Sanguinario, Formación, Atesorar, Tahúr, Bote, Templado, Apuesta, Apostar fichas, mano máxima, Casino ---------
+-- Cambia las fichas de la expedición (solo el lado del jugador y solo si hay expedición). cap/key: tope por duelo de una fuente.
+local function fichasChange(f, side, n, cap, key)
+    local run = f.run
+    if side.key ~= "p" or not run or type(run.fichas) ~= "number" then return 0 end
+    if n < 0 then
+        local lose = math.min(-n, run.fichas)
+        run.fichas = run.fichas - lose
+        if lose > 0 then E.emit("tag", {side=side.key, hero=true, text="-" .. lose .. " fichas"}) end
+        return -lose
+    end
+    if cap then
+        side.rs = side.rs or {}
+        side.rs.fich = side.rs.fich or {}
+        local got = side.rs.fich[key or "x"] or 0
+        n = math.max(0, math.min(n, cap - got))
+        side.rs.fich[key or "x"] = got + n
+    end
+    run.fichas = run.fichas + n
+    if n > 0 then
+        E.emit("tag", {side=side.key, hero=true, text="+" .. n .. " fichas"})
+        E.emit("fichas", {side=side.key, n=n})
+    end
+    return n
+end
+
+-- Apostar N fichas: ¿puede pagarlas este lado? (solo el jugador, solo en una expedición con fichas suficientes)
+function F.canStake(f, side, n)
+    local run = f.run
+    return side.key == "p" and run ~= nil and type(run.fichas) == "number" and run.fichas >= (n or 0)
+end
+local function payStake(f, side, n)
+    if not F.canStake(f, side, n) then return false end
+    f.run.fichas = f.run.fichas - n
+    E.emit("tag", {side=side.key, hero=true, text="Apuestas " .. n .. " fichas"})
+    E.emit("stake", {side=side.key, n=n})
+    E.wait(.3)
+    return true
+end
+-- stake = {n=fichas, fx=efecto, chance=prob, win=efecto, lose=efecto, dice={{max=2, fx=...}, ...}}
+local function runStake(f, side, lane, st, unit)
+    if not payStake(f, side, st.n) then return false end
+    if st.fx then trigger(f, side, lane, st.fx, unit) end
+    if st.chance and not f.outcome then
+        local fx = F.random() < st.chance and st.win or st.lose
+        if fx then trigger(f, side, lane, fx, unit) end
+    end
+    if st.dice and not f.outcome then
+        local d = F.random(6)
+        E.emit("tag", {side=side.key, hero=true, text="Dado: " .. d}); E.wait(.3)
+        for _, e in ipairs(st.dice) do
+            if d <= e.max then
+                if e.fx then trigger(f, side, lane, e.fx, unit) end
+                break
+            end
+        end
+    end
+    return true
+end
+
+-- Apuesta (baza): efectos extra según la baza de póker que tienes AHORA (esa o mejor). bet = {{rank=clave, fx=efecto}, ...}
+local function runBet(f, side, lane, bet, unit)
+    local res = F.pokerResult(f, side)
+    if not res then return end
+    local tagged = false
+    for _, b in ipairs(bet) do
+        local pr = P.byKey[b.rank]
+        if pr and res.order >= pr.order and not f.outcome and (not unit or not lane or side.lanes[lane] == unit) then
+            if not tagged then
+                tagged = true
+                E.emit("tag", {side=side.key, lane=lane, hero=(lane == nil) or nil, text="Apuesta"})
+            end
+            trigger(f, side, lane, b.fx, unit)
+        end
+    end
+end
+F.runBet = runBet
+
+-- Robas el primer Equipo de tu mazo (mirando desde arriba).
+local function drawFirstEquip(f, side)
+    if #side.hand >= F.handMax(side) then return false end
+    for i = #side.deck, 1, -1 do
+        if C.byId[side.deck[i].id].type == "equip" then
+            local inst = table.remove(side.deck, i)
+            side.hand[#side.hand+1] = inst
+            E.emit("draw", {side=side.key, inst=inst}); E.wait(.12)
+            return true
+        end
+    end
+    return false
+end
+
+-- Mata a quien tenga menos vida real que n (Señor del all-in).
+local function sweepDead(f)
+    for _, s2 in ipairs({f.p, f.e}) do
+        for l = 1, F.LANES do
+            local u = s2.lanes[l]
+            if u and F.hpOf(f, s2, u) <= 0 then kill(f, s2, l) end
+            if f.outcome then return end
+        end
+    end
+end
+F.sweepDead = sweepDead
+
+-- Efectos al entrar, al morir, cada turno y al matar de las cartas nuevas. Devuelve true si conoce el efecto.
+function F.cardTrigger(f, side, lane, t, unit)
+    local kind, n = t[1], t[2] or 0
+    local foe = other(f, side)
+    local from = lane and {side=side.key, lane=lane} or {hand=side.key}
+    if kind == "hand_max" then
+        side.handBonus = (side.handBonus or 0) + n
+        E.emit("tag", {side=side.key, hero=true, text="Mano máxima +" .. n})
+    elseif kind == "draw_equip" then drawFirstEquip(f, side)
+    elseif kind == "equip_discount" then
+        side.equipDiscount = (side.equipDiscount or 0) + n
+        E.emit("tag", {side=side.key, hero=true, text="Próximo Equipo -" .. n})
+    elseif kind == "destroy_front" then
+        if lane and foe.lanes[lane] then
+            E.emit("bolt", {from=from, to={side=foe.key, lane=lane}, suit=4}); E.wait(.25)
+            kill(f, foe, lane)
+        end
+    elseif kind == "destroy_small_enemies" then
+        E.emit("wave", {side=foe.key, suit=4}); E.wait(.25)
+        for l = 1, F.LANES do
+            local u = foe.lanes[l]
+            if u and F.hpOf(f, foe, u) <= n then kill(f, foe, l) end
+        end
+    elseif kind == "temp_atk" then
+        local u = lane and side.lanes[lane]
+        if u then
+            u.tempAtk = (u.tempAtk or 0) + n
+            E.emit("buff", {side=side.key, lane=lane, a=n, h=0})
+        end
+    elseif kind == "temp_haste" then
+        local u = lane and side.lanes[lane]
+        if u then
+            u.tempHaste = true
+            E.emit("tag", {side=side.key, lane=lane, text="Prisa"})
+        end
+    elseif kind == "buff_team" then
+        for l = 1, F.LANES do if side.lanes[l] then buff(f, side, l, n, n) end end
+    elseif kind == "self_damage" then
+        hitHero(f, side, n)
+    elseif kind == "poker_mult" then
+        side.poker.nextMult = (side.poker.nextMult or 1) * n
+        E.emit("poker_charged", {side=side.key, n=n})
+    elseif kind == "poker_if" then
+        local res = F.pokerResult(f, side)
+        local pr = P.byKey[t[2]]
+        if res and pr and res.order >= pr.order then trigger(f, side, lane, t[3], unit) end
+    elseif kind == "if_scarce" then
+        if #side.hand <= F.SCARCE then trigger(f, side, lane, t[2], unit) end
+    elseif kind == "if_full" then
+        if #side.hand >= F.handMax(side) then trigger(f, side, lane, t[2], unit) end
+    elseif kind == "if_played" then
+        if (side.poker.played or 0) >= t[2] then trigger(f, side, lane, t[3], unit) end
+    elseif kind == "shield_hand" then
+        local k = math.min(t[3] or 99, math.floor(#side.hand / math.max(1, n)))
+        if k > 0 then addShield(f, side, k) end
+    elseif kind == "heal_over" then
+        heal(f, side, math.max(0, #side.hand - n))
+    elseif kind == "shield_backups" then
+        local k = 0
+        for l = 1, F.LANES do
+            local u = side.lanes[l]
+            if u then
+                for _, b in ipairs(F.backupList(u)) do
+                    local _, h = C.stats(b.id, b.up)
+                    k = k + (h or 0)
+                end
+            end
+        end
+        if k > 0 then addShield(f, side, k) end
+    elseif kind == "fichas" then fichasChange(f, side, n, t[3], t[4])
+    elseif kind == "fichas_damage" then
+        local k = math.min(t[3] or 6, math.floor(F.fichas(f, side) / math.max(1, n)))
+        if k > 0 then
+            E.emit("bolt", {from=from, to={hero=foe.key}, suit=1}); E.wait(.28)
+            hitHero(f, foe, k)
+        end
+    elseif kind == "summon_self" then
+        local u = lane and side.lanes[lane]
+        for _ = 1, n do
+            if u and F.backupRoom(u) > 0 then
+                addBackup(u, {id=t[3], up=false})
+                E.emit("reinforce", {side=side.key, lane=lane, inst={uid=newUid(f), id=t[3], up=false}})
+                E.wait(.3)
+            end
+        end
+    else
+        return false
+    end
+    return true
+end
+
+-- Hechizos de las cartas nuevas.
+function F.cardSpell(f, side, inst, target)
+    local c = C.byId[inst.id]
+    local v = C.value(inst.id, inst.up) or 0
+    local foe = other(f, side)
+    local e = c.effect
+    local tside = target and target.side and (target.side == "p" and f.p or f.e)
+    local function boltTo(suit)
+        if target and target.hero then E.emit("bolt", {from={hand=side.key}, to={hero=target.hero}, suit=suit or 1})
+        elseif target and target.lane then E.emit("bolt", {from={hand=side.key}, to={side=target.side, lane=target.lane}, suit=suit or 1}) end
+        E.wait(.3)
+    end
+    if e == "power_damage" then
+        -- Tirada caliente: tanto daño como la potencia de tu baza actual (máximo v)
+        local res = F.pokerResult(f, side)
+        local dmg = math.min(v, res and res.total or 0)
+        if dmg > 0 then
+            E.emit("bolt", {from={hand=side.key}, to=target.hero and {hero=target.hero} or {side=target.side, lane=target.lane}, suit=1, big=dmg >= 5}); E.wait(.3)
+            if target.hero then hitHero(f, foe, dmg) else damageUnit(f, tside, target.lane, dmg) end
+        end
+    elseif e == "double_nothing" then
+        side.poker.nextMult = (side.poker.nextMult or 1) * 2
+        side.poker.dbl = true
+        E.emit("poker_charged", {side=side.key, n=2})
+    elseif e == "grant_kw" then
+        local u = tside and tside.lanes[target.lane]
+        if u then
+            boltTo(c.suit)
+            if v > 0 then buff(f, side, target.lane, v, 0) end
+            u.kw[c.grantKw] = true
+            E.emit("tag", {side=side.key, lane=target.lane, text=C.keywords[c.grantKw] and C.keywords[c.grantKw].name or c.grantKw})
+        end
+    elseif e == "draw_equip" then drawFirstEquip(f, side)
+    elseif e == "bloodbath" then
+        E.emit("wave", {side="all", suit=1}); E.wait(.35)
+        local saved = killer
+        killer = {side=side, group=true}
+        for _, s2 in ipairs({foe, side}) do
+            for l = 1, F.LANES do damageUnit(f, s2, l, v) end
+        end
+        killer = saved
+    elseif e == "gain_fichas" then fichasChange(f, side, v)
+    elseif e == "draw_to" then
+        while #side.hand < v and F.draw(f, side) do end
+    elseif e == "paper_tsunami" then
+        local n = math.min(12, #side.hand)
+        if n > 0 then
+            E.emit("bolt", {from={hand=side.key}, to={hero=foe.key}, suit=2, big=n >= 5}); E.wait(.3)
+            hitHero(f, foe, n)
+        end
+        for _ = 1, 2 do
+            if f.outcome or #side.hand == 0 then break end
+            local inst2 = table.remove(side.hand, F.random(#side.hand))
+            if not inst2.ghost then side.discard[#side.discard+1] = inst2 end
+            E.emit("tag", {side=side.key, hero=true, text="Descarta"}); E.wait(.2)
+        end
+    elseif e == "fill_formation" then
+        local u = tside and tside.lanes[target.lane]
+        if u then
+            for _ = 1, v do
+                if F.backupRoom(u) > 0 then
+                    addBackup(u, {id=c.token, up=false})
+                    E.emit("reinforce", {side=side.key, lane=target.lane, inst={uid=newUid(f), id=c.token, up=false}})
+                    E.wait(.25)
+                end
+            end
+        end
+    elseif e == "bank_shield" then
+        local res = F.pokerResult(f, side)
+        if res and res.total > 0 then addShield(f, side, res.total * 2) end
+    elseif e == "equip_buff" then
+        local u = tside and tside.lanes[target.lane]
+        local k = u and #(u.equips or {}) or 0
+        if k > 0 then buff(f, side, target.lane, k, k) end
+    elseif e == "harvest" then
+        local units, backs = 0, 0
+        for l = 1, F.LANES do
+            local u = side.lanes[l]
+            if u then units = units + 1; backs = backs + #F.backupList(u) end
+        end
+        heal(f, side, v * units)
+        for _ = 1, math.min(3, backs) do F.draw(f, side) end
+    elseif e == "grant_formation" then
+        local u = tside and tside.lanes[target.lane]
+        if u then
+            u.formation = math.max(u.formation or 1, 2)
+            E.emit("tag", {side=side.key, lane=target.lane, text="Formación 2"})
+        end
+    elseif e == "stampede" then
+        E.emit("wave", {side=side.key, suit=3}); E.wait(.3)
+        local out = {}
+        for l = 1, F.LANES do
+            local u = side.lanes[l]
+            while u and #F.backupList(u) > 0 do
+                local dest = freeLane(side, l)
+                if not dest then break end
+                local list = F.backupList(u)
+                local b = table.remove(list, 1)
+                local rest = {}
+                for i, x in ipairs(list) do rest[i] = x end
+                setBackups(u, rest)
+                local nb = makeUnit(f, side, {id=b.id, up=b.up, ghost=b.ghost}, dest, true)
+                nb.sick = false
+                out[#out+1] = dest
+            end
+        end
+        for _, l in ipairs(out) do
+            if f.outcome then break end
+            attack(f, side, l)
+        end
+    elseif e == "forest_roulette" then runStake(f, side, nil, c.stake, nil)
+    elseif e == "seed_rain" then
+        for l = 1, F.LANES do
+            local u = side.lanes[l]
+            if u and F.backupRoom(u) > 0 then
+                addBackup(u, {id="t_brote", up=false})
+                E.emit("reinforce", {side=side.key, lane=l, inst={uid=newUid(f), id="t_brote", up=false}})
+                E.wait(.2)
+            end
+        end
+    elseif e == "russian_roulette" then
+        if payStake(f, side, c.stake.n) and tside and tside.lanes[target.lane] then
+            boltTo(4)
+            kill(f, tside, target.lane)
+            if not f.outcome and F.random(6) == 1 then
+                local opts = {}
+                for l = 1, F.LANES do if side.lanes[l] then opts[#opts+1] = l end end
+                E.emit("tag", {side=side.key, hero=true, text="¡Bang!"}); E.wait(.3)
+                if #opts > 0 then kill(f, side, opts[F.random(#opts)]) end
+            end
+        end
+    elseif e == "snake_eyes" then
+        local res = F.pokerResult(f, side)
+        if res then
+            if res.order <= 1 then
+                side.poker.swapsLeft = side.poker.swapsLeft + 2
+                E.emit("tag", {side=side.key, hero=true, text="+2 cambios de póker"})
+            else
+                side.poker.bonus = side.poker.bonus + 2
+                E.emit("tag", {side=side.key, hero=true, text="+2 de potencia"})
+            end
+            E.emit("poker_new", {side=side.key})
+        end
+    elseif e == "hands_night" then
+        for _ = 1, math.min(5, side.poker.played or 0) do F.draw(f, side) end
     end
 end
 
 -- Jugar cartas -----------------------------------------------------------
+local spellRaw
 local function spell(f, side, inst, target)
+    local saved = killer
+    killer = nil
+    spellRaw(f, side, inst, target)
+    killer = saved
+end
+spellRaw = function(f, side, inst, target)
     local c = C.byId[inst.id]
     local v = C.value(inst.id, inst.up)
     local foe = other(f, side)
@@ -1147,6 +1813,7 @@ local function spell(f, side, inst, target)
             u.stun = false
             side.lanes[dest] = u
             E.emit("summon", {side=side.key, lane=dest, unit=u})
+            refreshSeduce(f)
             E.wait(.3)
         end
     elseif e == "destroy_small" then
@@ -1261,6 +1928,9 @@ function F.playRaw(f, side, hi, target, inst, cost)
         E.wait(.18)
         local u = makeUnit(f, side, inst, target.lane)
         if c.enter then trigger(f, side, target.lane, c.enter, u) end
+        -- Apuesta (según tu baza de ahora) y Apostar fichas: al entrar
+        if c.bet and not f.outcome then runBet(f, side, target.lane, c.bet, u) end
+        if c.stake and not f.outcome and side.lanes[target.lane] == u then runStake(f, side, target.lane, c.stake, u) end
         if combo and not f.outcome then
             E.emit("tag", {side=side.key, lane=target.lane, text="¡Combo!"})
             trigger(f, side, side.lanes[target.lane] == u and target.lane or nil, c.combo, u)
@@ -1269,7 +1939,7 @@ function F.playRaw(f, side, hi, target, inst, cost)
         E.wait(.3)
         local u = side.lanes[target.lane]
         if u then
-            u.backup = {id=inst.id, up=inst.up, ghost=inst.ghost}
+            addBackup(u, {id=inst.id, up=inst.up, ghost=inst.ghost})
             E.emit("reinforce", {side=side.key, lane=target.lane, inst=inst})
             E.wait(.3)
             -- palabra clave que da detrás (behind.kw) y la de pareja (pairBonus.kw); el Refuerzo solo deja de estar
@@ -1284,6 +1954,8 @@ function F.playRaw(f, side, hi, target, inst, cost)
                     E.emit("buff", {side=side.key, lane=target.lane, a=0, h=0})
                 end
             end
+            -- Refuerzos con «al entrar» (Cuervo mensajero): el efecto ocurre al ponerlo detrás
+            if c.enter and not f.outcome then trigger(f, side, nil, c.enter, nil) end
         end
     elseif c.type == "artifact" then
         E.wait(.3)
@@ -1303,17 +1975,31 @@ function F.playRaw(f, side, hi, target, inst, cost)
             u.equips[#u.equips+1] = inst.id
             -- equipo que pasa al Refuerzo que ocupe su carril si la criatura muere
             if c.equip.transfer then u.carry = u.carry or {}; u.carry[#u.carry+1] = {id=inst.id, up=inst.up} end
+            -- Equipos nuevos: segunda palabra clave, Formación y efecto «al equiparlo»
+            if c.equip.kw2 then u.kw[c.equip.kw2] = true end
+            if c.equip.formation then u.formation = math.max(u.formation or 1, c.equip.formation) end
             E.emit("equip", {side=side.key, lane=target.lane, inst=inst})
+            if c.equip.onEquip then trigger(f, side, target.lane, c.equip.onEquip, u) end
         end
+        side.equipDiscount = nil   -- el descuento del Escudero forjado vale para un solo Equipo
     else
         E.wait(.45)
-        spell(f, side, inst, target)
-        if combo and not f.outcome then
+        -- Desdén del Jester: la primera Instantánea o carta de Un solo uso que le apunte no le afecta y vuelve a la mano de quien la lanzó
+        local back = F.disdained(f, side, inst, target)
+        if not back then
+            spell(f, side, inst, target)
+            if c.bet and not f.outcome then runBet(f, side, nil, c.bet, nil) end
+            if c.stake and c.effect == "stake_only" and not f.outcome then runStake(f, side, nil, c.stake, nil) end
+        end
+        if combo and not f.outcome and not back then
             E.emit("tag", {side=side.key, hero=true, text="¡Combo!"})
             trigger(f, side, nil, c.combo, nil)
         end
         -- las copias fugaces (Eco del vacío) se desvanecen igual que las de un solo uso
-        if c.once or inst.ghost then
+        if back then
+            side.hand[#side.hand+1] = inst
+            E.wait(.5)
+        elseif c.once or inst.ghost then
             E.emit("burn", {side=side.key, inst=inst})
             E.wait(1.2)
         else
@@ -1326,7 +2012,25 @@ function F.playRaw(f, side, hi, target, inst, cost)
         end
     end
     side.playsThisTurn = (side.playsThisTurn or 0) + 1
+    -- una carta de la mano que sale cambia el Atesorar de tus criaturas: si alguna se queda sin vida real, cae
+    sweepDead(f)
+    refreshSeduce(f)
     F.check(f)
+    return true
+end
+
+-- Desdén (Jester): ¿la criatura a la que apunta este hechizo se lo quita de encima? Solo Instantáneas y Un solo uso del rival, y solo
+-- la primera vez. Avisa a la pantalla (disdain {side=bando del Jester, lane, card=carta devuelta}); la carta vuelve a la mano.
+function F.disdained(f, side, inst, target)
+    local c = C.byId[inst.id]
+    if not target or not target.side or target.side == side.key or not target.lane then return false end
+    if not (c.instant or c.once) then return false end
+    local ts = target.side == "p" and f.p or f.e
+    local j = ts.lanes[target.lane]
+    if not (j and j.kw.disdain and not j.disdained) then return false end
+    j.disdained = true
+    E.emit("disdain", {side=ts.key, lane=target.lane, card=inst})
+    E.wait(.6)
     return true
 end
 
@@ -1417,7 +2121,7 @@ function F.undoBefore(f, side, hi, target)
     return {inst=ucopy(inst), hi=hi, kind=c.type, lane=target and target.lane, snap=ucopy(side, SNAP_SKIP),
         deckFp=fp(side.deck), pokerFp=fp(side.poker),
         foe=fp(other(f, side), SIDE_SKIP), rng=F.rngCount, fuid=f.uid, played=ucopy(f.played), round=f.round,
-        turns=side.turns}
+        turns=side.turns, fichas=F.fichas(f, side), deaths=f.deaths}
 end
 
 local function lanesKept(before, after)
@@ -1440,6 +2144,9 @@ function F.undoAfter(f, side, pre)
     local snap = pre.snap
     local clean = not f.outcome and F.rngCount == pre.rng and fp(other(f, side), SIDE_SKIP) == pre.foe
         and fp(side.deck) == pre.deckFp and fp(side.poker) == pre.pokerFp and lanesKept(snap, side)
+        -- una jugada que cambia las fichas de la expedición (o las muertes del duelo) no se puede deshacer:
+        -- deshacerla no las devuelve y se podían sacar fichas sin límite (Prestamista, Ficha ardiente, apuestas)
+        and F.fichas(f, side) == pre.fichas and f.deaths == pre.deaths
     if clean then
         local hand = {}
         for i, h in ipairs(snap.hand) do if i ~= pre.hi then hand[#hand + 1] = h end end
@@ -1518,6 +2225,8 @@ function F.pokerResult(f, side)
     if p.played == 0 and side.mods.firstPoker > 0 then bonus = bonus + side.mods.firstPoker end
     if side.mods.lowBonus and res.order <= 2 then bonus = bonus + 1 end
     if side.mods.bloodSeal then bonus = bonus + 3 end
+    -- Trébol de cuatro hojas: las bazas Pareja o mejor tienen +1 de potencia
+    if res.order >= 2 then bonus = bonus + auraSum(side, "pokerPair") end
     -- cartas especiales que puntúan
     local scoringSet = {}
     for _, i in ipairs(res.scoring) do
@@ -1685,6 +2394,26 @@ function F.pokerPlay(f, side)
             checkFaceDown(f, side)
         end
     end
+    -- Doble o nada: con Carta alta o Pareja pierdes 4 de vida (el escudo no la para)
+    if p.dbl then
+        p.dbl = nil
+        if res.order <= 2 and not f.outcome then
+            local sh = side.shield
+            side.shield = 0
+            E.emit("tag", {side=side.key, hero=true, text="¡Nada!"})
+            hitHero(f, side, 4)
+            side.shield = sh
+        end
+    end
+    -- artefactos con efecto al jugar la baza (Mesa de blackjack, Trébol de cuatro hojas)
+    for _, ar in ipairs(side.artifacts) do
+        local op = C.byId[ar.id].onPoker
+        local pr = op and P.byKey[op.rank]
+        if pr and res.order >= pr.order and not f.outcome then
+            E.emit("artifact_pulse", {side=side.key, id=ar.id})
+            trigger(f, side, nil, op.fx, nil)
+        end
+    end
     -- mala baza: el rival lo aprovecha y tu racha se corta
     if res.order <= 1 then
         p.streak = 0
@@ -1740,6 +2469,8 @@ function F.startTurn(f, side)
     side.shield = 0
     side.spellsThisTurn = 0
     side.playsThisTurn = 0
+    side.equipDiscount = nil
+    refreshSeduce(f)
     side.cap = math.min(8, side.turns + 1) + side.mods.startCap + (side.capBonus or 0)
     side.mana = side.cap
     -- Frasco de Vesper: el maná guardado del turno anterior
@@ -1765,7 +2496,8 @@ function F.startTurn(f, side)
         local u = side.lanes[l]
         if u then
             u.sick = false
-            if u.kw.grow then buff(f, side, l, 1, 1); E.wait(.1) end
+            -- Enamorada: sin efectos de cada turno (tampoco Crece)
+            if F.has(f, side, u, "grow") and not F.isEnamored(f, side, l) then buff(f, side, l, 1, 1); E.wait(.1) end
         end
     end
     -- Las cuatro sillas: mesa completa
@@ -1783,7 +2515,7 @@ function F.startTurn(f, side)
     end
     for l = 1, F.LANES do
         local u = side.lanes[l]
-        if u and not u.mute and C.byId[u.id].turn then trigger(f, side, l, C.byId[u.id].turn, u) end
+        if u and not u.mute and C.byId[u.id].turn and not F.isEnamored(f, side, l) then trigger(f, side, l, C.byId[u.id].turn, u) end
     end
     -- Refuerzos detrás con behind.turn (behind.hurt: solo si la criatura de delante está herida)
     for l = 1, F.LANES do
@@ -1791,13 +2523,19 @@ function F.startTurn(f, side)
         local bh = u and u.backup and not u.mute and C.byId[u.backup.id].behind
         if bh and bh.turn and not f.outcome and (not bh.hurt or u.hp < u.max) then trigger(f, side, l, bh.turn, u) end
     end
+    -- los efectos que miran tu baza de póker (poker_if) esperan a que se reparta la nueva
+    local late
     for _, ar in ipairs(side.artifacts) do
         local tr = C.byId[ar.id].turn
-        if tr and not f.outcome then
+        if tr and tr[1] == "poker_if" then
+            late = late or {}
+            late[#late+1] = ar
+        elseif tr and not f.outcome then
             E.emit("artifact_pulse", {side=side.key, id=ar.id})
             trigger(f, side, nil, tr, nil)
         end
     end
+    sweepDead(f)
     if f.outcome then return end
     local p = side.poker
     pokerDeal(side)
@@ -1807,17 +2545,24 @@ function F.startTurn(f, side)
     if (p.luckNext or 0) > 0 then E.emit("luck_bonus", {side=side.key, n=p.luckNext}) end
     p.luckNext = 0
     E.emit("poker_new", {side=side.key})
+    for _, ar in ipairs(late or {}) do
+        if f.outcome then break end
+        E.emit("artifact_pulse", {side=side.key, id=ar.id})
+        trigger(f, side, nil, C.byId[ar.id].turn, nil)
+    end
 end
 
-local function attack(f, side, lane)
+function attack(f, side, lane)
     local u = side.lanes[lane]
     if not u or f.outcome then return end
+    -- Enamorada (el Jester de enfrente): no ataca
+    if F.isEnamored(f, side, lane) then return end
     if u.stun then
         u.stun = false
         E.emit("stun_end", {side=side.key, lane=lane})
         return
     end
-    if u.sick and not u.kw.haste then return end
+    if u.sick and not F.has(f, side, u, "haste") then return end
     local atk = F.attackOf(f, side, lane)
     if atk <= 0 then return end
     if u.kw.stealth then
@@ -1846,19 +2591,25 @@ local function attack(f, side, lane)
     end
     local foe = other(f, side)
     local def = foe.lanes[lane]
-    if u.kw.flying or not def then
+    if F.has(f, side, u, "flying") or not def then
         E.emit("attack", {side=side.key, lane=lane, to={hero=foe.key}})
         E.wait(.2)
         local dealt = hitHero(f, foe, atk)
         if u.kw.drain then heal(f, side, dealt) end
+        -- Tiburón de casino: al golpear al rival
+        local oh = C.byId[u.id].onHit
+        if oh and not u.mute and not f.outcome and side.lanes[lane] == u then trigger(f, side, lane, oh, u) end
     else
         E.emit("attack", {side=side.key, lane=lane, to={side=foe.key, lane=lane}})
         E.wait(.2)
         local thorns = F.hasThorns(foe, def)
-        local before = def.aegis and atk or def.hp
+        local before = def.aegis and atk or F.hpOf(f, foe, def)
         local ctx = {side=side, foe=foe, lane=lane, u=u, atk=atk, before=before}
         attackCtx = ctx
+        local savedK = killer
+        killer = {side=side, lane=lane, u=u}      -- las muertes de este golpe cuentan para el atacante (Sanguinario)
         local dealt = damageUnit(f, foe, lane, atk, u.kw.deadly)
+        killer = savedK
         attackCtx = nil
         local excess = ctx.excess or ((not foe.lanes[lane]) and atk - before or 0)
         if excess > 0 then
@@ -1871,11 +2622,17 @@ local function attack(f, side, lane)
         if def.kw.vengeance and foe.lanes[lane] ~= def and side.lanes[lane] == u then
             E.wait(.15)
             E.emit("vengeance", {side=side.key, lane=lane})
+            local savedV = killer
+            killer = {side=foe, lane=lane, u=def}
             kill(f, side, lane, "vengeance")
+            killer = savedV
         end
         if thorns and side.lanes[lane] == u then
             E.wait(.12)
+            local savedT = killer
+            killer = {side=foe, lane=lane, u=def}
             damageUnit(f, side, lane, 2)
+            killer = savedT
         end
     end
     E.wait(.3)
@@ -1900,9 +2657,16 @@ end
 -- Termina el turno del lado activo: sus criaturas atacan.
 function F.attackPhase(f, side)
     F.undoClear(side)
+    refreshSeduce(f)
     for l = 1, F.LANES do
         attack(f, side, l)
+        sweepDead(f)
         if f.outcome then return end
+    end
+    -- lo de «este turno» (+ataque y Prisa temporales) termina con la fase de ataque
+    for l = 1, F.LANES do
+        local u = side.lanes[l]
+        if u then u.tempAtk, u.tempHaste = nil, nil end
     end
 end
 
@@ -1956,7 +2720,7 @@ end
 local function unitValue(f, side, l)
     local u = side.lanes[l]
     if not u then return 0 end
-    return F.attackOf(f, side, l) * 1.2 + u.hp * .6 + C.byId[u.id].cost * .5
+    return F.attackOf(f, side, l) * 1.2 + F.hpOf(f, side, u) * .6 + C.byId[u.id].cost * .5
 end
 
 -- IA para la Casa de Eclipse ---------------------------------------------------------
@@ -1990,7 +2754,7 @@ local function trigValue(f, side, t, lane, all, selfA, selfH)
     local kind, n = t[1], t[2] or 0
     if LEGACY[kind] and not all then return 0 end
     local foe = other(f, side)
-    local room = F.HAND - (#side.hand - 1)
+    local room = F.handMax(side) - (#side.hand - 1)
     local others = 0
     for l = 1, F.LANES do if side.lanes[l] and l ~= lane then others = others + 1 end end
     if kind == "foresee" then return room > 0 and 1.3 + n * .15 or 0
@@ -2039,9 +2803,48 @@ local function trigValue(f, side, t, lane, all, selfA, selfH)
     elseif kind == "heal" then return math.min(n, side.max - side.hp) * .5
     elseif kind == "self_hurt" then return side.hp > 12 and -n * .3 or -n * 1.2
     end
-    return 0
+    return F.cardTrigValue(f, side, t, lane, n)
 end
 F.trigValue = trigValue
+
+-- Valor aproximado de los efectos nuevos (cartas del Casino, Formación, mano máxima...) para la IA.
+function F.cardTrigValue(f, side, t, lane, n)
+    local kind = t[1]
+    local foe = other(f, side)
+    local room = F.handMax(side) - (#side.hand - 1)
+    if kind == "hero_damage" then return n * .7
+    elseif kind == "temp_atk" then return n * .9
+    elseif kind == "temp_haste" then return 1
+    elseif kind == "buff_team" then
+        local k = 0
+        for l = 1, F.LANES do if side.lanes[l] then k = k + 1 end end
+        return (k + 1) * n * 1.4
+    elseif kind == "destroy_small_enemies" then
+        local sc = 0
+        for l = 1, F.LANES do
+            local u = foe.lanes[l]
+            if u and F.hpOf(f, foe, u) <= n then sc = sc + 2 + unitValue(f, foe, l) * .8 end
+        end
+        return sc
+    elseif kind == "destroy_front" then
+        return lane and foe.lanes[lane] and 2 + unitValue(f, foe, lane) or 0
+    elseif kind == "draw_equip" then
+        for _, inst in ipairs(side.deck) do if C.byId[inst.id].type == "equip" then return room > 0 and 1.6 or 0 end end
+        return 0
+    elseif kind == "hand_max" then return .8 * n
+    elseif kind == "equip_discount" then return .5
+    elseif kind == "poker_mult" then return side.poker.used and 0 or n * 1.2
+    elseif kind == "if_scarce" then return #side.hand - 1 <= F.SCARCE and trigValue(f, side, t[2], lane, true) or 0
+    elseif kind == "if_full" then return 0
+    elseif kind == "if_played" then return (side.poker.played or 0) >= t[2] and trigValue(f, side, t[3], lane, true) or 0
+    elseif kind == "shield_hand" then return math.min(t[3] or 99, math.floor(#side.hand / math.max(1, n))) * .5
+    elseif kind == "shield_backups" then return 1.5
+    elseif kind == "fichas_damage" then return math.min(t[3] or 6, math.floor(F.fichas(f, side) / math.max(1, n))) * .7
+    elseif kind == "summon_self" then return n * 1.3
+    elseif kind == "fichas" then return 0
+    end
+    return 0
+end
 
 -- Puntos extra de una criatura de Eclipse por sus efectos nuevos (al entrar, combo, al desvelarse, al morir, cada turno).
 local function eclipseUnitBonus(f, side, inst, t, c)
@@ -2064,7 +2867,7 @@ local function eclipseSpellScore(f, side, inst, t, c, v, cost)
     local foe = other(f, side)
     local tside = t.side and (t.side == "p" and f.p or f.e)
     local u = tside and tside.lanes[t.lane]
-    local room = F.HAND - (#side.hand - 1)
+    local room = F.handMax(side) - (#side.hand - 1)
     local s
     if e == "foresee" then s = room > 0 and 1.1 + v * .2 or -1
     elseif e == "weaken" then
@@ -2152,6 +2955,113 @@ local function eclipseSpellScore(f, side, inst, t, c, v, cost)
     return s
 end
 
+-- Valor del «Apuesta» de una criatura al entrar con la baza de ahora.
+local function betScore(f, side, c, lane)
+    local res = F.pokerResult(f, side)
+    if not res then return 0 end
+    local s = 0
+    for _, b in ipairs(c.bet) do
+        local pr = P.byKey[b.rank]
+        if pr and res.order >= pr.order then s = s + 1 + trigValue(f, side, b.fx, lane, true) end
+    end
+    return s
+end
+
+-- Puntuación de los hechizos de las cartas nuevas (nil si no es uno de ellos).
+local function cardSpellScore(f, side, inst, t, c, v, cost)
+    local e = c.effect
+    local foe = other(f, side)
+    local tside = t.side and (t.side == "p" and f.p or f.e)
+    local u = tside and t.lane and tside.lanes[t.lane]
+    local room = F.handMax(side) - (#side.hand - 1)
+    local res = F.pokerResult(f, side)
+    if e == "power_damage" then
+        local dmg = math.min(v, res and res.total or 0)
+        if dmg <= 0 then return -3 end
+        if t.hero then
+            if dmg >= foe.hp + foe.shield then return 100 end
+            return dmg * .7
+        end
+        if u.aegis then return .5 end
+        if dmg >= F.hpOf(f, tside, u) then return 3 + unitValue(f, tside, t.lane) end
+        return dmg * .4
+    elseif e == "double_nothing" then
+        if side.poker.used or not res then return -3 end
+        return res.order >= 3 and 3.5 or -3
+    elseif e == "grant_kw" then
+        if not u then return nil end
+        return (u.kw[c.grantKw] and 0 or 1.5) + v * .8 + unitValue(f, side, t.lane) * .15
+    elseif e == "draw_equip" then
+        for _, inst2 in ipairs(side.deck) do
+            if C.byId[inst2.id].type == "equip" then return room > 0 and 1.8 or -2 end
+        end
+        return -2
+    elseif e == "bloodbath" then
+        local sc = -2
+        for l = 1, F.LANES do
+            local fu, mu = foe.lanes[l], side.lanes[l]
+            if fu then sc = sc + (F.hpOf(f, foe, fu) <= v and 2 + unitValue(f, foe, l) * .6 or v * .3) end
+            if mu then
+                sc = sc - (F.hpOf(f, side, mu) <= v and unitValue(f, side, l) * .9 or v * .3)
+                if mu.kw.bloodthirst then sc = sc + 1 end
+            end
+        end
+        return sc
+    elseif e == "gain_fichas" then return F.canStake(f, side, 0) and 1.2 or -5
+    elseif e == "draw_to" then
+        local k = math.max(0, math.min(v, F.handMax(side)) - (#side.hand - 1))
+        return k > 0 and k * 1.2 - 1 or -2
+    elseif e == "paper_tsunami" then
+        local n = math.min(12, #side.hand - 1)
+        if n >= foe.hp + foe.shield then return 100 end
+        return n >= 3 and n * .7 - 2 or -2
+    elseif e == "fill_formation" then
+        return u and math.min(v, F.backupRoom(u)) * 1.3 or -2
+    elseif e == "bank_shield" then
+        return res and res.total * 2 * .3 or -2
+    elseif e == "equip_buff" then
+        local k = u and #(u.equips or {}) or 0
+        return k > 0 and 1 + k * 1.6 or -2
+    elseif e == "harvest" then
+        local units, backs = 0, 0
+        for l = 1, F.LANES do
+            local mu = side.lanes[l]
+            if mu then units = units + 1; backs = backs + #F.backupList(mu) end
+        end
+        return math.min(v * units, side.max - side.hp) * .5 + math.min(3, backs, math.max(0, room)) * 1.2 - 1
+    elseif e == "grant_formation" then
+        if not u or F.formationOf(u) >= 2 then return -2 end
+        return .8 + (#F.backupList(u) >= 1 and 1.5 or 0)
+    elseif e == "stampede" then
+        local n = 0
+        for l = 1, F.LANES do
+            local mu = side.lanes[l]
+            if mu then n = n + #F.backupList(mu) end
+        end
+        local free = 0
+        for l = 1, F.LANES do if not side.lanes[l] then free = free + 1 end end
+        return math.min(n, free) * 2.2 - 1
+    elseif e == "forest_roulette" then return -9
+    elseif e == "seed_rain" then
+        local n = 0
+        for l = 1, F.LANES do
+            local mu = side.lanes[l]
+            if mu and F.backupRoom(mu) > 0 then n = n + 1 end
+        end
+        return n * 1.1 - .5
+    elseif e == "russian_roulette" then
+        if not F.canStake(f, side, c.stake.n) then return -9 end
+        return 2 + unitValue(f, tside, t.lane) - 1.5
+    elseif e == "snake_eyes" then
+        if not res or side.poker.used then return -2 end
+        return res.order <= 1 and 1.6 or 1.2
+    elseif e == "hands_night" then
+        local k = math.min(5, side.poker.played or 0, math.max(0, room))
+        return k * 1.2 - 1
+    end
+    return nil
+end
+
 local function scorePlay(f, side, inst, t)
     local c = C.byId[inst.id]
     local foe = other(f, side)
@@ -2187,7 +3097,7 @@ local function scorePlay(f, side, inst, t)
         return s
     end
     if c.type == "unit" then
-        local a, h = C.stats(inst.id, inst.up)
+        local a, h = F.liveStats(f, side, inst)
         local s = a * 1.0 + h * .6 + cost * .45 + 1.5
         local opp = foe.lanes[t.lane]
         if opp then
@@ -2212,10 +3122,23 @@ local function scorePlay(f, side, inst, t)
         if c.death and c.death[1] == "damage_enemy_units" then s = s + 1 end
         if c.turn and c.turn[1] == "damage_enemy_units" then s = s + 2 end
         s = s + eclipseUnitBonus(f, side, inst, t, c)
+        -- Casino: Apuesta (según la baza de ahora) y Apostar fichas (solo el jugador puede pagarlas)
+        if c.bet then s = s + betScore(f, side, c, t.lane) end
+        if c.stake and not F.canStake(f, side, c.stake.n) then s = s - 6 end
+        -- Jester: una criatura frente a él queda Enamorada (no ataca, sin efectos de turno ni auras)
+        if opp and opp.kw.seduce then s = s - (a * .8 + 1.5 + ((c.turn or c.aura) and 2 or 0)) end
+        if c.kw.seduce then
+            if opp then s = s + 1 + unitValue(f, foe, t.lane) * .9 else s = s - 1 end
+        end
         return s
     end
     local e = c.effect
     local tside = t.side and (t.side == "p" and f.p or f.e)
+    -- Desdén: el Jester devuelve a la mano la primera Instantánea o Un solo uso que le apunte
+    if tside and t.lane and t.side ~= side.key and (c.instant or c.once) then
+        local tj = tside.lanes[t.lane]
+        if tj and tj.kw.disdain and not tj.disdained then return -5 end
+    end
     if e == "damage" then
         if t.hero then
             if v >= foe.hp + foe.shield then return 100 end
@@ -2240,7 +3163,7 @@ local function scorePlay(f, side, inst, t)
     elseif e == "bounce" then
         if t.side == side.key then return -5 end
         return unitValue(f, tside, t.lane) * .6 - 1
-    elseif e == "draw_shield" then return 3 + (7 - #side.hand) * .3
+    elseif e == "draw_shield" then return 3 + (F.handMax(side) - #side.hand) * .3
     elseif e == "heal_shield" then return math.min(v, side.max - side.hp) * .6 + v * .3
     elseif e == "bounce_all_enemy" then
         local s = -2
@@ -2291,12 +3214,14 @@ local function scorePlay(f, side, inst, t)
     end
     local es = eclipseSpellScore(f, side, inst, t, c, v or 0, cost)
     if es then return es end
+    local cs = cardSpellScore(f, side, inst, t, c, v or 0, cost)
+    if cs then return cs end
     return 0
 end
 F.scorePlay = scorePlay
 
-function F.ai(f)
-    local side = f.e
+function F.ai(f, who)
+    local side = who or f.e     -- who: otro lado (duelos de prueba bot contra bot)
     local diff = f.difficulty
     local p = side.poker
     -- 1) Póker: cambiar si la mano es floja y luego jugarla.
@@ -2307,14 +3232,33 @@ function F.ai(f)
             if #swap > 0 then F.pokerSwap(f, side, swap) end
         end
     end
+    local limit = diff == "Aprendiz" and 2 or 6
+    -- Las cartas que miran tu baza (Apuesta, Tirada caliente, Doble o nada...) se juegan ANTES de jugarla
+    local function needsPoker(c)
+        return c.bet ~= nil or c.effect == "power_damage" or c.effect == "double_nothing" or c.effect == "bank_shield"
+            or c.effect == "snake_eyes" or (c.enter ~= nil and c.enter[1] == "poker_mult")
+    end
+    if not p.used then
+        local pre = false
+        for _, inst in ipairs(side.hand) do if needsPoker(C.byId[inst.id]) then pre = true end end
+        if pre then
+            F.aiCards(f, side, limit, needsPoker)
+            if f.outcome then return end
+        end
+    end
     F.pokerPlay(f, side)
     if f.outcome then return end
     -- 2) Cartas, de mayor a menor valor.
-    local limit = diff == "Aprendiz" and 2 or 6
+    F.aiCards(f, side, limit)
+end
+
+-- Juega hasta `limit` cartas, de mayor a menor valor (only: filtro opcional de cartas).
+function F.aiCards(f, side, limit, only)
+    local diff = f.difficulty
     for _ = 1, limit do
         local best, bi, bt
         for i, inst in ipairs(side.hand) do
-            if F.costOf(f, side, inst) <= side.mana then
+            if (not only or only(C.byId[inst.id])) and F.costOf(f, side, inst) <= side.mana then
                 for _, t in ipairs(F.targets(f, side, i)) do
                     local tt = (not t.none) and t or nil
                     local s = scorePlay(f, side, inst, t)

@@ -21,6 +21,7 @@ local U = require("ui.common")
 local C = require("data.cards")
 local PK = require("data.poker")
 local Mz = require("logic.mazo")
+local OO = require("online.offline_only")      -- cartas solo offline: en gris y con aviso
 local Api = require("online.api")
 local Err = require("online.errors")
 local I = require("online.i18n")
@@ -418,6 +419,7 @@ end
 
 local function edAdd(app, id)
     local c = C.byId[id]
+    if OO.touch(app, id) then return end
     if #ed.list >= Mz.SIZE then app:notify(I.f("Caben %d cartas como mucho.", Mz.SIZE), T.red); return end
     if edCount(id) >= Mz.available(online(app), id) then app:notify("No tienes más copias de esa carta.", T.red); return end
     if c.rarity > maxRarity() then return end
@@ -496,6 +498,7 @@ function Ld.drawEditor(app)
             local top, bot = math.max(GY, y - w * .7), math.min(GY + GH, y + w * .7)
             if bot > top then
                 T.hit(app, x - w / 2, top, w, bot - top, function()
+                    OO.touch(app, c.id)
                     -- un clic selecciona; doble clic mete la carta en el mazo (como en la zona de Mazo del Álbum)
                     local lc = ed.lastClick
                     if lc and lc.id == c.id and app.t - lc.t <= .4 then ed.lastClick = nil; edAdd(app, c.id)
@@ -510,7 +513,7 @@ function Ld.drawEditor(app)
         local full = used >= avail or #ed.list >= Mz.SIZE
         V.card(c.id, false, gx, gy, gw, A.copt(cell.rot, nil, full,
             (s > .02 or ed.selId == c.id) and C.rarities[c.rarity].color or nil, math.max(s, ed.selId == c.id and .8 or 0),
-            s > .02 and T.gold or nil, .5 * s, true))
+            s > .02 and T.gold or nil, .5 * s, true, OO.gray(app, c.id)))
         local tx, ty = gx - 26, gy + gw * .7 - 4
         T.color({.03,.02,.05}, .95); V.chamfer(tx, ty, 52, 18, 1, 3)
         T.text(used .. "/" .. avail, tx, ty + 1, "bold", 13, used > 0 and T.gold or T.muted, 52, "center")

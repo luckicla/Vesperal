@@ -310,6 +310,8 @@ function R.pool(profile, minR, maxR, unknown)
         local setOk = not c.set or (profile.collection[c.id] or 0) > 0 or (c.mod and c.inRuns)
         -- las cartas de mods que no quieren salir en expediciones (inRuns=false) nunca salen
         if c.mod and not c.inRuns then setOk = false end
+        -- las BlackCard (Jester...) no entran en los sorteos normales: tienen el suyo, muy raro
+        if c.black then setOk = false end
         if setOk and c.rarity >= minR and c.rarity <= maxR and (unknown or R.owned(profile, c.id)) then
             out[#out+1] = c.id
         end
@@ -531,8 +533,9 @@ function R.restoreEnemy(run)
             run.enemyData = e
         end
     end
-    -- el duelo guardado sigue con su generador de azar donde se quedó
+    -- el duelo guardado sigue con su generador de azar donde se quedó, y con su acceso a las fichas de la expedición
     F.bindRng(run and run.fight)
+    F.bindRun(run and run.fight, run)
 end
 
 function R.fightOver(run, profile)

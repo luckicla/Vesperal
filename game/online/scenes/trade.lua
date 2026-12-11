@@ -23,6 +23,7 @@ local PV = require("online.profileview")
 local UI = require("online.ui")
 local I = require("online.i18n")
 local Tr = require("online.trades")
+local OO = require("online.offline_only")     -- cartas solo offline: salen en gris y no se pueden cambiar
 local g = love.graphics
 local S = {}
 
@@ -48,6 +49,7 @@ end
 
 function S.enter(app, args)
     args = args or {}
+    S.app = app
     S.back, S.backArgs = args.back or "menu", args.backArgs
     if S.back == "trade" then S.back = "menu" end
     S.t0 = app.t
@@ -203,6 +205,17 @@ function S.list(side)
                 local used = col.sel[keyOf(c.card_id, var)]
                 out[#out + 1] = {card_id = c.card_id, variant = var, free = free - (used and used.qty or 0), rarity = card.rarity or 1,
                     name = name, attrs = c.attrs}
+            end
+        end
+    end
+    -- tus cartas solo offline: se enseñan en gris (el servidor no las deja cambiar, 0052) y al tocarlas avisan
+    if side == "give" and S.app and S.app.data and S.app.data.collection then
+        for _, card in ipairs(C.list) do
+            if card.offlineOnly and (S.app.data.collection[card.id] or 0) > 0 then
+                local name = card.name or card.id
+                if q == "" or name:lower():find(q, 1, true) or Lang.tr(name):lower():find(q, 1, true) then
+                    out[#out + 1] = {card_id = card.id, variant = "normal", free = 0, rarity = card.rarity or 1, name = name, offline = true}
+                end
             end
         end
     end
@@ -370,14 +383,17 @@ local function drawGrid(app, side, x, y, w, h)
             local old = T.gAlpha
             T.gAlpha = old * a
             if hv > .02 then T.glow(cx, cy, CW * .9, it.variant == "foil" and T.gold or (C.rarities[it.rarity] or C.rarities[1]).color, .25 * hv) end
-            V.card(it.card_id, false, cx, cy - hv * 3, CW, cardOpts(it.variant, it.attrs))
+            local copts = cardOpts(it.variant, it.attrs)
+            if it.offline then copts.gray = true end
+            V.card(it.card_id, false, cx, cy - hv * 3, CW, copts)
             T.gAlpha = old
             badge(cx + CW / 2 - 4, top + 8, "×" .. it.free, it.free > 0 and T.paper or T.faint)
             local label = VAR_LABEL[it.variant]
             if label then T.text(label, cx - CELL_W / 2, top + 8 + CW * 1.4 + 2, "bold", 11, VAR_COLOR[it.variant], CELL_W, "center")
-            else T.text(C.rarities[it.rarity] and C.rarities[it.rarity].name or "", cx - CELL_W / 2, top + 8 + CW * 1.4 + 2, "ui", 11, T.faint, CELL_W, "center") end
+            else T.text((C.byId[it.card_id] and C.byId[it.card_id].black) and "" or C.rarities[it.rarity] and C.rarities[it.rarity].name or "", cx - CELL_W / 2, top + 8 + CW * 1.4 + 2, "ui", 11, T.faint, CELL_W, "center") end
             if over then hovered = it end
             T.hit(app, cx - CELL_W / 2, top, CELL_W, CELL_H, function()
+                if it.offline then say(app, OO.MSG, "err"); pcall(function() app:play("error") end); return end
                 local ok, why = S.add(side, it.card_id, it.variant)
                 if ok then pcall(function() app:play("slide") end) else say(app, why, "err"); pcall(function() app:play("error") end) end
             end, "tq_card_" .. side .. "_" .. k)
@@ -396,7 +412,7 @@ local function drawGrid(app, side, x, y, w, h)
     if hovered then
         local name = Lang.tr(hovered.name)
         local body = (VAR_LABEL[hovered.variant] and (I.tr(VAR_LABEL[hovered.variant]) .. " · ") or "") ..
-            I.f(side == "give" and "Te quedan %d libres" or "Tiene %d", hovered.free) .. "\n" .. I.tr("Pulsa para añadir una copia.")
+            I.f(side == "give" and "Te quedan %d libres" or "Tiene %d", hovered.free) .. "\n" .. I.tr(hovered.offline and OO.MSG or "Pulsa para añadir una copia.")
         T.tooltip(app, name, body, {w = 240})
     end
 end

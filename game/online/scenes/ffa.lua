@@ -15,6 +15,7 @@ local VW = require("ui.ventana")
 local W = require("online.waitscreen")
 local V = require("ui.cardview")
 local Burn = require("ui.burn")
+local SD = require("ui.suddendeath")
 local I = require("ui.idle")
 local Dg = require("ui.dragfx")
 local X = require("ui.fx")
@@ -429,13 +430,19 @@ local function onEvent(ev)
         end
     elseif kind == "round" then
         if d.sudden then
-            X.banner(fx, "Muerte súbita", "Cada ronda todos pierden vida a la vez", T.red, 1.5)
-            X.flashScreen(fx, T.red, .16)
-            app:play("error", .7)
+            -- cartel central + fondo rojo (ui/suddendeath.lua); el indicador fijo es el de la mesa (v.sudden)
+            if not SD.active(st.sd) then
+                st.sd = st.sd or SD.new()
+                SD.on(st.sd, app, d.n or 2)
+                X.flashScreen(fx, T.red, .16)
+                app:play("error", .7)
+            end
         else
             X.float(fx, TABLE.x + 110, TABLE.y + 26, "Ronda " .. tostring(d.round), T.muted, 22, {font = "display", life = 1.4, rise = 20})
         end
     elseif kind == "sudden" then
+        st.sd = st.sd or SD.new()
+        SD.on(st.sd, app, d.n)
         feed("Muerte súbita: -" .. tostring(d.n) .. " a todos", T.red)
         X.shake(fx, 5)
     elseif kind == "undo" then
@@ -1742,6 +1749,8 @@ end
 local function drawScene(a)
     local v = view()
     if not v or not me() then drawLoading(); return end
+    if v.sudden and v.sudden.on and not SD.active(st.sd) then st.sd = st.sd or SD.new(); SD.on(st.sd, app, v.sudden.dmg, true) end   -- partida ya en muerte súbita
+    SD.backdrop(app, st.sd)
     B.draw(app, "combat", .35)
     local m = me()
     local ox, oy = X.offset(st.fx)
@@ -1915,6 +1924,7 @@ local function drawScene(a)
         T.text(line, TABLE.x + TABLE.w / 2 - tw / 2, 517, "ui", 15, lcol, tw, "center")
     end
     X.drawBanners(st.fx)
+    SD.draw(app, st.sd, nil)   -- cartel central; el indicador fijo ya lo pinta la mesa (v.sudden)
     drawStandings()
     if v.over and not st.standOpen and st.standT then
         T.button(app, "ffa_stand", "Clasificación", 950, 226, 272, 64, function() st.standOpen = true; st.standT = app.t - 2 end, {style = "gold", size = 22, font = "display"})

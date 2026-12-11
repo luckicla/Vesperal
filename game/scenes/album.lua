@@ -15,6 +15,11 @@ local FF = require("ui.foilfx")
 local g = love.graphics
 local S = {}
 
+-- Vesperal Online: las cartas «solo offline» salen en gris y al tocarlas avisan. online/init.lua pone app.offlineGray(id) y
+-- app.offlineTouch(id) solo en Vesperal Online (online/offline_only.lua); en el juego normal no existen y esto no hace nada.
+local function offGray(app, id) return app.offlineGray ~= nil and app.offlineGray(id) or false end
+local function offTouch(app, id) return app.offlineTouch ~= nil and app.offlineTouch(id) or false end
+
 function S.enter(app, args)
     S.suit = S.suit or 1
     S.sel = nil
@@ -45,9 +50,10 @@ end
 local OPT = {}
 -- prio: las cartas de la rejilla (solo se pintan las que tocan la zona visible: como mucho 5 filas x 7 = 35) ignoran el tope
 -- FX.MAX por fotograma (24), que dejaba sin foil las últimas filas al hacer scroll y la carta realzada (se pinta la última)
-local function copt(rot, alpha, dim, glow, pulse, outline, oa, prio)
+local function copt(rot, alpha, dim, glow, pulse, outline, oa, prio, gray)
     OPT.rot, OPT.alpha, OPT.dim, OPT.glow, OPT.glowPulse, OPT.outline, OPT.outlineAlpha = rot, alpha, dim, glow, pulse, outline, oa
     OPT.prio = prio or nil
+    OPT.gray = gray or nil      -- Vesperal Online: cartas solo offline en gris (online/offline_only.lua)
     OPT.back = nil
     OPT.float = false      -- la rejilla ya baila con U.cardAnim
     OPT.lazy = true        -- carga repartida entre fotogramas al deslizar
@@ -203,6 +209,7 @@ function S.draw(app)
             cell.gx, cell.gy, cell.gw = U.cardRaise(x, y + dy, w, s, .14, 8, 44, GRID_Y0 + 2, 870, GRID_Y1 - 2)
             if over then hovered = c end
             T.hit(app, x - w/2, math.max(GRID_Y0, y - w * .7), w, math.min(GRID_Y1, y + w * .7) - math.max(GRID_Y0, y - w * .7), function()
+                offTouch(app, c.id)
                 if R.owned(app.data, c.id) then S.clickCard(app, c.id, function() S.openCardView(app, c.id, x, y, w) end)
                 else S.sel = c.id end
             end)
@@ -216,7 +223,7 @@ function S.draw(app)
         if R.owned(app.data, c.id) then
             V.card(c.id, false, gx, gy, gw, copt(cell.rot, nil, false,
                 glowOn and C.rarities[c.rarity].color or nil, math.max(s, S.sel == c.id and .8 or 0),
-                s > .02 and T.gold or nil, .5 * s, true))
+                s > .02 and T.gold or nil, .5 * s, true, offGray(app, c.id)))
             local n = app.data.collection[c.id] or 0
             if n > 1 then
                 T.rrect(gx + gw/2 - 30, gy - gw * .7 - 8, 36, 20, 10, {.05,.03,.07}, .95)
@@ -226,7 +233,7 @@ function S.draw(app)
         else
             V.back(gx, gy, gw, copt(cell.rot, .55, false, nil, 1, s > .02 and T.gold or nil, .5 * s))
             T.rrect(gx - 50, gy - 14, 100, 28, 14, {.04,.03,.06}, .9)
-            T.text(C.rarities[c.rarity].name, gx - 50, gy - 10, "ui", 14, C.rarities[c.rarity].color, 100, "center")
+            if not c.black then T.text(C.rarities[c.rarity].name, gx - 50, gy - 10, "ui", 14, C.rarities[c.rarity].color, 100, "center") end
         end
     end, GRID_ZONE)
     g.setScissor()
@@ -257,15 +264,11 @@ function S.drawMazo(app)
     if not rawget(d, "seenMazo") then
         d.seenMazo = true
         app:save()
-        if online then
-            Gd.say(app, {"¡Tu mazo online! Es solo para las partidas de Vesperal Online: no se comparte con el juego normal, así que puedes montarte el tuyo.",
-                "Empezó como una copia de tu mazo normal. Pulsa una carta de la izquierda para meterla en el mazo y pulsa una de la lista para sacarla. Caben hasta 17.",
-                "Las cartas son las de tu colección, que sí es la misma en los dos juegos. El botón «Automático» monta un mazo equilibrado con lo mejor que tengas."}, {side="right"})
-        else
-            Gd.say(app, {"¡Tu mazo! Aquí eliges las cartas con las que empiezas cada expedición: hasta 17.",
-                "Empiezas con 26 cartas. Pulsa una carta de la izquierda para meterla en el mazo y pulsa una de la lista para sacarla.",
-                "¿Con prisa? El botón «Automático» monta un mazo equilibrado con lo mejor que tengas. Las cartas nuevas de los sobres también valen aquí."}, {side="right"})
-        end
+        local line = online and "Este mazo es solo online. Toca «Automático» y te lo monto yo."
+            or "Caben 17 cartas. Toca «Automático» y te lo monto yo."
+        Gd.say(app, {{text = line, focus = function()
+            for _, h in ipairs(app.hits or {}) do if h.id == "mz_auto" then return {x = h.x, y = h.y, w = h.w, h = h.h} end end
+        end, arrow = true, tap = true}}, {side = "right", skip = function() end})
     end
     -- filtros por palo
     local filters = {{0, "Todas"}}
@@ -312,6 +315,7 @@ function S.drawMazo(app)
             local ox, oy, ow = x, y, w
             T.hit(app, x - w/2, math.max(GRID_Y0, y - w * .7), w, math.min(GRID_Y1, y + w * .7) - math.max(GRID_Y0, y - w * .7), function()
                 -- en la zona de Mazo el doble clic mete la carta en el mazo (la vista grande sigue en la pestaña Cartas)
+                offTouch(app, c.id)
                 S.clickCard(app, c.id, function() S.addToDeck(app, c.id) end)
             end)
         end
@@ -321,7 +325,7 @@ function S.drawMazo(app)
         -- copias en el mazo / copias que tienes
         local avail, used = Mz.available(d, c.id), Mz.count(d, c.id)
         V.card(c.id, false, gx, gy, gw, copt(cell.rot, nil, used >= avail,
-            s > .02 and C.rarities[c.rarity].color or nil, s, s > .02 and T.gold or nil, .5 * s, true))
+            s > .02 and C.rarities[c.rarity].color or nil, s, s > .02 and T.gold or nil, .5 * s, true, offGray(app, c.id)))
         local tx, ty = gx - 26, gy + gw * .7 - 4
         T.color({.03,.02,.05}, .95); V.chamfer(tx, ty, 52, 18, 1, 3)
         T.text(used .. "/" .. avail, tx, ty + 1, "bold", 13, used > 0 and T.gold or T.muted, 52, "center")
@@ -524,6 +528,7 @@ S.clickCard = clickCard
 -- Mete una carta en el mazo de este modo, con los mismos avisos que el botón «Meter en el mazo».
 function S.addToDeck(app, id)
     local d = Mz.data(app)
+    if offTouch(app, id) then return end
     if #d.mazo >= Mz.SIZE then app:notify("Tu mazo ya tiene 17 cartas. Saca una antes de meter otra."); app:play("error")
     elseif not Mz.add(d, id) then app:notify("No tienes más copias de esta carta."); app:play("error")
     else app:play("slide"); S.pop = {id=id, t=app.t}; app:save() end
@@ -537,6 +542,7 @@ function S.openCardView(app, id, ox, oy, ow, readonly)
     local prevModal = readonly and app.modal or nil
     local function close() if not closing then closing = app.t; app:play("tap") end end
     local function add()
+        if offTouch(app, id) then return end
         if #d.mazo >= Mz.SIZE then app:notify("Tu mazo ya tiene 17 cartas. Saca una antes de meter otra."); app:play("error")
         elseif not Mz.add(d, id) then app:notify("No tienes más copias de esta carta."); app:play("error")
         else app:play("slide"); S.pop = {id=id, t=app.t}; app:save() end
@@ -602,7 +608,7 @@ function S.openCardView(app, id, ox, oy, ow, readonly)
                 end
                 ty = ty + 22 + extra
             end
-            T.text(C.typeName(id) .. " · " .. C.rarities[card.rarity].name .. (readonly and "" or (" · En tu mazo " .. used .. " de " .. avail)),
+            T.text(C.typeName(id) .. (card.black and "" or (" · " .. C.rarities[card.rarity].name)) .. (readonly and "" or (" · En tu mazo " .. used .. " de " .. avail)),
                 0, ty, "ui", 16, T.muted, T.W, "center")
             local endY = V.keywordHelp(id, CX - 270, ty + 30, 540, nil, 628)
             if endY == ty + 30 and card.flavor and card.flavor ~= "" then

@@ -238,9 +238,15 @@ function S.draw(app)
         T.button(app, "o_tut", "Volver a ver el tutorial", PX + 32, y + 8, 300, 46, function()
             app.data.tutorialAgain = true
             app.data.seenBazaar = nil
+            require("ui.guide").resetTips(app)     -- los consejos de «primera vez» de Jester vuelven a salir
             app:save()
             app:notify("El tutorial saldrá en tu próxima expedición.", T.gold)
         end, {size=16})
+        if not app.mobile then
+            T.button(app, "o_prac", "Tutorial básico (duelo)", PX + 352, y + 8, 300, 46, function()
+                require("ui.practice").start(app, {back = "menu"})
+            end, {size=16})
+        end
         -- las actualizaciones se hacen desde el launcher (en el móvil, descargando el APK nuevo)
         if app.mobile then
             T.button(app, "o_upd", "Descargar la última versión", PX + 352, y + 8, 300, 46, function()

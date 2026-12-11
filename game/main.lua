@@ -46,6 +46,7 @@ local V = require("ui.cardview")
 local S = require("save")
 local A = require("audio")
 local Gd = require("ui.guide")
+local Tutor = require("ui.tutor")
 local Seal = require("ui.sello")
 local RF = require("ui.runfx")
 local Cur = require("ui.cursor")
@@ -496,9 +497,10 @@ function love.update(dt)
         end
     end
     RF.update(app, dt)
+    pcall(Tutor.update, app, dt)   -- consejos de Jester (antes que la escena: apaga el viejo tutorial() del duelo)
     if app.scene and app.scene.update and not RF.blocksScene() then app.scene.update(app, dt) end
     Gd.update(app)
-    Cur.maybeAsk(app)   -- primer arranque: el bufón pregunta qué mano quieres
+    Cur.maybeAsk(app)   -- primer arranque: Jester pregunta qué mano quieres
     pcall(Grab.update, app)   -- menú: pulsado -> cogido (al mantener o arrastrar)
 end
 

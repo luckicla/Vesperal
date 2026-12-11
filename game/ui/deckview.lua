@@ -151,7 +151,7 @@ function D.open(app, opts)
                 local def = C.byId[pin.id]
                 local ty = py + 138 + cw * 1.4 + 8
                 T.text(def.name .. "  ×" .. countOf(pin.id), px + 16, ty, "bold", 16, T.paper, pw - 32, "center")
-                T.text(C.typeName(pin.id) .. " · " .. C.rarities[def.rarity].name, px + 16, ty + 22, "ui", 13, T.muted, pw - 32, "center")
+                T.text(C.typeName(pin.id) .. (def.black and "" or (" · " .. C.rarities[def.rarity].name)), px + 16, ty + 22, "ui", 13, T.muted, pw - 32, "center")
                 local endY = V.keywordHelp(pin.id, px + 16, ty + 46, pw - 32, nil, py + ph - 6)
                 if endY == ty + 46 and def.flavor and def.flavor ~= "" then
                     T.text(def.flavor, px + 16, ty + 50, "italic", 14, T.muted, pw - 32, "center")
