@@ -277,6 +277,17 @@ function S.draw(app)
             T.spaced("Online", rect.x, ly0 + h * s - 4 + (1 - ok) * 10, "display", 26, T.gold, rect.w, "center", .5, IS and ok or lk)
         end
         g.pop()
+        -- Milo, sentado en la R del logo: se le puede pulsar para hablar con él (ui/milochat.lua)
+        if newLogo and not IS and not app.modal and not app.guide then
+            local MC = require("ui.milochat")
+            local hx, hy, hw, hh = MC.hitRect(Z.menuLogo)
+            if hx then
+                T.hit(app, hx, hy, hw, hh, function() MC.open(app) end, "milo_chat")
+                if T.inside(hx, hy, hw, hh, app.mx or -1, app.my or -1) then
+                    T.text("¡Háblame! :3", hx - 40, hy + hh + 2 + math.sin(app.t * 4) * 3, "bold", 16, {1, .7, .88}, hw + 80, "center")
+                end
+            end
+        end
     else
         Z.menuLogo = nil
         T.shadowText("VESPERIAL", T.W / 2 - 300, 70, "display", 90, T.gold, 600, "center")

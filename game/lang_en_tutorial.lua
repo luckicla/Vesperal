@@ -80,4 +80,5 @@ return {
     ["No cuenta para nada: sal cuando quieras."] = "It doesn't count: leave whenever you like.",
     ["Salir de la prueba"] = "Leave practice",
     ["¡Prueba superada! Ya puedes jugar contra gente de verdad."] = "Practice passed! You're ready to play real people.",
+    ["¡Háblame! :3"] = "Talk to me! :3",
 }
