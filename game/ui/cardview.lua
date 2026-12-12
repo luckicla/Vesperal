@@ -3346,8 +3346,8 @@ function V.card(id, up, x, y, w, o)
     o = o or {}
     -- Sketch (BlackCard): carta de papel dibujada a lápiz, en su propio módulo (ui/sketchcard.lua)
     if (id == "s4_sketch" or o.sketch) and not o.back and (o.flip or 1) > 0 then
-        local fdy0 = V.floatOf(id, x, y, w, o)
-        return require("ui.sketchcard").card(id, up, x, y + fdy0, w, o)
+        -- la carta no flota: está quieta en idle y lo que se mueve es lo de dentro (líneas, letras, capas)
+        return require("ui.sketchcard").card(id, up, x, y, w, o)
     end
     V.costOverride = o.cost   -- coste real (Colosos) en lugar del de la carta; lo lee badgeCtx
     LC.on = false

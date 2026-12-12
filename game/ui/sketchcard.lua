@@ -5,8 +5,9 @@
 --     ilustración (o su Full Art) pasada a lápiz con un shader. Ataque y vida reales (V.liveStats en la mesa).
 --   * opts.sketchAnim = 0..1: animación de copiar (la ilustración se va dibujando de arriba abajo; con Full Art, la carta se
 --     arruga en una bola y se vuelve a abrir). La lanza scenes/combat.lua con el aviso «sketch_copy» de logic/fight.lua.
--- Arte opcional (art/blackcard/s4_sketch/): papel.png (fondo de papel). Cuando lleguen las piezas de ChatGPT (personaje,
--- marco, gemas...) se enganchan aquí; mientras, lo que falta se dibuja con trazos de lápiz.
+-- Arte (art/blackcard/s4_sketch/, de ChatGPT): carta/ (papel, marco_1..3, gemas, escudos, sello), personaje/ (el stickman:
+-- neutro, mira, lanza, dibuja, orgulloso, sorprendido; 3 fotogramas), ilustracion/ (capas con parallax), lupa/ (lupa, orbe,
+-- estela, chispas) y efectos/ (bola_1..5 para arrugarse, arrugas_full, rayado_lapiz). Lo que falte se dibuja con trazos.
 local T = require("ui.theme")
 local C = require("data.cards")
 local g = love.graphics
@@ -85,15 +86,26 @@ local function htext(str, x, y, kind, size, col, a, s, maxw, align, seed)
     local w = f0:getWidth(str)
     if maxw and align == "center" then x = x + (maxw - w) / 2 end
     g.setFont(fk)
-    T.color(col or INK, a)
+    -- parece DIBUJADA a lápiz: grafito (algo más claro que la tinta), doble trazo desplazado, y cada letra con su tamaño,
+    -- su giro y su temblor, que cambian con el boil
+    local c0 = col or INK
+    local gc = {c0[1] * .75 + .3 * .25, c0[2] * .75 + .3 * .25, c0[3] * .75 + .32 * .25}
     local bf = boilFrame()
+    local fh = f0:getHeight()
     local i = 0
     for ch in str:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
         i = i + 1
+        local cw = f0:getWidth(ch)
         if ch ~= " " then
-            g.print(ch, x + hash(seed + i, bf) * .35, y + hash(seed + i * 3, bf) * .55, hash(seed + i * 7, bf) * .025, 1 / k, 1 / k)
+            local sc = (1 + hash(seed + i * 5, bf) * .07) / k
+            local rot = hash(seed + i * 7, bf) * .07
+            local px, py = x + cw / 2 + hash(seed + i, bf) * .4, y + fh / 2 + hash(seed + i * 3, bf) * .7
+            T.color(gc, (a or 1) * .45)
+            g.print(ch, px + hash(seed + i * 11, bf) * .7, py + hash(seed + i * 13, bf) * .7, rot - .02, sc, sc, cw * k / 2, fh * k / 2)
+            T.color(gc, (a or 1) * .95)
+            g.print(ch, px, py, rot, sc, sc, cw * k / 2, fh * k / 2)
         end
-        x = x + f0:getWidth(ch)
+        x = x + cw
     end
 end
 local function wrapLines(str, kind, size, maxw)
@@ -139,7 +151,9 @@ local function pencilArt(id, rx, ry, rw, rh, a, reveal, full)
         -- recorte en coordenadas de pantalla: se calcula con la transformación actual
         local x1, y1 = g.transformPoint(rx, ry)
         local x2, y2 = g.transformPoint(rx + rw, ry + rh * reveal)
-        g.intersectScissor(math.min(x1, x2), math.min(y1, y2), math.abs(x2 - x1) + 1, math.abs(y2 - y1) + 1)
+        if x1 and y1 and x2 and y2 then
+            g.intersectScissor(math.min(x1, x2), math.min(y1, y2), math.abs(x2 - x1) + 1, math.abs(y2 - y1) + 1)
+        end
     end
     if sh then g.setShader(sh); sh:send("boil", boilFrame()) end
     if full and T.image("art/fullart/" .. id .. ".png") then
@@ -157,6 +171,17 @@ local function pencilArt(id, rx, ry, rw, rh, a, reveal, full)
         V.art(id, rx, ry, rw, rh, .45, a)
     end
     if sh then g.setShader() end
+    -- rayado de lápiz encima (efectos/rayado_lapiz.png, en mosaico)
+    local ray = S.img and S.img("efectos/rayado_lapiz")
+    if ray then
+        ray:setWrap("repeat", "repeat")
+        S.rq = S.rq or {}
+        local qk = math.floor(rw) .. "x" .. math.floor(rh)
+        local rq = S.rq[qk]
+        if not rq then rq = g.newQuad(0, 0, rw * 2.5, rh * 2.5, ray:getWidth(), ray:getHeight()); S.rq[qk] = rq end
+        T.color({1, 1, 1}, a * .55)
+        g.draw(ray, rq, rx, ry, 0, .4, .4)
+    end
     if sx then g.setScissor(sx, sy, sw, shh) else g.setScissor() end
     if reveal < 1 then   -- el lápiz que va dibujando
         local yy = ry + rh * reveal
@@ -173,6 +198,57 @@ local function kwLine(id)
     return table.concat(names, " · ")
 end
 
+-- imagen de las piezas de ChatGPT (art/blackcard/s4_sketch/<carpeta>/<nombre>.png), suavizada al reducir
+local imgs = {}
+local function im(name)
+    local v = imgs[name]
+    if v == nil then
+        v = T.image(DIR .. name .. ".png") or false
+        if v then require("ui.cardview").smooth(v) end
+        imgs[name] = v
+    end
+    return v or nil
+end
+S.img = im
+-- dibuja una imagen ocupando el rectángulo (x, y, w, h)
+local function put(i, x, y, w, h, a, c)
+    if not i then return false end
+    T.color(c or {1, 1, 1}, a)
+    g.draw(i, x, y, 0, w / i:getWidth(), h / i:getHeight())
+    return true
+end
+-- dibuja una imagen centrada en (cx, cy) con lado mayor = size
+local function putC(i, cx, cy, size, a, rot)
+    if not i then return false end
+    local iw, ih = i:getDimensions()
+    local sc = size / math.max(iw, ih)
+    T.color({1, 1, 1}, a)
+    g.draw(i, cx, cy, rot or 0, sc, sc, iw / 2, ih / 2)
+    return true
+end
+-- malla con forma de carta (rectángulo de esquinas redondeadas) para pintar el papel sin stencil
+function S.roundMesh(w, h, r)
+    local v = {{w / 2, h / 2, .5, .5}}
+    local function add(x, y) v[#v + 1] = {x, y, x / w, y / h} end
+    local corners = {{w - r, r, -math.pi / 2}, {w - r, h - r, 0}, {r, h - r, math.pi / 2}, {r, r, math.pi}}
+    for _, c in ipairs(corners) do
+        for i = 0, 6 do
+            local an = c[3] + i / 6 * math.pi / 2
+            add(c[1] + math.cos(an) * r, c[2] + math.sin(an) * r)
+        end
+    end
+    v[#v + 1] = {v[2][1], v[2][2], v[2][3], v[2][4]}
+    return g.newMesh(v, "fan", "static")
+end
+-- zonas del marco (marco_N.png, 1200x1680 = carta x4)
+local ART = {x = 10, y = 48, w = 278, h = 211}
+
+-- pose del señor (stickman): neutro / mira / lanza / dibuja / orgulloso / sorprendido; 3 fotogramas de boil
+local function stickman(state, x, y, w, h, a)
+    local bf = boilFrame() + 1
+    return put(im("personaje/sketch_" .. state .. "_" .. bf) or im("personaje/sketch_neutro_" .. bf), x, y, w, h, a)
+end
+
 -- Dibuja la carta de papel centrada en (x, y) con ancho w (mismo contrato que V.card).
 function S.card(id, up, x, y, w, o)
     o = o or {}
@@ -185,122 +261,150 @@ function S.card(id, up, x, y, w, o)
     if o.gray then dim = dim * .8 end
     local anim = o.sketchAnim
     local full = (not blank) and C.isFull and C.isFull[id] and o.sketchFull ~= false and T.image("art/fullart/" .. id .. ".png") and true or false
-    -- arrugarse (Full Art): 0..1 de la animación -> escala y giro
+    -- animación de copiar: con Full Art la hoja se arruga (bola_1..5) y se reabre; si no, se va dibujando la copia
     local crumple, reveal = 0, 1
     if anim and anim < 1 then
         if full then crumple = anim < .5 and (anim / .5) or (1 - (anim - .5) / .5)
         else reveal = math.max(0, math.min(1, (anim - .45) / .55)) end
     end
-    local cs = 1 - crumple * .8
-    -- parallax con el ratón (en unidades de carta)
+    -- parallax con el ratón
     local app = rawget(_G, "VESPERAL")
     local px, py = 0, 0
-    if app and app.mx and not o.board then
-        px = math.max(-1, math.min(1, (app.mx - x) / (w * 1.5)))
-        py = math.max(-1, math.min(1, (app.my - y) / (w * 2)))
-    elseif app and app.mx then
-        px = math.max(-1, math.min(1, (app.mx - x) / 600)) * .6
-        py = math.max(-1, math.min(1, (app.my - y) / 400)) * .6
+    if app and app.mx then
+        local kx, ky = o.board and 600 or w * 1.5, o.board and 400 or w * 2
+        px = math.max(-1, math.min(1, (app.mx - x) / kx)) * (o.board and .6 or 1)
+        py = math.max(-1, math.min(1, (app.my - y) / ky)) * (o.board and .6 or 1)
     end
-    local ox = function(d) return -px * d, -py * d end
+    local function ox(d) return -px * d, -py * d end
+    local function still() return 0, 0 end   -- marco, texto, gemas y libreta: quietos (solo tiemblan)
+    local fac = dim
+    local tint = {fac, fac, fac}
     g.push()
     g.translate(x, y)
-    g.rotate((o.rot or 0) + crumple * 4.2)
-    g.scale(s * cs, s * cs)
+    g.rotate(o.rot or 0)
+    g.scale(s, s)
     g.translate(-CW / 2, -CH / 2)
-    local fac = dim
-    local col = function(c) return {c[1] * fac, c[2] * fac, c[3] * fac} end
-    -- sombra
-    T.rrect(6, 10, CW, CH, 16, {0, 0, 0}, .35 * a)
-    -- papel (con bola: elipse)
-    local paper = T.image(DIR .. "papel.png")
-    if crumple > .55 then
-        T.color(col({.88, .88, .9}), a)
-        g.ellipse("fill", CW / 2, CH / 2, CW * .5, CH * .42, 24)
-        for i = 1, 9 do wline({CW / 2 + hash(i, 1) * 90, CH / 2 + hash(i, 2) * 110, CW / 2 + hash(i, 3) * 120, CH / 2 + hash(i, 4) * 120}, i * 13, 2, 2, GRAPH, a * .7) end
-        g.pop()
+    -- arrugándose: la hoja hecha bola (5 fotogramas) en lugar de la carta
+    if crumple > .12 then
+        local fr = math.max(1, math.min(5, math.ceil((crumple - .12) / .88 * 5)))
+        if not put(im("efectos/bola_" .. fr), 0, 0, CW, CH, a, tint) then
+            T.color(tint, a); g.ellipse("fill", CW / 2, CH / 2, CW * (1 - crumple * .7) * .5, CH * (1 - crumple * .7) * .42, 24)
+        end
+        g.pop(); T.color({1, 1, 1})
         return
     end
+    -- sombra y papel con forma de carta (esquinas redondeadas) y su canto
+    T.rrect(6, 10, CW, CH, 16, {0, 0, 0}, .35 * a)
+    local paper = im("carta/papel_carta")
     if paper then
-        require("ui.cardview").smooth(paper)
-        T.color(col({1, 1, 1}), a)
-        g.draw(paper, 0, 0, 0, CW / paper:getWidth(), CH / paper:getHeight())
+        S.mesh = S.mesh or S.roundMesh(CW, CH, 14)
+        S.mesh:setTexture(paper)
+        T.color(tint, a)
+        g.draw(S.mesh, 0, 0)
     else
-        T.rrect(0, 0, CW, CH, 14, col({.9, .9, .92}), a)
-    end
-    -- arrugas al volver a abrirse
-    if crumple > 0 then
-        for i = 1, 14 do wline({hash(i, 5) * CW * .5 + CW / 2, hash(i, 6) * CH * .5 + CH / 2, hash(i, 7) * CW * .5 + CW / 2, hash(i, 8) * CH * .5 + CH / 2}, i * 7, 1, 1.2, {.5, .5, .55}, a * crumple) end
+        T.rrect(0, 0, CW, CH, 14, {.9 * fac, .9 * fac, .92 * fac}, a)
     end
     local seed = (o.sparkSeed or 0) * 100 + #id * 7
+    local bf = boilFrame() + 1
     if full then
-        -- Full Art a lápiz: ocupa toda la carta
-        local fx1, fy1 = ox(3)
-        pencilArt(id, 8 + fx1, 8 + fy1, CW - 16, CH - 16, a * fac, 1, true)
-        wrect(8, 8, CW - 8, CH - 8, seed + 1, 1.2, 2, GRAPH, a, true)
-        local nx, ny = ox(6)
-        T.rrect(56 + nx, 14 + ny, CW - 70, 32, 8, {.95, .95, .95}, .78 * a)
-        htext(cd.name, 60 + nx, 17 + ny, "handB", 20, INK, a, s * cs, CW - 78, "center", seed + 11)
+        -- Full Art a lápiz en toda la carta, con las arrugas de haberse arrugado
+        local fx1, fy1 = still()
+        -- a sangre en toda la carta, como las Full Art de verdad (sin marco ni nombre: solo las gemas encima)
+        pencilArt(id, 3 + fx1, 3 + fy1, CW - 6, CH - 6, a * fac, 1, true)
+        put(im("efectos/arrugas_full"), 0, 0, CW, CH, a * .8)
     else
         -- capa 1: líneas de libreta (caja de texto)
-        local lx, ly = ox(1.2)
+        local lx, ly = still()
         for i = 0, 5 do
-            local yy = 296 + i * 19 + ly
-            wline({18 + lx, yy, 100 + lx, yy + .6, 190 + lx, yy - .5, CW - 18 + lx, yy + .3}, seed + 40 + i * 9, .9, 1, {.55, .64, .8}, a * .8)
+            local yy = 300 + i * 18 + ly
+            wline({16 + lx, yy, 100 + lx, yy + .6, 190 + lx, yy - .5, CW - 16 + lx, yy + .3}, seed + 40 + i * 9, .9, 1, {.55, .64, .8}, a * .8)
         end
-        wline({44 + lx, 288 + ly, 45 + lx, 350 + ly, 44 + lx, 410 + ly}, seed + 120, .7, 1, {.85, .45, .45}, a * .8)
-        -- capa 2: ventana de la ilustración
-        local ax, ay = ox(2.4)
-        if blank then
-            -- hueco del señor del monóculo (arte pendiente): óvalo discontinuo
-            local ill = T.image("art/ilustraciones/s4_sketch.png")
-            if ill then
-                pencilArt("s4_sketch", 16 + ax, 52 + ay, 268, 201, a * fac, 1, false)
-            else
-                local bf = boilFrame()
-                g.setLineWidth(1.6)
-                T.color(GRAPH, a * .6)
-                for i = 0, 13 do
-                    local a0 = i / 14 * math.pi * 2 + hash(i, bf) * .03
-                    g.arc("line", "open", 150 + ax, 150 + ay, 74, a0, a0 + .24, 4)
+        wline({42 + lx, 292 + ly, 43 + lx, 350 + ly, 42 + lx, 406 + ly}, seed + 120, .7, 1, {.85, .45, .45}, a * .8)
+        -- capa 2: ilustración en capas con parallax (fondo, garabatos, señor, mesa, delante)
+        local G = 1.05   -- un poco más grandes que la ventana: el parallax no deja huecos
+        local gw, gh = ART.w * G, ART.h * G
+        local gx0, gy0 = ART.x - (gw - ART.w) / 2, ART.y - (gh - ART.h) / 2
+        local function layer(name, d, al)
+            local dx, dy = ox(d)
+            return put(im("ilustracion/" .. name), gx0 + dx, gy0 + dy, gw, gh, (al or 1) * a, tint)
+        end
+        -- recorte a la ventana (caja de pantalla de sus 4 esquinas: con la carta girada asoma un pelín, nada grave)
+        local osx, osy, osw, osh = g.getScissor()
+        do
+            local minx, miny, maxx, maxy
+            for _, pt in ipairs({{ART.x, ART.y}, {ART.x + ART.w, ART.y}, {ART.x, ART.y + ART.h}, {ART.x + ART.w, ART.y + ART.h}}) do
+                local qx, qy = g.transformPoint(pt[1], pt[2])
+                if qx and qy then
+                    minx = math.min(minx or qx, qx); maxx = math.max(maxx or qx, qx)
+                    miny = math.min(miny or qy, qy); maxy = math.max(maxy or qy, qy)
                 end
-                htext("?", 141 + ax, 120 + ay, "handB", 46, GRAPH, a * .7, s * cs, nil, nil, seed + 5)
             end
-        else
-            pencilArt(id, 16 + ax, 52 + ay, 268, 201, a * fac, reveal, false)
+            if minx then g.intersectScissor(minx, miny, maxx - minx + 1, maxy - miny + 1) end
         end
-        wrect(16 + ax, 52 + ay, 284 + ax, 253 + ay, seed + 2, 1.1, 1.8, GRAPH, a, false)
-        -- capa 3: marco, nombre, tipo y texto
-        local fx, fy = ox(3.6)
-        wrect(6 + fx, 6 + fy, CW - 6 + fx, CH - 6 + fy, seed + 3, 1.3, 2, GRAPH, a, true)
-        wrect(58 + fx, 14 + fy, CW - 14 + fx, 46 + fy, seed + 4, .9, 1.4, GRAPH, a, false)
+        layer("capa_fondo", .6)
+        layer("capa_garabatos", 1.6)
+        local sx, sy = ox(2.8)
+        if blank then
+            local pose = o.sketchPose or (o.hover and "mira") or "neutro"
+            stickman(pose, gx0 + sx, gy0 + sy, gw, gh, a)
+        else
+            -- la copia, dibujada a lápiz en el marco del boceto
+            pencilArt(id, ART.x + 26 + sx, ART.y + 20 + sy, ART.w - 52, ART.h - 40, a * fac, reveal, false)
+            if reveal < 1 then
+                -- mientras dibuja: el señor, pequeño, dibujando en una esquina
+                stickman("dibuja", gx0 + gw * .52 + sx, gy0 + gh * .42 + sy, gw * .5, gh * .5, a)
+            end
+        end
+        layer("capa_mesa", 3.8)
+        layer("capa_delante", 5.2)
+        if osx then g.setScissor(osx, osy, osw, osh) else g.setScissor() end
+        -- capa 3: marco a lápiz (3 fotogramas), nombre, tipo y texto
+        local fx, fy = still()
+        if not put(im("carta/marco_" .. bf), fx, fy, CW, CH, a) then wrect(6 + fx, 6 + fy, CW - 6 + fx, CH - 6 + fy, seed + 3, 1.3, 2, GRAPH, a, true) end
         local nm = blank and "Sketch" or cd.name
-        local nsize = #nm > 16 and 17 or 22
-        htext(nm, 60 + fx, 17 + fy + (22 - nsize) * .5, "handB", nsize, INK, a, s * cs, CW - 76, "center", seed + 6)
-        wrect(16 + fx, 258 + fy, CW - 16 + fx, 280 + fy, seed + 7, .7, 1.2, GRAPH, a, false)
-        htext(blank and "Criatura de papel" or "Copia de papel", 24 + fx, 260 + fy, "hand", 13, {.35, .35, .4}, a, s * cs, nil, nil, seed + 8)
+        local nsize = #nm > 16 and 17 or 21
+        htext(nm, 56 + fx, 16 + fy + (21 - nsize) * .5, "handB", nsize, INK, a, s, CW - 70, "center", seed + 6)
+        htext(blank and "Criatura de papel" or "Copia de papel", 16 + fx, 262 + fy, "hand", 13, {.35, .35, .4}, a, s, nil, nil, seed + 8)
         local kws = blank and "Impresión" or kwLine(id)
         local body = blank and "Copia la criatura de enfrente con todo, con 1 de vida y Prisa, y ataca al momento." or (cd.text or "")
-        local yy = 289 + fy
+        local yy = 293 + fy
+        if blank then putC(im("carta/sello_impresion"), 70 + fx, yy + 10, 26, a) end
         if kws ~= "" then
-            for _, ln in ipairs(wrapLines(kws, "handB", 15, 220)) do htext(ln, 52 + fx, yy, "handB", 15, {.55, .12, .12}, a, s * cs, 220, "center", seed + 20); yy = yy + 19 end
+            for _, ln in ipairs(wrapLines(kws, "handB", 15, 210)) do htext(ln, 50 + fx, yy, "handB", 15, {.55, .12, .12}, a, s, 210, "center", seed + 20); yy = yy + 18 end
         end
-        for _, ln in ipairs(wrapLines(body, "hand", 13.5, 214)) do
+        for _, ln in ipairs(wrapLines(body, "hand", 13.5, 208)) do
             if yy > 372 then break end
-            htext(ln, 55 + fx, yy, "hand", 13.5, INK, a, s * cs, 214, "center", seed + 30 + yy)
-            yy = yy + 19
+            htext(ln, 52 + fx, yy, "hand", 13.5, INK, a, s, 208, "center", seed + 30 + yy)
+            yy = yy + 18
         end
     end
-    -- capa 4: gemas (coste, ataque, vida)
-    local gx, gy = ox(5)
+    -- capa 4: gemas (coste, ataque, vida) con los números escritos a mano encima
+    local gx, gy = still()
     local live = require("ui.cardview").liveStats
-    local cost = blank and 3 or (C.cost and C.cost(id, up) or cd.cost)
-    local atk, hp
-    if blank then atk = "-" else atk = tostring(live and live.atk or (C.stats(id, up))) end
-    hp = tostring(live and live.hp or 1)
-    gem(30 + gx, 30 + gy, 21, {.3, .45, .9}, tostring(cost), s * cs, seed + 300, a)
-    gem(34 + gx, CH - 34 + gy, 23, {.85, .3, .3}, atk, s * cs, seed + 400, a)
-    gem(CW - 34 + gx, CH - 34 + gy, 23, {.3, .7, .4}, hp, s * cs, seed + 600, a)
+    local cost = blank and 3 or (C.cost(id, up) or cd.cost)
+    local atk = blank and "-" or tostring(live and live.atk or (C.stats(id, up)))
+    local hp = tostring(live and live.hp or 1)
+    local function badge(name, cx, cy, size, num, col, fallbackCol)
+        if putC(im(name), cx, cy, size, a) then
+            if num then
+                local f0 = T.font("handB", 24)
+                local nx, ny = cx - f0:getWidth(num) / 2, cy - f0:getHeight() / 2 - 1
+                for _, d in ipairs({{-1.6, 0}, {1.6, 0}, {0, -1.6}, {0, 1.6}}) do   -- borde de papel: se lee encima del dibujo
+                    htext(num, nx + d[1], ny + d[2], "handB", 24, {.96, .96, .95}, a, s, nil, nil, seed + cx)
+                end
+                htext(num, nx, ny, "handB", 24, col or INK, a, s, nil, nil, seed + cx)
+            end
+        else
+            gem(cx, cy, size * .42, fallbackCol, num or "-", s, seed + cx, a)
+        end
+    end
+    badge("carta/gema_mana_" .. bf, 30 + gx, 30 + gy, 50, tostring(cost), INK, {.3, .45, .9})
+    if blank then badge("carta/ataque_vacio", 34 + gx, CH - 36 + gy, 54, nil, nil, {.85, .3, .3})
+    else badge("carta/ataque_" .. bf, 34 + gx, CH - 36 + gy, 54, atk, INK, {.85, .3, .3}) end
+    badge("carta/vida_" .. bf, CW - 34 + gx, CH - 36 + gy, 54, hp, INK, {.3, .7, .4})
+    -- canto de la carta: borde redondeado como el de una carta de verdad (doble: oscuro fuera, claro dentro)
+    T.color({.16, .16, .19}, a); g.setLineWidth(3.2); g.rectangle("line", 0, 0, CW, CH, 14, 14)
+    T.color({1, 1, 1}, .55 * a); g.setLineWidth(1.2); g.rectangle("line", 3, 3, CW - 6, CH - 6, 12, 12)
     -- selección / halo (objetivos)
     if o.outline then
         wrect(-4, -4, CW + 4, CH + 4, seed + 7, 1.5, 4, o.outline, (o.outlineAlpha or 1) * a, false)

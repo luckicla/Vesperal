@@ -56,14 +56,32 @@ function SKA.orbs()
                 cx, cy, r = x0 + math.sin(e * 12) * 50, y1 - 70 + e * 140, 26
                 T.rrect(x0 - 70, cy - 2, 140, 4, 2, {1, 1, 1}, .35)
             end
-            g.setLineWidth(2)
-            for i = 1, 8 do
-                local h = math.sin(i * 12.9 + bf * 78.2) * 43758.5; h = h - math.floor(h)
-                local rr = r * (.55 + h * .45)
-                T.color({.2, .2, .23}, .9)
-                g.arc("line", "open", cx, cy, rr, h * 6.28, h * 6.28 + 2.2 + h * 2, 10)
+            local SK = require("ui.sketchcard")
+            local orb = SK.img("lupa/orbe_" .. (math.floor(app.t * 8) % 4 + 1))
+            local est = SK.img("lupa/estela_lapiz")
+            if est and t < .55 then   -- estela detrás mientras vuela
+                local ang = math.atan2(y1 - y0, 0) + math.pi
+                T.color({1, 1, 1}, .8)
+                g.draw(est, cx, cy, ang, r * 3 / est:getWidth(), r * 1.2 / est:getHeight(), est:getWidth(), est:getHeight() / 2)
             end
-            g.setLineWidth(1)
+            if orb then
+                T.color({1, 1, 1}, 1)
+                g.draw(orb, cx, cy, math.sin(app.t * 3) * .2, r * 2.4 / orb:getWidth(), r * 2.4 / orb:getHeight(), orb:getWidth() / 2, orb:getHeight() / 2)
+            else
+                g.setLineWidth(2)
+                for i = 1, 8 do
+                    local h = math.sin(i * 12.9 + bf * 78.2) * 43758.5; h = h - math.floor(h)
+                    T.color({.2, .2, .23}, .9)
+                    g.arc("line", "open", cx, cy, r * (.55 + h * .45), h * 6.28, h * 6.28 + 2.2 + h * 2, 10)
+                end
+                g.setLineWidth(1)
+            end
+            local ch = SK.img("lupa/chispas_lapiz")
+            if ch and t > .5 and t < .7 then   -- chispas al llegar
+                local e = (t - .5) / .2
+                T.color({1, 1, 1}, 1 - e)
+                g.draw(ch, x0, y1, e, (60 + e * 90) / ch:getWidth(), (60 + e * 90) / ch:getHeight(), ch:getWidth() / 2, ch:getHeight() / 2)
+            end
         end
     end
 end
