@@ -3344,6 +3344,11 @@ end
 
 function V.card(id, up, x, y, w, o)
     o = o or {}
+    -- Sketch (BlackCard): carta de papel dibujada a lápiz, en su propio módulo (ui/sketchcard.lua)
+    if (id == "s4_sketch" or o.sketch) and not o.back and (o.flip or 1) > 0 then
+        local fdy0 = V.floatOf(id, x, y, w, o)
+        return require("ui.sketchcard").card(id, up, x, y + fdy0, w, o)
+    end
     V.costOverride = o.cost   -- coste real (Colosos) en lugar del de la carta; lo lee badgeCtx
     LC.on = false
     local fdy, frot = V.floatOf(id, x, y, w, o)
@@ -3589,6 +3594,7 @@ function V.unitCard(unit, atk, x, y, w, o)
         hover = o.hover and true or false, hkey = "unit:" .. tostring(o.key or unit.uid or unit),
         dimK = (o.dim and .6 or 1) * (unit.stun and .78 or 1), tilt = o.tilt, outline = o.outline, outlineAlpha = o.outlineAlpha,
         sparkSeed = (unit.uid or 0) * .31,
+        sketch = unit.sketch or nil, sketchAnim = o.sketchAnim, sketchFull = o.sketchFull,
         -- recién llegada (aún no puede atacar): en gris, sin etiquetas encima
         gray = o.gray or (unit.sick and not (unit.kw and unit.kw.haste) and o.showSick and not unit.stun) or nil})
     V.liveStats = nil
@@ -3710,11 +3716,27 @@ function V.keywordHelp(id, x, y, w, extra, maxY)
     if card.equip and card.equip.kw and C.keywords[card.equip.kw] and not card.kw[card.equip.kw] then
         items[#items+1] = C.keywords[card.equip.kw]
     end
+    -- palabras clave que da a otra (Detrás, Pareja, Equipa con segunda palabra clave...) o que nombra su texto
+    -- (p. ej. «Detrás: la de delante tiene Acumula»): también se explican
+    local seen = {}
+    for _, it in ipairs(items) do seen[it] = true end
+    local function addKw(k) local kd = k and C.keywords[k]; if kd and not seen[kd] then seen[kd] = true; items[#items+1] = kd end end
+    addKw(card.behind and card.behind.kw); addKw(card.pairBonus and card.pairBonus.kw); addKw(card.equip and card.equip.kw2)
+    if card.text and card.text ~= "" then
+        for k, kd in pairs(C.keywords) do
+            if not seen[kd] and kd.name and #kd.name > 2 and card.text:find(kd.name, 1, true) then seen[kd] = true; items[#items+1] = kd end
+        end
+    end
     -- términos de la Casa de Eclipse (Augurio, Combo, Silencio...)
-    for _, k in ipairs(card.terms or {}) do if C.terms and C.terms[k] then items[#items+1] = C.terms[k] end end
+    for _, k in ipairs(card.terms or {}) do if C.terms and C.terms[k] and not seen[C.terms[k]] then seen[C.terms[k]] = true; items[#items+1] = C.terms[k] end end
+    if card.text and card.text ~= "" and C.terms then
+        for _, td in pairs(C.terms) do
+            if not seen[td] and td.name and #td.name > 3 and card.text:find(td.name, 1, true) then seen[td] = true; items[#items+1] = td end
+        end
+    end
     for _, e in ipairs(extra or {}) do items[#items+1] = e end
-    if card.instant then table.insert(items, 1, C.keywords.instant) end
-    if card.type == "reinforce" then table.insert(items, 1, C.keywords.reinforce) end
+    if card.instant and not seen[C.keywords.instant] then table.insert(items, 1, C.keywords.instant) end
+    if card.type == "reinforce" and not seen[C.keywords.reinforce] then table.insert(items, 1, C.keywords.reinforce) end
     -- estados (p. ej. «Aturdida»): siempre los primeros, con su color
     for i = #items, 1, -1 do
         if items[i].first then table.insert(items, 1, table.remove(items, i)) end

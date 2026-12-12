@@ -30,6 +30,43 @@ local PANEL = {x=912, y=318, w=356, h=394}
 local suitCol = function(s) return C.suits[s].color end
 
 local app, run, f, view
+-- Sketch: progreso 0..1 de la animación de copiar (nil cuando acaba) y orbe de lápiz entre las dos cartas
+local SKA = {}
+function SKA.k(a)
+    local k = (app.t - a.t0) / a.dur
+    if k >= 1 then return nil end
+    return k
+end
+function SKA.orbs()
+    if not view.sketchAnim then return end
+    local bf = math.floor(app.t * 8) % 3
+    for key, a in pairs(view.sketchAnim) do
+        local k = SKA.k(a)
+        if not k then view.sketchAnim[key] = nil
+        elseif not a.full and k < .5 then
+            local foe = a.side == "p" and "e" or "p"
+            local x0, y0, y1 = LANE_X[a.lane], ROW_Y[a.side], ROW_Y[foe]
+            local t = k / .5
+            local cx, cy, r
+            if t < .55 then   -- vuela hasta la carta de enfrente
+                local e = t / .55; e = e * e * (3 - 2 * e)
+                cx, cy, r = x0 + math.sin(e * math.pi) * 60, y0 + (y1 - y0) * e, 16 + e * 10
+            else              -- la escanea de arriba abajo
+                local e = (t - .55) / .45
+                cx, cy, r = x0 + math.sin(e * 12) * 50, y1 - 70 + e * 140, 26
+                T.rrect(x0 - 70, cy - 2, 140, 4, 2, {1, 1, 1}, .35)
+            end
+            g.setLineWidth(2)
+            for i = 1, 8 do
+                local h = math.sin(i * 12.9 + bf * 78.2) * 43758.5; h = h - math.floor(h)
+                local rr = r * (.55 + h * .45)
+                T.color({.2, .2, .23}, .9)
+                g.arc("line", "open", cx, cy, rr, h * 6.28, h * 6.28 + 2.2 + h * 2, 10)
+            end
+            g.setLineWidth(1)
+        end
+    end
+end
 -- Conductor online (game/online/scenes/match_duel.lua). En el juego normal es nil y todo funciona como siempre.
 -- Con conductor, el estado `f` lo manda el servidor y las acciones se envían en vez de ejecutarse aquí:
 --   D.foe                       ficha del rival (nombre, título, retrato) en lugar de K.enemyById[f.enemyId]
@@ -411,6 +448,12 @@ local function onEvent(kind, d)
     elseif kind == "reinforce" then
         X.float(fx, LANE_X[d.lane], ROW_Y[d.side] + 40, "Refuerzo", T.gold, 22, {font="ui"})
         app:play("thud", 1.1)
+    elseif kind == "sketch_copy" then
+        -- Sketch copia la de enfrente: orbe de lápiz de una a otra y la copia se dibuja (o se arruga y reabre si es Full Art)
+        view.sketchAnim = view.sketchAnim or {}
+        view.sketchAnim[d.side .. d.lane] = {t0 = app.t, dur = 1.1 * speed(), full = d.full, side = d.side, lane = d.lane}
+        X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 40, "¡Impresión!", {.85, .85, .9}, 28, {font="display"})
+        app:play("draw")
     elseif kind == "reinforce_in" then
         X.float(fx, LANE_X[d.lane], ROW_Y[d.side] - 40, "¡Refuerzo!", T.gold, 28, {font="display"})
         X.burst(fx, LANE_X[d.lane], ROW_Y[d.side], T.gold, 24, 200, .7, 6)
@@ -902,7 +945,7 @@ end
 function RC.draw(rc, v)
     local k = math.min(1, rc.t / .25)
     local sc = .8 + .2 * k + (rc.t < .5 and math.sin(rc.t * 20) * .04 * (1 - rc.t * 2) or 0)
-    local txt = (rc.extra > 0) and string.format("%d + %d = %d de maná", rc.own, rc.extra, rc.total) or string.format("%d de maná", rc.total)
+    local txt = (rc.extra > 0) and string.format(require("idioma").tr("%d + %d = %d de maná"), rc.own, rc.extra, rc.total) or string.format(require("idioma").tr("%d de maná"), rc.total)
     local w = 250
     local x, y = v.x - w / 2, v.y - HAND_W * v.s * .78 - 46
     g.push(); g.translate(v.x, y + 18); g.scale(sc); g.translate(-v.x, -(y + 18))
@@ -1042,7 +1085,7 @@ local function drawUnit(side, lane, u, glow, dimmed)
     local att = {}
     -- todos los Refuerzos de la fila (con Formación puede haber varios), en orden: el primero es el que sale antes
     for _, b in ipairs(F.backupList and F.backupList(u) or (u.backup and {u.backup} or {})) do
-        att[#att+1] = {id=b.id, up=b.up, kind="reinforce", side=side, pair=C.byId[b.id] and C.byId[b.id].pair == u.id and not u.mute}
+        att[#att+1] = {id=b.id, up=b.up, kind="reinforce", side=side, sketch=b.sketch, pair=C.byId[b.id] and C.byId[b.id].pair == u.id and not u.mute}
     end
     for _, id in ipairs(u.equips or {}) do att[#att+1] = {id=id, kind="equip", side=side} end
     local cx0, cy0 = v.x + ox, v.y + oy
@@ -1075,7 +1118,7 @@ local function drawUnit(side, lane, u, glow, dimmed)
             -- en reposo asoman un poco por arriba a la derecha; al subir se abren en abanico
             local px = cx0 + 10 * k + e * (8 + 18 * (k - 1))
             local py = cy0 - 8 * k - e * (UH * .42 + 22 * (k - 1))
-            V.card(at.id, at.up, px, py, cw, {cos=cosOfSide(side), shadow=e > .1, rot=e * .05 * k, dim=e < .5, glow=(e > .6 or at.pair) and T.gold or nil, glowPulse=.4})
+            V.card(at.id, at.up, px, py, cw, {cos=cosOfSide(side), shadow=e > .1, rot=e * .05 * k, dim=e < .5, glow=(e > .6 or at.pair) and T.gold or nil, glowPulse=.4, sketch=at.sketch})
             if e > .6 then
                 local bc = C.byId[at.id]
                 local tag = at.kind == "reinforce" and "Refuerzo" or "Equipo"
@@ -1136,7 +1179,8 @@ local function drawUnit(side, lane, u, glow, dimmed)
         flash=v.flash, glow=glow, glowPulse=math.sin(app.t * 6) * .3 + .7, showSick=side == "p", liveHp=lHp, liveMax=lMax, face=faceOf(u.id, side),
         scale=(1 + usc) * isc, prio=true, squash=Dg.squash(land), dim=dimmed or nil,
         -- foil: online, el rival lleva los suyos (cos, del servidor); tuyas y contra la IA, los de tu perfil como siempre.
-        cos=cosOfSide(side), foil=(not cosOfSide(side)) and ((not D or side == "p") and V.variant(u.id) or false) or nil})
+        cos=cosOfSide(side), foil=(not cosOfSide(side)) and ((not D or side == "p") and V.variant(u.id) or false) or nil,
+        sketchAnim=view.sketchAnim and view.sketchAnim[side .. lane] and SKA.k(view.sketchAnim[side .. lane]) or nil})
     -- Enamorada (frente al Jester): capa rosa y corazones, con fundido al empezar y al acabar
     view.loveK = view.loveK or {}
     local lk = view.loveK[u.uid or (side .. lane)] or 0
@@ -1721,6 +1765,7 @@ local function drawBurnOld(b, k, w, h, cx, cy)
 end
 
 local function drawBurns()
+    SKA.orbs()   -- Sketch: orbe de lápiz (va aquí, encima de la mesa)
     if not view.burns then return end
     for bi = #view.burns, 1, -1 do
         local b = view.burns[bi]
