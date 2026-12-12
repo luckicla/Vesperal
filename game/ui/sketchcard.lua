@@ -293,8 +293,14 @@ function S.card(id, up, x, y, w, o)
         g.pop(); T.color({1, 1, 1})
         return
     end
-    -- sombra y papel con forma de carta (esquinas redondeadas) y su canto
-    T.rrect(6, 10, CW, CH, 16, {0, 0, 0}, .35 * a)
+    -- sombra y marco exterior igual que el de las demás cartas (BlackCard: negro, como Milo); el papel va dentro
+    T.rrect(6, 10, CW, CH, 20, {0, 0, 0}, .35 * a)
+    T.rrect(0, 0, CW, CH, 20, {.03, .02, .04}, a)
+    T.rrect(3, 3, CW - 6, CH - 6, 18, {.02, .015, .03}, a)
+    g.push()
+    local IN = 8
+    g.translate(IN, IN)
+    g.scale((CW - 2 * IN) / CW, (CH - 2 * IN) / CH)
     local paper = im("carta/papel_carta")
     if paper then
         S.mesh = S.mesh or S.roundMesh(CW, CH, 14)
@@ -402,9 +408,10 @@ function S.card(id, up, x, y, w, o)
     if blank then badge("carta/ataque_vacio", 34 + gx, CH - 36 + gy, 54, nil, nil, {.85, .3, .3})
     else badge("carta/ataque_" .. bf, 34 + gx, CH - 36 + gy, 54, atk, INK, {.85, .3, .3}) end
     badge("carta/vida_" .. bf, CW - 34 + gx, CH - 36 + gy, 54, hp, INK, {.3, .7, .4})
-    -- canto de la carta: borde redondeado como el de una carta de verdad (doble: oscuro fuera, claro dentro)
-    T.color({.16, .16, .19}, a); g.setLineWidth(3.2); g.rectangle("line", 0, 0, CW, CH, 14, 14)
-    T.color({1, 1, 1}, .55 * a); g.setLineWidth(1.2); g.rectangle("line", 3, 3, CW - 6, CH - 6, 12, 12)
+    g.pop()   -- (fin del papel, dentro del marco)
+    -- filetes del marco, como en las demás cartas BlackCard
+    g.setLineWidth(3); T.rrect(4.5, 4.5, CW - 9, CH - 9, 17, {.05, .04, .07}, .95 * a, "line")
+    g.setLineWidth(1); T.rrect(8.5, 8.5, CW - 17, CH - 17, 14, {.20, .18, .25}, .7 * a, "line")
     -- selección / halo (objetivos)
     if o.outline then
         wrect(-4, -4, CW + 4, CH + 4, seed + 7, 1.5, 4, o.outline, (o.outlineAlpha or 1) * a, false)
