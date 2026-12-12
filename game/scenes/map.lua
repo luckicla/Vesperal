@@ -154,7 +154,8 @@ function S.draw(app)
             end
             if can then
                 local p = math.sin(app.t * 3 + c) * .5 + .5
-                T.glow(x, y + bob, r * 2.4, col, .25 + .25 * p + (over and .3 or 0))
+                local gk = n.type == "rest" and .4 or 1   -- la hoguera brillaba demasiado
+                T.glow(x, y + bob, r * 2.4, col, (.25 + .25 * p + (over and .3 or 0)) * gk)
             end
             local scale = (over and 1.12 or 1) * beat
             local P = 3
@@ -235,7 +236,9 @@ function S.draw(app)
     -- leyenda
     local lx = 170
     for _, k in ipairs({"duel", "elite", "event", "shop", "rest", "treasure", "boss"}) do
-        T.icon(icons[k], lx, 676, 10, colors[k])
+        -- el mismo emblema que en el mapa (si existe); si no, el icono de siempre
+        if T.emblem(emblemName[k]) then T.drawEmblem(emblemName[k], lx, 676, 15, 1, 0, true)
+        else T.icon(icons[k], lx, 676, 10, colors[k]) end
         T.text(K.nodeTypes[k].name, lx + 16, 666, "ui", 14, T.muted)
         lx = lx + 140
     end

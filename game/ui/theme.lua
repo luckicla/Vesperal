@@ -771,7 +771,8 @@ function T.button(app, id, label, x, y, w, h, fn, opts)
     end
     local zo = {kind = opts.kind or (h >= 100 and "grande" or (h > 62 and "normal" or "peq")), size = opts.size, icon = opts.icon,
         iconColor = opts.iconColor, font = opts.font, disabled = opts.disabled, selected = opts.selected, content = opts.content,
-        tint = opts.tint, pulse = opts.pulse or (opts.style == "gold" and fn ~= nil and not opts.disabled)}
+        tint = opts.tint, pulse = opts.pulse or (opts.style == "gold" and fn ~= nil and not opts.disabled),
+        gems = opts.gems}   -- («Terminar turno» pide sus gemas en batalla: antes se perdía aquí)
     if opts.recolor ~= nil then zo.recolor = opts.recolor
     elseif opts.style == "danger" then zo.recolor = Z.HUE.red
     elseif opts.style == "orange" then zo.recolor = Z.HUE.gold end

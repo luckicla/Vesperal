@@ -765,7 +765,7 @@ function S.dialogueModal(enemy, line)
             VW.begin(app, x0, y0, w, h)
             local path = enemy.portrait
             if not path and not enemy.mod then path = "art/retratos/" .. (enemy.face or enemy.id) .. ".png" end
-            V.roundPortrait(x0 + 80, y0 + 90, 40, {.80,.62,.20}, path, enemy.art, 1, enemy.kind == "boss" and "boss" or enemy.kind == "elite" and "elite" or nil)
+            V.roundPortrait(x0 + 80, y0 + 90, 40, {.80,.62,.20}, path, enemy.art, 1, enemy.kind == "boss" and "boss" or enemy.kind == "elite" and "elite" or "frame", true)
             T.text(enemy.name, x0 + 150, y0 + 22, "display", 28, T.gold, w - 180)
             T.text(enemy.title or "", x0 + 150, y0 + 58, "ui", 15, T.muted, w - 180)
             T.text(text, x0 + 150, y0 + 88, "body", 20, T.paper, w - 190)
@@ -1358,8 +1358,9 @@ local function drawHero(side)
         if fl > 0 then T.color({1,.3,.25}, fl * .5); g.rectangle("fill", ix, iy, is, is) end
     elseif side == "e" then
         local kind = run and run.fightKind
+        -- mismo retrato que en el mapa: marco pintado y arte a resolución completa (nada de pixel art)
         V.roundPortrait(h.x + ox, h.y + oy, h.r, kind == "boss" and {.80,.62,.20} or border, path, art, 1,
-            kind == "boss" and "boss" or kind == "elite" and "elite" or nil)
+            kind == "boss" and "boss" or kind == "elite" and "elite" or "frame", true)
         if fl > 0 then T.color({1,.3,.25}, fl * .5); V.pixelDisc(h.x + ox, h.y + oy, h.r - 6, 3) end
     else
         local ix, iy, is = V.playerPortrait(h.x + ox, h.y + oy, h.r, art, 1, app.data.options.portraitRes)
