@@ -152,6 +152,8 @@ return {
     ["Pagas 120 fichas. El mercader arranca la última página del libro. Consigues: Página en blanco."] = "You pay 120 chips. The merchant tears the last page out of the book. You get: Blank Page.",
     -- cartas ilustradas por Joana Margareta
     ["Ilus. Joana Margareta"] = "Art: Joana Margareta",
+    ["Diseño de Milo"] = "Milo's design",
+    ["luckicla (boceto original)"] = "luckicla (original sketch)",
     ["Ilustraciones de las cartas especiales"] = "Illustrations of the special cards",
     ["Cicatrices de alas"] = "Wing Scars",
     ["Equipa: +2/+1 e Ira."] = "Equip: +2/+1 and Fury.",

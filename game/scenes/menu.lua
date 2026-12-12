@@ -454,6 +454,7 @@ end
 S.CREDITS = {
     {"Creado por", {"luckicla"}},
     {"Diseño, dirección y arte", {"luckicla"}},
+    {"Diseño de Milo", {"luckicla (boceto original)"}},
     {"Ilustraciones de las cartas especiales", {"Joana Margareta"}},
     {"Música", {"Sketchbook · Unknown Lands · Workshop", "Forbidden Luxuries · Reverence"}},
     {"Tipografías (SIL Open Font License)", {"Pixelify Sans · Cardo · Fira Sans · Archivo Black"}},
@@ -464,7 +465,7 @@ function S.creditsModal(app)
         outside = function() app.modal = nil end,
         draw = function()
             VW.dim(app, .8)
-            local w, h = 560, 520   -- cabe la sección de ilustraciones sin tapar el botón
+            local w, h = 560, 562   -- cabe la sección de ilustraciones sin tapar el botón
             local x, y = T.W / 2 - w / 2, 100
             VW.begin(app, x, y, w, h)
             T.text("Vesperial", x, y + 22, "display", 40, T.gold, w, "center")
