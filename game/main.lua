@@ -483,6 +483,11 @@ function love.update(dt)
     end
     -- ventana del mazo: la misma música, apagada (como al pausar en Balatro)
     if app.modal and app.modal.music then muffle = true end
+    -- abriendo sobres (tienda normal u online): la música se sigue oyendo, pero amortiguada
+    if not muffle then
+        local okB, BZ = pcall(require, "scenes.bazaar")
+        if okB and BZ and BZ.open and (sn == "bazaar" or app.scene == BZ) then muffle = .4 end
+    end
     -- la música del menú empieza DESPUÉS de la intro (o al saltarla): antes solo suenan los efectos del sello
     if not (Seal.intro or app.loading or (app.introPending and sn == "menu")) then
         A.update(music, app.data.options.music * (app.data.options.master or 100) / 100, dt, muffle)

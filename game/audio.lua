@@ -337,7 +337,7 @@ local function members(fam)
     return list
 end
 
--- chosen: pista que debe oírse; muffle: versión apagada (filtro cerrado)
+-- chosen: pista que debe oírse; muffle: versión apagada (true: filtro cerrado; número 0..1: cuánto agudo deja pasar)
 function A.update(chosen, volume, dt, muffle)
     if not A.tracks then return end
     if not A.tracks[chosen] then chosen = A.tracks.menu and "menu" or next(A.tracks) end
@@ -386,7 +386,8 @@ function A.update(chosen, volume, dt, muffle)
         local k = mus.k[name] or 0
         if on then k = math.min(1, k + dt / inT) else k = math.max(0, k - dt / outT) end
         mus.k[name] = k
-        local target = on and (muffle and MUFFLED or 1) or .04
+        -- muffle: true = apagada del todo (pausa, eventos); un número = cuánto pasa (abrir sobres: algo amortiguada)
+        local target = on and ((type(muffle) == "number" and muffle) or (muffle and MUFFLED) or 1) or .04
         local f = mus.lp[name] or 1
         local rate = dt / ((on and inT or outT) * .7)
         if f < target then f = math.min(target, f + rate) else f = math.max(target, f - rate) end
