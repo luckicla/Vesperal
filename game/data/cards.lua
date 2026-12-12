@@ -38,7 +38,9 @@ C.keywords.pot = {name="Rico", text="Gana +1/+1 por cada 20 fichas que tengas (h
 C.keywords.tempered = {name="Forjado", text="Cada Equipo que lleve le da +1/+1 extra."}
 C.keywords.seduce = {name="Seducir", text="La criatura enemiga de enfrente queda Enamorada."}
 C.keywords.disdain = {name="Rebote", text="La primera vez que el rival le lanza un hechizo rápido o de un solo uso, no le hace nada y vuelve a la mano del rival."}
-for _, k in ipairs({"bloodthirst","hoard","gambler","pot","tempered","seduce","disdain"}) do C.keywordOrder[#C.keywordOrder+1] = k end
+-- Sketch (BlackCard): única carta con Impresión
+C.keywords.print = {name="Impresión", text="En cuanto tiene una criatura enfrente, la copia entera (mejoras, equipos y Refuerzos incluidos) con 1 de vida, gana Prisa y ataca al momento, aunque no sea tu turno. No copia a otro Sketch."}
+for _, k in ipairs({"bloodthirst","hoard","gambler","pot","tempered","seduce","disdain","print"}) do C.keywordOrder[#C.keywordOrder+1] = k end
 -- Términos de la Casa de Eclipse (no son palabras clave de criatura: se explican en la ayuda de la carta que los usa).
 C.terms = {
     foresee = {name="Adivina", text="Adivina N: miras las N primeras cartas de tu mazo y te llevas a la mano la que más cuesta. Las demás vuelven al fondo del mazo, boca abajo."},
@@ -967,6 +969,11 @@ local list = {
     -- BLACKCARD · Jester (categoría interna: no enseña su rareza, marco negro y sorteo propio, muy raro)
     {id="s4_jester", name="Milo", type="unit", cost=3, atk=1, hp=1, kw={seduce=true, haste=true, disdain=true}, rar=3, black=true, suit=4, index=0, artOf="s4_7", terms={"enamored"},
         flavor="Me has encontrado. Úsame con cariño."},
+    -- BLACKCARD · Sketch: copia la criatura de enfrente (Impresión, logic/fight.lua F.sketchScan). Solo en el juego normal.
+    -- En blanco: 1 de vida y sin ataque («-»). Carta de papel con su propio estilo (ui/sketchcard.lua).
+    {id="s4_sketch", name="Sketch", type="unit", cost=3, atk=0, hp=1, kw={print=true}, rar=3, black=true, suit=2, index=0, artOf="s2_7",
+        offlineOnly=true, terms={},
+        text="Impresión.", flavor="Quieto ahí. Ya casi lo tengo."},
 }
 
 -- Fichas: criaturas que crean otras cartas (no se coleccionan; se dibujan a toda carta).

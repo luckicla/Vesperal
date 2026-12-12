@@ -578,7 +578,7 @@ local function kill(f, side, lane, reason)
         for i = 2, #list do rest[#rest+1] = list[i] end
         u.backup, u.backups = nil, nil
         E.wait(.15)
-        local nb = makeUnit(f, side, {id=b.id, up=b.up, ghost=b.ghost}, lane, true)
+        local nb = makeUnit(f, side, {id=b.id, up=b.up, ghost=b.ghost, sketch=b.sketch}, lane, true)   -- (sketch: Refuerzo copiado por Sketch)
         nb.sick = false
         if #rest > 0 then
             setBackups(nb, rest)
@@ -730,6 +730,8 @@ function makeUnit(f, side, inst, lane, fresh)
     for k, v in pairs(c.kw) do kw[k] = v end
     local u = {uid=fresh and newUid(f) or inst.uid, id=inst.id, up=inst.up, atk=a, hp=h, max=h,
         kw=kw, sick=true, stun=false, aegis=kw.aegis or false, echoed=inst.echoed, ghost=inst.ghost, kills=inst.kills}
+    -- Refuerzo dibujado por Sketch que sale a la mesa: sigue siendo una copia de papel (1 de vida)
+    if inst.sketch then u.sketch = true; u.hp, u.max = 1, 1 end
     side.lanes[lane] = u
     E.emit("summon", {side=side.key, lane=lane, unit=u})
     refreshSeduce(f)
@@ -1915,6 +1917,56 @@ function F.play(f, side, hi, target)
     return true
 end
 
+-- Sketch (Impresión): una criatura en blanco con Impresión copia al momento la criatura que tenga enfrente: se convierte en ella
+-- (misma carta, ataque con sus mejoras, palabras clave, equipos y Refuerzos, que pasan a ser copias de papel), con 1 de vida y
+-- Prisa, y ataca en ese instante aunque no sea su turno. No copia a otro Sketch (ni en blanco ni ya copiado). La pantalla recibe
+-- «sketch_copy» {side, lane, from = carta copiada, full = si es full art} para su animación. Se llama tras cada jugada, al empezar el
+-- turno, tras los ataques y al caer criaturas.
+local SKIP_COPY = {uid = true, hp = true, max = true, stun = false, mute = true, sick = true, kills = true, sketch = true, echoed = true, ghost = true}
+local function cloneVal(v)
+    if type(v) ~= "table" then return v end
+    local t = {}
+    for k, x in pairs(v) do t[k] = (type(x) == "table") and cloneVal(x) or x end
+    return t
+end
+function F.isSketch(u) return u ~= nil and (u.id == "s4_sketch" or u.sketch == true) end
+function F.sketchScan(f)
+    if f.outcome or f.sketching then return end
+    f.sketching = true
+    local again = true
+    local guard = 0
+    while again and guard < 12 and not f.outcome do
+        again, guard = false, guard + 1
+        for _, side in ipairs({f.p, f.e}) do
+            local foe = other(f, side)
+            for lane = 1, F.LANES do
+                local u = side.lanes[lane]
+                local src = foe.lanes[lane]
+                if u and u.id == "s4_sketch" and not u.sketch and u.kw.print and not u.mute and src and not F.isSketch(src) and not f.outcome then
+                    -- copia
+                    for k, v in pairs(src) do
+                        if not SKIP_COPY[k] and k ~= "stun" then u[k] = cloneVal(v) end
+                    end
+                    for _, b in ipairs(F.backupList(u)) do b.sketch = true end
+                    u.sketch = true
+                    u.hp, u.max = 1, 1
+                    u.kw.haste = true
+                    u.stun = false
+                    E.emit("sketch_copy", {side=side.key, lane=lane, from=src.id, up=src.up, full=C.isFull and C.isFull[src.id] or nil})
+                    E.wait(1.1)
+                    refreshSeduce(f)
+                    -- ataca en el acto (aunque no sea su turno)
+                    if side.lanes[lane] == u then attack(f, side, lane) end
+                    sweepDead(f)
+                    F.check(f)
+                    again = true
+                end
+            end
+        end
+    end
+    f.sketching = nil
+end
+
 function F.playRaw(f, side, hi, target, inst, cost)
     table.remove(side.hand, hi)
     local c = C.byId[inst.id]
@@ -2016,6 +2068,7 @@ function F.playRaw(f, side, hi, target, inst, cost)
     sweepDead(f)
     refreshSeduce(f)
     F.check(f)
+    F.sketchScan(f)   -- Sketch: ¿alguna criatura nueva enfrente (o un Sketch recién jugado)?
     return true
 end
 
@@ -2670,6 +2723,8 @@ function F.attackPhase(f, side)
         attack(f, side, l)
         sweepDead(f)
         if f.outcome then return end
+        F.sketchScan(f)   -- un Refuerzo que sale a la mesa delante de un Sketch
+        if f.outcome then return end
     end
     -- lo de «este turno» (+ataque y Prisa temporales) termina con la fase de ataque
     for l = 1, F.LANES do
@@ -2697,6 +2752,8 @@ function F.endTurn(f)
     if f.outcome then return true end
     F.startTurn(f, f.e)
     if f.outcome then return true end
+    F.sketchScan(f)
+    if f.outcome then return true end
     F.ai(f)
     if f.outcome then return true end
     -- instantáneos: antes de que ataquen sus criaturas puedes responder
@@ -2708,6 +2765,7 @@ function F.endTurn(f)
     if f.outcome then return true end
     f.round = f.round + 1
     F.startTurn(f, f.p)
+    if not f.outcome then F.sketchScan(f) end
     return true
 end
 
@@ -2722,6 +2780,7 @@ end
 
 function F.begin(f)
     F.startTurn(f, f.p)
+    F.sketchScan(f)
 end
 
 -- Inteligencia del rival ------------------------------------------------
