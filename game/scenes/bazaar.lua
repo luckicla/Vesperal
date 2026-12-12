@@ -2020,7 +2020,7 @@ local function drawCardsInPack(app, o, t, jx, jy)
     for i = #o.cards, 1, -1 do
         local c = o.cards[i]
         local x, y, w, rot = cardTearPos(o, i, t)
-        V.card(c.id, false, x + (jx or 0), y + (jy or 0), w, {flip=o.faceUp and 1 or -1, rot=rot, foil=c.foil or nil, foilStyle=c.foilStyle, full=c.full or nil})
+        V.card(c.id, false, x + (jx or 0), y + (jy or 0), w, {flip=o.faceUp and 1 or -1, rot=rot, foil=c.foil and true or false, foilStyle=c.foilStyle, full=c.full and true or false})
     end
 end
 
@@ -2106,7 +2106,7 @@ local function drawCards(app, o)
     for i = n, cur + 1, -1 do
         local c = o.cards[i]
         local x, y = stackPos(o, i)
-        V.card(c.id, false, x, y, STACK_W, {flip=faceUp and 1 or -1, foil=c.foil or nil, foilStyle=c.foilStyle, full=c.full or nil})
+        V.card(c.id, false, x, y, STACK_W, {flip=faceUp and 1 or -1, foil=c.foil and true or false, foilStyle=c.foilStyle, full=c.full and true or false})
     end
     local c = o.cards[cur]
     if c then
@@ -2147,7 +2147,7 @@ local function drawCards(app, o)
             aura = under ~= nil and Au.available()
         end
         if c.ffx then FF.crazyBack(app, c.ffx, x, y, w); FF.behind(app, c.ffx, x, y, w) end
-        V.card(c.id, false, x, y, w, {flip=fparam, rot=rot, face=card.black and "euforica" or nil, foil=c.foil or nil, foilStyle=c.foilStyle, full=c.full or nil,
+        V.card(c.id, false, x, y, w, {flip=fparam, rot=rot, face=card.black and "euforica" or nil, foil=c.foil and true or false, foilStyle=c.foilStyle, full=c.full and true or false,
             glow=(c.shown and lvl >= 2 and not aura) and rc or nil, glowPulse=.35 + .25 * math.sin(app.t * 3),
             shadow=(lvl < 2) and nil or false, under=under})   -- con aureola, sin sombra: sobre la luz se veía como una franja oscura
         c.box = V.lastBox
@@ -2181,7 +2181,7 @@ local function drawCards(app, o)
         local y = sy + (vy - sy) * e - math.sin(e * math.pi) * 40
         local w = sw + (vw - sw) * e
         local over = e >= 1 and T.inside(x - w / 2, y - w * .7, w, w * 1.4, app.mx, app.my)
-        V.card(c.id, false, x, y, w, {foil=c.foil or nil, foilStyle=c.foilStyle, full=c.full or nil, rot=(1 - e) * .2,
+        V.card(c.id, false, x, y, w, {foil=c.foil and true or false, foilStyle=c.foilStyle, full=c.full and true or false, rot=(1 - e) * .2,
             glow=over and C.rarities[C.byId[c.id].rarity].color or nil})
         if over then hovered = c end
     end
@@ -2292,7 +2292,7 @@ local function drawSummary(app, o)
             under = cardAura(app, c, w, AURA_POWER[level(c)] * (.45 + .35 * sk) * q.alpha * smooth((k - .5) * 2), nil)
             aura = under ~= nil and Au.available()
         end
-        V.card(c.id, false, x, y, w, {rot=rot, foil=c.foil or nil, foilStyle=c.foilStyle, full=c.full or nil,
+        V.card(c.id, false, x, y, w, {rot=rot, foil=c.foil and true or false, foilStyle=c.foilStyle, full=c.full and true or false,
             glow=(q.sel and not aura) and q.rc or nil, glowPulse=.6, alpha=q.alpha, shadow=(level(c) < 2) and nil or false, under=under})
         c.box = V.lastBox
         if k >= 1 and c.new then
