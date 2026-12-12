@@ -879,6 +879,38 @@ local function targetAt(hi, mx, my)
     return nil
 end
 
+-- Refuerzo arrastrado: el coste real es lo suyo + lo de la criatura a la que lo pones. Mientras lo llevas encima de una,
+-- el número de la gema sube contando hasta el total y la carta resalta (dorado si te llega el maná, rojo si no).
+local rcAnim = {uid = nil, shown = 0, lane = nil, t = 0}
+local RC = {}   -- (en una tabla: la función de dibujo del combate va justa de upvalues)
+function RC.show(inst, hi, v)
+    local tg = targetAt(hi, app.mx or -1, app.my or -1)
+    local own = C.cost(inst.id, inst.up)
+    local lane = tg and tg.lane or nil
+    local total = lane and F.costOf(f, f.p, inst, tg) or own
+    if rcAnim.uid ~= inst.uid then rcAnim.uid, rcAnim.shown = inst.uid, own end
+    if lane ~= rcAnim.lane then rcAnim.lane, rcAnim.t = lane, app.t end
+    local dt = math.min(.05, love.timer.getDelta())
+    local d = total - rcAnim.shown
+    if math.abs(d) < .05 then rcAnim.shown = total else rcAnim.shown = rcAnim.shown + d * math.min(1, dt * 9) + (d > 0 and .02 or -.02) end
+    if not lane then return nil end
+    local u = f.p.lanes[lane]
+    return {shown = math.floor(rcAnim.shown + .5), total = total, own = own, extra = total - own, ok = total <= f.p.mana,
+        name = u and C.byId[u.id] and C.byId[u.id].name or "", t = app.t - rcAnim.t}
+end
+-- Rótulo encima de la carta: «3 + 2 = 5 de maná» (lo suyo + lo de la criatura)
+function RC.draw(rc, v)
+    local k = math.min(1, rc.t / .25)
+    local sc = .8 + .2 * k + (rc.t < .5 and math.sin(rc.t * 20) * .04 * (1 - rc.t * 2) or 0)
+    local txt = (rc.extra > 0) and string.format("%d + %d = %d de maná", rc.own, rc.extra, rc.total) or string.format("%d de maná", rc.total)
+    local w = 250
+    local x, y = v.x - w / 2, v.y - HAND_W * v.s * .78 - 46
+    g.push(); g.translate(v.x, y + 18); g.scale(sc); g.translate(-v.x, -(y + 18))
+    T.rrect(x, y, w, 36, 10, {0, 0, 0}, .72 * k)
+    T.text(txt, x, y + 7, "bold", 20, rc.ok and T.gold or T.red, w, "center", k)
+    g.pop()
+end
+
 local function handIndexAt(mx, my)
     local lay = handLayout(#f.p.hand)
     local found
@@ -2093,8 +2125,17 @@ local function drawCombatBody(a)
         if v then
             local can = F.costOf(f, f.p, inst) <= f.p.mana
             local sdx, sdy, sda = Dg.shadow(v)
-            V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot=v.r, hover=(not view.drag and view.hoverHand == top) or false, hkey="hand" .. inst.uid, cost=handCost(inst), face=faceOf(inst.id), glow=(view.drag and not can) and T.red or nil,
+            local shownCost, rglow = handCost(inst), nil
+            -- Refuerzo arrastrado sobre una criatura: su coste sube (contando) hasta lo suyo + lo de esa criatura, y resalta
+            local rc = view.drag and view.drag.hi == top and C.byId[inst.id].type == "reinforce" and RC.show(inst, top, v)
+            if rc then
+                shownCost = rc.shown
+                rglow = rc.ok and T.gold or T.red
+            end
+            V.card(inst.id, inst.up, v.x, v.y, HAND_W * v.s, {rot=v.r, hover=(not view.drag and view.hoverHand == top) or false, hkey="hand" .. inst.uid, cost=shownCost, face=faceOf(inst.id), glow=rglow or ((view.drag and not can) and T.red or nil),
+                glowPulse=rglow and (.75 + .25 * math.sin(app.t * 8)) or nil,
                 shadowDX=sdx, shadowDY=sdy, shadowA=sda, dim=f.active == "p" and not can and not view.drag, gray=(notMine or not can) and not reactPlayable(inst, top)})
+            if rc then RC.draw(rc, v) end
             if not view.drag and view.hoverHand == top then
                 V.keywordHelp(inst.id, v.x + HAND_W * v.s / 2 + 12, 400, 220, nil, 700)
             end

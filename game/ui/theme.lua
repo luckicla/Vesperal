@@ -51,10 +51,12 @@ local files = {
     num     = "fonts/titulo.ttf",
     serif   = "fonts/caja.ttf",        -- rótulos de las cajas (Cardo, estilo naipe de lujo)
     serifR  = "fonts/caja-texto.ttf",
+    hand    = "fonts/mano.ttf",            -- letra a mano de Sketch (Comic Relief, SIL OFL)
+    handB   = "fonts/mano-negrita.ttf",
 }
 local fallback = {display="fonts/ArchivoBlack-Regular.ttf", ui="fonts/FiraSans-Bold.ttf", body="fonts/FiraSans-SemiBold.ttf",
     bold="fonts/FiraSans-Bold.ttf", italic="fonts/FiraSans-SemiBoldItalic.ttf", num="fonts/FiraSans-Bold.ttf",
-    serif="fonts/FiraSans-Bold.ttf", serifR="fonts/FiraSans-SemiBold.ttf"}
+    serif="fonts/FiraSans-Bold.ttf", serifR="fonts/FiraSans-SemiBold.ttf", hand="fonts/FiraSans-SemiBold.ttf", handB="fonts/FiraSans-Bold.ttf"}
 for k, f in pairs(files) do
     if not love.filesystem.getInfo(f) then files[k] = fallback[k] end
 end
