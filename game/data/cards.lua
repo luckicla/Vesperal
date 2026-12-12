@@ -16,58 +16,58 @@ C.rarities = {
 }
 
 C.keywords = {
-    haste   = {name="Prisa",     text="Puede atacar el mismo turno en que la juegas."},
-    flying  = {name="Vuelo",     text="La criatura de enfrente no la para: golpea directamente al rival."},
-    aegis   = {name="Protección", text="El primer daño que recibe no le hace nada."},
-    thorns  = {name="Espinas",   text="Cuando la atacan, hace 2 de daño a quien la ataca."},
-    deadly  = {name="Letal",     text="Mata a cualquier criatura a la que haga daño."},
-    drain   = {name="Vampírico", text="Cuando hace daño, te curas esa misma cantidad."},
+    haste   = {name="Prisa",     text="Ataca el mismo turno en que la juegas."},
+    flying  = {name="Vuelo",     text="Ignora a la criatura de enfrente: golpea directamente al rival."},
+    aegis   = {name="Protección", text="Ignora el primer daño que recibe."},
+    thorns  = {name="Espinas",   text="Si la atacan, hace 2 de daño al atacante."},
+    deadly  = {name="Letal",     text="Mata a toda criatura a la que hiere."},
+    drain   = {name="Vampírico", text="Te curas tanto como daño hace."},
     grow    = {name="Crece",     text="Gana +1/+1 al empezar tu turno."},
-    vengeance = {name="Venganza", text="Si una criatura la mata al atacarla, esa criatura muere también."},
+    vengeance = {name="Venganza", text="Si una criatura la mata al atacarla, esa también muere."},
     echo    = {name="Regresa",    text="La primera vez que muere, vuelve a tu mano."},
-    stealth = {name="Sigilo",    text="El rival no puede elegirla con hechizos ni efectos hasta que ataque."},
-    fury    = {name="Ira",       text="Tiene +2 de ataque mientras esté herida (con menos vida que su máximo)."},
-    brutal  = {name="Arrollar", text="Si mata a una criatura que tiene un Refuerzo detrás, el daño que sobra golpea también al Refuerzo."},
+    stealth = {name="Sigilo",    text="Hasta que ataque, el rival no puede elegirla con hechizos ni efectos."},
+    fury    = {name="Ira",       text="+2 de ataque mientras esté herida (con menos vida que su máximo)."},
+    brutal  = {name="Arrollar", text="Si mata a una criatura con Refuerzo detrás, el daño sobrante golpea también al Refuerzo."},
 }
 C.keywordOrder = {"haste","flying","stealth","aegis","thorns","deadly","drain","grow","fury","echo","vengeance","brutal"}
 -- Palabras clave de las cartas nuevas (Sanguinario, Acumula, Apostador, Rico, Forjado y las del Jester)
-C.keywords.bloodthirst = {name="Sanguinario", text="Cada vez que mata a una criatura, gana +1/+1 hasta el final del duelo. Solo cuentan las que mata ella (atacando, defendiendo o con su efecto), no las de tus hechizos."}
-C.keywords.hoard = {name="Acumula", text="Gana +1/+1 por cada carta que tengas en la mano."}
-C.keywords.gambler = {name="Apostador", text="Gana +1 de ataque por cada baza de póker que hayas jugado en el duelo (hasta +6)."}
-C.keywords.pot = {name="Rico", text="Gana +1/+1 por cada 20 fichas que tengas (hasta +5). Solo en Vesperial (offline)."}
+C.keywords.bloodthirst = {name="Sanguinario", text="Gana +1/+1 hasta el final del duelo por cada criatura que mata ella (atacando, defendiendo o con su efecto). Las de tus hechizos no cuentan."}
+C.keywords.hoard = {name="Acumula", text="Gana +1/+1 por cada carta en tu mano."}
+C.keywords.gambler = {name="Apostador", text="Gana +1 de ataque por cada baza de póker jugada en el duelo (hasta +6)."}
+C.keywords.pot = {name="Rico", text="Gana +1/+1 por cada 20 fichas (hasta +5). Solo en Vesperial (offline)."}
 C.keywords.tempered = {name="Forjado", text="Cada Equipo que lleve le da +1/+1 extra."}
 C.keywords.seduce = {name="Seducir", text="La criatura enemiga de enfrente queda Enamorada."}
-C.keywords.disdain = {name="Rebote", text="La primera vez que el rival le lanza un hechizo rápido o de un solo uso, no le hace nada y vuelve a la mano del rival."}
+C.keywords.disdain = {name="Rebote", text="El primer hechizo rápido o de un solo uso que le lance el rival no le hace nada y vuelve a su mano."}
 -- Sketch (BlackCard): única carta con Impresión
 C.keywords.print = {name="Impresión", text="En cuanto tiene una criatura enfrente, la copia entera (mejoras, equipos y Refuerzos incluidos) con 1 de vida, gana Prisa y ataca al momento, aunque no sea tu turno. No copia a otro Sketch."}
 for _, k in ipairs({"bloodthirst","hoard","gambler","pot","tempered","seduce","disdain","print"}) do C.keywordOrder[#C.keywordOrder+1] = k end
 -- Términos de la Casa de Eclipse (no son palabras clave de criatura: se explican en la ayuda de la carta que los usa).
 C.terms = {
-    foresee = {name="Adivina", text="Adivina N: miras las N primeras cartas de tu mazo y te llevas a la mano la que más cuesta. Las demás vuelven al fondo del mazo, boca abajo."},
-    combo   = {name="Combo", text="Efecto extra si ya has jugado otra carta este mismo turno."},
-    silence = {name="Silencio", text="La criatura pierde todas sus habilidades (Vuelo, Prisa, Protección...) y ya no hace nada al morir ni al empezar cada turno, ni da bonus a las demás. Conserva su ataque y su vida."},
-    unveil  = {name="Al salir del sigilo", text="Se activa cuando la criatura sale del Sigilo al atacar."},
-    devour  = {name="Devorar", text="Mata a tu otra criatura más débil (primero las fichas) y suma su ataque y su vida a los suyos."},
-    pilfer  = {name="Robar del rival", text="Coges la primera carta del mazo del rival. Si tu mano está llena, va a tu descarte."},
-    ghost   = {name="Copia fugaz", text="Desaparece al usarla: no va a tu descarte."},
+    foresee = {name="Adivina", text="Adivina N: miras las N primeras cartas de tu mazo, coges la más cara y las demás van al fondo del mazo."},
+    combo   = {name="Combo", text="Efecto extra si antes has jugado otra carta este turno."},
+    silence = {name="Silencio", text="La criatura pierde todas sus habilidades y efectos (al morir, cada turno, bonus a otras). Conserva ataque y vida."},
+    unveil  = {name="Al salir del sigilo", text="Se activa cuando la criatura oculta ataca y deja de estarlo."},
+    devour  = {name="Devorar", text="Mata a tu otra criatura más débil (antes, las fichas) y se queda con su ataque y su vida."},
+    pilfer  = {name="Robar del rival", text="Coges la carta de arriba del mazo del rival. Con la mano llena, va a tu descarte."},
+    ghost   = {name="Copia fugaz", text="Se esfuma al usarla: no va al descarte."},
 }
 C.termOrder = {"foresee", "combo", "silence", "unveil", "devour", "pilfer", "ghost"}
-C.keywords.reinforce = {name="Refuerzo", text="Se pone detrás de una criatura tuya y cuesta su maná más el de esa criatura. Cuando esa criatura muere, el Refuerzo ocupa su sitio y ataca al instante a quien la mató."}
+C.keywords.reinforce = {name="Refuerzo", text="Va detrás de una criatura tuya y cuesta su maná más el de ella. Si esa criatura muere, ocupa su sitio y ataca al instante a quien la mató."}
 -- Refuerzos que actúan detrás y parejas (se explican en la ayuda de la carta que los usa)
-C.terms.behind = {name="Detrás", boldNext=":", text="Lo que un Refuerzo da a la criatura de delante mientras está detrás de ella. Si silencian a esa criatura, lo pierde."}
-C.terms.pair = {name="Pareja", boldNext=":", text="El Refuerzo nombra a su criatura compañera. Juntos: lo que gana esa criatura mientras el Refuerzo está detrás de ella. Si cae: lo que pasa cuando esa criatura muere y el Refuerzo ocupa su sitio."}
+C.terms.behind = {name="Detrás", boldNext=":", text="Lo que el Refuerzo da a la criatura de delante mientras esté detrás. Si la silencian, lo pierde."}
+C.terms.pair = {name="Pareja", boldNext=":", text="Nombra a su criatura compañera. Juntos: lo que ella gana con el Refuerzo detrás. Si cae: lo que pasa cuando ella muere y el Refuerzo ocupa su sitio."}
 C.termOrder[#C.termOrder+1] = "behind"
 C.termOrder[#C.termOrder+1] = "pair"
 -- Términos de las cartas nuevas
-C.terms.colossus = {name="Coloso", text="Carta muy cara (8 a 10 de maná) y muy fuerte que se va abaratando según lo que pase en el duelo (cada Coloso tiene su propia regla). Nunca cuesta menos de 4."}
-C.terms.formation = {name="Fila", text="Fila N: puede tener hasta N Refuerzos detrás, uno tras otro. Cuando muere, sale el primero y los demás se quedan detrás de él. Cada Refuerzo cuesta su maná más el de la criatura."}
-C.terms.bet = {name="Apuesta", text="Efecto extra al jugar la carta si tu baza de póker en ese momento es la que pide o una mejor. Conviene mejorar la baza antes de jugarla."}
-C.terms.stake = {name="Apostar fichas", text="Pagas N fichas para conseguir un efecto fuerte, a veces con riesgo. Si no tienes N fichas, no pasa nada. Solo en Vesperial (offline)."}
-C.terms.overflow = {name="Mano llena", text="Se activa mientras tengas 8 o más cartas en la mano."}
-C.terms.scarce = {name="Mano vacía", text="Se activa mientras tengas 4 o menos cartas en la mano."}
-C.terms.handmax = {name="Mano máxima", text="Debajo de tu mano ves cuántas cartas llevas y cuántas caben (por ejemplo 7/12). Hay cartas que suben ese máximo +1, +2 o x2. No hay tope y los x2 se acumulan."}
-C.terms.onkill = {name="Al matar", text="Se activa cuando esta criatura mata a otra (atacando, defendiendo o con su efecto), no cuando la matas con un hechizo."}
-C.terms.enamored = {name="Enamorada", text="Mientras Milo esté delante, no ataca, no hace sus efectos de cada turno y no da bonus a las demás. Sus efectos al entrar y al morir siguen funcionando."}
+C.terms.colossus = {name="Coloso", text="Carta muy fuerte y cara (8 a 10 de maná) que se abarata según lo que pase en el duelo (su regla está en la carta). Nunca cuesta menos de 4."}
+C.terms.formation = {name="Fila", text="Fila N: puede llevar hasta N Refuerzos detrás, en fila. Si muere, sale el primero y los demás quedan detrás de él. Cada Refuerzo cuesta su maná más el de la criatura."}
+C.terms.bet = {name="Apuesta", text="Efecto extra al jugarla si tu baza de póker es la que pide o mejor. Mejora tu baza antes de jugarla."}
+C.terms.stake = {name="Apostar fichas", text="Pagas N fichas por un efecto fuerte, a veces con riesgo. Sin N fichas, no pasa nada. Solo en Vesperial (offline)."}
+C.terms.overflow = {name="Mano llena", text="Activo con 8 o más cartas en la mano."}
+C.terms.scarce = {name="Mano vacía", text="Activo con 4 o menos cartas en la mano."}
+C.terms.handmax = {name="Mano máxima", text="Bajo tu mano ves cuántas cartas llevas y cuántas caben (p. ej. 7/12). Hay cartas que suben ese máximo (+1, +2 o x2). No hay tope y los x2 se acumulan."}
+C.terms.onkill = {name="Al matar", text="Se activa cuando esta criatura mata a otra (atacando, defendiendo o con su efecto), no con tus hechizos."}
+C.terms.enamored = {name="Enamorada", text="Mientras Milo esté delante: no ataca, no activa sus efectos de cada turno ni da bonus a otras. Sus efectos al entrar y al morir sí funcionan."}
 for _, k in ipairs({"colossus","formation","bet","stake","overflow","scarce","handmax","onkill","enamored"}) do C.termOrder[#C.termOrder+1] = k end
 
 -- type: "unit" o "spell".
@@ -143,7 +143,7 @@ local list = {
     {id="s4_2", name="Llave de niebla", type="spell", cost=0, target="none", effect="mana", v=2, uv=3,
         text="Ganas $ de maná este turno.", flavor="Solo gira en las cerraduras que sueñas."},
     {id="s4_3", name="Espejo ciego", type="spell", cost=3, target="enemy_unit", effect="copy", gray=.7, artY=.12,
-        text="Crea una copia de la carta de una criatura enemiga en tu lado de ese carril. Al estar ciego, no copia sus mejoras ni sus equipos.",
+        text="Copia la carta de una criatura enemiga en tu lado de ese carril, sin sus mejoras ni equipos.",
         flavor="Devuelve el rostro de quien te está esperando."},
     {id="s4_4", name="Umbral vacío", type="unit", cost=3, atk=3, hp=3, kw={drain=true},
         flavor="Tras el umbral, las horas pesan."},
@@ -154,15 +154,15 @@ local list = {
     {id="s4_7", name="El Loco", type="unit", cost=1, atk=1, hp=1, kw={haste=true}, death={"draw",2},
         text="Al morir: robas 2 cartas.", flavor="Dio el primer paso sin mirar abajo."},
     {id="s4_8", name="La Rueda", type="spell", cost=1, target="none", effect="wheel", v=2, uv=3,
-        text="Nuevas 5 cartas de póker y tu baza gana +$ de potencia este turno.", flavor="Las agujas del reloj giraron con ella."},
+        text="Cambia tus 5 cartas de póker y tu baza gana +$ de potencia este turno.", flavor="Las agujas del reloj giraron con ella."},
     {id="s4_9", name="La Muerte", type="spell", cost=5, target="any_unit", effect="reap",
-        text="Destruye una criatura. Recuperas tanta vida como salud tenía.", flavor="Vino a podar lo que ya no florecía."},
+        text="Destruye una criatura y recuperas tanta vida como su salud.", flavor="Vino a podar lo que ya no florecía."},
     {id="s4_10", name="El Juicio", type="unit", cost=6, atk=5, hp=5, enter={"destroy_strongest"},
         text="Al entrar: destruye la criatura enemiga con más ataque.", flavor="Al nombrarte, el coro guardó silencio."},
 
     -- AMPLIACIÓN · ASCUAS
     {id="s1_11", name="Salamandra forjadora", type="unit", cost=2, atk=2, hp=2, rar=1, artOf="s1_1", enter={"summon",1,"t_chispa"},
-        text="Al entrar: crea una Chispa 1/1 con Prisa, como Refuerzo.", flavor="Cada escama, un yunque diminuto."},
+        text="Al entrar: una Chispa 1/1 con Prisa, como Refuerzo.", flavor="Cada escama, un yunque diminuto."},
     {id="s1_12", name="Gnomo pirómano", type="unit", cost=3, atk=3, hp=2, rar=2, artOf="s1_2", turn={"damage_random_enemy",1},
         text="Al empezar tu turno: 1 de daño a una criatura enemiga al azar.", flavor="Nadie le prestó cerillas. Nadie."},
     {id="s1_13", name="Coloso de magma", type="unit", cost=6, atk=6, hp=6, rar=3, artOf="s1_4", enter={"damage_enemy_units",1},
@@ -201,7 +201,7 @@ local list = {
     {id="s2_19", name="Tridente abisal", type="equip", cost=3, target="ally_unit", rar=2, artOf="s2_4", equip={atk=2, hp=2},
         text="Equipa: +2/+2.", flavor="Tres puntas, tres mareas."},
     {id="s2_20", name="Kraken de las profundidades", type="unit", cost=6, atk=5, hp=6, rar=4, artOf="s2_7", enter={"summon",2,"t_gota"},
-        text="Al entrar: crea dos Gotas 0/3 con Protección, como Refuerzos.", flavor="Sus brazos llegan a todos los puertos."},
+        text="Al entrar: dos Gotas 0/3 con Protección, como Refuerzos.", flavor="Sus brazos llegan a todos los puertos."},
     -- AMPLIACIÓN · ZARZA
     {id="s3_11", name="Erizo espinado", type="unit", cost=1, atk=1, hp=2, rar=1, artOf="s3_1", kw={thorns=true},
         flavor="Pequeño, redondo e innegociable."},
@@ -222,7 +222,7 @@ local list = {
     {id="s3_19", name="Colmillo de jabalí", type="equip", cost=2, target="ally_unit", rar=2, artOf="s3_4", equip={atk=1, hp=1, kw="grow"},
         text="Equipa: +1/+1 y Crece.", flavor="Afilado por el hambre del bosque."},
     {id="s3_20", name="Gran Ent guardián", type="unit", cost=5, atk=3, hp=6, rar=4, artOf="s3_8", enter={"summon",2,"t_brote"},
-        text="Al entrar: crea dos Brotes 1/1 que Crecen, como Refuerzos.", flavor="Donde pisa, nace un bosque."},
+        text="Al entrar: dos Brotes 1/1 que Crecen, como Refuerzos.", flavor="Donde pisa, nace un bosque."},
     -- AMPLIACIÓN · ECLIPSE
     {id="s4_11", name="Búho de medianoche", type="unit", cost=2, atk=2, hp=1, rar=1, artOf="s4_2", kw={flying=true},
         flavor="Ve lo que tú no quieres ver."},
@@ -243,7 +243,7 @@ local list = {
     {id="s4_19", name="Daga del eclipse", type="equip", cost=3, target="ally_unit", rar=2, artOf="s4_6", equip={atk=1, kw="deadly"},
         text="Equipa: +1 de ataque y Letal.", flavor="Un corte. Una noche eterna."},
     {id="s4_20", name="Señor de la noche", type="unit", cost=7, atk=6, hp=6, rar=4, artOf="s4_10", kw={flying=true}, enter={"summon",2,"t_sombra"},
-        text="Al entrar: crea dos Sombras 1/1 con Vuelo, como Refuerzos.", flavor="Cuando llega, la luna se esconde."},
+        text="Al entrar: dos Sombras 1/1 con Vuelo, como Refuerzos.", flavor="Cuando llega, la luna se esconde."},
     -- UN SOLO USO: se queman al lanzarlas y no vuelven a tu mazo en este duelo
     {id="s1_21", name="Pira final", type="spell", cost=1, target="enemy_any", effect="damage", v=5, uv=7, rar=2, once=true, artOf="s1_8",
         text="Haz $ de daño a una criatura enemiga o al rival.", flavor="Arde una vez. Arde del todo."},
@@ -252,7 +252,7 @@ local list = {
     {id="s3_21", name="Semilla del mundo", type="spell", cost=2, target="none", effect="buff_all", v=2, uv=3, rar=3, once=true, artOf="s3_9",
         text="Tus criaturas ganan +$/+$.", flavor="Solo existe una. Ahora es de todos."},
     {id="s4_21", name="Trueque del destino", type="spell", cost=0, target="hand", effect="swap_top", rar=1, once=true, artOf="s4_8",
-        text="Elige otra carta de tu mano: se cambia por la primera de tu mazo, y la tuya ocupa su lugar.", flavor="Lo que das, alguien lo recoge."},
+        text="Elige otra carta de tu mano y cámbiala por la primera de tu mazo.", flavor="Lo que das, alguien lo recoge."},
     -- INSTANTÁNEOS: se pueden lanzar también en el turno del rival
     {id="s1_22", name="Rayo súbito", type="spell", cost=2, target="enemy_any", effect="damage", v=3, uv=4, rar=1, instant=true, artOf="s1_5",
         text="Haz $ de daño a una criatura enemiga o al rival.", flavor="Más rápido que el trueno que lo anuncia."},
@@ -277,15 +277,15 @@ local list = {
         flavor="Perdió su sombra. Ahora se lleva las de otros."},
     -- REFUERZOS: van detrás de una criatura y salen cuando la matan (coste: el suyo + el de esa criatura)
     {id="s1_25", name="Escudero de ceniza", type="reinforce", cost=1, atk=1, hp=1, target="ally_unit", rar=1, artOf="s1_1",
-        text="Refuerzo. Si matan a la criatura de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Siempre un paso por detrás. Hasta que hace falta."},
+        text="Refuerzo. Si matan a la de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Siempre un paso por detrás. Hasta que hace falta."},
     {id="s2_25", name="Gota de reserva", type="reinforce", cost=1, atk=0, hp=3, kw={aegis=true}, target="ally_unit", rar=1, artOf="s2_1",
-        text="Refuerzo. Si matan a la criatura de delante, ocupa su carril.", flavor="La marea siempre guarda algo."},
+        text="Refuerzo. Si matan a la de delante, ocupa su carril.", flavor="La marea siempre guarda algo."},
     {id="s3_25", name="Retoño guardián", type="reinforce", cost=1, atk=1, hp=2, kw={grow=true}, target="ally_unit", rar=1, artOf="s3_1",
-        text="Refuerzo. Si matan a la criatura de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Crece a la sombra de los grandes."},
+        text="Refuerzo. Si matan a la de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Crece a la sombra de los grandes."},
     {id="s4_27", name="Eco de la sombra", type="reinforce", cost=2, atk=1, hp=1, kw={deadly=true}, target="ally_unit", rar=2, artOf="s4_2",
-        text="Refuerzo. Si matan a la criatura de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Cuando cae la luz, despierta su sombra."},
+        text="Refuerzo. Si matan a la de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Cuando cae la luz, despierta su sombra."},
     {id="s1_26", name="Guardia del Sol", type="reinforce", cost=3, atk=3, hp=3, target="ally_unit", rar=3, artOf="s1_7",
-        text="Refuerzo. Si matan a la criatura de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Juró proteger la corona. Y a quien la lleve."},
+        text="Refuerzo. Si matan a la de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Juró proteger la corona. Y a quien la lleve."},
     -- DAÑO BRUTAL: castigan a los refuerzos
     {id="s1_27", name="Ariete de magma", type="unit", cost=4, atk=5, hp=3, kw={brutal=true}, rar=2, artOf="s1_11",
         flavor="Primero la puerta. Luego lo que hay detrás."},
@@ -330,7 +330,7 @@ local list = {
     {id="s2_35", set="abismo", name="Ballena hundida", type="unit", cost=5, atk=3, hp=6, kw={echo=true}, enter={"shield",3}, rar=2, artOf="s2_32",
         text="Al entrar: ganas 3 de escudo.", flavor="Su canto aún sube desde el fondo."},
     {id="s2_36", set="abismo", name="La Gran Resaca", type="unit", cost=8, atk=5, hp=6, kw={stealth=true, echo=true}, unveil={"tsunami",1}, terms={"unveil"}, rar=4, artOf="s2_13",
-        text="Al salir del sigilo: devuelve las criaturas enemigas a la mano. Ganas 1 de escudo por cada una.", flavor="Se lo lleva todo. Y siempre vuelve."},
+        text="Al salir del sigilo: devuelve las criaturas enemigas a la mano y ganas 1 de escudo por cada una.", flavor="Se lo lleva todo. Y siempre vuelve."},
     {id="s3_33", set="abismo", name="Musgo de las simas", type="unit", cost=2, atk=1, hp=2, kw={stealth=true, grow=true}, rar=1, artOf="s3_31",
         flavor="Crece donde nadie mira."},
     {id="s3_34", set="abismo", name="Coral rencoroso", type="unit", cost=3, atk=2, hp=4, kw={vengeance=true}, rar=1, artOf="s3_32",
@@ -348,7 +348,7 @@ local list = {
         flavor="La vela que la apagó se apagó con ella."},
     -- ROBO: te quedas la criatura del rival tal cual
     {id="s4_23", name="Hurto del alma", type="spell", cost=7, target="enemy_unit", effect="steal", rar=3, artOf="s4_3",
-        text="Roba una criatura enemiga con todo: ataque, vida, habilidades y equipos. Necesitas un carril libre. Atacará desde tu próximo turno.",
+        text="Roba una criatura enemiga entera (ataque, vida, habilidades y equipos). Necesita un carril libre. Ataca desde tu próximo turno.",
         flavor="Lo que era suyo ahora te obedece."},
 
     -- ILUSTRACIONES DE JOANA MARGARETA: 12 cartas con pintura propia (pixel fino, marco nacarado en las cuadradas).
@@ -366,7 +366,7 @@ local list = {
     -- MAREA
     {id="s2_41", name="Dama de la Gran Ola", type="unit", cost=6, atk=3, hp=6, rar=4, joana=true, pixel=2,
         enter={"tsunami",2},
-        text="Al entrar: devuelve a la mano a todas las criaturas enemigas y ganas 2 de escudo por cada una.", flavor="La luna le prestó el cabello. La ola, el resto."},
+        text="Al entrar: devuelve a la mano las criaturas enemigas y ganas 2 de escudo por cada una.", flavor="La luna le prestó el cabello. La ola, el resto."},
     {id="s2_42", name="Último vals", type="unit", cost=3, atk=2, hp=3, rar=3, joana=true, fullOnly=true, pixel=2,
         kw={echo=true}, enter={"heal",3},
         text="Al entrar: recuperas 3 de vida.", flavor="Ella ya no pesa. Él aún no se cansa."},
@@ -387,7 +387,7 @@ local list = {
         kw={deadly=true}, death={"summon",2,"t_sombra"},
         text="Al morir: crea dos Sombras 1/1 con Vuelo.", flavor="Teje lo que sueñas antes de que lo sueñes."},
     {id="s4_42", name="Ramo de despedida", type="spell", cost=1, target="ally_unit", effect="offering", rar=2, joana=true, fullOnly=true, pixel=2,
-        text="Destruye una criatura tuya. Recuperas tanta vida como salud tenía y robas 1 carta.", flavor="Las flores no preguntan para quién son."},
+        text="Destruye una criatura tuya, recuperas tanta vida como su salud y robas 1 carta.", flavor="Las flores no preguntan para quién son."},
     {id="s4_43", name="Catador de ultratumba", type="artifact", cost=3, target="none", rar=2, joana=true, fullOnly=true, pixel=2,
         turn={"drain_hero",1},
         text="Al empezar tu turno: 1 de daño al rival y recuperas 1 de vida.", flavor="Huele la cosecha. Siempre es buena añada."},
@@ -410,7 +410,7 @@ local list = {
     {id="s4_56", name="Luciérnaga negra", type="unit", cost=1, atk=1, hp=1, rar=1, artOf="s4_34", death={"foresee",2}, terms={"foresee"},
         text="Al morir: Adivina 2.", flavor="Alumbra hacia dentro."},
     {id="s4_57", name="Doble sombrío", type="reinforce", cost=1, atk=1, hp=2, rar=1, artOf="s4_27", kw={stealth=true}, target="ally_unit",
-        text="Refuerzo. Si matan a la criatura de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Siempre a tu espalda. Siempre un paso tarde."},
+        text="Refuerzo. Si matan a la de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Siempre a tu espalda. Siempre un paso tarde."},
     {id="s4_58", name="Lectura de posos", type="spell", cost=0, target="none", effect="foresee", v=2, uv=3, rar=1, artOf="s4_17", terms={"foresee"},
         text="Adivina $.", flavor="El fondo de la taza siempre sabe más que tú."},
     {id="s4_59", name="Marca de la luna", type="spell", cost=1, target="enemy_unit", effect="weaken", v=1, uv=2, rar=1, artOf="s4_14",
@@ -427,7 +427,7 @@ local list = {
         text="Haz $ de daño al rival y recupera $ de vida.", flavor="Sale roja cuando alguien hace trampas."},
     -- RARAS
     {id="s4_65", name="Ladrón de velas", type="unit", cost=3, atk=2, hp=3, rar=2, artOf="s4_24", enter={"pilfer",1}, terms={"pilfer"},
-        text="Al entrar: robas la primera carta del mazo del rival.", flavor="Se lleva la luz y te deja la cera."},
+        text="Al entrar: robas la carta de arriba del mazo del rival.", flavor="Se lleva la luz y te deja la cera."},
     {id="s4_66", name="Danzante de la penumbra", type="unit", cost=3, atk=2, hp=2, rar=2, artOf="s4_25", combo={"buff_self",2}, terms={"combo"},
         text="Combo: gana +2/+2.", flavor="Baila mejor cuando la música ya ha empezado."},
     {id="s4_67", name="Oráculo menguante", type="unit", cost=4, atk=3, hp=3, rar=2, artOf="s4_12", enter={"foresee",3}, terms={"foresee"},
@@ -440,13 +440,13 @@ local list = {
         combo={"draw",1}, terms={"combo"},
         text="El rival descarta $ carta(s) al azar. Combo: robas 1 carta.", flavor="Despiertas y te falta algo. No sabes qué."},
     {id="s4_71", name="Destierro lunar", type="spell", cost=4, target="enemy_unit", effect="tuck", rar=2, artOf="s4_23",
-        text="Pon una criatura enemiga al fondo del mazo de su dueño.", flavor="La luna se la llevó al otro lado del cielo."},
+        text="Manda una criatura enemiga al fondo del mazo de su dueño.", flavor="La luna se la llevó al otro lado del cielo."},
     {id="s4_72", name="Reflejo en el lago negro", type="spell", cost=3, target="ally_unit", effect="mirror_ally", rar=2, artOf="s4_3", gray=.4,
-        text="Crea una copia de una criatura tuya (sin mejoras ni equipos) en un carril libre.", flavor="El lago devuelve lo que mira. Casi igual."},
+        text="Copia una criatura tuya (sin mejoras ni equipos) en un carril libre.", flavor="El lago devuelve lo que mira. Casi igual."},
     {id="s4_73", name="Luna creciente", type="spell", cost=3, target="none", effect="ramp", rar=2, artOf="s4_16",
-        text="Ganas 1 de maná máximo durante el resto del duelo.", flavor="Cada noche un poco más de plata."},
+        text="Ganas 1 de maná máximo hasta el final del duelo.", flavor="Cada noche un poco más de plata."},
     {id="s4_74", name="Eco del vacío", type="spell", cost=1, target="hand", effect="dup_hand", rar=2, artOf="s4_21", terms={"ghost"},
-        text="Elige otra carta de tu mano: añade a tu mano una copia fugaz de ella.", flavor="El vacío repite lo último que oyó."},
+        text="Elige otra carta de tu mano: te llevas una copia fugaz de ella.", flavor="El vacío repite lo último que oyó."},
     {id="s4_75", name="Paso entre sombras", type="spell", cost=1, target="ally_unit", effect="vanish", rar=2, instant=true, artOf="s4_32",
         text="Devuelve una criatura tuya a tu mano y roba 1 carta.", flavor="Un paso a la sombra. Otro, de vuelta a casa."},
     {id="s4_76", name="Emboscada nocturna", type="spell", cost=3, target="none", effect="summon", token="t_sombra", v=2, uv=2, rar=2, instant=true, artOf="s4_34",
@@ -454,7 +454,7 @@ local list = {
     {id="s4_77", name="Ritual de la luna nueva", type="spell", cost=1, target="none", effect="shadow_mana", rar=2, artOf="s4_17",
         text="Ganas 1 de maná por cada criatura tuya.", flavor="Cuatro velas apagadas, cuatro deseos encendidos."},
     {id="s4_78", name="Bibliotecaria sin rostro", type="unit", cost=4, atk=2, hp=3, rar=2, artOf="s4_31", enter={"draw_to",4},
-        text="Al entrar: robas hasta tener 4 cartas en la mano.", flavor="Presta libros que aún no se han escrito."},
+        text="Al entrar: robas hasta tener 4 cartas.", flavor="Presta libros que aún no se han escrito."},
     {id="s4_79", name="Acechador de Vesper", type="unit", cost=4, atk=4, hp=3, rar=2, artOf="s4_31", kw={stealth=true},
         unveil={"silence_front"}, terms={"unveil","silence"},
         text="Al salir del sigilo: silencia a la criatura de enfrente.", flavor="Espera a que Vesper parpadee."},
@@ -462,7 +462,7 @@ local list = {
         combo={"foresee",2}, terms={"combo","foresee"},
         text="Combo: Adivina 2.", flavor="Trae noticias de la última mesa. Nunca buenas."},
     {id="s4_81", name="Trato del Fiador", type="spell", cost=0, target="none", effect="life_draw", v=2, uv=3, rar=2, artOf="s4_14",
-        text="Pierdes 3 de vida (sin bajar de 1) y robas $ cartas.", flavor="Eclipse le debe su silencio. Tú le deberás esto."},
+        text="Pierdes 3 de vida (mín. 1) y robas $ cartas.", flavor="Eclipse le debe su silencio. Tú le deberás esto."},
     {id="s4_82", name="Reunión de sombras", type="unit", cost=4, atk=2, hp=2, rar=2, artOf="s4_20", enter={"buff_per_ally",1},
         text="Al entrar: gana +1/+1 por cada otra criatura tuya.", flavor="Ninguna sombra llega sola."},
     {id="s4_83", name="Hoja de luna negra", type="equip", cost=2, target="ally_unit", rar=2, artOf="s4_19", equip={atk=2, kw="stealth"},
@@ -479,12 +479,12 @@ local list = {
         text="Al empezar tu turno: robas 1 carta.", flavor="Repartió la última mano. Sigue repartiendo de memoria."},
     {id="s4_88", name="El Tahúr sin sombra", type="unit", cost=4, atk=3, hp=3, rar=3, artOf="s4_25", kw={stealth=true},
         enter={"pilfer",1}, unveil={"pilfer",1}, terms={"pilfer","unveil"},
-        text="Al entrar y al salir del sigilo: robas la primera carta del mazo del rival.", flavor="Juega manos cortas: son las únicas que terminan."},
+        text="Al entrar y al salir del sigilo: robas la carta de arriba del mazo del rival.", flavor="Juega manos cortas: son las únicas que terminan."},
     {id="s4_89", name="Cazadora de eclipses", type="unit", cost=5, atk=4, hp=4, rar=3, artOf="s4_24", kw={flying=true}, enter={"weaken_front",2},
         text="Al entrar: la criatura de enfrente pierde -2/-2.", flavor="Persigue a la luna por todo el cielo."},
     {id="s4_90", name="Sacerdotisa de la luna negra", type="unit", cost=5, atk=3, hp=5, rar=3, artOf="s4_41",
         enter={"foresee",2}, combo={"summon",2,"t_sombra"}, terms={"foresee","combo"},
-        text="Al entrar: Adivina 2. Combo: crea dos Sombras 1/1 con Vuelo, como Refuerzos.", flavor="Reza a la luna que no sale."},
+        text="Al entrar: Adivina 2. Combo: dos Sombras 1/1 con Vuelo, como Refuerzos.", flavor="Reza a la luna que no sale."},
     {id="s4_91", name="Eclipse menor", type="spell", cost=4, target="none", effect="eclipse_small", v=2, uv=3, rar=3, artOf="s4_10",
         text="Destruye todas las criaturas con $ o menos de ataque (también las tuyas).", flavor="Unos minutos de noche a mediodía bastan."},
     {id="s4_92", name="Medianoche", type="spell", cost=4, target="none", effect="stun_all", rar=3, instant=true, artOf="s4_16",
@@ -496,7 +496,7 @@ local list = {
     {id="s4_95", name="Espejo de obsidiana", type="artifact", cost=5, target="none", rar=3, artOf="s4_3", turn={"foresee",2}, terms={"foresee"},
         text="Al empezar tu turno: Adivina 2.", flavor="Refleja la carta que vas a robar."},
     {id="s4_96", name="Mil ojos", type="spell", cost=3, target="none", effect="hand_damage", rar=3, artOf="s4_5",
-        text="Haz al rival tanto daño como cartas tengas en la mano.", flavor="Cada carta que guardas te está mirando."},
+        text="Haz al rival 1 de daño por carta en tu mano.", flavor="Cada carta que guardas te está mirando."},
     -- ARCANOS
     {id="s4_97", name="La Reina Velada", type="unit", cost=8, atk=6, hp=7, rar=4, artOf="s4_10",
         enter={{"silence_enemy_units"},{"stun_enemy_units"}}, terms={"silence"},
@@ -510,7 +510,7 @@ local list = {
         text="Al empezar tu turno: tus criaturas ganan Sigilo.", flavor="Mientras esté echado, todas las Casas pueden creer que ganarán."},
     {id="s4_101", name="La Sombra del Tahúr", type="unit", cost=6, atk=4, hp=4, rar=4, artOf="s4_25", kw={stealth=true, deadly=true},
         unveil={"steal_front"}, terms={"unveil"},
-        text="Al salir del sigilo: te quedas la criatura de enfrente (si tienes un carril libre).", flavor="La Reina se la ganó al Tahúr. Ahora juega sola."},
+        text="Al salir del sigilo: robas la criatura de enfrente (si tienes un carril libre).", flavor="La Reina se la ganó al Tahúr. Ahora juega sola."},
     -- REFUERZOS QUE ACTÚAN, PAREJAS Y EQUIPOS (78 cartas). Detrás: efecto del Refuerzo mientras está detrás de una
     -- criatura (behind). Pareja: el Refuerzo nombra a su principal (pair); juntos le da pairBonus y, si el principal
     -- cae, el Refuerzo ocupa su carril y dispara onPairFall. Equipos: equip.attack (al atacar; fresh = solo el turno en
@@ -530,10 +530,10 @@ local list = {
         flavor="Juró morir antes que ella. Llegó tarde por un latido."},
     {id="s1_48", name="Aprendiz de fragua", type="reinforce", cost=1, atk=1, hp=1, target="ally_unit", rar=1, artOf="s1_25",
         behind={atk=1}, terms={"behind"},
-        text="Refuerzo. Detrás: la criatura de delante tiene +1 de ataque.", flavor="Sopla el fuelle. Algún día será el fuego."},
+        text="Refuerzo. Detrás: la de delante tiene +1 de ataque.", flavor="Sopla el fuelle. Algún día será el fuego."},
     {id="s1_49", name="Corneta de brasas", type="reinforce", cost=1, atk=1, hp=1, target="ally_unit", rar=1, artOf="s1_1",
         behind={kw="haste"}, terms={"behind"},
-        text="Refuerzo. Detrás: la criatura de delante gana Prisa.", flavor="Un toque y la ceniza echa a correr."},
+        text="Refuerzo. Detrás: la de delante gana Prisa.", flavor="Un toque y la ceniza echa a correr."},
     {id="s1_50", name="Atizador", type="reinforce", cost=2, atk=2, hp=1, target="ally_unit", rar=2, artOf="s1_12",
         behind={attack={"hero_damage",1}}, terms={"behind"},
         text="Detrás: al atacar la de delante, 1 de daño al rival.", flavor="Remueve las brasas. Siempre salta alguna."},
@@ -542,12 +542,12 @@ local list = {
         text="Detrás: cada turno, pierdes 1 de vida y robas 1.", flavor="Arde un poco cada mañana. Así aprende."},
     {id="s1_52", name="Heraldo del incendio", type="reinforce", cost=3, atk=3, hp=3, target="ally_unit", rar=2, artOf="s1_23",
         behind={atk=2}, terms={"behind"},
-        text="Refuerzo. Detrás: la criatura de delante tiene +2 de ataque.", flavor="Anuncia el fuego. El fuego nunca llega tarde."},
+        text="Refuerzo. Detrás: la de delante tiene +2 de ataque.", flavor="Anuncia el fuego. El fuego nunca llega tarde."},
     {id="s1_53", name="Espuelas de brasa", type="equip", cost=1, target="ally_unit", rar=1, artOf="s1_18", equip={atk=1, kw="haste"},
         text="Equipa: +1 de ataque y Prisa.", flavor="Al caballo no le preguntaron."},
     {id="s1_54", name="Antorcha del mensajero", type="equip", cost=2, target="ally_unit", rar=2, artOf="s1_22",
         equip={atk=1, kw="haste", attack={"draw",1}, fresh=true},
-        text="Equipa: +1 de ataque y Prisa. Al atacar el turno en que entró: robas 1 carta.", flavor="Trae noticias. Todas arden."},
+        text="Equipa: +1 de ataque y Prisa. Si ataca el turno en que entra: robas 1 carta.", flavor="Trae noticias. Todas arden."},
     {id="s1_55", name="Hacha de la sima", type="equip", cost=3, target="ally_unit", rar=2, artOf="s1_27", equip={atk=3, kw="brutal"},
         text="Equipa: +3 de ataque y Arrollar.", flavor="No corta. Abre camino."},
     {id="s1_56", name="Guantes de herrero", type="equip", cost=2, target="ally_unit", rar=1, artOf="s1_19", equip={atk=1, hp=1, transfer=true},
@@ -557,7 +557,7 @@ local list = {
     {id="s1_58", name="Martillo del padre", type="equip", cost=4, target="ally_unit", rar=3, artOf="s1_13", equip={atk=3, hp=2, kw="haste", transfer=true},
         text="Equipa: +3/+2 y Prisa. Si muere, pasa al Refuerzo que ocupe su carril.", flavor="Pesa más desde que él no está."},
     {id="s1_59", name="Fragua del sacrificio", type="artifact", cost=3, target="none", rar=2, artOf="s1_16", turn={{"self_hurt",2},{"draw",1}},
-        text="Al empezar tu turno: pierdes 2 de vida (sin bajar de 1) y robas 1 carta.", flavor="El hierro pide sangre. La fragua, también."},
+        text="Al empezar tu turno: pierdes 2 de vida (mín. 1) y robas 1 carta.", flavor="El hierro pide sangre. La fragua, también."},
     {id="s1_60", name="Cuerno de la carga", type="artifact", cost=4, target="none", rar=3, artOf="s1_17", turn={"summon",1,"t_chispa"},
         text="Al empezar tu turno: crea una Chispa 1/1 con Prisa.", flavor="Cada nota enciende a un soldado."},
     {id="s1_61", name="Brasero de los caídos", type="artifact", cost=2, target="none", rar=1, artOf="s1_2", turn={"damage_random_enemy",1},
@@ -567,7 +567,7 @@ local list = {
     {id="s1_63", name="Ofrenda al fuego", type="spell", cost=1, target="ally_unit", effect="sacrifice_draw", v=2, uv=3, rar=1, artOf="s1_15",
         text="Destruye una criatura tuya y roba $ cartas.", flavor="El fuego no da nada sin quemar algo antes."},
     {id="s1_64", name="Sangre por tinta", type="spell", cost=1, target="none", effect="life_draw", v=2, uv=3, rar=1, artOf="s1_21",
-        text="Pierdes 3 de vida (sin bajar de 1) y robas $ cartas.", flavor="Cada carta, escrita con una gota."},
+        text="Pierdes 3 de vida (mín. 1) y robas $ cartas.", flavor="Cada carta, escrita con una gota."},
     {id="s1_65", name="Golpe de forja", type="spell", cost=2, target="enemy_any", effect="damage", v=2, uv=3, rar=2, artOf="s1_5",
         combo={"draw",1}, terms={"combo"},
         text="Haz $ de daño a una criatura enemiga o al rival. Combo: robas 1 carta.", flavor="El segundo golpe siempre suena mejor."},
@@ -593,7 +593,7 @@ local list = {
         text="Refuerzo. Detrás: al empezar tu turno, ganas 1 de escudo.", flavor="Cuenta las olas para que nadie las olvide."},
     {id="s2_49", name="Escudero de espuma", type="reinforce", cost=1, atk=1, hp=1, target="ally_unit", rar=1, artOf="s2_18",
         behind={kw="aegis"}, terms={"behind"},
-        text="Refuerzo. Detrás: la criatura de delante gana Protección.", flavor="Se deshace al primer golpe. Para eso está."},
+        text="Refuerzo. Detrás: la de delante gana Protección.", flavor="Se deshace al primer golpe. Para eso está."},
     {id="s2_50", name="Remolino guardián", type="reinforce", cost=2, atk=2, hp=2, target="ally_unit", rar=1, artOf="s2_15",
         behind={attack={"shield",2}}, terms={"behind"},
         text="Detrás: si la de delante ataca, ganas 2 de escudo.", flavor="Gira detrás de quien avanza."},
@@ -616,7 +616,7 @@ local list = {
     {id="s2_58", name="Corona de coral", type="equip", cost=4, target="ally_unit", rar=3, artOf="s2_20", equip={atk=1, hp=3, kw="aegis", transfer=true},
         text="Equipa: +1/+3 y Protección. Si muere, pasa al Refuerzo que ocupe su carril.", flavor="El mar corona a quien no se rinde."},
     {id="s2_59", name="Caracola susurrante", type="artifact", cost=3, target="none", rar=2, artOf="s2_17", turn={"draw_to",3},
-        text="Al empezar tu turno: robas hasta tener 3 cartas en la mano.", flavor="Repite lo que el mar dijo anoche."},
+        text="Al empezar tu turno: robas hasta tener 3 cartas.", flavor="Repite lo que el mar dijo anoche."},
     {id="s2_60", name="Fanal de náufragos", type="artifact", cost=1, target="none", rar=1, artOf="s2_16", turn={"shield",1},
         text="Al empezar tu turno: ganas 1 de escudo.", flavor="Una luz pequeña para los que se rindieron tarde."},
     {id="s2_61", name="El Ojo del faro", type="artifact", cost=5, target="none", rar=4, artOf="s2_41", turn={{"foresee",2},{"shield",1}},
@@ -653,16 +653,16 @@ local list = {
         text="Detrás: si la de delante está herida, robas 1 por turno.", flavor="Siente cada herida en la savia."},
     {id="s3_49", name="Espino guardián", type="reinforce", cost=1, atk=1, hp=2, target="ally_unit", rar=1, artOf="s3_11",
         behind={kw="thorns"}, terms={"behind"},
-        text="Refuerzo. Detrás: la criatura de delante gana Espinas.", flavor="Crece entre los pies de los valientes."},
+        text="Refuerzo. Detrás: la de delante gana Espinas.", flavor="Crece entre los pies de los valientes."},
     {id="s3_50", name="Musgo nodriza", type="reinforce", cost=1, atk=0, hp=2, target="ally_unit", rar=1, artOf="s3_2",
         behind={turn={"heal",2}}, terms={"behind"},
         text="Refuerzo. Detrás: al empezar tu turno, recuperas 2 de vida.", flavor="Cura despacio. Pero cura."},
     {id="s3_51", name="Tejón de raíz", type="reinforce", cost=2, atk=2, hp=3, target="ally_unit", rar=1, artOf="s3_26",
         behind={kw="grow"}, terms={"behind"},
-        text="Refuerzo. Detrás: la criatura de delante gana Crece.", flavor="Cava túneles para que el bosque respire."},
+        text="Refuerzo. Detrás: la de delante gana Crece.", flavor="Cava túneles para que el bosque respire."},
     {id="s3_52", name="Guardabosques", type="reinforce", cost=3, atk=3, hp=4, kw={thorns=true}, target="ally_unit", rar=3, artOf="s3_13",
         behind={atk=1, attack={"heal",2}}, terms={"behind"},
-        text="Refuerzo. Detrás: la criatura de delante tiene +1 de ataque. Cuando ataca, recuperas 2 de vida.", flavor="Conoce cada árbol por su nombre."},
+        text="Refuerzo. Detrás: la de delante tiene +1 de ataque y, al atacar, recuperas 2 de vida.", flavor="Conoce cada árbol por su nombre."},
     {id="s3_53", name="Corona de espinas", type="equip", cost=3, target="ally_unit", rar=2, artOf="s3_17", equip={atk=1, hp=2, kw="thorns"},
         text="Equipa: +1/+2 y Espinas.", flavor="Nadie la quiere. Todos la temen."},
     {id="s3_54", name="Semilla en el pecho", type="equip", cost=1, target="ally_unit", rar=1, artOf="s3_15", equip={hp=1, kw="grow"},
@@ -685,7 +685,7 @@ local list = {
         combo={"draw",1}, terms={"combo"},
         text="Crea $ Brote(s) 1/1 que Crece(n). Combo: robas 1 carta.", flavor="Lo que muere alimenta lo que viene."},
     {id="s3_63", name="Ofrenda de raíces", type="spell", cost=1, target="ally_unit", effect="offering", rar=1, artOf="s3_9",
-        text="Destruye una criatura tuya. Recuperas tanta vida como salud tenía y robas 1 carta.", flavor="El bosque devuelve lo que se le da."},
+        text="Destruye una criatura tuya, recuperas tanta vida como su salud y robas 1 carta.", flavor="El bosque devuelve lo que se le da."},
     {id="s3_64", name="Espinas súbitas", type="spell", cost=1, target="ally_unit", effect="buff_thorns", v=1, uv=2, rar=2, instant=true, artOf="s3_5",
         text="Una criatura tuya gana +$/+$ y Espinas.", flavor="La zarza despierta antes que tú."},
     {id="s3_65", name="Brote de la memoria", type="unit", cost=1, atk=0, hp=1, kw={grow=true}, death={"draw",1}, rar=1, artOf="s3_1",
@@ -694,22 +694,22 @@ local list = {
         text="Al morir: robas 2 cartas.", flavor="Cuando cae, el bosque entero se lo cuenta."},
     {id="s3_67", name="Viejo tejo", type="reinforce", cost=2, atk=1, hp=4, target="ally_unit", rar=1, artOf="s3_8",
         behind={kw="vengeance"}, terms={"behind"},
-        text="Refuerzo. Detrás: la criatura de delante gana Venganza.", flavor="Ha visto morir a mil. Recuerda a cada asesino."},
+        text="Refuerzo. Detrás: la de delante gana Venganza.", flavor="Ha visto morir a mil. Recuerda a cada asesino."},
     -- ECLIPSE · robar del rival
     {id="s4_102", name="La Tahúr vieja", type="unit", cost=4, atk=3, hp=3, kw={stealth=true}, unveil={"pilfer",1}, terms={"unveil","pilfer"}, rar=2, artOf="s4_88",
-        text="Al salir del sigilo: robas la primera carta del rival.", flavor="Perdió la vista, no las manos."},
+        text="Al salir del sigilo: robas la carta de arriba del mazo del rival.", flavor="Perdió la vista, no las manos."},
     {id="s4_103", name="Aprendiz de la Tahúr", type="reinforce", cost=1, atk=1, hp=1, kw={stealth=true}, target="ally_unit", rar=2, artOf="s4_57",
         pair="s4_102", pairBonus={atk=1}, onPairFall={"recall",1}, terms={"pair"},
         text="Pareja: La Tahúr vieja. Juntos: +1 de ataque. Si cae: la última criatura de tu descarte vuelve a tu mano.",
         flavor="Le robó el oficio. Ahora le guarda la silla."},
     {id="s4_104", name="Guante de carterista", type="equip", cost=3, target="ally_unit", rar=3, artOf="s4_65", equip={atk=1, attack={"pilfer",1}},
-        terms={"pilfer"}, text="Equipa: +1 de ataque. Al atacar: robas la primera carta del mazo del rival.", flavor="Los dedos más rápidos de la noche."},
+        terms={"pilfer"}, text="Equipa: +1 de ataque. Al atacar: robas la carta de arriba del mazo del rival.", flavor="Los dedos más rápidos de la noche."},
     {id="s4_105", name="Capucha de la penumbra", type="equip", cost=1, target="ally_unit", rar=1, artOf="s4_83", equip={atk=1, kw="stealth"},
         text="Equipa: +1 de ataque y Sigilo.", flavor="Debajo, nadie. Eso dicen."},
     {id="s4_106", name="Candelabro del velatorio", type="artifact", cost=2, target="none", rar=1, artOf="s4_17", turn={"draw_to",2},
-        text="Al empezar tu turno: robas hasta tener 2 cartas en la mano.", flavor="Nunca se apaga mientras quede alguien despierto."},
+        text="Al empezar tu turno: robas hasta tener 2 cartas.", flavor="Nunca se apaga mientras quede alguien despierto."},
     {id="s4_107", name="Hurto a la luz de la luna", type="spell", cost=2, target="none", effect="pilfer", v=1, uv=2, rar=1, artOf="s4_70",
-        terms={"pilfer"}, text="Robas $ carta(s) de encima del mazo del rival.", flavor="La luna mira. No dice nada."},
+        terms={"pilfer"}, text="Robas $ carta(s) de arriba del mazo del rival.", flavor="La luna mira. No dice nada."},
 
     -- REGLAS NUEVAS Y 120 CARTAS NUEVAS (propuesta «cartas nuevas»): Sanguinario, Formación, Atesorar, Tahúr, Bote, Templado,
     -- Apuesta, Apostar fichas, Coloso, mano máxima (Desborde / Penuria) y el Jester (BlackCard, al final).
@@ -736,30 +736,30 @@ local list = {
     {id="s1_109", name="Dragón de chatarra", type="unit", cost=10, atk=10, hp=10, kw={tempered=true}, colossus={per="equips", min=4}, terms={"colossus"}, rar=4, artOf="s1_24",
         text="Coloso: -1 por cada Equipo que lleven tus criaturas.", flavor="Cada pieza que le pones, un siglo menos de espera."},
     {id="s1_110", name="Titán del foso", type="unit", cost=9, atk=9, hp=9, kw={bloodthirst=true}, colossus={per="deaths", min=4}, enter={"destroy_front"}, terms={"colossus"}, rar=3, artOf="s1_13",
-        text="Coloso: -1 por cada criatura muerta en este duelo. Al entrar: destruye la criatura de enfrente.", flavor="Entra cuando ya no queda nadie en pie."},
+        text="Coloso: -1 por cada criatura muerta en el duelo. Al entrar: destruye la de enfrente.", flavor="Entra cuando ya no queda nadie en pie."},
     {id="s1_111", name="Crupier de brasas", type="unit", cost=2, atk=2, hp=2, kw={gambler=true}, rar=1, artOf="s1_12",
         flavor="Reparte con una mano. Con la otra, cobra."},
     {id="s1_112", name="Jugador de dados", type="unit", cost=3, atk=2, hp=3, rar=2, artOf="s1_66", terms={"bet"},
         bet={{rank="pair", fx={{"temp_atk",2},{"temp_haste"}}}, {rank="straight", fx={"hero_damage",3}}},
-        text="Apuesta (Pareja): +2/+0 y Prisa este turno. Apuesta (Escalera): además 3 de daño al rival.", flavor="Los dados no mienten. Él, tampoco: solo calla."},
+        text="Apuesta (Pareja): +2/+0 y Prisa este turno. Apuesta (Escalera): además, 3 de daño al rival.", flavor="Los dados no mienten. Él, tampoco: solo calla."},
     {id="s1_113", name="Ruletista loco", type="unit", cost=4, atk=3, hp=3, rar=2, artOf="s1_42", terms={"stake"}, offlineOnly=true,
         stake={n=10, chance=.5, win={"damage_random_enemy",5}, lose={"self_damage",2}},
-        text="Al entrar: Apostar 10 fichas: 50 % de hacer 5 de daño a una criatura enemiga al azar; si no, te haces 2.", flavor="Gira, gira... y siempre le toca a alguien."},
+        text="Al entrar, Apostar 10 fichas: 50 % de 5 de daño a una criatura enemiga al azar; si no, te haces 2.", flavor="Gira, gira... y siempre le toca a alguien."},
     {id="s1_114", name="Señor del all-in", type="unit", cost=7, atk=5, hp=5, kw={pot=true}, rar=3, artOf="s1_43", terms={"bet"}, offlineOnly=true,
         bet={{rank="four", fx={"destroy_small_enemies",4}}},
-        text="Al entrar: si tu baza es Póker o mejor, destruye las criaturas enemigas con 4 de vida o menos.", flavor="Lo apuesta todo. Siempre."},
+        text="Al entrar: con baza de Póker o mejor, destruye las criaturas enemigas con 4 de vida o menos.", flavor="Lo apuesta todo. Siempre."},
     {id="s1_115", name="Hermandad de la arena", type="unit", cost=5, atk=3, hp=5, formation=3, terms={"formation"}, rar=2, artOf="s1_4",
         text="Fila 3.", flavor="Caen de uno en uno. Nunca de uno solo."},
     {id="s1_116", name="Tirada caliente", type="spell", cost=1, target="enemy_any", effect="power_damage", v=8, uv=10, rar=2, artOf="s1_65", terms={"bet"},
-        text="Apuesta: haz tanto daño como la potencia de tu baza actual (máx. $) a una criatura enemiga o al rival.", flavor="Un seis doble y la mesa entera se enciende."},
+        text="Apuesta: daño igual a la potencia de tu baza (máx. $) a una criatura enemiga o al rival.", flavor="Un seis doble y la mesa entera se enciende."},
     {id="s1_117", name="Doble o nada", type="spell", cost=2, target="none", effect="double_nothing", rar=3, artOf="s1_15",
-        text="Tu próxima baza de este turno vale x2. Si es Carta alta o Pareja, pierdes 4 de vida.", flavor="O sales con la casa, o sales sin camisa."},
+        text="Tu próxima baza de este turno vale x2. Con Carta alta o Pareja, pierdes 4 de vida.", flavor="O sales con la casa, o sales sin camisa."},
     {id="s1_118", name="Sed de sangre", type="spell", cost=2, target="ally_unit", effect="grant_kw", grantKw="bloodthirst", v=1, uv=2, rar=1, artOf="s1_14",
         text="Una criatura tuya gana +$/+0 y Sanguinario.", flavor="Una gota y ya no hay vuelta atrás."},
     {id="s1_119", name="Forja exprés", type="spell", cost=1, target="none", effect="draw_equip", rar=1, artOf="s1_62",
         text="Robas el primer Equipo de tu mazo.", flavor="Si no está en el estante, está en la brasa."},
     {id="s1_120", name="Baño de sangre", type="spell", cost=6, target="none", effect="bloodbath", v=3, uv=4, rar=3, artOf="s1_6",
-        text="Haz $ de daño a cada criatura. Cada muerte cuenta para tus criaturas con Sanguinario.", flavor="La arena bebe. Y las Sanguinarias, también."},
+        text="Haz $ de daño a cada criatura. Las muertes cuentan para tus Sanguinarias.", flavor="La arena bebe. Y las Sanguinarias, también."},
     {id="s1_121", name="Ficha ardiente", type="spell", cost=0, target="none", effect="gain_fichas", v=15, uv=20, rar=1, once=true, artOf="s1_64", offlineOnly=true,
         text="Ganas $ fichas.", flavor="Quema en el bolsillo. Quema mejor en la mesa."},
     {id="s1_122", name="Hacha melladora", type="equip", cost=2, target="ally_unit", equip={atk=2, kw="bloodthirst"}, rar=1, artOf="s1_55",
@@ -777,15 +777,15 @@ local list = {
     {id="s1_128", name="Fragua sin fin", type="artifact", cost=4, target="none", aura={equipDiscount=1}, rar=3, artOf="s1_59",
         text="Tus Equipos cuestan 1 menos (mínimo 1).", flavor="Nunca se apaga. Nunca se queja."},
     {id="s1_129", name="Mesa de dados", type="artifact", cost=2, target="none", turn={"poker_if","pair",{"hero_damage",1}}, rar=1, artOf="s1_16",
-        text="Al empezar tu turno: si tu baza es Pareja o mejor, 1 de daño al rival.", flavor="La casa siempre cobra su comisión."},
+        text="Al empezar tu turno: con baza de Pareja o mejor, 1 de daño al rival.", flavor="La casa siempre cobra su comisión."},
     {id="s1_130", name="Aprendiz de verdugo", type="reinforce", cost=1, atk=1, hp=1, kw={bloodthirst=true}, target="ally_unit", rar=1, artOf="s1_25",
-        text="Refuerzo. Si matan a la criatura de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Observa. Anota. Aprende."},
+        text="Refuerzo. Si matan a la de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Observa. Anota. Aprende."},
     {id="s1_131", name="Guardaespaldas del casino", type="reinforce", cost=2, atk=2, hp=3, target="ally_unit", behind={kw="pot"}, terms={"behind"}, rar=2, artOf="s1_47", offlineOnly=true,
         text="Detrás: la de delante tiene Rico.", flavor="Cuida del bolsillo del jefe. Y del suyo."},
     {id="s1_132", name="Escudero de forja", type="reinforce", cost=1, atk=0, hp=2, target="ally_unit", behind={kw="tempered"}, terms={"behind"}, rar=1, artOf="s1_48",
         text="Detrás: la de delante tiene Forjado.", flavor="Sujeta el yunque mientras otro lo golpea."},
     {id="s1_133", name="Brasa de reserva", type="reinforce", cost=2, atk=2, hp=1, kw={haste=true}, target="ally_unit", rar=1, artOf="s1_49",
-        text="Refuerzo. Si matan a la criatura de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Guardada para cuando se apague todo lo demás."},
+        text="Refuerzo. Si matan a la de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Guardada para cuando se apague todo lo demás."},
 
     -- MAREA · Archivo (mano grande), Muralla (Formación) y Casino
     {id="s2_101", name="Coleccionista de conchas", type="unit", cost=4, atk=0, hp=1, kw={hoard=true}, rar=1, artOf="s2_11",
@@ -803,13 +803,13 @@ local list = {
     {id="s2_107", name="Sirena avara", type="unit", cost=3, atk=2, hp=2, overflow={kw="flying", atk=2}, terms={"overflow"}, rar=2, artOf="s2_12",
         text="Mano llena: tiene Vuelo y +2/+0.", flavor="Cuanto más guarda, más alto canta."},
     {id="s2_108", name="Cantante de profundidades", type="unit", cost=2, atk=2, hp=2, enter={"if_scarce",{"draw",1}}, terms={"scarce"}, rar=1, artOf="s2_1",
-        text="Al entrar: si tienes 4 cartas o menos (Mano vacía), robas 1.", flavor="Canta mejor con el escenario vacío."},
+        text="Mano vacía (4 cartas o menos): al entrar, robas 1.", flavor="Canta mejor con el escenario vacío."},
     {id="s2_109", name="Muralla de coral", type="unit", cost=3, atk=1, hp=6, formation=2, terms={"formation"}, rar=1, artOf="s2_11",
         text="Fila 2.", flavor="Si cae una, hay otra detrás. Siempre."},
     {id="s2_110", name="Almirante de la flota", type="unit", cost=6, atk=4, hp=6, formation=3, reinforceBuff={atk=1, hp=1}, terms={"formation"}, rar=3, artOf="s2_46",
         text="Fila 3. Sus Refuerzos tienen +1/+1.", flavor="Cada barco de su flota lleva su nombre en la proa."},
     {id="s2_111", name="Arrecife fortaleza", type="unit", cost=9, atk=6, hp=14, formation=4, colossus={per="reinforces", min=4}, enter={"shield_backups"}, terms={"formation","colossus"}, rar=3, artOf="s2_13",
-        text="Fila 4. Coloso: -1 por cada Refuerzo tuyo. Al entrar: ganas tanto escudo como la vida total de tus Refuerzos.", flavor="Ni la marea lo mueve. Ni lo que viene detrás."},
+        text="Fila 4. Coloso: -1 por Refuerzo tuyo. Al entrar: ganas de escudo la vida total de tus Refuerzos.", flavor="Ni la marea lo mueve. Ni lo que viene detrás."},
     {id="s2_112", name="El Padrino de la bahía", type="unit", cost=6, atk=4, hp=5, kw={pot=true}, turn={"fichas",2,20,"padrino"}, rar=4, artOf="s2_46", offlineOnly=true,
         text="Al empezar tu turno: ganas 2 fichas (máx. 20 por duelo).", flavor="Te hará una oferta que sí podrás rechazar. Una vez."},
     {id="s2_113", name="Contable de la banca", type="unit", cost=2, atk=1, hp=3, kw={pot=true}, rar=1, artOf="s2_44", offlineOnly=true,
@@ -821,13 +821,13 @@ local list = {
     {id="s2_116", name="Medusa de la buena suerte", type="unit", cost=1, atk=1, hp=1, kw={gambler=true}, rar=1, artOf="s2_31",
         flavor="Brilla cuando la partida se pone a su favor."},
     {id="s2_117", name="Marea de cartas", type="spell", cost=3, target="none", effect="draw_to", v=8, uv=9, rar=1, artOf="s2_15",
-        text="Robas hasta tener $ cartas (sin pasarte del máximo).", flavor="Pliegue a pliegue, la mano se llena."},
+        text="Robas hasta tener $ cartas (sin pasar del máximo).", flavor="Pliegue a pliegue, la mano se llena."},
     {id="s2_118", name="Tsunami de papel", type="spell", cost=5, target="none", effect="paper_tsunami", rar=3, artOf="s2_10",
-        text="Haz tanto daño al rival como cartas tengas en la mano (máx. 12). Descartas 2 al azar.", flavor="Mil hojas cayendo a la vez cortan como mil espadas."},
+        text="Haz al rival 1 de daño por carta en tu mano (máx. 12). Descartas 2 al azar.", flavor="Mil hojas cayendo a la vez cortan como mil espadas."},
     {id="s2_119", name="Banco de peces", type="spell", cost=3, target="ally_unit", effect="fill_formation", token="t_gota", v=3, uv=4, terms={"formation"}, rar=2, artOf="s2_14",
         text="Crea $ Gotas 0/3 con Protección como Refuerzos detrás de una criatura tuya con Fila.", flavor="Nadan juntos. Mueren juntos. Casi nunca."},
     {id="s2_120", name="La Banca siempre gana", type="spell", cost=4, target="none", effect="bank_shield", rar=3, artOf="s2_9",
-        text="Ganas el doble de la potencia de tu baza actual en escudo. Tu baza no se gasta.", flavor="Pierdas o ganes, ella cobra."},
+        text="Ganas de escudo el doble de la potencia de tu baza. Tu baza no se gasta.", flavor="Pierdas o ganes, ella cobra."},
     {id="s2_121", name="Contracorriente de memoria", type="spell", cost=2, target="none", effect="draw", v=2, uv=2, rar=2, instant=true, overflowFree=true, terms={"overflow"}, artOf="s2_33",
         text="Roba $ cartas. Con Mano llena cuesta 0.", flavor="Lo que olvidaste vuelve con la marea."},
     {id="s2_122", name="Mochila de náufrago", type="artifact", cost=2, target="none", aura={handMax=1}, terms={"handmax"}, rar=1, artOf="s2_59",
@@ -841,9 +841,9 @@ local list = {
     {id="s2_126", name="Ola de penuria", type="artifact", cost=2, target="none", aura={scarceFury=true}, terms={"scarce"}, rar=2, artOf="s2_60",
         text="Mano vacía: tus criaturas tienen Ira.", flavor="Quien nada tiene, nada teme."},
     {id="s2_127", name="Mesa de blackjack", type="artifact", cost=3, target="none", onPoker={rank="straight", fx={"shield",3}}, rar=2, artOf="s2_17",
-        text="Si tu baza es Escalera o mejor, ganas 3 de escudo más.", flavor="Veintiuna razones para no levantarse."},
+        text="Con baza de Escalera o mejor, ganas 3 de escudo más.", flavor="Veintiuna razones para no levantarse."},
     {id="s2_128", name="Ostra perlada", type="artifact", cost=1, target="none", turn={"shield_hand",2,4}, rar=1, artOf="s2_16",
-        text="Al empezar tu turno: ganas 1 de escudo por cada 2 cartas en tu mano (máx. 4).", flavor="Cada perla, una capa más."},
+        text="Al empezar tu turno: 1 de escudo por cada 2 cartas en tu mano (máx. 4).", flavor="Cada perla, una capa más."},
     {id="s2_129", name="Concha de la fortuna", type="equip", cost=2, target="ally_unit", equip={hp=3, kw="pot"}, rar=1, artOf="s2_18", offlineOnly=true,
         text="Equipa: +0/+3 y Rico.", flavor="Dentro suena a monedas."},
     {id="s2_130", name="Tridente del almirante", type="equip", cost=4, target="ally_unit", equip={atk=2, hp=2, formation=2}, terms={"formation"}, rar=2, artOf="s2_19",
@@ -861,11 +861,11 @@ local list = {
     {id="s3_101", name="Hormiga obrera", type="unit", cost=1, atk=1, hp=1, formation=2, terms={"formation"}, rar=1, artOf="s3_1",
         text="Fila 2.", flavor="Una sola no hace nada. Una detrás de otra, un ejército."},
     {id="s3_102", name="Reina del hormiguero", type="unit", cost=5, atk=3, hp=6, formation=4, turn={"summon_self",1,"t_hormiga"}, terms={"formation"}, rar=3, artOf="s3_20",
-        text="Fila 4. Al empezar tu turno: crea una Hormiga 1/1 como Refuerzo detrás de ella (si cabe).", flavor="Cada turno, una más. Nunca la última."},
+        text="Fila 4. Al empezar tu turno: crea una Hormiga 1/1 como Refuerzo detrás (si cabe).", flavor="Cada turno, una más. Nunca la última."},
     {id="s3_103", name="Espantapájaros", type="unit", cost=2, atk=0, hp=5, kw={thorns=true}, formation=2, terms={"formation"}, rar=1, artOf="s3_11",
         text="Fila 2.", flavor="Asusta a los cuervos. Y a quien mira dos veces."},
     {id="s3_104", name="Gran Matriarca", type="unit", cost=7, atk=6, hp=6, formation=2, enter={"summon",2,"t_brote"}, terms={"formation"}, rar=2, artOf="s3_13",
-        text="Fila 2. Al entrar: crea 2 Brotes como Refuerzos detrás de ella.", flavor="Todo el bosque es su familia. Todo."},
+        text="Fila 2. Al entrar: crea 2 Brotes como Refuerzos detrás.", flavor="Todo el bosque es su familia. Todo."},
     {id="s3_105", name="Leprechaun tahúr", type="unit", cost=3, atk=2, hp=3, kw={gambler=true}, death={"fichas",10}, rar=2, artOf="s3_3", offlineOnly=true,
         text="Al morir: ganas 10 fichas.", flavor="Si le pillas, pide tres deseos. Si no, ya los ha ganado."},
     {id="s3_106", name="Druida de la suerte", type="unit", cost=2, atk=1, hp=3, bet={{rank="twopair", fx={"buff_team",1}}}, terms={"bet"}, rar=1, artOf="s3_12",
@@ -891,24 +891,24 @@ local list = {
     {id="s3_116", name="Ent ancestral", type="unit", cost=10, atk=10, hp=12, kw={grow=true}, formation=3, colossus={per="allies", min=4}, terms={"formation","colossus"}, rar=4, artOf="s3_10",
         text="Fila 3. Coloso: -1 por cada criatura y Refuerzo tuyo.", flavor="Cuanto más bosque lo rodea, menos tarda en despertar."},
     {id="s3_117", name="Hidra del pantano", type="unit", cost=8, atk=7, hp=7, kw={bloodthirst=true}, colossus={per="deaths", min=4}, death={"summon",2,"t_hidra"}, terms={"colossus"}, rar=3, artOf="s3_36",
-        text="Coloso: -1 por cada criatura muerta en este duelo. Al morir: crea 2 Hidras menores 3/3 con Sanguinario.", flavor="Cortas una cabeza y salen dos."},
+        text="Coloso: -1 por criatura muerta en el duelo. Al morir: 2 Hidras menores 3/3 con Sanguinario.", flavor="Cortas una cabeza y salen dos."},
     {id="s3_118", name="Semilla del gigante", type="spell", cost=1, target="ally_unit", effect="equip_buff", rar=1, artOf="s3_9",
         text="Una criatura tuya gana +1/+1 por cada Equipo que lleve.", flavor="Cuanto más pesa, más crece."},
     {id="s3_119", name="Cosecha", type="spell", cost=4, target="none", effect="harvest", v=2, uv=3, rar=2, artOf="s3_14",
-        text="Recuperas $ de vida por cada criatura tuya y robas 1 por cada Refuerzo tuyo (máx. 3).", flavor="Quien siembra con cuidado, cosecha sin prisa."},
+        text="Recuperas $ de vida por criatura tuya y robas 1 por Refuerzo tuyo (máx. 3).", flavor="Quien siembra con cuidado, cosecha sin prisa."},
     {id="s3_120", name="Raíces entrelazadas", type="spell", cost=2, target="ally_unit", effect="grant_formation", terms={"formation"}, rar=1, artOf="s3_5",
         text="Una criatura tuya gana Fila 2.", flavor="Debajo, todo el bosque se da la mano."},
     {id="s3_121", name="Estampida", type="spell", cost=5, target="none", effect="stampede", rar=3, artOf="s3_22",
-        text="Tus Refuerzos salen delante en los carriles libres y atacan.", flavor="No esperaron la señal. La dieron."},
+        text="Tus Refuerzos salen a los carriles libres de delante y atacan.", flavor="No esperaron la señal. La dieron."},
     {id="s3_122", name="Ruleta del bosque", type="spell", cost=2, target="none", effect="forest_roulette", rar=2, artOf="s3_15", terms={"stake"}, offlineOnly=true,
         stake={n=10, dice={{max=2}, {max=4, fx={"buff_team",1}}, {max=6, fx={"buff_team",2}}}},
-        text="Apostar 10 fichas: dado. 1-2 nada; 3-4 tus criaturas +1/+1; 5-6 +2/+2.", flavor="El bosque tira los dados. Tú pones las fichas."},
+        text="Apostar 10 fichas y tirar un dado: 1-2 nada; 3-4 tus criaturas +1/+1; 5-6 +2/+2.", flavor="El bosque tira los dados. Tú pones las fichas."},
     {id="s3_123", name="Lluvia de semillas", type="spell", cost=3, target="none", effect="seed_rain", terms={"formation"}, rar=1, artOf="s3_62",
         text="Crea un Brote como Refuerzo detrás de cada criatura tuya.", flavor="Donde cae una, brota una."},
     {id="s3_124", name="Trébol de cuatro hojas", type="artifact", cost=2, target="none", aura={pokerPair=1}, onPoker={rank="pair", fx={"heal",1}}, rar=2, artOf="s3_16",
-        text="Tus bazas Pareja o mejor tienen +1 de potencia. Recuperas 1 de vida con cada una.", flavor="Quien lo encuentra, ya lo ha ganado."},
+        text="Tus bazas de Pareja o mejor tienen +1 de potencia y, con cada una, recuperas 1 de vida.", flavor="Quien lo encuentra, ya lo ha ganado."},
     {id="s3_125", name="Jardín de la abundancia", type="artifact", cost=3, target="none", aura={handMax=1}, turn={"heal_over",6}, terms={"handmax"}, rar=2, artOf="s3_60",
-        text="Mano máxima +1. Al empezar tu turno: recuperas 1 por cada carta por encima de 6.", flavor="Aquí todo sobra. Y todo sana."},
+        text="Mano máxima +1. Al empezar tu turno: recuperas 1 de vida por cada carta por encima de 6.", flavor="Aquí todo sobra. Y todo sana."},
     {id="s3_126", name="Árbol de las monedas", type="artifact", cost=3, target="none", aura={potGrow=true}, turn={"fichas",3,30,"arbol"}, rar=3, artOf="s3_59", offlineOnly=true,
         text="Al empezar tu turno: ganas 3 fichas (máx. 30 por duelo). Tus criaturas con Rico tienen Crece.", flavor="Sacúdelo y llueve la fortuna."},
     {id="s3_127", name="Herradura dorada", type="equip", cost=1, target="ally_unit", equip={atk=1, hp=1, kw="gambler"}, rar=1, artOf="s3_54",
@@ -920,7 +920,7 @@ local list = {
     {id="s3_130", name="Corona de espinas negras", type="equip", cost=4, target="ally_unit", equip={atk=2, hp=2, kw="thorns", kw2="drain"}, rar=3, artOf="s3_53",
         text="Equipa: +2/+2, Espinas y Vampírico.", flavor="Cada espina bebe lo que otra derramó."},
     {id="s3_131", name="Vid trepadora", type="reinforce", cost=1, atk=1, hp=1, kw={grow=true}, target="ally_unit", rar=1, artOf="s3_25",
-        text="Refuerzo. Si matan a la criatura de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Sube por todo lo que se cae."},
+        text="Refuerzo. Si matan a la de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Sube por todo lo que se cae."},
     {id="s3_132", name="Guardabosques del lindero", type="reinforce", cost=2, atk=2, hp=2, target="ally_unit", behind={kw="thorns"}, terms={"behind"}, rar=2, artOf="s3_52",
         text="Detrás: la de delante tiene Espinas.", flavor="Conoce el camino. Y a quién no dejar pasar."},
     {id="s3_133", name="Dríada madre", type="reinforce", cost=3, atk=2, hp=4, target="ally_unit", behind={turn={"buff_self",1}}, terms={"behind"}, rar=3, artOf="s3_45",
@@ -930,11 +930,11 @@ local list = {
 
     -- ECLIPSE · sobre todo Refuerzos y Equipos
     {id="s4_201", name="Sombra apostadora", type="reinforce", cost=1, atk=1, hp=1, kw={gambler=true}, target="ally_unit", rar=1, artOf="s4_57",
-        text="Refuerzo. Si matan a la criatura de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Juega a oscuras. Gana a oscuras."},
+        text="Refuerzo. Si matan a la de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Juega a oscuras. Gana a oscuras."},
     {id="s4_202", name="Doble de la penumbra", type="reinforce", cost=2, atk=2, hp=2, kw={stealth=true}, target="ally_unit", behind={kw="stealth"}, terms={"behind"}, rar=2, artOf="s4_103",
         text="Detrás: la de delante tiene Sigilo.", flavor="Ya estaba ahí. Detrás de ti. Siempre."},
     {id="s4_203", name="Guardián del pacto", type="reinforce", cost=3, atk=3, hp=3, kw={deadly=true}, target="ally_unit", rar=3, artOf="s4_27",
-        text="Refuerzo. Si matan a la criatura de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Cumple lo pactado. Cobra lo pactado."},
+        text="Refuerzo. Si matan a la de delante, ocupa su carril y ataca al instante a quien la mató.", flavor="Cumple lo pactado. Cobra lo pactado."},
     {id="s4_204", name="Espectro tesorero", type="reinforce", cost=4, atk=0, hp=3, target="ally_unit", behind={kw="hoard"}, terms={"behind"}, rar=2, artOf="s4_103",
         text="Detrás: la de delante tiene Acumula.", flavor="Lleva las cuentas de lo que nunca gastaste."},
     {id="s4_205", name="Cuervo mensajero", type="reinforce", cost=1, atk=1, hp=1, kw={flying=true}, enter={"draw",1}, target="ally_unit", rar=1, artOf="s4_11",
@@ -946,7 +946,7 @@ local list = {
     {id="s4_208", name="Anillo de las mil manos", type="equip", cost=4, target="ally_unit", equip={kw="hoard"}, rar=3, artOf="s4_19",
         text="Equipa: Acumula.", flavor="Mil manos, mil cartas, ninguna de más."},
     {id="s4_209", name="Monóculo de la casa", type="equip", cost=1, target="ally_unit", equip={hp=1, onEquip={"foresee",2}}, terms={"foresee"}, rar=1, artOf="s4_105",
-        text="Equipa: +0/+1. Al equiparlo: Adivina 2.", flavor="Ve lo que la casa no quiere que veas."},
+        text="Equipa: +0/+1. Al equiparla: Adivina 2.", flavor="Ve lo que la casa no quiere que veas."},
     {id="s4_210", name="Gemelos de oro", type="equip", cost=2, target="ally_unit", equip={atk=1, hp=1, kw="pot"}, rar=2, artOf="s4_83", offlineOnly=true,
         text="Equipa: +1/+1 y Rico.", flavor="Brillan más cuanto más hay en juego."},
     {id="s4_211", name="Mesa clandestina", type="artifact", cost=3, target="none", aura={swap=1, gamblerAtk=1}, rar=2, artOf="s4_95",
@@ -958,13 +958,13 @@ local list = {
     {id="s4_214", name="Contadora de cartas", type="unit", cost=3, atk=1, hp=3, kw={gambler=true}, enter={"if_played",3,{"foresee",3}}, terms={"foresee"}, rar=2, artOf="s4_80",
         text="Al entrar: si has jugado 3 bazas o más, Adivina 3.", flavor="Cuenta. Siempre cuenta."},
     {id="s4_215", name="Croupier sin rostro", type="unit", cost=9, atk=9, hp=9, kw={flying=true, gambler=true}, colossus={per="pokers", min=4}, enter={"poker_mult",3}, terms={"colossus"}, rar=4, artOf="s4_87",
-        text="Coloso: -1 por cada baza jugada en este duelo. Al entrar: tu próxima baza vale x3.", flavor="Reparte sin cara. Y sin piedad."},
+        text="Coloso: -1 por baza jugada en el duelo. Al entrar: tu próxima baza vale x3.", flavor="Reparte sin cara. Y sin piedad."},
     {id="s4_216", name="Ruleta rusa", type="spell", cost=3, target="enemy_unit", effect="russian_roulette", rar=3, artOf="s4_98", terms={"stake"}, offlineOnly=true, stake={n=20},
-        text="Apostar 20 fichas: destruye una criatura enemiga. Con 1 de cada 6, destruye también una tuya al azar.", flavor="Una bala. Seis recámaras. Cinco mentiras."},
+        text="Apostar 20 fichas: destruye una criatura enemiga. 1 de cada 6 veces, también una tuya al azar.", flavor="Una bala. Seis recámaras. Cinco mentiras."},
     {id="s4_217", name="Ojos de serpiente", type="spell", cost=1, target="none", effect="snake_eyes", rar=2, instant=true, artOf="s4_96", terms={"bet"},
-        text="Apuesta: si tu baza es Carta alta, ganas 2 cambios de póker; si es mejor, +2 de potencia.", flavor="Dos unos. La peor tirada. O la mejor excusa."},
+        text="Apuesta: con Carta alta, ganas 2 cambios de póker; con algo mejor, +2 de potencia.", flavor="Dos unos. La peor tirada. O la mejor excusa."},
     {id="s4_218", name="Noche de las manos", type="spell", cost=4, target="none", effect="hands_night", rar=3, artOf="s4_70",
-        text="Robas tantas cartas como bazas hayas jugado en el duelo (máx. 5).", flavor="Cada mano jugada deja una marca. Esta noche, las cobra."},
+        text="Roba 1 por baza jugada en el duelo (máx. 5).", flavor="Cada mano jugada deja una marca. Esta noche, las cobra."},
 
     -- BLACKCARD · Jester (categoría interna: no enseña su rareza, marco negro y sorteo propio, muy raro)
     {id="s4_jester", name="Milo", type="unit", cost=3, atk=1, hp=1, kw={seduce=true, haste=true, disdain=true}, rar=3, black=true, suit=4, index=0, artOf="s4_7", terms={"enamored"},
@@ -1049,10 +1049,10 @@ function C.describe(id, up)
     return text
 end
 
-C.keywords.once = {name="Un solo uso", text="Se quema al lanzarla: no vuelve a tu mazo en este duelo."}
+C.keywords.once = {name="Un solo uso", text="Se quema al lanzarla: no vuelve en este duelo."}
 -- Los Instantáneos no se pueden mejorar (ni en la hoguera ni en sucesos).
 function C.canUpgrade(id) local c = C.byId[id]; return c ~= nil and not c.instant end
-C.keywords.instant = {name="Instantáneo", text="Puedes lanzarlo también en el turno del rival, justo antes de que ataquen sus criaturas (con el maná que te sobró)."}
+C.keywords.instant = {name="Instantáneo", text="También puedes lanzarlo en el turno del rival, antes de que ataquen sus criaturas (con el maná que te sobre)."}
 function C.keywordLine(id)
     local c = C.byId[id]
     local names = {}
