@@ -3502,7 +3502,24 @@ function V.card(id, up, x, y, w, o)
             -- capa pop-out por encima de todo (nunca con el dorso, ni en cartas pequeñas, ni mientras arde)
             if not o.nopop and w >= V.POP_MIN_W then
                 local sp = hasPop(id, asFull)
-                if sp then drawPop(sp, o, x, y, w, ftilt) end
+                if sp then
+                    -- en las Full Art la descripción va abajo, sobre la ilustración: la capa que sobresale no puede taparla
+                    -- (solo sale por arriba y por los lados, hasta donde empieza el texto)
+                    local osx, osy, osw, osh = g.getScissor()
+                    if asFull then
+                        local minx, miny, maxx, maxy
+                        for _, pt in ipairs({{-80, -220}, {V.CW + 80, -220}, {-80, V.CH - 156}, {V.CW + 80, V.CH - 156}}) do
+                            local qx, qy = g.transformPoint(pt[1], pt[2])
+                            if qx and qy then
+                                minx = math.min(minx or qx, qx); maxx = math.max(maxx or qx, qx)
+                                miny = math.min(miny or qy, qy); maxy = math.max(maxy or qy, qy)
+                            end
+                        end
+                        if minx then g.intersectScissor(minx, miny, maxx - minx, maxy - miny) end
+                    end
+                    drawPop(sp, o, x, y, w, ftilt)
+                    if asFull then if osx then g.setScissor(osx, osy, osw, osh) else g.setScissor() end end
+                end
                 if cd.black and w >= V.BLACK_MIN_W and not (asFull or o.board) then blackPost(id, false, o, x, y, w, ftilt) end
             end
         end
