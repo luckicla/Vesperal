@@ -210,3 +210,29 @@ jobs:
           generate_release_notes: true
           # siempre la última del juego normal: /releases/latest (web, builds antiguas, descargas directas) nunca es una online-v
           make_latest: true
+
+  # itch.io: sube el juego normal (offline) a tu página de itch con butler, un canal por sistema (windows, mac, linux).
+  # Se activa solo si existen la variable ITCH_GAME («usuario/juego», p. ej. luckicla/vesperial) y el secreto BUTLER_API_KEY
+  # (itch.io > Settings > API keys). Sin ellos, el paso se salta y la release de GitHub sale igual.
+  itch:
+    needs: [windows, mac-linux]
+    if: ${{ vars.ITCH_GAME != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: butler push
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          ITCH_GAME: ${{ vars.ITCH_GAME }}
+          V: ${{ needs.windows.outputs.v }}
+        run: |
+          if [ -z "$BUTLER_API_KEY" ]; then echo "Sin BUTLER_API_KEY: no se sube a itch.io"; exit 0; fi
+          curl -sSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip && chmod +x butler
+          ./butler -V
+          ./butler push dist/Vesperal-Windows.zip "$ITCH_GAME:windows" --userversion "$V"
+          ./butler push dist/Vesperal-Mac.zip "$ITCH_GAME:mac" --userversion "$V"
+          ./butler push dist/Vesperal-Linux.AppImage "$ITCH_GAME:linux" --userversion "$V"
