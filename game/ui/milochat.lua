@@ -18,9 +18,9 @@ M.AMIGOS = 10          -- amistad necesaria para que te dé su carta
 -- Texto con su tono y caritas (:3 :P c: ;3 :v :l).
 local D = {
     -- saludo ----------------------------------------------------------------------------------------------------------------
-    hola = {t = "Vaya, vaya... ¿y este quesito que viene a buscarme? :3 Siéntate aquí conmigo, que en la R hay sitio para dos ;3", o = {
+    hola = {t = "Vaya, vaya... ¿y este quesito que viene a buscarme? :3 Siéntate aquí conmigo, que en la R hay sitio para dos... si nos apretamos un poquito ;3", o = {
         {"Vengo a charlar contigo", "charla", f = 1}, {"¿Qué haces ahí sentado?", "sentado"}, {"Nada, pasaba por aquí", "pasaba"}}},
-    sentado = {t = "Esperar a que alguien guapo me haga caso. Y mira, ha funcionado :P", o = {
+    sentado = {t = "Esperar a que alguien guapo suba a hacerme compañía. Desde aquí arriba se ve todo... y tú tienes muy buenas vistas :P", o = {
         {"¿Me estás llamando guapo?", "guapo"}, {"Qué directo eres", "directo"}}},
     guapo = {t = "Te lo estoy llamando y te lo estoy diciendo. Guapo. ¿Ves? Otra vez :3", o = {{"Para, que me sonrojo", "_menu", f = 2}, {"Ya, ya", "_menu"}}},
     directo = {t = "La vida es corta y las partidas, más. Si algo me gusta, lo digo :)", o = {{"Me parece bien", "_menu", f = 1}, {"Ten cuidado", "cuidado"}}},
@@ -39,9 +39,9 @@ local D = {
         {"Lo siento mucho, Milo", "reina2", f = 2}, {"Bueno, eso fue hace mucho", "reina3", f = -1}}},
     reina2 = {t = "Gracias, cielo. De verdad :) Ella decía que la risa es la única magia que no se gasta. Yo intento hacerle caso... y contigo es facilísimo.", o = {{"Y lo consigues", "_menu", f = 1}}},
     reina3 = {t = "Ya... Pero hay cosas que no se pasan con el tiempo, ¿sabes? :(", o = {{"Perdona, no quería...", "_menu", f = 1}, {"Vale", "_menu"}}},
-    viste = {t = "¿Verdad? Este jubón lo diseñé yo. Pero si te gusta tanto el traje, espera a ver al que va dentro ;3", o = {
+    viste = {t = "¿Verdad? Este jubón lo diseñé yo. Se abrocha con doce botones... aunque nunca nadie ha tenido paciencia para contarlos ;3", o = {
         {"¡Milo!", "viste2", f = 1}, {"Es un poco chillón", "chillon"}}},
-    viste2 = {t = "¿Qué? Hablaba de mi sonrisa, malpensado :P", o = {{"Ya, claro...", "_menu", f = 1}}},
+    viste2 = {t = "¿Qué pasa? Hablaba de los botones. ¿En qué estabas pensando tú, eh? :P", o = {{"Ya, claro...", "_menu", f = 1}}},
     chillon = {t = "¿CHILLÓN? Es ELEGANTE. Hmpf :l Pues que sepas que a los chicos de la guardia les encanta.", o = {{"Vale, vale, es elegante", "_menu", f = 1}, {"Chillón", "_menu", f = -1}}},
     bufon = {t = "Porque alguien tiene que hacer sonreír a la gente bonita. Mira, ya estás sonriendo :3", o = {
         {"¿Qué es lo más gracioso que has hecho?", "gracioso"}, {"¿No es un trabajo duro?", "duro"}}},
@@ -56,7 +56,7 @@ local D = {
     supers = {t = "¿Un poco? Muchísimo. Nunca barajo con la izquierda, nunca juego un siete en martes y nunca, NUNCA, me quito el gorro :v", o = {
         {"¿Qué pasa si te quitas el gorro?", "gorro"}, {"Me parece justo", "_menu", f = 1}}},
     gorro = {t = "Que se me ve el pelo aplastado. Y no pienso dejar que me veas así hasta la tercera cita por lo menos :P", o = {{"¿Tercera cita?", "gorro2", f = 1}, {"JAJA vale", "_menu"}}},
-    gorro2 = {t = "Uy, ¿he dicho cita? Lapsus. Lapsus de bufón :3 ...Aunque no me importaría.", o = {{"A mí tampoco", "_menu", f = 2}, {"Ya, lapsus", "_menu"}}},
+    gorro2 = {t = "Uy, ¿he dicho cita? Lapsus. Lapsus de bufón :3 ...Aunque a la tercera ya me quito el gorro. Y lo que haga falta.", o = {{"A mí tampoco", "_menu", f = 2}, {"Ya, lapsus", "_menu"}}},
     cascabeles = {t = "¡Es su trabajo! Así todo el mundo sabe cuándo llego. Y tú ahora sabrás cuándo estoy cerca ;3", o = {
         {"Pues lo consigues", "_menu", f = 1}, {"¿Nunca te los quitas?", "cascabeles2"}}},
     cascabeles2 = {t = "Solo para dormir. Una vez me di la vuelta en la cama y desperté a toda la guardia. Los chicos no me dejaron en paz en una semana :v", o = {{"Pobres guardias", "_menu"}}},
@@ -66,9 +66,9 @@ local D = {
         {"¿Tienes pareja?", "pareja"}, {"¿Qué tipo de chico te gusta?", "tipo"}, {"¿Te has enamorado alguna vez?", "enamorado"}, {"¿Estás ligando conmigo?", "ligando"}}},
     pareja = {t = "Nop. Soltero y entero :) Los chicos del castillo son muy guapos pero muy aburridos. Juegan a las cartas sin gracia.", o = {
         {"Yo juego con mucha gracia", "pareja2", f = 1}, {"Ya encontrarás a alguien", "pareja3"}}},
-    pareja2 = {t = "¿Ah, sí? Pues habrá que comprobarlo... muy de cerca ;3", o = {{"Cuando quieras", "_menu", f = 2}, {"Era broma", "_menu"}}},
+    pareja2 = {t = "¿Ah, sí? Pues habrá que comprobarlo... muy de cerca. Y sin prisas ;3", o = {{"Cuando quieras", "_menu", f = 2}, {"Era broma", "_menu"}}},
     pareja3 = {t = "Eso espero... A lo mejor ya lo he encontrado y no me he dado cuenta. O sí. Quién sabe :P", o = {{"¿Lo dices por mí?", "ligando"}, {"Quién sabe", "_menu"}}},
-    tipo = {t = "Me gustan los chicos que me hacen reír, que juegan bien y que no se asustan de mis cascabeles. Ah, y que vengan a verme a la R c:", o = {
+    tipo = {t = "Me gustan los chicos que me hacen reír, que tienen buenas manos... para las cartas, ¿eh? Y que no se asustan de mis cascabeles c:", o = {
         {"Eso me describe bastante", "tipo2", f = 1}, {"Pides mucho", "tipo3"}}},
     tipo2 = {t = "Ya me había dado cuenta, ya... :3 Por eso estás aquí sentado y no otro.", o = {{"Qué suerte la mía", "_menu", f = 2}}},
     tipo3 = {t = "¿Mucho? Soy un bufón de corte, cielo. Yo merezco un príncipe. O como mínimo alguien que me traiga queso :v", o = {{"Te traeré queso", "_menu", f = 1}, {"Vale, vale", "_menu"}}},
@@ -78,7 +78,7 @@ local D = {
     enamorado3 = {t = "Ya... Pero aprendí una cosa: a los que valen la pena se les nota en cómo te escuchan. Como tú ahora c:", o = {{"Te escucho siempre", "_menu", f = 1}}},
     ligando = {t = "¿Yo? ¿Ligando? ...Pues claro que estoy ligando contigo, ¿no se nota? Llevo toda la conversación tirándote los tejos :P", o = {
         {"Se nota, y me gusta", "ligando2", f = 2}, {"Un poco sí", "ligando3", f = 1}, {"Para, Milo", "ligando4"}}},
-    ligando2 = {t = "AY. Vale. No me lo esperaba tan fácil. Ahora me he puesto rojo yo :3", o = {{"Estás muy mono así", "_menu", f = 2}}},
+    ligando2 = {t = "AY. Vale. No me lo esperaba tan fácil. Ahora me he puesto rojo yo... y no solo en la cara :3", o = {{"Estás muy mono así", "_menu", f = 2}}},
     ligando3 = {t = "¿Un poco? Pues habrá que esforzarse más ;3 Prepárate.", o = {{"Estoy preparado", "_menu", f = 1}}},
     ligando4 = {t = "Vale, vale, ya paro :( Pero que conste que eres tú el que es muy fácil de piropear.", o = {{"Bueno, sigue un poco", "_menu", f = 1}, {"Vale", "_menu"}}},
 
@@ -91,24 +91,24 @@ local D = {
     palo_s = {t = "¡Mucha energía! Me gustan los chicos que juegan con ganas :)", o = {{"¡Siempre!", "_menu"}}},
     palo_e = {t = "¡LO SABÍA! Tienes un gusto excelente. Para las cartas y para los bufones :3", o = {{"Lo sé", "_menu"}}},
     palo_n = {t = "¿Iguales? Que no te oigan las cartas, que son muy sensibles. Como yo :(", o = {{"Perdón, cartas. Y perdón, Milo", "_menu", f = 1}}},
-    consejo = {t = "Uno de verdad: no gastes todo el maná al principio. Las mejores cosas llegan si sabes esperar... como yo ;3", o = {
+    consejo = {t = "Uno de verdad: no gastes todo al principio. Las mejores cosas se disfrutan despacio, cielo. En las cartas y en todo ;3", o = {
         {"¿Otro?", "consejo2"}, {"Gracias, Milo", "_menu", f = 1}}},
     consejo2 = {t = "Fíjate en las combinaciones de póker de tu fila. Una escalera a tiempo vale más que tres criaturas sueltas c:", o = {
         {"¿Y otro más?", "consejo3"}, {"Me lo apunto", "_menu", f = 1}}},
-    consejo3 = {t = "El último y el más importante: diviértete. Y si pierdes, ven aquí, que yo te consuelo :P", o = {{"Lo haré", "_menu", f = 1}}},
+    consejo3 = {t = "El último y el más importante: diviértete. Y si pierdes, ven aquí, que yo te consuelo. Tengo mis métodos :P", o = {{"Lo haré", "_menu", f = 1}}},
     ojo = {t = "Dicen que es el ojo de la noche, que mira cada partida. Yo creo que solo es un cotilla. Ahora mismo nos está mirando, ¿eh? :v", o = {
         {"¿Te da miedo?", "ojo2"}, {"Que mire", "ojo3", f = 1}}},
     ojo2 = {t = "Un poquito... Cuando juego mal, juraría que parpadea. Como diciendo «ay, Milo» :l", o = {{"Seguro que no", "_menu", f = 1}}},
     ojo3 = {t = "¡Uy! Qué atrevido. Me gusta :3 Que mire y que se muera de envidia.", o = {{"Exacto", "_menu"}}},
     reto = {t = "¿Ganarte? Cielo, yo te he enseñado. Pero te dejaría ganar... a cambio de una cita :P", o = {
         {"No necesito que me dejes", "reto2", f = 1}, {"Acepto la cita", "reto3", f = 2}}},
-    reto2 = {t = "Uyyy, con carácter. Eso me gusta todavía más. Pues a ver si es verdad c:", o = {{"Ya verás", "_menu"}}},
+    reto2 = {t = "Uyyy, con carácter. Me gustan los chicos que no se dejan ganar... me gusta más cuando al final sí ;3", o = {{"Ya verás", "_menu"}}},
     reto3 = {t = "¿S-sí? Ay. Vale. Eh... no pensaba que fueras a decir que sí :3 Me has dejado sin chiste.", o = {{"Primera vez que pasa", "_menu", f = 1}}},
 
     -- la noche ----------------------------------------------------------------------------------------------------------------
     noche = {t = "La noche es mi hora. Todo el castillo duerme menos yo... y ahora tú ;3", o = {
         {"¿No duermes nunca?", "duerme"}, {"¿Qué haces de noche?", "noche2"}, {"¿Te sientes solo?", "solo"}}},
-    duerme = {t = "Poquito. Dormir es aburrido y me pierdo cosas. Como esta conversación, que es lo mejor que me ha pasado hoy :3", o = {{"Ay, Milo", "_menu", f = 1}}},
+    duerme = {t = "Poquito. Dormir solo es muy aburrido, ¿sabes? Prefiero quedarme despierto contigo :3", o = {{"Ay, Milo", "_menu", f = 1}}},
     noche2 = {t = "Barajo, practico trucos, hablo con la luna... y espero a que venga a verme un chico guapo. Hoy ha habido suerte c:", o = {{"¿Hablas con la luna?", "luna"}, {"Qué plan", "_menu"}}},
     luna = {t = "Claro. Nunca contesta, pero escucha muy bien. Como tú. Aunque tú eres mucho más guapo :P", o = {{"Yo sí contesto", "luna2", f = 1}}},
     luna2 = {t = "Por eso me gustas más que la luna ;3 No se lo digas, que se pone celosa.", o = {{"Será nuestro secreto", "_menu", f = 1}}},
@@ -124,7 +124,7 @@ local D = {
     tu_reg = {t = "Vaya :( Pues quédate conmigo, que de animar sé un montón. Mira: ¿por qué el As nunca miente? Porque siempre va de frente :v", o = {
         {"JAJA qué malo", "tu_reg2", f = 1}, {"Gracias, Milo", "_menu", f = 1}}},
     tu_reg2 = {t = "¡Pero te has reído! Y qué sonrisa más bonita, por cierto. Misión cumplida c:", o = {{"Misión cumplida", "_menu"}}},
-    tu_cans = {t = "Pues apóyate un ratito en mí, que tengo el hombro libre ;3 Las cartas no se van a ir a ningún sitio. Yo tampoco.", o = {{"Gracias por cuidarme", "_menu", f = 1}}},
+    tu_cans = {t = "Pues apóyate un ratito en mí, que tengo el hombro libre ;3 Y si no te basta el hombro, ya buscaremos otra cosa.", o = {{"Gracias por cuidarme", "_menu", f = 1}}},
     tu_mal = {t = "...Vale. Solo preguntaba :(", o = {{"Perdona, mal día", "tu_perd", f = 2}, {"Pues no preguntes", "_menu", f = -1}}},
     tu_perd = {t = "No pasa nada, cielo. Todos tenemos días así. Para eso estoy yo :)", o = {{"Gracias", "_menu"}}},
 
@@ -133,7 +133,7 @@ local D = {
         {"¿Tu comida favorita?", "comida"}, {"¿Qué música te gusta?", "musica"}, {"¿Tienes algún sueño?", "sueno"}, {"¿Qué te da miedo?", "miedo"}}},
     comida = {t = "El queso. Sin dudarlo. Por eso a los chicos que me gustan los llamo quesito :P", o = {
         {"Me has llamado quesito antes...", "quesito", f = 1}, {"Qué raro eres", "_menu"}}},
-    quesito = {t = "Ah, ¿sí? Qué casualidad... Ups, me has pillado :3", o = {{"Te he pillado", "_menu", f = 2}}},
+    quesito = {t = "Ah, ¿sí? Qué casualidad... Ups, me has pillado. Y el queso, cuanto más curado, más rico, ¿lo sabías? ;3", o = {{"Te he pillado", "_menu", f = 2}}},
     musica = {t = "Las baladas de laúd. Me sé todas, aunque canto fatal. El cocinero dice que espanto a los ratones :v", o = {
         {"Cántame una", "canta"}, {"Seguro que no cantas tan mal", "_menu", f = 1}}},
     canta = {t = "La la la, el bufón y su galán, bajo la luna se besarán... Vale, ya paro. Qué vergüenza :l", o = {
@@ -146,7 +146,7 @@ local D = {
     sueno4 = {t = "...No digas eso si no lo piensas, que me lo creo :3 ...¿Lo piensas?", o = {{"Lo pienso", "_menu", f = 2}, {"Puede", "_menu"}}},
     miedo = {t = "Las arañas. Y la Muerte súbita. Y que te vayas y no vuelvas :( ...Lo de las arañas es lo más grave, eh.", o = {
         {"Volveré, Milo", "miedo2", f = 2}, {"¿Arañas? JAJA", "arana"}}},
-    miedo2 = {t = "Más te vale :3 Te estaré esperando aquí, en mi R.", o = {{"Lo sé", "_menu"}}},
+    miedo2 = {t = "Más te vale :3 Te estaré esperando aquí, en mi R. Con la puerta de la torre abierta, por si acaso ;3", o = {{"Lo sé", "_menu"}}},
     arana = {t = "¡No te rías! Tienen OCHO patas. ¿Para qué quiere nadie ocho patas? Es sospechoso :l Si veo una, me tiro a tus brazos, avisado quedas.", o = {{"Te cogeré", "_menu", f = 1}}},
 
     -- la carta ----------------------------------------------------------------------------------------------------------------
